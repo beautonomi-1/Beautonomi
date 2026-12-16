@@ -14,6 +14,7 @@ import * as AuthSession from "expo-auth-session";
 import type { Session, User } from "@supabase/supabase-js";
 import { tryNativeAppleSignIn } from "@/lib/auth/try-native-apple-sign-in";
 import { supabase } from "@/lib/supabase/client";
+import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { scheduleRetentionSyncOnSession } from "@/lib/retention-sync";
 import { abortInFlightRequests } from "@beautonomi/api";
 import { APP_URL } from "@/config/public-env";
@@ -40,6 +41,11 @@ import {
   SUPABASE_AUTH_OTP_LENGTH,
 } from "@/lib/supabase-sms-otp";
 import { resolveMailableAccountEmail } from "@beautonomi/utils";
+
+function signupCurrencyMetadata(): { currency?: string } {
+  const code = getTenantDefaultCurrency().trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? { currency: code } : {};
+}
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -286,7 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const e164 = normalizeSupabaseAuthPhone(raw);
     const { error } = await supabase.auth.signInWithOtp({
       phone: e164,
-      options: { channel: "sms", shouldCreateUser: true },
+      options: { channel: "sms", shouldCreateUser: true, data: signupCurrencyMetadata() },
     });
     return { error: error ? new Error(error.message) : null };
   }, []);
@@ -317,7 +323,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // "Magic Link" email template (`{{ .Token }}`); see supabase/email-templates/README.md.
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmed,
-      options: { shouldCreateUser: true },
+      options: { shouldCreateUser: true, data: signupCurrencyMetadata() },
     });
     return { error: error ? new Error(error.message) : null };
   }, []);
@@ -460,6 +466,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             full_name: metadata.full_name,
             phone: metadata.phone ?? null,
             role: "provider_owner",
+            ...signupCurrencyMetadata(),
           },
           emailRedirectTo: getRedirectUrl(),
         },

@@ -17,6 +17,7 @@ import {
   bookingServiceLineIsPackage,
   offeringFromBookingService,
 } from "@/lib/reports/normalize-booking-relations";
+import { dashboardBookingLocationOrFilter, dashboardGroupBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /**
  * GET /api/provider/reports/packages/usage
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
       .in("status", ["confirmed", "completed"]);
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;
@@ -118,7 +119,7 @@ export async function GET(request: NextRequest) {
       .not("package_id", "is", null);
 
     if (locationId) {
-      groupBookingsQuery = groupBookingsQuery.eq("location_id", locationId);
+      groupBookingsQuery = groupBookingsQuery.or(dashboardGroupBookingLocationOrFilter(locationId));
     }
 
     const { data: groupBookings, error: groupBookingsError } = await groupBookingsQuery;

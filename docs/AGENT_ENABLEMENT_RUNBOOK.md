@@ -21,6 +21,19 @@ backed by `GET /api/admin/agents/gate-status?environment=<env>`. Do not proceed 
 Reads (copilot, ops sentinel, sweeps) need only the master switch. Execution of an approved action needs *all* gates green,
 plus a valid lease (`acquireExecutionLease`) and an approval policy for the action type.
 
+### Conversational vs operational agents
+
+| Mode | Agents | Behavior |
+| --- | --- | --- |
+| Conversational | `admin-copilot`, `support-assistant` | Multi-turn Q&A in admin copilot UI or support ticket threads; context + clarifications; optional draft proposals |
+| Operational | other roster keys | Retrieve → propose → human approve → execute → audit (`agent_actions`) |
+
+Acceptance matrix: `apps/web/src/lib/agents/agent-workforce-contracts.ts`. Fresh-install roster defaults are **disabled** in TypeScript seed (`default-roster-seed.ts`); staged E2E activates 11 agents via migration `909` / `pnpm seed:ai-platform`.
+
+**Admin copilot threads** persist in `admin_copilot_conversations` / `admin_copilot_messages` (migration `917`) via `copilot-conversation-store.ts`. The server keeps the thread and appends only the new user line from the client payload, so a refresh that resends history does not duplicate turns. A conversation id that belongs to another admin or tenant is rejected and a new thread is started.
+
+Support-assistant runs finish as `agent_runs.status = completed` (the Agentic Console success state). `succeeded` is not a run status. When a linkable category has no booking/order and the customer did not supply a reference, the assistant asks for one before calling the model.
+
 ## Preflight (before flipping anything)
 
 1. **Migrations.** In the target environment confirm `787`, `788` and `798` are present in `supabase_migrations.schema_migrations`

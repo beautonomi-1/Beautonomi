@@ -407,10 +407,10 @@ function RequestCard({
                         ? ` · ${crl("travelFeeLabel", { currency: o.currency, amount: String(o.travel_fee) })}`
                         : ""}
                     </Text>
-                    {(o.location?.name || o.staff?.name) && (
+                    {((item.location_type !== "at_home" && o.location?.name) || o.staff?.name) && (
                       <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 2 }}>
-                        {o.location?.name ? crl("venueLabel", { name: o.location.name }) : ""}
-                        {o.location?.name && o.staff?.name ? " · " : ""}
+                        {item.location_type !== "at_home" && o.location?.name ? crl("venueLabel", { name: o.location.name }) : ""}
+                        {item.location_type !== "at_home" && o.location?.name && o.staff?.name ? " · " : ""}
                         {o.staff?.name ? crl("staffLabel", { name: o.staff.name }) : ""}
                       </Text>
                     )}

@@ -49,9 +49,11 @@ export async function GET(request: NextRequest) {
     if (error) throw error;
 
     let result = data || [];
-    // When location_id is set: show only requests with no offers (unclaimed) or with at least one offer at this location
+    // A selected branch keeps unclaimed requests, offers for that branch, and
+    // house calls. A house-call offer has no salon location, so it must stay visible.
     if (locationId) {
-      result = result.filter((req: { offers?: { location_id: string | null }[] }) => {
+      result = result.filter((req: { location_type?: string | null; offers?: { location_id: string | null }[] }) => {
+        if (req.location_type === "at_home") return true;
         const offers = req.offers || [];
         if (offers.length === 0) return true;
         return offers.some((o: { location_id: string | null }) => o.location_id === locationId);

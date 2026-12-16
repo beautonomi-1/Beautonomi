@@ -30,7 +30,9 @@ import { toast } from "sonner";
 import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
 
 export default function ResourcesPage() {
-  const { selectedLocationId } = useProviderPortal();
+  const { selectedLocationId, provider } = useProviderPortal();
+  const businessType = provider?.business_type as string | undefined;
+  const houseCallOnly = businessType === "freelancer" || businessType === "mobile";
   const { t } = useTranslation();
   const [resources, setResources] = useState<Resource[]>([]);
   const [resourceGroups, setResourceGroups] = useState<ResourceGroup[]>([]);
@@ -131,7 +133,11 @@ export default function ResourcesPage() {
     <div>
       <PageHeader
         title={t("web.provider.resourcesPage.title")}
-        subtitle={t("web.provider.resourcesPage.subtitle")}
+        subtitle={t(
+          houseCallOnly
+            ? "web.provider.resourcesPage.subtitleFreelancer"
+            : "web.provider.resourcesPage.subtitle",
+        )}
       />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-6">
@@ -158,7 +164,11 @@ export default function ResourcesPage() {
             <SectionCard className="p-12">
               <EmptyState
                 title={t("web.provider.resourcesPage.emptyTitle")}
-                description={t("web.provider.resourcesPage.emptyDescription")}
+                description={t(
+                  houseCallOnly
+                    ? "web.provider.resourcesPage.emptyDescriptionFreelancer"
+                    : "web.provider.resourcesPage.emptyDescription",
+                )}
                 action={{
                   label: t("web.provider.resourcesPage.addResource"),
                   onClick: handleCreateResource,
@@ -189,9 +199,7 @@ export default function ResourcesPage() {
                       <Badge className={getTypeColor(resource.type)}>
 {t(`web.provider.resourcesPage.type${resource.type.charAt(0).toUpperCase()}${resource.type.slice(1)}`)}
                       </Badge>
-                      {resource.capacity && (
-<span className="text-gray-600">{t("web.provider.resourcesPage.capacity", { count: resource.capacity })}</span>
-                      )}
+                      <span className="text-gray-600">{t("web.provider.resourcesPage.capacity", { count: resource.capacity ?? 1 })}</span>
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">
@@ -244,7 +252,7 @@ export default function ResourcesPage() {
 {resource.description || t("web.provider.common.hyphen")}
                         </TableCell>
                         <TableCell>
-{resource.capacity || t("web.provider.common.hyphen")}
+{t("web.provider.resourcesPage.capacity", { count: resource.capacity ?? 1 })}
                         </TableCell>
                         <TableCell>
                           {resource.is_active ? (
@@ -565,8 +573,9 @@ toast.error(t("web.provider.resourcesPage.saveFailed"));
                     capacity: parseInt(e.target.value) || undefined,
                   })
                 }
-placeholder={t("web.provider.settings.pages.appointment-activity/online-booking.optional")}
+placeholder="1"
               />
+              <p className="text-xs text-gray-500 mt-1">{t("web.provider.resourcesPage.capacityHint")}</p>
             </div>
             <div>
 <Label htmlFor="color">{t("web.provider.resourcesPage.colorForCalendar")}</Label>

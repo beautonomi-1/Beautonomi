@@ -23,6 +23,8 @@ import {
   REMEMBER_ME_MAX_AGE_SECONDS,
   rememberMeCookieOptions,
 } from "@/lib/auth/remember-me";
+import { checkAccountSignInGate, noteAccountSignInFailure } from "@/lib/rate-limit/sign-in-account";
+import { isAdminHostRequest } from "@/lib/seo/admin-host";
 
 export async function POST(request: NextRequest) {
   const rateLimit = await checkSignInPasswordRateLimit(request);
@@ -47,19 +49,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { requireCaptcha } = await noteAuthAttemptAndShouldChallenge(request);
-    if (requireCaptcha && authCaptchaConfigured()) {
+    const accountGate = await checkAccountSignInGate(email);
+    const { requireCaptcha: ipRequiresCaptcha } = await noteAuthAttemptAndShouldChallenge(request);
+    const captchaConfigured = authCaptchaConfigured();
+    // Turnstile tokens are single-use. Verify once when either gate asks for a challenge.
+    if ((accountGate.requireCaptcha || ipRequiresCaptcha) && captchaConfigured) {
       const captcha = await verifyAuthCaptcha(request, body);
       if (captcha.ok === false) {
-        logAuthMetric("auth_captcha_required", {
-          route: "sign-in",
-          ip_hash: hashIpForLog(getClientIp(request)),
-        });
+        if (ipRequiresCaptcha) {
+          logAuthMetric("auth_captcha_required", {
+            route: "sign-in",
+            ip_hash: hashIpForLog(getClientIp(request)),
+          });
+        }
         return NextResponse.json(
           { error: captcha.reason, captcha_required: true },
           { status: captcha.status },
         );
       }
+    } else if (accountGate.locked && !captchaConfigured) {
+      return jsonRateLimited(
+        "Too many sign-in attempts. Please try again later.",
+        accountGate.signal.retryAfterSeconds ?? 60,
+        "sign-in-account",
+      );
     }
 
     const supabase = await getSupabaseServer(
@@ -89,6 +102,7 @@ export async function POST(request: NextRequest) {
         error.message.toLowerCase().includes("invalid login credentials") ||
         error.message.toLowerCase().includes("invalid credentials");
       if (isInvalidCreds) {
+        await noteAccountSignInFailure(email);
         const failLimit = await noteSignInPasswordFailure(request);
         if (failLimit.allowed === false) {
           return jsonRateLimited(
@@ -113,18 +127,21 @@ export async function POST(request: NextRequest) {
       cookieStore.set(REMEMBER_ME_COOKIE, "", { ...rememberMeCookieOptions(secure), maxAge: 0 });
     }
 
+    const adminHost = await isAdminHostRequest();
     return NextResponse.json({
       data: {
         user: data.user,
         identities: data.user?.identities ?? [],
-        session: data.session
-          ? {
-              access_token: data.session.access_token,
-              refresh_token: data.session.refresh_token,
-              expires_in: data.session.expires_in,
-              expires_at: data.session.expires_at,
-            }
-          : null,
+        session:
+          adminHost || !data.session
+            ? null
+            : {
+                access_token: data.session.access_token,
+                refresh_token: data.session.refresh_token,
+                expires_in: data.session.expires_in,
+                expires_at: data.session.expires_at,
+              },
+        ...(adminHost ? { session_in_cookies: true as const } : {}),
       },
     });
   } catch (e) {

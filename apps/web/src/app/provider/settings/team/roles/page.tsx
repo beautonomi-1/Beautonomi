@@ -31,6 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  financeLockedBySettings,
+  setStaffPermissionGroup,
+  toggleStaffPermission,
+} from "@/lib/auth/permission-editor";
 
 interface Role {
   id: string;
@@ -46,14 +51,14 @@ const permissionCategories = [
   { id: "edit_appointments", category: "calendar" },
   { id: "cancel_appointments", category: "calendar" },
   { id: "delete_appointments", category: "calendar" },
-  { id: "view_sales", category: "sales" },
-  { id: "create_sales", category: "sales" },
-  { id: "process_payments", category: "sales" },
-  { id: "issue_refunds", category: "sales" },
-  { id: "view_reports", category: "sales" },
-  { id: "manage_finance", category: "sales" },
-  { id: "manage_payroll", category: "sales" },
-  { id: "view_own_earnings", category: "sales" },
+  { id: "view_sales", category: "till" },
+  { id: "create_sales", category: "till" },
+  { id: "process_payments", category: "till" },
+  { id: "issue_refunds", category: "till" },
+  { id: "view_reports", category: "books" },
+  { id: "manage_finance", category: "books" },
+  { id: "manage_payroll", category: "books" },
+  { id: "view_own_earnings", category: "books" },
   { id: "view_services", category: "catalogue" },
   { id: "edit_services", category: "catalogue" },
   { id: "view_products", category: "catalogue" },
@@ -81,6 +86,7 @@ function booleansFromRolePermissions(
   permissionCategories.forEach((perm) => {
     out[perm.id] = raw?.[perm.id] === true;
   });
+  if (out.edit_settings) out.manage_finance = true;
   return out;
 }
 
@@ -195,27 +201,23 @@ export default function RolesSettings() {
   };
 
   const handlePermissionToggle = (permissionId: string) => {
+    if (permissionId === "manage_finance" && financeLockedBySettings(formData.permissions)) return;
     setFormData({
       ...formData,
-      permissions: {
-        ...formData.permissions,
-        [permissionId]: !formData.permissions[permissionId],
-      },
+      permissions: toggleStaffPermission(formData.permissions, permissionId),
     });
   };
 
   const handleSelectAll = (category: string) => {
     const categoryPermissions = permissionCategories.filter((p) => p.category === category);
     const allEnabled = categoryPermissions.every((p) => formData.permissions[p.id]);
-
-    const updatedPermissions = { ...formData.permissions };
-    categoryPermissions.forEach((p) => {
-      updatedPermissions[p.id] = !allEnabled;
-    });
-
     setFormData({
       ...formData,
-      permissions: updatedPermissions,
+      permissions: setStaffPermissionGroup(
+        formData.permissions,
+        categoryPermissions.map((p) => p.id),
+        !allEnabled,
+      ),
     });
   };
 
@@ -233,7 +235,8 @@ export default function RolesSettings() {
 
   const categoryLabels: Record<string, string> = {
     calendar: t("web.provider.settings.pages.team/roles.catCalendar"),
-    sales: t("web.provider.settings.pages.team/roles.catSales"),
+    till: t("web.provider.settings.pages.team/roles.catTill"),
+    books: t("web.provider.settings.pages.team/roles.catBooks"),
     catalogue: t("web.provider.settings.pages.team/roles.catCatalogue"),
     team: t("web.provider.settings.pages.team/roles.catTeam"),
     settings: t("web.provider.settings.pages.team/roles.catSettings"),
@@ -300,7 +303,7 @@ export default function RolesSettings() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {roles.map((role) => {
-              const permissionCount = Object.values(role.permissions || {}).filter(Boolean).length;
+              const permissionCount = Object.values(role.permissions || {}).filter((value) => value === true).length;
               return (
                 <SectionCard key={role.id} className="p-4 sm:p-6">
                   <div className="flex items-start justify-between mb-3">
@@ -433,12 +436,23 @@ export default function RolesSettings() {
                           key={perm.id}
                           className="flex items-center justify-between p-2 bg-gray-50 rounded-lg"
                         >
-                          <Label htmlFor={perm.id} className="text-sm cursor-pointer flex-1">
+                          <div className="flex-1">
+                            <Label htmlFor={perm.id} className="text-sm cursor-pointer">
 {permName(perm.id)}
-                          </Label>
+                            </Label>
+                            {perm.id === "manage_finance" && financeLockedBySettings(formData.permissions) ? (
+                              <p className="text-xs text-gray-500">
+                                {t("web.provider.settings.pages.team/roles.financeLockedHint")}
+                              </p>
+                            ) : null}
+                          </div>
                           <Switch
                             id={perm.id}
                             checked={formData.permissions[perm.id] || false}
+                            disabled={
+                              perm.id === "manage_finance" &&
+                              financeLockedBySettings(formData.permissions)
+                            }
                             onCheckedChange={() => handlePermissionToggle(perm.id)}
                           />
                         </div>

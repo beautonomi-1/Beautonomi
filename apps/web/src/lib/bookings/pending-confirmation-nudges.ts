@@ -11,6 +11,7 @@ import {
 import { isExpiringSoonPending, resolvePendingNudgeKind } from "@/lib/bookings/lifecycle-deadlines";
 import { trackServer } from "@/lib/analytics/amplitude/server";
 import { EVENT_PENDING_REQUEST_NUDGE_SENT } from "@/lib/analytics/amplitude/types";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const PENDING_NUDGE_TEMPLATE_KEY = "provider_booking_request_reminder";
 export type { PendingNudgeKind } from "@/lib/bookings/lifecycle-deadlines";
@@ -266,7 +267,38 @@ export async function countExpiringSoonPendingForProvider(
   admin: SupabaseClient,
   providerId: string,
   locationId?: string | null,
+  onlyBookingIds?: string[] | null,
+  staffId?: string | null,
 ): Promise<number> {
+  if (onlyBookingIds && onlyBookingIds.length === 0) return 0;
+  if (onlyBookingIds && onlyBookingIds.length > 150) {
+    const rows: PendingRow[] = [];
+    for (let i = 0; i < onlyBookingIds.length; i += 150) {
+      const slice = onlyBookingIds.slice(i, i + 150);
+      let sliceQuery = admin
+        .from("bookings")
+        .select("id, created_at, scheduled_at, booking_source, recurring_series_id, status, provider_id, location_id")
+        .eq("provider_id", providerId)
+        .eq("status", "pending")
+        .eq("booking_source", "online")
+        .is("recurring_series_id", null)
+        .gt("scheduled_at", new Date().toISOString())
+        .in("id", slice)
+        .limit(slice.length);
+      if (locationId) sliceQuery = sliceQuery.or(dashboardBookingLocationOrFilter(locationId));
+      const { data } = await sliceQuery;
+      rows.push(...((data ?? []) as PendingRow[]));
+    }
+    const now = new Date();
+    const provider = await loadProviderLifecycleSettings(admin, providerId);
+    let count = 0;
+    for (const row of rows) {
+      if (!isEligiblePreSlotPendingRow(row)) continue;
+      const expireAt = await computeExpireAtForPendingBooking(admin, row, provider);
+      if (isExpiringSoonPending({ now, expireAt, withinHours: 2 })) count += 1;
+    }
+    return count;
+  }
   let query = admin
     .from("bookings")
     .select(
@@ -277,18 +309,28 @@ export async function countExpiringSoonPendingForProvider(
     .eq("booking_source", "online")
     .is("recurring_series_id", null)
     .gt("scheduled_at", new Date().toISOString())
-    .limit(100);
+    .limit(
+      onlyBookingIds && onlyBookingIds.length > 0 && onlyBookingIds.length <= 150
+        ? onlyBookingIds.length
+        : 100,
+    );
 
   if (locationId) {
-    query = query.eq("location_id", locationId);
+    query = query.or(dashboardBookingLocationOrFilter(locationId));
   }
-
+  if (staffId) query = query.eq("staff_id", staffId);
+  if (onlyBookingIds && onlyBookingIds.length <= 150) {
+    query = query.in("id", onlyBookingIds);
+  }
   const { data } = await query;
+  const allowedIds =
+    onlyBookingIds && onlyBookingIds.length > 150 ? new Set(onlyBookingIds) : null;
   const now = new Date();
   const provider = await loadProviderLifecycleSettings(admin, providerId);
   let count = 0;
 
   for (const row of (data ?? []) as PendingRow[]) {
+    if (allowedIds && !allowedIds.has(row.id)) continue;
     if (!isEligiblePreSlotPendingRow(row)) continue;
     const expireAt = await computeExpireAtForPendingBooking(admin, row, provider);
     if (isExpiringSoonPending({ now, expireAt, withinHours: 2 })) count += 1;

@@ -74,4 +74,32 @@ describe("isProviderCalendarWindowBlocked", () => {
 
     expect(result).toEqual({ blocked: true, reason: "Staff day off" });
   });
+
+  it("lets a house call pass a block that belongs to one salon branch", async () => {
+    const supabase = makeSupabaseStub({
+      providers: [{ timezone: "Africa/Johannesburg" }],
+      availability_blocks: [
+        {
+          id: "branch-block",
+          start_at: "2026-06-10T08:00:00.000Z",
+          end_at: "2026-06-10T10:00:00.000Z",
+          staff_id: null,
+          location_id: "loc-1",
+        },
+      ],
+      time_blocks: [],
+      staff_days_off: [],
+      staff_time_off: [],
+    });
+
+    const result = await isProviderCalendarWindowBlocked(supabase as never, {
+      providerId: "provider-1",
+      atHome: true,
+      staffId: "staff-1",
+      startAt: new Date("2026-06-10T08:30:00.000Z"),
+      endAt: new Date("2026-06-10T09:00:00.000Z"),
+    });
+
+    expect(result).toEqual({ blocked: false });
+  });
 });

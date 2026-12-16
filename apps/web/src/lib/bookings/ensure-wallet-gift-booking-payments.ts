@@ -1,5 +1,26 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMoney, roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function paymentCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function bookingMoneyCurrency(
+  supabase: SupabaseClient,
+  bookingId: string,
+  explicit?: string | null,
+): Promise<string> {
+  const given = paymentCurrencyCode(explicit);
+  if (given) return given;
+  try {
+    const { data } = await supabase.from("bookings").select("currency").eq("id", bookingId).maybeSingle();
+    return paymentCurrencyCode((data as { currency?: string | null } | null)?.currency) ?? LAST_RESORT_CURRENCY;
+  } catch {
+    return LAST_RESORT_CURRENCY;
+  }
+}
 
 /** A follow-up wallet or gift return that has not finished. Do not count this row as paid. */
 export const COLLECTIBLE_ROLLBACK_STILL_DUE = "Collectible return still due";
@@ -32,11 +53,26 @@ export async function ensureWalletGiftBookingPayments(
     initialStatus?: "pending" | "completed";
     /** e.g. `:remaining:ref` or `:additional:chargeId` — unique booking_payments row per follow-up leg. */
     paymentLegSuffix?: string;
+    currency?: string | null;
   },
 ): Promise<void> {
   const { bookingId, tenantId, paymentLegSuffix = "" } = input;
-  const walletAmount = roundCurrency(Math.max(0, Number(input.walletAmount) || 0));
-  const giftCardAmount = roundCurrency(Math.max(0, Number(input.giftCardAmount) || 0));
+  let currency = paymentCurrencyCode(input.currency);
+  if (!currency) {
+    try {
+      const { data } = await admin
+        .from("bookings")
+        .select("currency")
+        .eq("id", bookingId)
+        .maybeSingle();
+      currency = paymentCurrencyCode((data as { currency?: string | null } | null)?.currency);
+    } catch {
+      currency = null;
+    }
+  }
+  currency = currency ?? LAST_RESORT_CURRENCY;
+  const walletAmount = roundCurrency(Math.max(0, Number(input.walletAmount) || 0), currency);
+  const giftCardAmount = roundCurrency(Math.max(0, Number(input.giftCardAmount) || 0), currency);
   const initialStatus = input.initialStatus ?? "completed";
 
   const insertOne = async (kind: "wallet" | "gift_card", amount: number) => {
@@ -58,6 +94,7 @@ export async function ensureWalletGiftBookingPayments(
       payment_provider: kind,
       payment_provider_id: paymentProviderId,
       status: initialStatus,
+      currency,
       notes: `${kind} applied at checkout`,
       payment_provider_data: { source: "ensure_wallet_gift_booking_payments" },
     };
@@ -78,11 +115,12 @@ export async function sumAdditionalChargeTenderLegs(
   supabase: SupabaseClient,
   bookingId: string,
   chargeId: string,
+  currency?: string | null,
 ): Promise<{ wallet: number; gift: number }> {
   const suffix = `:additional:${chargeId}`;
   const { data, error } = await supabase
     .from("booking_payments")
-    .select("amount, payment_provider, payment_provider_id")
+    .select("amount, currency, payment_provider, payment_provider_id")
     .eq("booking_id", bookingId)
     .in("payment_provider", ["wallet", "gift_card"])
     .in("status", ["pending", "completed", "partially_refunded"]);
@@ -91,6 +129,7 @@ export async function sumAdditionalChargeTenderLegs(
       `Failed to read additional-charge tender for ${chargeId}: ${error.message}`,
     );
   }
+  const money = await bookingMoneyCurrency(supabase, bookingId, currency);
   let wallet = 0;
   let gift = 0;
   for (const row of data ?? []) {
@@ -98,12 +137,12 @@ export async function sumAdditionalChargeTenderLegs(
     if (!providerId.endsWith(suffix)) continue;
     const amount = Math.max(0, Number((row as { amount?: number | null }).amount ?? 0));
     const provider = String((row as { payment_provider?: string | null }).payment_provider ?? "");
-    if (provider === "gift_card") gift = addMoney(gift, amount);
-    else wallet = addMoney(wallet, amount);
+    if (provider === "gift_card") gift = addMoney(gift, amount, money);
+    else wallet = addMoney(wallet, amount, money);
   }
   return {
-    wallet: roundCurrency(wallet),
-    gift: roundCurrency(gift),
+    wallet: roundCurrency(wallet, money),
+    gift: roundCurrency(gift, money),
   };
 }
 
@@ -111,10 +150,11 @@ export async function sumAdditionalChargeTenderLegs(
 export async function sumPendingWalletGiftBookingPayments(
   supabase: SupabaseClient,
   bookingId: string,
+  currency?: string | null,
 ): Promise<number> {
   const { data, error } = await supabase
     .from("booking_payments")
-    .select("amount")
+    .select("amount, currency")
     .eq("booking_id", bookingId)
     .eq("status", "pending")
     .in("payment_provider", ["wallet", "gift_card"]);
@@ -123,11 +163,12 @@ export async function sumPendingWalletGiftBookingPayments(
       `Failed to read pending wallet or gift payments for booking ${bookingId}: ${error.message}`,
     );
   }
+  const money = await bookingMoneyCurrency(supabase, bookingId, currency);
   const sum = (data ?? []).reduce(
-    (total, row) => addMoney(total, Number((row as { amount?: number | null }).amount ?? 0)),
+    (total, row) => addMoney(total, Number((row as { amount?: number | null }).amount ?? 0), money),
     0,
   );
-  return roundCurrency(Math.max(0, sum));
+  return roundCurrency(Math.max(0, sum), money);
 }
 
 /** Pending wallet and gift totals for many bookings. A read error throws so a charge is not sent without this hold. */
@@ -141,7 +182,7 @@ export async function sumPendingWalletGiftByBookingIds(
     const chunk = ids.slice(i, i + 100);
     const { data, error } = await supabase
       .from("booking_payments")
-      .select("booking_id, amount")
+      .select("booking_id, amount, currency")
       .in("booking_id", chunk)
       .eq("status", "pending")
       .in("payment_provider", ["wallet", "gift_card"]);
@@ -152,11 +193,16 @@ export async function sumPendingWalletGiftByBookingIds(
       const bookingId = String((row as { booking_id?: string }).booking_id ?? "");
       if (!bookingId) continue;
       const amount = Math.max(0, Number((row as { amount?: number | null }).amount ?? 0));
-      totals.set(bookingId, addMoney(totals.get(bookingId) ?? 0, amount));
+      const money = await bookingMoneyCurrency(
+        supabase,
+        bookingId,
+        (row as { currency?: string | null }).currency,
+      );
+      totals.set(bookingId, addMoney(totals.get(bookingId) ?? 0, amount, money));
     }
   }
   for (const [bookingId, sum] of totals) {
-    totals.set(bookingId, roundCurrency(sum));
+    totals.set(bookingId, roundCurrency(sum, await bookingMoneyCurrency(supabase, bookingId)));
   }
   return totals;
 }

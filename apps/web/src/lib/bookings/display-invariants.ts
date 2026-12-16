@@ -47,6 +47,7 @@ export type BookingOutstandingInputs = {
    * hide that deposit.
    */
   pendingWalletGiftAmount?: number;
+  currency?: string | null;
 };
 
 /**
@@ -131,10 +132,14 @@ export function warnIfReceiptTotalDriftsDevOnly(label: string, receipt: ReceiptI
 }
 
 /** What is left to collect on an additional charge after wallet and gift legs already stored for it. */
-export function additionalChargeAmountStillDue(chargeAmount: number, heldWalletAndGift: number): number {
+export function additionalChargeAmountStillDue(
+  chargeAmount: number,
+  heldWalletAndGift: number,
+  currency?: string | null,
+): number {
   const charge = Math.max(0, Number(chargeAmount) || 0);
   const held = Math.max(0, Number(heldWalletAndGift) || 0);
-  return Math.max(0, subtractMoney(charge, held));
+  return Math.max(0, subtractMoney(charge, held, currency ?? undefined));
 }
 
 export function computeBookingOutstandingDisplay(input: BookingOutstandingInputs): number {
@@ -163,10 +168,11 @@ export function computeBookingOutstandingDisplay(input: BookingOutstandingInputs
    * showing phantom outstanding. We pick the LARGER of the two coverage
    * estimates — never their sum — so we never double-subtract.
    */
-  const effectivePaid = Math.max(0, subtractMoney(Number(totalPaid), Number(totalRefunded)));
-  const walletGiftCoverage = Math.max(0, addMoney(Number(walletAmount), Number(giftCardAmount)));
+  const currency = input.currency ?? undefined;
+  const effectivePaid = Math.max(0, subtractMoney(Number(totalPaid), Number(totalRefunded), currency));
+  const walletGiftCoverage = Math.max(0, addMoney(Number(walletAmount), Number(giftCardAmount), currency));
   const pendingWalletGift = Math.max(0, Number(input.pendingWalletGiftAmount ?? 0));
-  const coverage = Math.max(addMoney(effectivePaid, pendingWalletGift), walletGiftCoverage);
-  const raw = subtractMoney(addMoney(Number(totalAmount), Number(unpaidAdditionalCharges)), coverage);
+  const coverage = Math.max(addMoney(effectivePaid, pendingWalletGift, currency), walletGiftCoverage);
+  const raw = subtractMoney(addMoney(Number(totalAmount), Number(unpaidAdditionalCharges), currency), coverage, currency);
   return Math.max(0, raw);
 }

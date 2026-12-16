@@ -6,13 +6,14 @@ import { resolveTenantIdFromServerHeaders } from "@/lib/tenant/resolve-tenant-fr
 import { resolveActiveBadge } from "@/lib/provider/active-badge";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
-import type { PublicProfilePromotion, PublicProviderDetail } from "@/types/beautonomi";
+import type { PublicProviderDetail } from "@/types/beautonomi";
 import {
   isProviderPubliclyVisible,
   type ProviderVisibilityRow,
 } from "@/lib/providers/public-provider-visibility";
 import { redactProviderDetailForTier } from "@/lib/providers/provider-disclosure";
 import { buildPublicPolicyView } from "@/lib/bookings/public-policy-view";
+import { mapPublicProfilePromotions } from "@/lib/promotions/public-profile-promotions";
 
 function isUnmappedPreviewOrDevHost(host: string): boolean {
   const h = host.toLowerCase();
@@ -40,30 +41,6 @@ async function resolvePublicProfileTenantId(): Promise<string> {
     if (data?.id) return data.id as string;
     throw error;
   }
-}
-
-function mapPublicProfilePromotions(rows: unknown, currency: string): PublicProfilePromotion[] {
-  if (!Array.isArray(rows)) return [];
-  const now = Date.now();
-  const out: PublicProfilePromotion[] = [];
-  for (const raw of rows) {
-    const r = raw as Record<string, unknown>;
-    if (!r?.code || typeof r.code !== "string") continue;
-    const vf = r.valid_from ? new Date(String(r.valid_from)).getTime() : 0;
-    const vu = r.valid_until ? new Date(String(r.valid_until)).getTime() : Number.POSITIVE_INFINITY;
-    if (now < vf || now > vu) continue;
-    const type = String(r.type || "");
-    const val = Number(r.value ?? 0);
-    const savings =
-      type === "percentage"
-        ? `${Math.min(100, Math.max(0, Number.isFinite(val) ? val : 0))}% off`
-        : `${currency} ${Number.isFinite(val) ? val.toFixed(0) : "0"} off`;
-    const title = typeof r.name === "string" && r.name.trim() ? r.name.trim() : r.code;
-    const desc = typeof r.description === "string" && r.description.trim() ? r.description.trim() : null;
-    out.push({ code: r.code.toUpperCase(), title, description: desc, savings_label: savings });
-    if (out.length >= 6) break;
-  }
-  return out;
 }
 
 /**
@@ -282,7 +259,7 @@ export const getPublicProviderDetail = cache(
 
       const { data: promotionRows } = await supabase
         .from("promotions")
-        .select("code, type, value, description, name, is_active, valid_from, valid_until")
+        .select("code, type, value, description, name, is_active, valid_from, valid_until, usage_limit, usage_count")
         .eq("provider_id", providerData.id)
         .eq("is_active", true)
         .eq("public_on_profile", true)

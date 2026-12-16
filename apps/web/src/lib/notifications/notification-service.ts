@@ -1458,16 +1458,19 @@ export async function notifyPaymentPending(
   bookingId: string,
   amount: number,
   paymentMethod: string,
-  channels?: TemplateDispatchChannel[]
+  channels?: TemplateDispatchChannel[],
+  options?: { skipInApp?: boolean },
 ) {
   const booking = await getBookingDetails(bookingId);
   if (!booking) return { success: false, error: "Booking not found" };
 
   const appBase = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
   const payment_link = `${appBase}/bookings/${bookingId}/pay`;
+  const storedTotal = Number(booking.total_amount);
+  const shownAmount = Number.isFinite(storedTotal) && storedTotal > 0 ? storedTotal : amount;
 
   const variables = {
-    amount: fmt(amount, bookingCurrency(booking)),
+    amount: fmt(shownAmount, bookingCurrency(booking)),
     booking_number: booking.booking_number || bookingId,
     payment_method: paymentMethod,
     booking_id: bookingId,
@@ -1479,7 +1482,7 @@ export async function notifyPaymentPending(
     [booking.customer_id],
     withTenantVariable(booking.tenant_id, variables),
     channels,
-    { appType: "customer" }
+    { appType: "customer", skipInApp: options?.skipInApp }
   );
 }
 

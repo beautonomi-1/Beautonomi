@@ -10,6 +10,8 @@ import {
   userHasProviderAccessAdmin,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
+import { holdRequiredRoomsForBookings } from "@/lib/provider-waiting-room/seat-waiting-client";
 
 function normalizeGroupBookingId(rawId: string): string {
   return rawId.startsWith("group:") ? rawId.slice("group:".length) : rawId;
@@ -58,6 +60,14 @@ export async function POST(
     ) {
       return forbiddenResponse("You do not have access to this group booking");
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      group.provider_id,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Fetch the participant first to guard against double check-in rewriting
     // an already-recorded timestamp (idempotent: return existing state if
@@ -99,6 +109,23 @@ export async function POST(
     }
 
     const now = new Date().toISOString();
+    const bookingIdsToSeat = new Set<string>();
+    if (existing.booking_id) bookingIdsToSeat.add(String(existing.booking_id));
+    if (groupNotStarted) {
+      const { data: childrenToStart, error: childrenError } = await admin
+        .from("bookings")
+        .select("id")
+        .eq("group_booking_id", id)
+        .eq("provider_id", group.provider_id)
+        .in("status", ["confirmed", "waiting", "checked_in"]);
+      if (childrenError) throw childrenError;
+      for (const child of (childrenToStart ?? []) as Array<{ id: string }>) {
+        bookingIdsToSeat.add(child.id);
+      }
+    }
+    const roomHold = await holdRequiredRoomsForBookings(admin, [...bookingIdsToSeat]);
+    if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+
     // The first check-in starts the group session.
     if (groupNotStarted) {
       await admin

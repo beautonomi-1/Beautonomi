@@ -219,7 +219,8 @@ export function TeamPermissionsMatrixPage() {
         <span className="font-medium text-gray-800">Superadmin</span> always has full
         access and cannot be unassigned. A section with no roles selected becomes{" "}
         <span className="font-medium">superadmin-only</span>. Cells outlined in amber differ
-        from the built-in defaults.
+        from the built-in defaults. Security &amp; Compliance also requires the GRC hub and a
+        GRC role that includes overview; the checkbox alone does not open that hub.
       </div>
       <AdminPanel className="overflow-x-auto">
         <AdminDataTable>

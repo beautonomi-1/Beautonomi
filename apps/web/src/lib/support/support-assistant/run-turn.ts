@@ -10,6 +10,8 @@ import { searchPublicKnowledgeForAssistant, SUPPORT_CANCELLATION_WALLET_FACTS } 
 import { handoffSupportTicketToHuman } from "./handoff";
 import { SUPPORT_ASSISTANT_AGENT_KEY } from "./availability";
 import { tryAutoLinkSupportContextForAssistant } from "./context-link";
+import { clarifyingQuestionForMissingSupportContext } from "./missing-linkable-context";
+import { recordAgentRuntimeOutcome } from "@/lib/agents/actions/agent-eval-outcomes";
 import { shouldEscalateAssistantForMessageLocale } from "./locale-escalation";
 import { resolveReplyLocale, resolveUserPreferredLanguage } from "@/lib/agents/locale";
 import { precheckSupportAssistantTurn } from "./turn-precheck";
@@ -117,6 +119,13 @@ export async function runSupportAssistantTurn(params: {
     support_context_id: ticket.support_context_id as string | null,
   });
 
+  const missingContext = clarifyingQuestionForMissingSupportContext({
+    category: ticket.category as string | null,
+    supportContextId: ticket.support_context_id as string | null,
+    recentRecordCount: recentRecords.length,
+    userText: params.userText,
+  });
+
   const heuristic = classifySupportTicketHeuristically({
     subject: String(ticket.subject ?? ""),
     description: `${String(ticket.description ?? "")}\n${params.userText}`,
@@ -137,6 +146,13 @@ export async function runSupportAssistantTurn(params: {
     shadow_mode: false,
     correlation_id: params.ticketId,
   });
+
+  if (missingContext) {
+    const saved = await saveAssistantReply(params.admin, params.ticketId, missingContext);
+    await completeSupportAssistantRun(params.admin, runId, def?.active_version ?? "1", saved.ok);
+    if (!saved.ok) return { ok: false, code: "INSERT_FAILED", message: "Failed to save assistant reply" };
+    return { ok: true, assistantMessage: saved.row, handoff: false };
+  }
 
   const system = `You are Beautonomi's support assistant on an existing ticket thread. Be concise, accurate, and never promise refunds, cancellations, payouts, or account deletion — offer to connect a human instead. Use verified facts and public help articles only. Never cite internal-only content.`;
 
@@ -178,7 +194,10 @@ export async function runSupportAssistantTurn(params: {
     });
 
     if (!llm.configured || llm.success !== true) {
-      await params.admin.from("agent_runs").update({ status: "retryable_failure" }).eq("id", runId);
+      await params.admin
+        .from("agent_runs")
+        .update({ status: "retryable_failure", ended_at: new Date().toISOString(), error_class: "llm_unavailable" })
+        .eq("id", runId);
       await handoffSupportTicketToHuman({
         admin: params.admin,
         ticketId: params.ticketId,
@@ -211,7 +230,10 @@ export async function runSupportAssistantTurn(params: {
     }
   } catch (err) {
     console.error("Support assistant LLM error:", err);
-    await params.admin.from("agent_runs").update({ status: "retryable_failure" }).eq("id", runId);
+    await params.admin
+      .from("agent_runs")
+      .update({ status: "retryable_failure", ended_at: new Date().toISOString(), error_class: "llm_error" })
+      .eq("id", runId);
     await handoffSupportTicketToHuman({
       admin: params.admin,
       ticketId: params.ticketId,
@@ -241,7 +263,10 @@ export async function runSupportAssistantTurn(params: {
     .single();
 
   if (insertErr) {
-    await params.admin.from("agent_runs").update({ status: "retryable_failure" }).eq("id", runId);
+    await params.admin
+      .from("agent_runs")
+      .update({ status: "retryable_failure", ended_at: new Date().toISOString(), error_class: "insert_failed" })
+      .eq("id", runId);
     return { ok: false, code: "INSERT_FAILED", message: "Failed to save assistant reply" };
   }
 
@@ -254,7 +279,7 @@ export async function runSupportAssistantTurn(params: {
     })
     .eq("id", params.ticketId);
 
-  await params.admin.from("agent_runs").update({ status: "succeeded" }).eq("id", runId);
+  await completeSupportAssistantRun(params.admin, runId, def?.active_version ?? "1", true);
 
   if (needsHuman) {
     await handoffSupportTicketToHuman({
@@ -267,4 +292,58 @@ export async function runSupportAssistantTurn(params: {
   }
 
   return { ok: true, assistantMessage: assistantRow, handoff: false };
+}
+
+async function saveAssistantReply(
+  admin: SupabaseClient,
+  ticketId: string,
+  message: string,
+): Promise<{ ok: true; row: Record<string, unknown> } | { ok: false }> {
+  const now = new Date().toISOString();
+  const { data: assistantRow, error: insertErr } = await admin
+    .from("support_ticket_messages")
+    .insert({
+      ticket_id: ticketId,
+      user_id: null,
+      message: message.slice(0, 10000),
+      is_internal: false,
+      author_kind: "assistant",
+    })
+    .select()
+    .single();
+  if (insertErr || !assistantRow) return { ok: false };
+  await admin
+    .from("support_tickets")
+    .update({
+      last_message_at: assistantRow.created_at ?? now,
+      last_message_from: "assistant",
+      updated_at: now,
+    })
+    .eq("id", ticketId);
+  return { ok: true, row: assistantRow as Record<string, unknown> };
+}
+
+/** Console treats `completed` as success. `agent_runs.status` has no CHECK, so `succeeded` was invisible as a success. */
+async function completeSupportAssistantRun(
+  admin: SupabaseClient,
+  runId: string,
+  agentVersion: string,
+  passed: boolean,
+): Promise<void> {
+  await admin
+    .from("agent_runs")
+    .update({
+      status: passed ? "completed" : "retryable_failure",
+      ended_at: new Date().toISOString(),
+      error_class: passed ? null : "insert_failed",
+    })
+    .eq("id", runId);
+  await recordAgentRuntimeOutcome({
+    agentKey: "support-assistant",
+    agentVersion,
+    metric: "run_terminal_status",
+    value: passed ? 1 : 0,
+    passed,
+    promptVersion: "support-assistant",
+  });
 }

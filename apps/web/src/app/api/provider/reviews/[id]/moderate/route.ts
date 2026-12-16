@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { z } from "zod";
@@ -24,7 +24,7 @@ export async function POST(
       return permissionCheck.response!;
     }
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id: reviewId } = await params;
     const body = await request.json();
 
@@ -77,6 +77,7 @@ export async function POST(
       .from("reviews")
       .update(updateData)
       .eq("id", reviewId)
+      .eq("provider_id", review.provider_id)
       .select()
       .single();
 

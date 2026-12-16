@@ -1,6 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 import { calendarDayInTimezone } from "./period-bounds";
 import { addMoney, roundCurrency, subtractMoney, sumMoney } from "@beautonomi/utils";
+
+function earningsCurrency(currency?: string | null): string | undefined {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : undefined;
+}
 
 export type StaffEarningsSummary = {
   commission: number;
@@ -123,10 +129,15 @@ export type StaffEarningsLineLite = {
   metadata?: Record<string, unknown> | null;
   booking_id?: string | null;
   rate_source?: string | null;
+  pay_run_id?: string | null;
 };
 
 /** Pure: bucket lines into commission / tips / adjustments. Reversals and manual adjustments are adjustments. */
-export function summarizeStaffEarningsLines(lines: StaffEarningsLineLite[]): StaffEarningsSummary {
+export function summarizeStaffEarningsLines(
+  lines: StaffEarningsLineLite[],
+  currency?: string | null,
+): StaffEarningsSummary {
+  const code = earningsCurrency(currency);
   let commission = 0;
   let tips = 0;
   let cancellationFeeShare = 0;
@@ -137,36 +148,41 @@ export function summarizeStaffEarningsLines(lines: StaffEarningsLineLite[]): Sta
     const amount = Number(row.amount ?? 0);
     const kind = row.kind;
     if (kind === "cancellation_fee_share") {
-      cancellationFeeShare = addMoney(cancellationFeeShare, amount);
+      cancellationFeeShare = addMoney(cancellationFeeShare, amount, code);
     } else if (kind === "commission") {
       // Refund clawbacks post negative lines of the original kind — they are
       // surfaced as adjustments so My earnings can show the reason.
-      if (amount < 0) adjCommission = addMoney(adjCommission, amount);
-      else commission = addMoney(commission, amount);
+      if (amount < 0) adjCommission = addMoney(adjCommission, amount, code);
+      else commission = addMoney(commission, amount, code);
     } else if (kind === "tip") {
-      if (amount < 0) adjTips = addMoney(adjTips, amount);
-      else tips = addMoney(tips, amount);
+      if (amount < 0) adjTips = addMoney(adjTips, amount, code);
+      else tips = addMoney(tips, amount, code);
     } else if (kind === "product_commission") {
       // The pay run adds product commission from the calculator. A positive line
       // is only there so a refund can claw it back. A negative line is that clawback.
-      if (amount < 0) adjCommission = addMoney(adjCommission, amount);
+      if (amount < 0) adjCommission = addMoney(adjCommission, amount, code);
     } else if (kind === "reversal") {
       const reversed = String((row.metadata as { reversed_kind?: string } | null)?.reversed_kind ?? "commission");
-      if (reversed === "tip") adjTips = addMoney(adjTips, amount);
-      else adjCommission = addMoney(adjCommission, amount);
+      if (reversed === "tip") adjTips = addMoney(adjTips, amount, code);
+      else adjCommission = addMoney(adjCommission, amount, code);
     } else {
-      adjCommission = addMoney(adjCommission, amount);
+      adjCommission = addMoney(adjCommission, amount, code);
     }
   }
 
-  const adjustments = addMoney(adjCommission, adjTips);
+  const adjustments = addMoney(adjCommission, adjTips, code);
   return {
-    commission: roundCurrency(commission),
-    tips: roundCurrency(tips),
-    adjustments: roundCurrency(adjustments),
-    cancellationFeeShare: roundCurrency(cancellationFeeShare),
-    total: sumMoney(commission, tips, adjustments, cancellationFeeShare),
-    adjustment_breakdown: { commission: roundCurrency(adjCommission), tips: roundCurrency(adjTips) },
+    commission: roundCurrency(commission, code),
+    tips: roundCurrency(tips, code),
+    adjustments: roundCurrency(adjustments, code),
+    cancellationFeeShare: roundCurrency(cancellationFeeShare, code),
+    total: code
+      ? sumMoney(code, commission, tips, adjustments, cancellationFeeShare)
+      : sumMoney(commission, tips, adjustments, cancellationFeeShare),
+    adjustment_breakdown: {
+      commission: roundCurrency(adjCommission, code),
+      tips: roundCurrency(adjTips, code),
+    },
   };
 }
 
@@ -178,13 +194,15 @@ export function summarizeStaffEarningsLines(lines: StaffEarningsLineLite[]): Sta
 export function positiveServiceCommissionForBookings(
   lines: readonly StaffEarningsLineLite[],
   bookingIds: ReadonlySet<string>,
+  currency?: string | null,
 ): number {
+  const code = earningsCurrency(currency);
   let total = 0;
   for (const line of lines) {
     const bookingId = line.booking_id ?? "";
     if (!bookingId || !bookingIds.has(bookingId)) continue;
     if (line.kind !== "commission" || Number(line.amount) <= 0) continue;
-    total = addMoney(total, Number(line.amount));
+    total = addMoney(total, Number(line.amount), code);
   }
   return total;
 }
@@ -193,14 +211,16 @@ export function serviceCommissionByBooking(
   lines: readonly StaffEarningsLineLite[],
   bookingIds: ReadonlySet<string>,
   sign: "positive" | "negative",
+  currency?: string | null,
 ): Record<string, number> {
+  const code = earningsCurrency(currency);
   const out: Record<string, number> = {};
   for (const line of lines) {
     const bookingId = line.booking_id ?? "";
     if (!bookingId || !bookingIds.has(bookingId) || line.kind !== "commission") continue;
     const amount = Number(line.amount);
     if (sign === "positive" ? amount <= 0 : amount >= 0) continue;
-    out[bookingId] = addMoney(out[bookingId] ?? 0, amount);
+    out[bookingId] = addMoney(out[bookingId] ?? 0, amount, code);
   }
   return out;
 }
@@ -208,13 +228,15 @@ export function serviceCommissionByBooking(
 export function samePeriodServiceClawback(
   lines: StaffEarningsLineLite[],
   bookingIds: ReadonlySet<string>,
+  currency?: string | null,
 ): number {
+  const code = earningsCurrency(currency);
   let total = 0;
   for (const line of lines) {
     const bookingId = line.booking_id ?? "";
     if (!bookingId || !bookingIds.has(bookingId)) continue;
     if (Number(line.amount) >= 0 || line.kind !== "commission") continue;
-    total = addMoney(total, Number(line.amount));
+    total = addMoney(total, Number(line.amount), code);
   }
   return total;
 }
@@ -243,35 +265,52 @@ export async function sumStaffEarningsLines(
     omitCommissionClawbackBookingIds?: readonly string[];
     keepServiceClawbacks?: boolean;
     adjustedBookingIds?: readonly string[];
+    /** Skip lines already attached to a paycheck, so the next run does not pay them again. */
+    unassignedOnly?: boolean;
+    currency?: string | null;
   },
 ): Promise<StaffEarningsSummary> {
-  const { data, error } = await supabase
-    .from("staff_earnings_lines")
-    .select("kind, amount, metadata, booking_id")
-    .eq("staff_id", staffId)
-    .gte("created_at", fromDate.toISOString())
-    .lte("created_at", toDate.toISOString());
-
-  if (error) throw error;
-  const raw = (data ?? []) as StaffEarningsLineLite[];
+  const raw = await fetchAllPaged<StaffEarningsLineLite>(async (from, to) => {
+    let page = supabase
+      .from("staff_earnings_lines")
+      .select("id, kind, amount, metadata, booking_id")
+      .eq("staff_id", staffId)
+      .gte("created_at", fromDate.toISOString())
+      .lte("created_at", toDate.toISOString())
+      .order("id", { ascending: true });
+    if (options?.unassignedOnly) page = page.is("pay_run_id", null);
+    const { data, error } = await page.range(from, to);
+    return { data, error };
+  });
   const nettedBookings = new Set(options?.omitCommissionClawbackBookingIds ?? []);
   const lines = withoutCommissionRefundClawbacks(raw, nettedBookings, {
     keepServiceClawbacks: options?.keepServiceClawbacks,
   });
   const adjustedBookings = new Set(options?.adjustedBookingIds ?? []);
+  const lineCurrency = options?.currency;
   const summary: StaffEarningsSummary = {
-    ...summarizeStaffEarningsLines(lines),
-    samePeriodServiceClawback: samePeriodServiceClawback(raw, nettedBookings),
+    ...summarizeStaffEarningsLines(lines, lineCurrency),
+    samePeriodServiceClawback: samePeriodServiceClawback(raw, nettedBookings, lineCurrency),
   };
   if (adjustedBookings.size > 0) {
     const nettedAdjusted = new Set([...nettedBookings].filter((id) => adjustedBookings.has(id)));
     summary.positiveCommissionOnAdjustedBookings = positiveServiceCommissionForBookings(
       raw,
       adjustedBookings,
+      lineCurrency,
     );
-    summary.samePeriodServiceClawbackOnAdjustedBookings = samePeriodServiceClawback(raw, nettedAdjusted);
-    summary.positiveCommissionByBooking = serviceCommissionByBooking(raw, adjustedBookings, "positive");
-    summary.serviceClawbackByBooking = serviceCommissionByBooking(raw, nettedAdjusted, "negative");
+    summary.samePeriodServiceClawbackOnAdjustedBookings = samePeriodServiceClawback(
+      raw,
+      nettedAdjusted,
+      lineCurrency,
+    );
+    summary.positiveCommissionByBooking = serviceCommissionByBooking(
+      raw,
+      adjustedBookings,
+      "positive",
+      lineCurrency,
+    );
+    summary.serviceClawbackByBooking = serviceCommissionByBooking(raw, nettedAdjusted, "negative", lineCurrency);
   }
   return summary;
 }
@@ -281,26 +320,44 @@ export type PayRunPeriod = {
   status: string; // draft | approved | paid
   pay_period_start: string; // YYYY-MM-DD
   pay_period_end: string; // YYYY-MM-DD
+  approved_at?: string | null;
 };
 
 export type LineSettlementState = "pending" | "approved" | "paid";
 
-/** Pure: a line is settled by the pay run whose period contains its created_at date. */
+function createdAfter(left: string, right: string): boolean {
+  const a = new Date(left).getTime();
+  const b = new Date(right).getTime();
+  return Number.isFinite(a) && Number.isFinite(b) && a > b;
+}
+
+function statusOfRun(status: string): LineSettlementState {
+  if (status === "paid") return "paid";
+  if (status === "approved") return "approved";
+  return "pending";
+}
+
+/** A line attached to a paycheck uses that paycheck. An unattached line uses a paycheck only when its date is inside the period and it existed before that paycheck was approved. */
 export function classifyLineSettlement(
-  line: Pick<StaffEarningsLineLite, "created_at">,
+  line: Pick<StaffEarningsLineLite, "created_at" | "pay_run_id">,
   payRuns: PayRunPeriod[],
   timezone?: string | null,
 ): LineSettlementState {
+  if (line.pay_run_id) {
+    const attached = payRuns.find((pr) => pr.id === line.pay_run_id);
+    return attached ? statusOfRun(attached.status) : "pending";
+  }
   if (!line.created_at) return "pending";
   const day = timezone
     ? calendarDayInTimezone(line.created_at, timezone)
     : line.created_at.slice(0, 10);
   let state: LineSettlementState = "pending";
   for (const pr of payRuns) {
-    if (day >= pr.pay_period_start && day <= pr.pay_period_end) {
-      if (pr.status === "paid") return "paid";
-      if (pr.status === "approved") state = "approved";
-    }
+    if (day < pr.pay_period_start || day > pr.pay_period_end) continue;
+    if (pr.approved_at && createdAfter(line.created_at, pr.approved_at)) continue;
+    const next = statusOfRun(pr.status);
+    if (next === "paid") return "paid";
+    if (next === "approved") state = "approved";
   }
   return state;
 }
@@ -309,15 +366,16 @@ export function splitStaffEarningsLinesBySettlement(
   lines: StaffEarningsLineLite[],
   payRuns: PayRunPeriod[],
   timezone?: string | null,
+  currency?: string | null,
 ): Record<LineSettlementState, StaffEarningsSummary> {
   const buckets: Record<LineSettlementState, StaffEarningsLineLite[]> = { pending: [], approved: [], paid: [] };
   for (const line of lines) {
     buckets[classifyLineSettlement(line, payRuns, timezone)].push(line);
   }
   return {
-    pending: summarizeStaffEarningsLines(buckets.pending),
-    approved: summarizeStaffEarningsLines(buckets.approved),
-    paid: summarizeStaffEarningsLines(buckets.paid),
+    pending: summarizeStaffEarningsLines(buckets.pending, currency),
+    approved: summarizeStaffEarningsLines(buckets.approved, currency),
+    paid: summarizeStaffEarningsLines(buckets.paid, currency),
   };
 }
 

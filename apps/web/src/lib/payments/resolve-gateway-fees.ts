@@ -65,8 +65,7 @@ export function resolveFlutterwaveGatewayFees(params: {
   feeMinor: number;
   currency: string;
 }): ResolvedGatewayFees {
-  const feesMajor =
-    roundCurrency(convertFromSmallestUnit(Math.max(0, params.feeMinor), params.currency));
+  const feesMajor = roundCurrency(fromMinorUnits(Math.max(0, params.feeMinor), params.currency), params.currency);
   if (feesMajor > 0) {
     return { feesMajor, feeSource: "flutterwave" };
   }
@@ -127,27 +126,29 @@ export async function resolveOnlineChargeFees(
     channel?: string | null;
   },
 ) {
-  const amountInCurrency = convertFromSmallestUnit(params.amountSmallest || 0, params.currency);
   if (paymentProvider === "flutterwave") {
+    const amountInCurrency = fromMinorUnits(params.amountSmallest || 0, params.currency);
     const feeMinor = Number(params.feesSmallest ?? 0);
     const resolved = resolveFlutterwaveGatewayFees({ feeMinor, currency: params.currency });
     return {
       amountInCurrency,
       feesInCurrency: resolved.feesMajor,
       feeSource: resolved.feeSource,
-      netAmount: subtractMoney(amountInCurrency, resolved.feesMajor),
+      netAmount: subtractMoney(amountInCurrency, resolved.feesMajor, params.currency),
     };
   }
   if (paymentProvider === "stripe") {
+    const amountInCurrency = fromMinorUnits(params.amountSmallest || 0, params.currency);
     const feeMinor = Number(params.feesSmallest ?? 0);
     const resolved = resolveStripeGatewayFees({ feeMinor, currency: params.currency });
     return {
       amountInCurrency,
       feesInCurrency: resolved.feesMajor,
       feeSource: resolved.feeSource,
-      netAmount: subtractMoney(amountInCurrency, resolved.feesMajor),
+      netAmount: subtractMoney(amountInCurrency, resolved.feesMajor, params.currency),
     };
   }
+  const amountInCurrency = convertFromSmallestUnit(params.amountSmallest || 0, params.currency);
   const feesInCurrencyRaw = convertFromSmallestUnit(params.feesSmallest || 0, params.currency);
   const resolved = await resolvePaystackGatewayFees(supabase, {
     feesSmallestOrMajor: feesInCurrencyRaw,
@@ -160,6 +161,6 @@ export async function resolveOnlineChargeFees(
     amountInCurrency,
     feesInCurrency: resolved.feesMajor,
     feeSource: resolved.feeSource,
-    netAmount: subtractMoney(amountInCurrency, resolved.feesMajor),
+    netAmount: subtractMoney(amountInCurrency, resolved.feesMajor, params.currency),
   };
 }

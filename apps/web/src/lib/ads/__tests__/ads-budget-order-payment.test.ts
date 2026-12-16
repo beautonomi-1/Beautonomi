@@ -131,6 +131,7 @@ describe("recordAdsBudgetOrderPayment", () => {
     expect(campaign.funded_at).toBeTruthy();
     expect(campaign.paid_order_id).toBe("order-1");
     expect(db.inserts.payment_transactions).toHaveLength(1);
+    expect(db.inserts.payment_transactions?.[0]?.currency).toBe("ZAR");
     const finance = db.inserts.finance_transactions ?? [];
     expect(finance).toHaveLength(1);
     expect(finance[0].transaction_type).toBe("provider_ads_payment");

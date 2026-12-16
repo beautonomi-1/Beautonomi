@@ -114,6 +114,61 @@ describe("csrfCheck", () => {
     }
   });
 
+  it("returns 503 for cookie session mutations in production when secret is missing", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    delete process.env.CSRF_SECRET;
+    delete process.env.CRON_SECRET;
+    vi.resetModules();
+    const { csrfCheck } = await import("@/lib/csrf");
+    const request = withSessionCookie(
+      new NextRequest("http://localhost/api/me/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const result = csrfCheck(request);
+    expect(result?.status).toBe(503);
+    const body = await result!.json();
+    expect(body.code).toBe("CSRF_MISCONFIGURED");
+    process.env.NODE_ENV = prevEnv;
+    process.env.CSRF_SECRET = "test-csrf-secret-for-unit-tests";
+  });
+
+  it("still exempts Bearer mutations in production without secret", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    delete process.env.CSRF_SECRET;
+    delete process.env.CRON_SECRET;
+    vi.resetModules();
+    const { csrfCheck } = await import("@/lib/csrf");
+    const request = withSessionCookie(
+      new NextRequest("http://localhost/api/me/profile", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer mobile-token",
+          "Content-Type": "application/json",
+        },
+      }),
+    );
+    expect(csrfCheck(request)).toBeNull();
+    process.env.NODE_ENV = prevEnv;
+    process.env.CSRF_SECRET = "test-csrf-secret-for-unit-tests";
+  });
+
+  it("still allows cookie-less mutations in development without secret", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    delete process.env.CSRF_SECRET;
+    delete process.env.CRON_SECRET;
+    vi.resetModules();
+    const { csrfCheck } = await import("@/lib/csrf");
+    const request = new NextRequest("http://localhost/api/public/waitlist", { method: "POST" });
+    expect(csrfCheck(request)).toBeNull();
+    process.env.NODE_ENV = prevEnv;
+    process.env.CSRF_SECRET = "test-csrf-secret-for-unit-tests";
+  });
+
   it("rejects an invalid token on a cookie session", async () => {
     const { csrfCheck } = await loadCsrf();
     const request = withSessionCookie(

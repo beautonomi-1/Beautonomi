@@ -7,6 +7,8 @@ import {
   todayUtcYmd,
   withEffectiveStatus,
 } from "@/lib/invoices/provider-invoices-query";
+import { getTenantRegionConfig } from "@/lib/regions/config";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 
 /**
  * GET /api/admin/invoices
@@ -37,7 +39,10 @@ export async function GET(request: NextRequest) {
       .order("issue_date", { ascending: false })
       .range(offset, offset + limit - 1);
 
-    const today = todayUtcYmd();
+    const region = await getTenantRegionConfig(tenantId);
+    const today = region?.defaultTimezone
+      ? formatDateYmd(new Date(), resolveTz(region.defaultTimezone))
+      : todayUtcYmd();
     query = applyInvoiceStatusFilter(query, status, today);
 
     if (providerId) {

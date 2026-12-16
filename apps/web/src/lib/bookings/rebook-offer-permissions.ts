@@ -40,6 +40,7 @@ export async function rebookOfferWhatsAppHandoffAllowed(
 
   const role = String(staff.role ?? "").toLowerCase();
   if (role === "owner" || role === "manager" || staff.is_admin) return true;
+  if (await hasPermission(userId, "manage_team", undefined, request)) return true;
 
   if (provider.business_type === "freelancer") return true;
 

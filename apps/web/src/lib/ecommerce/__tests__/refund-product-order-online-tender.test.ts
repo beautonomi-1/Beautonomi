@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { refundProductOrderOnlineTender } from "../refund-product-order-online-tender";
+import {
+  computeProductOrderOnlinePortion,
+  refundProductOrderOnlineTender,
+} from "../refund-product-order-online-tender";
 
 const refundGatewayCharge = vi.fn();
 
@@ -94,5 +97,31 @@ describe("refundProductOrderOnlineTender", () => {
     expect(refundGatewayCharge).toHaveBeenCalledWith(
       expect.objectContaining({ reference: "second", amountMajor: 100 }),
     );
+  });
+
+  it("refunds a zero-decimal card charge in whole units", async () => {
+    expect(
+      computeProductOrderOnlinePortion({
+        id: "order-xof",
+        total_amount: 150.4,
+        wallet_amount: 0.4,
+        gift_card_amount: 0,
+        currency: "XOF",
+      }),
+    ).toBe(150);
+    const { admin, updates } = mockAdmin([
+      { id: "tx-1", amount: 150.4, reference: "card", provider: "paystack", status: "success", refund_amount: 0 },
+    ]);
+    const result = await refundProductOrderOnlineTender(
+      admin as never,
+      { ...order, total_amount: 150.4, wallet_amount: 0.4, currency: "XOF" },
+      { reason: "Cancelled", idempotencyKey: "cancel-xof" },
+    );
+    expect(result).toMatchObject({ attempted: true, refundedAmount: 150 });
+    expect(refundGatewayCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ reference: "card", amountMajor: 150, currency: "XOF" }),
+    );
+    expect(updates[0]?.refund_amount).toBe(150);
+    expect(updates[0]?.status).toBe("refunded");
   });
 });

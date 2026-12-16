@@ -3,7 +3,11 @@ import { verifyCronRequest } from "@/lib/cron-auth";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { runLockedCronRoute } from "@/lib/cron/locked-cron-route";
 import { notifyProviderInvoiceOverdue } from "@/lib/notifications/notification-service";
-import { isProviderInvoicePayable } from "@/lib/invoices/provider-invoice-status";
+import { addDays } from "date-fns";
+import { formatDateYmd } from "@/lib/dates/provider-tz";
+import { isInvoicePastDue, isProviderInvoicePayable } from "@/lib/invoices/provider-invoice-status";
+import { excludeNonPayableInvoiceTypes } from "@/lib/invoices/provider-invoices-query";
+import { providerInvoiceTodayYmd } from "@/lib/invoices/provider-money-locale";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,17 +25,22 @@ export async function GET(request: NextRequest) {
 
 async function runJob() {
   const supabase = getSupabaseAdmin();
-  const today = new Date().toISOString().slice(0, 10);
+  const utcToday = new Date().toISOString().slice(0, 10);
+  // Zones ahead of UTC can already be on the next calendar day.
+  const fetchBefore = formatDateYmd(addDays(new Date(`${utcToday}T12:00:00.000Z`), 1), "UTC");
+  const salonTodayByProvider = new Map<string, string>();
 
-  const { data: rows, error } = await supabase
+  const invoiceQuery = supabase
     .from("provider_invoices")
     .select(
       "id, provider_id, invoice_number, invoice_type, total_amount, amount_due, due_date, status, overdue_notified_at",
     )
     .in("status", ["sent", "partially_paid"])
-    .lt("due_date", today)
+    .lt("due_date", fetchBefore)
     .gt("amount_due", 0)
-    .is("overdue_notified_at", null)
+    .is("overdue_notified_at", null);
+  const { data: rows, error } = await excludeNonPayableInvoiceTypes(invoiceQuery)
+    .order("due_date", { ascending: true })
     .limit(500);
 
   if (error) {
@@ -61,6 +70,13 @@ async function runJob() {
     ) {
       continue;
     }
+
+    let salonToday = salonTodayByProvider.get(row.provider_id);
+    if (!salonToday) {
+      salonToday = await providerInvoiceTodayYmd(supabase, row.provider_id);
+      salonTodayByProvider.set(row.provider_id, salonToday);
+    }
+    if (!isInvoicePastDue(row.due_date, salonToday)) continue;
 
     const { error: updErr } = await supabase
       .from("provider_invoices")

@@ -10,10 +10,15 @@ import {
   type BookingRetailStockLine,
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-session-after-cancel";
+import { holdRequiredRoomsForScheduledVisit, releaseSalonFloorResources } from "@/lib/provider-waiting-room/seat-waiting-client";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
 import { missingBookingStatusTimestamp } from "@/lib/bookings/booking-status-timestamps";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/requirePermission";
 import { hasPermission } from "@/lib/auth/permissions";
+import { isUuid } from "@/lib/validation/uuid";
+import { resolveProviderAtHomeTravel } from "@/lib/travel/resolve-provider-at-home-travel";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import type { Booking } from "@/types/beautonomi";
@@ -61,7 +66,7 @@ import {
   computeBookingOutstandingDisplay,
   computePackageAppliedForDisplay,
 } from "@/lib/bookings/display-invariants";
-import { addMoney } from "@beautonomi/utils";
+import { addMoney, roundCurrency } from "@beautonomi/utils";
 import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
 import { syncAppointmentProductOrder } from "@/lib/orders/sync-appointment-product-order";
@@ -297,6 +302,9 @@ export async function GET(
     // and returns a different payload than the list/detail contract).
     if (id.startsWith("group:")) {
       const groupId = id.slice("group:".length);
+      if (!isUuid(groupId)) {
+        return errorResponse("Invalid group booking id", "VALIDATION_ERROR", 400);
+      }
       const internalUrl = new URL(`/api/provider/group-bookings/${groupId}`, request.nextUrl.origin).toString();
       const res = await fetch(internalUrl, {
         method: "GET",
@@ -1206,6 +1214,37 @@ export async function PATCH(
         (location_type as string | undefined) ??
         ((currentBooking as { location_type?: string | null }).location_type || "at_salon");
       const mode = effLocType === "at_home" ? "mobile" : "salon";
+      let travelBufferRaw: string | null =
+        travel_buffer !== undefined && travel_buffer !== null
+          ? String(travel_buffer)
+          : mode === "mobile"
+            ? null
+            : "0";
+      if (mode === "mobile") {
+        const row = currentBooking as {
+          address_line1?: string | null;
+          address_city?: string | null;
+          address_country?: string | null;
+          address_postal_code?: string | null;
+          address_latitude?: number | null;
+          address_longitude?: number | null;
+        };
+        const lat = body.address_latitude != null ? Number(body.address_latitude) : Number(row.address_latitude);
+        const lng = body.address_longitude != null ? Number(body.address_longitude) : Number(row.address_longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const quote = await calculateTravelFeeForHold(supabaseAdmin, providerId, {
+            latitude: lat,
+            longitude: lng,
+            line1: String(address_line1 ?? row.address_line1 ?? ""),
+            city: String(address_city ?? row.address_city ?? ""),
+            country: String(body.address_country ?? row.address_country ?? ""),
+            postal_code: String(address_postal_code ?? row.address_postal_code ?? ""),
+          });
+          if (quote.withinServiceArea && quote.bufferMinutes != null) {
+            travelBufferRaw = String(quote.bufferMinutes);
+          }
+        }
+      }
 
       const slotEval = await evaluateProviderSlotAgainstGrid(supabaseAdmin, {
         providerId,
@@ -1216,12 +1255,7 @@ export async function PATCH(
         excludeBookingId: id,
         excludeGroupBookingId: (currentBooking as { group_booking_id?: string | null }).group_booking_id ?? undefined,
         mode,
-        travelBufferRaw:
-          travel_buffer !== undefined && travel_buffer !== null
-            ? String(travel_buffer)
-            : mode === "mobile"
-              ? null
-              : "0",
+        travelBufferRaw,
         minNoticeMinutes: 0,
         maxAdvanceDays: 365,
         resourceOfferingIds,
@@ -1326,18 +1360,28 @@ export async function PATCH(
       updateData.scheduled_at = scheduled_at;
       const prevAt = (currentBooking as BookingRow).scheduled_at;
       const locType = (currentBooking as BookingRow).location_type;
-      if (
-        locType === "at_home" &&
-        typeof prevAt === "string" &&
-        new Date(prevAt).toDateString() !== new Date(scheduled_at).toDateString()
-      ) {
-        updateData.current_stage = "confirmed";
-        updateData.arrival_otp = null;
-        updateData.arrival_otp_verified = false;
-        updateData.arrival_otp_expires_at = null;
-        updateData.qr_code_data = null;
-        updateData.qr_code_verified = false;
-        updateData.qr_code_expires_at = null;
+      if (locType === "at_home" && typeof prevAt === "string") {
+        const { formatInTimeZone } = await import("date-fns-tz");
+        const { normalizeProviderTimezone } = await import("@/lib/availability/time-utils");
+        const { data: pTzRow } = await supabaseAdminPatch
+          .from("providers")
+          .select("timezone")
+          .eq("id", providerId)
+          .maybeSingle();
+        const tz =
+          normalizeProviderTimezone((pTzRow as { timezone?: string | null } | null)?.timezone) ??
+          "UTC";
+        const prevDay = formatInTimeZone(new Date(prevAt), tz, "yyyy-MM-dd");
+        const nextDay = formatInTimeZone(new Date(scheduled_at), tz, "yyyy-MM-dd");
+        if (prevDay !== nextDay) {
+          updateData.current_stage = "confirmed";
+          updateData.arrival_otp = null;
+          updateData.arrival_otp_verified = false;
+          updateData.arrival_otp_expires_at = null;
+          updateData.qr_code_data = null;
+          updateData.qr_code_verified = false;
+          updateData.qr_code_expires_at = null;
+        }
       }
     }
 
@@ -1379,6 +1423,102 @@ export async function PATCH(
       updateData.tax_rate = rate;
     }
 
+    const currentForTravel = currentBooking as Record<string, unknown>;
+    const nextLocationType = String(location_type ?? currentForTravel.location_type ?? "at_salon");
+    let quotedTravelFee: number | undefined;
+    const addressTouched =
+      location_type !== undefined ||
+      address_line1 !== undefined ||
+      address_city !== undefined ||
+      body.address_latitude != null ||
+      body.address_longitude != null;
+    if (nextLocationType === "at_home" && addressTouched) {
+      const serviceAreaOverride = body.service_area_override === true;
+      const overrideReason =
+        typeof body.service_area_override_reason === "string"
+          ? body.service_area_override_reason.trim()
+          : "";
+      if (serviceAreaOverride) {
+        const canOverride = await hasPermission(user.id, "edit_appointments", undefined, request);
+        if (!canOverride) {
+          return errorResponse(
+            "You do not have permission to override the service area.",
+            "FORBIDDEN",
+            403,
+          );
+        }
+        if (!overrideReason) {
+          return errorResponse(
+            "A reason is required to override the service area.",
+            "VALIDATION_ERROR",
+            400,
+          );
+        }
+      }
+      const lat =
+        body.address_latitude != null
+          ? Number(body.address_latitude)
+          : Number(currentForTravel.address_latitude);
+      const lng =
+        body.address_longitude != null
+          ? Number(body.address_longitude)
+          : Number(currentForTravel.address_longitude);
+      const travelResolved = await resolveProviderAtHomeTravel(
+        supabaseAdminPatch,
+        providerId,
+        {
+          line1: String(address_line1 ?? currentForTravel.address_line1 ?? ""),
+          city: String(address_city ?? currentForTravel.address_city ?? ""),
+          state: String(address_state ?? currentForTravel.address_state ?? ""),
+          country: String(body.address_country ?? currentForTravel.address_country ?? ""),
+          postal_code: String(address_postal_code ?? currentForTravel.address_postal_code ?? ""),
+          latitude: Number.isFinite(lat) ? lat : null,
+          longitude: Number.isFinite(lng) ? lng : null,
+        },
+        { serviceAreaOverride, overrideReason },
+      );
+      if (travelResolved.ok === false) {
+        return errorResponse(
+          travelResolved.reason,
+          travelResolved.errorCode,
+          travelResolved.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+        );
+      }
+      quotedTravelFee = travelResolved.quote.travelFee;
+    }
+
+    if (
+      nextLocationType === "at_home" &&
+      scheduled_at !== undefined &&
+      quotedTravelFee === undefined
+    ) {
+      const lat = Number(currentForTravel.address_latitude);
+      const lng = Number(currentForTravel.address_longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(supabaseAdminPatch, providerId, {
+          latitude: lat,
+          longitude: lng,
+          line1: String(currentForTravel.address_line1 ?? ""),
+          city: String(currentForTravel.address_city ?? ""),
+          country: String(currentForTravel.address_country ?? ""),
+          postal_code: String(currentForTravel.address_postal_code ?? ""),
+        });
+        if (quote.errorCode === "SERVICE_UNAVAILABLE") {
+          return errorResponse(
+            "Could not verify the travel fee. Please try again.",
+            "SERVICE_UNAVAILABLE",
+            503,
+          );
+        }
+        if (quote.withinServiceArea) {
+          quotedTravelFee = quote.travelFee;
+        }
+      }
+    }
+    if (location_type === "at_salon" && String(currentForTravel.location_type ?? "") === "at_home") {
+      quotedTravelFee = 0;
+    }
+
     const pricingTouched =
       subtotal !== undefined ||
       total_amount !== undefined ||
@@ -1386,7 +1526,7 @@ export async function PATCH(
       body.tax_rate !== undefined ||
       discount_amount !== undefined ||
       tip_amount !== undefined ||
-      travel_fee !== undefined ||
+      quotedTravelFee !== undefined ||
       services !== undefined ||
       products !== undefined;
     if (
@@ -1415,18 +1555,23 @@ export async function PATCH(
         );
       }
       const current = currentBooking as Record<string, unknown>;
+      const bookingCurrency =
+        String(current.currency ?? "").trim().toUpperCase() || LAST_RESORT_CURRENCY;
       const num = (value: unknown) => {
         const n = Number(value ?? 0);
         return Number.isFinite(n) ? n : 0;
       };
-      const discountAmount = num(updateData.discount_amount ?? current.discount_amount);
-      const promotionDiscountAmount = num(current.promotion_discount_amount);
-      const membershipDiscountAmount = num(current.membership_discount_amount);
-      const loyaltyDiscountAmount = num(current.loyalty_discount_amount);
-      const travelFee = num(travel_fee !== undefined ? travel_fee : current.travel_fee);
-      const nextSubtotal = num(updateData.subtotal ?? current.subtotal);
+      const money = (value: unknown) => roundCurrency(num(value), bookingCurrency);
+      const discountAmount = money(updateData.discount_amount ?? current.discount_amount);
+      const promotionDiscountAmount = money(current.promotion_discount_amount);
+      const membershipDiscountAmount = money(current.membership_discount_amount);
+      const loyaltyDiscountAmount = money(current.loyalty_discount_amount);
+      const travelFee = money(
+        quotedTravelFee !== undefined ? quotedTravelFee : current.travel_fee,
+      );
+      const nextSubtotal = money(updateData.subtotal ?? current.subtotal);
       const nextServiceFee = serviceFeeForUpdatedSubtotal({
-        previousSubtotal: num(current.subtotal),
+        previousSubtotal: money(current.subtotal),
         nextSubtotal,
         discountAmount,
         promotionDiscountAmount,
@@ -1434,9 +1579,10 @@ export async function PATCH(
         loyaltyDiscountAmount,
         travelFee,
         percentage: num(body.service_fee_percentage ?? current.service_fee_percentage),
-        currentFeeAmount: num(
+        currentFeeAmount: money(
           body.service_fee_amount !== undefined ? body.service_fee_amount : current.service_fee_amount,
         ),
+        currency: bookingCurrency,
       });
       const recomputed = recomputeProviderBookingEditTotals({
         subtotal: nextSubtotal,
@@ -1445,12 +1591,20 @@ export async function PATCH(
         membershipDiscountAmount,
         loyaltyDiscountAmount,
         travelFee,
-        tipAmount: num(tip_amount !== undefined ? tip_amount : current.tip_amount),
+        tipAmount: money(tip_amount !== undefined ? tip_amount : current.tip_amount),
         serviceFeeAmount: nextServiceFee,
         registered: resolvedVat.registered,
         ratePercent: resolvedVat.ratePercent,
         inclusive: resolvedVat.inclusive,
+        currency: bookingCurrency,
       });
+      updateData.subtotal = nextSubtotal;
+      updateData.discount_amount = discountAmount;
+      updateData.promotion_discount_amount = promotionDiscountAmount;
+      updateData.membership_discount_amount = membershipDiscountAmount;
+      updateData.loyalty_discount_amount = loyaltyDiscountAmount;
+      updateData.travel_fee = travelFee;
+      updateData.tip_amount = money(tip_amount !== undefined ? tip_amount : current.tip_amount);
       updateData.tax_amount = recomputed.taxAmount;
       updateData.tax_rate = recomputed.taxRatePercent;
       updateData.total_amount = recomputed.totalAmount;
@@ -1512,8 +1666,10 @@ export async function PATCH(
       updateData.location_type = location_type;
     }
     
-    // Update location ID if provided
-    if (location_id !== undefined) {
+    // A house call is not tied to a salon branch.
+    if (location_type === "at_home") {
+      updateData.location_id = null;
+    } else if (location_id !== undefined) {
       updateData.location_id = location_id;
     }
     
@@ -1535,8 +1691,8 @@ export async function PATCH(
     }
     
     // Update travel fee if provided
-    if (travel_fee !== undefined) {
-      updateData.travel_fee = travel_fee;
+    if (quotedTravelFee !== undefined) {
+      updateData.travel_fee = quotedTravelFee;
     }
 
     // Update referral source if provided (must belong to this provider)
@@ -1614,7 +1770,7 @@ export async function PATCH(
       const { isProviderOwnerOrManager } = await import("@/lib/auth/permissions");
       if (allowUnpaid && !(await isProviderOwnerOrManager(user.id, request))) {
         return errorResponse(
-          "Only the owner or a manager can complete with an outstanding balance.",
+          "Only someone who manages the team or the books can complete with an outstanding balance.",
           "FORBIDDEN",
           403,
         );
@@ -1672,6 +1828,45 @@ export async function PATCH(
       }
     }
 
+    if (dbStatus === "in_progress" && previousStatusForStock !== "in_progress") {
+      const roomHold = await holdRequiredRoomsForScheduledVisit(supabaseAdminPatch, id);
+      if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+    }
+
+    const previousLocation = String((currentBooking as BookingRow).location_type ?? "at_salon");
+    const nextLocation = location_type !== undefined ? String(location_type) : previousLocation;
+    const movingHome = nextLocation === "at_home" && previousLocation !== "at_home";
+    const movingToSalon = nextLocation !== "at_home" && previousLocation === "at_home";
+    const roomsAddedForSalonMove: string[] = [];
+    if (movingToSalon) {
+      const beforeLoad = await supabaseAdminPatch
+        .from("booking_resources")
+        .select("resource_id")
+        .eq("booking_id", id);
+      if (beforeLoad.error && beforeLoad.error.code !== "42P01") {
+        return errorResponse(
+          "We could not confirm that room is free right now. Please try again in a moment.",
+          "SEAT_CHECK_UNAVAILABLE",
+          503,
+        );
+      }
+      const before = new Set(
+        ((beforeLoad.data ?? []) as Array<{ resource_id?: string }>)
+          .map((row) => String(row.resource_id ?? ""))
+          .filter(Boolean),
+      );
+      const roomHold = await holdRequiredRoomsForScheduledVisit(supabaseAdminPatch, id, "at_salon");
+      if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+      const afterLoad = await supabaseAdminPatch
+        .from("booking_resources")
+        .select("resource_id")
+        .eq("booking_id", id);
+      for (const row of (afterLoad.data ?? []) as Array<{ resource_id?: string }>) {
+        const resourceId = String(row.resource_id ?? "");
+        if (resourceId && !before.has(resourceId)) roomsAddedForSalonMove.push(resourceId);
+      }
+    }
+
     // Use service role: RLS only allows the provider *owner* to UPDATE bookings; staff with
     // permission + branch checks above can still update through this route.
     // Enforce optimistic lock: UPDATE only succeeds if version still matches the row we read.
@@ -1683,6 +1878,13 @@ export async function PATCH(
       .select("id");
 
     if (updateError || !updatedRows || updatedRows.length === 0) {
+      if (roomsAddedForSalonMove.length > 0) {
+        await supabaseAdminPatch
+          .from("booking_resources")
+          .delete()
+          .eq("booking_id", id)
+          .in("resource_id", roomsAddedForSalonMove);
+      }
       try {
         await lineUpBookingStockWithSavedStatus(supabaseAdminPatch, id, stockTaken, stockReturned);
       } catch (undoErr) {
@@ -1717,6 +1919,13 @@ export async function PATCH(
         "CONFLICT",
         409
       );
+    }
+
+    if (dbStatus === "completed" && previousStatusForStock !== "completed") {
+      await releaseFinishedVisitTail(supabaseAdminPatch, id, new Date());
+    }
+    if (movingHome) {
+      await releaseSalonFloorResources(supabaseAdminPatch, id);
     }
 
     if (dbStatus === "cancelled") {
@@ -1943,6 +2152,7 @@ export async function PATCH(
                   (typeof cancellation_reason === "string" && cancellation_reason.trim()) ||
                   "Booking cancelled — refund back to card",
                 createdBy: user.id,
+                currency,
               });
               awaitingMachineRefundId = awaiting?.id ?? null;
             } catch (awaitErr) {
@@ -2068,12 +2278,6 @@ export async function PATCH(
           400,
         );
       }
-      // Delete existing services
-      await supabaseAdminPatch
-        .from("booking_services")
-        .delete()
-        .eq("booking_id", id);
-
       type ServiceUpdateInput = {
         scheduled_start_at?: string;
         duration?: number;
@@ -2086,35 +2290,117 @@ export async function PATCH(
         add_on_ids?: string[];
       };
 
-      // Insert new services
-      if (services.length > 0) {
-        const baseScheduledAt = scheduled_at || (currentBooking as BookingRow).scheduled_at;
-        const servicesToInsert = services.map((service: ServiceUpdateInput) => {
-          const startAt = service.scheduled_start_at || baseScheduledAt;
-          const duration = service.duration ?? 60;
-          const start = new Date(startAt);
-          const end = new Date(start.getTime() + duration * 60 * 1000);
-          const lineStaffId =
-            service.staff_id ?? service.staffId ?? staff_id ?? (currentBooking as BookingRow).staff_id ?? null;
-          return {
-            booking_id: id,
-            offering_id: service.serviceId || service.offering_id,
-            staff_id: lineStaffId,
-            duration_minutes: duration,
-            price: service.price || 0,
-            currency: service.currency || lastResortCurrency,
-            scheduled_start_at: start.toISOString(),
-            scheduled_end_at: end.toISOString(),
-          };
-        });
+      const baseScheduledAt = scheduled_at || (currentBooking as BookingRow).scheduled_at;
+      const servicesToInsert = services.map((service: ServiceUpdateInput) => {
+        const startAt = service.scheduled_start_at || baseScheduledAt;
+        const duration = service.duration ?? 60;
+        const start = new Date(startAt);
+        const end = new Date(start.getTime() + duration * 60 * 1000);
+        const lineStaffId =
+          service.staff_id ?? service.staffId ?? staff_id ?? (currentBooking as BookingRow).staff_id ?? null;
+        return {
+          booking_id: id,
+          offering_id: service.serviceId || service.offering_id,
+          staff_id: lineStaffId,
+          duration_minutes: duration,
+          price: service.price || 0,
+          currency: service.currency || lastResortCurrency,
+          scheduled_start_at: start.toISOString(),
+          scheduled_end_at: end.toISOString(),
+        };
+      });
 
+      let nextResourceIds: string[] | null = servicesToInsert.length === 0 ? [] : null;
+      if (servicesToInsert.length > 0) {
+        try {
+          const {
+            checkResourceAvailability,
+            getActiveOfferingResourceLinks,
+            resolveBookingResourceIds,
+            linksForVisitMode,
+          } = await import("@/lib/resources/assignment");
+          const offeringIds = servicesToInsert
+            .map((service) => service.offering_id)
+            .filter((offeringId): offeringId is string => typeof offeringId === "string" && offeringId.length > 0);
+          const links = linksForVisitMode(
+            await getActiveOfferingResourceLinks(supabaseAdminPatch, offeringIds),
+            nextLocation,
+          );
+          const { data: existingRooms } = await supabaseAdminPatch
+            .from("booking_resources")
+            .select("resource_id")
+            .eq("booking_id", id);
+          const previousSeatCounts: Record<string, number> = {};
+          for (const room of existingRooms ?? []) {
+            const resourceId = String((room as { resource_id?: string }).resource_id ?? "");
+            if (!resourceId) continue;
+            previousSeatCounts[resourceId] = (previousSeatCounts[resourceId] ?? 0) + 1;
+          }
+          const uniqueResourceIds = resolveBookingResourceIds(links, Object.keys(previousSeatCounts));
+          const seatsNeeded: Record<string, number> = {};
+          for (const resourceId of uniqueResourceIds) {
+            seatsNeeded[resourceId] = Math.max(1, previousSeatCounts[resourceId] ?? 1);
+          }
+          nextResourceIds = uniqueResourceIds.flatMap((resourceId) =>
+            Array.from({ length: seatsNeeded[resourceId] ?? 1 }, () => resourceId),
+          );
+          if (uniqueResourceIds.length > 0) {
+            const starts = servicesToInsert.map((service) => new Date(service.scheduled_start_at).getTime());
+            const ends = servicesToInsert.map((service) => new Date(service.scheduled_end_at).getTime());
+            const roomCheck = await checkResourceAvailability(
+              supabaseAdminPatch,
+              uniqueResourceIds,
+              new Date(Math.min(...starts)),
+              new Date(Math.max(...ends)),
+              id,
+              undefined,
+              seatsNeeded,
+            );
+            if (!roomCheck.available) {
+              return errorResponse(
+                "A required room or piece of equipment is full for this time. Choose another time.",
+                "RESOURCE_CONFLICT",
+                409,
+              );
+            }
+          }
+        } catch (resourceErr) {
+          console.warn("[provider booking patch] resource pre-check skipped", resourceErr);
+          nextResourceIds = null;
+        }
+      }
+
+      await supabaseAdminPatch
+        .from("booking_services")
+        .delete()
+        .eq("booking_id", id);
+
+      if (servicesToInsert.length > 0) {
         const { error: servicesError } = await supabaseAdminPatch
           .from("booking_services")
           .insert(servicesToInsert);
 
         if (servicesError) {
           console.error("Error updating booking_services:", servicesError);
-          throw servicesError; // Surface error instead of false success
+          throw servicesError;
+        }
+      }
+
+      if (nextResourceIds) {
+        await supabaseAdminPatch.from("booking_resources").delete().eq("booking_id", id);
+        if (nextResourceIds.length > 0) {
+          const { assignResourcesToBooking } = await import("@/lib/resources/assignment");
+          const starts = servicesToInsert.map((service) => new Date(service.scheduled_start_at).getTime());
+          const ends = servicesToInsert.map((service) => new Date(service.scheduled_end_at).getTime());
+          await assignResourcesToBooking(
+            supabaseAdminPatch,
+            nextResourceIds.map((resourceId) => ({
+              booking_id: id,
+              resource_id: resourceId,
+              scheduled_start_at: new Date(Math.min(...starts)).toISOString(),
+              scheduled_end_at: new Date(Math.max(...ends)).toISOString(),
+            })),
+          );
         }
       }
 
@@ -2383,14 +2669,17 @@ export async function PATCH(
       }
 
       const currentMoney = currentBooking as Record<string, unknown>;
+      const bookingCurrency =
+        String(currentMoney.currency ?? "").trim().toUpperCase() || LAST_RESORT_CURRENCY;
       const money = (value: unknown) => {
         const n = Number(value ?? 0);
-        return Number.isFinite(n) ? n : 0;
+        return Number.isFinite(n) ? roundCurrency(n, bookingCurrency) : 0;
       };
       const lineSubtotal = sumProviderBookingLineSubtotal({
         servicePrices: (servicePriceRows ?? []).map((row) => (row as { price?: number | string | null }).price),
         addons: (addonPriceRows ?? []) as Array<{ price?: number | string | null; quantity?: number | string | null }>,
         productTotals: productValidation.products.map((product) => product.totalPrice),
+        currency: bookingCurrency,
       });
       const discountAmount = money(updateData.discount_amount ?? currentMoney.discount_amount);
       const promotionDiscountAmount = money(currentMoney.promotion_discount_amount);
@@ -2399,13 +2688,14 @@ export async function PATCH(
       const travelFee = money(updateData.travel_fee ?? currentMoney.travel_fee);
       const keptPlatformFee = platformFeeKeptOnRetailAdd({
         currentFeeAmount: money(currentMoney.service_fee_amount),
-        currentPercentage: money(currentMoney.service_fee_percentage ?? currentMoney.platform_fee_percentage),
+        currentPercentage: Number(currentMoney.service_fee_percentage ?? currentMoney.platform_fee_percentage) || 0,
         nextSubtotal: lineSubtotal,
         discountAmount,
         promotionDiscountAmount,
         membershipDiscountAmount,
         loyaltyDiscountAmount,
         travelFee,
+        currency: bookingCurrency,
       });
       const nextServiceFee = keptPlatformFee.feeAmount;
       const recomputed = recomputeProviderBookingEditTotals({
@@ -2420,6 +2710,7 @@ export async function PATCH(
         registered: resolvedVat.registered,
         ratePercent: resolvedVat.ratePercent,
         inclusive: resolvedVat.inclusive,
+        currency: bookingCurrency,
       });
       const nextPaymentStatus = paymentStatusAfterBookingTotal({
         totalAmount: recomputed.totalAmount,
@@ -2429,6 +2720,12 @@ export async function PATCH(
       });
       const retailMoneyPatch = {
         subtotal: lineSubtotal,
+        discount_amount: discountAmount,
+        promotion_discount_amount: promotionDiscountAmount,
+        membership_discount_amount: membershipDiscountAmount,
+        loyalty_discount_amount: loyaltyDiscountAmount,
+        travel_fee: travelFee,
+        tip_amount: money(updateData.tip_amount ?? currentMoney.tip_amount),
         tax_amount: recomputed.taxAmount,
         tax_rate: recomputed.taxRatePercent,
         service_fee_amount: nextServiceFee,

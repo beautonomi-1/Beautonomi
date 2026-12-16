@@ -6,7 +6,7 @@ import { writeAuditLog, extractRequestMeta } from "@/lib/audit/audit";
 
 /**
  * POST /api/admin/staff/[id]/reset-password
- * Send password reset email to staff member (superadmin only).
+ * Send password reset email to staff member (providers-operations section).
  * Uses staff email or linked user's email.
  */
 export async function POST(
@@ -29,16 +29,37 @@ export async function POST(
     }
 
     type StaffRow = { email?: string | null; user_id?: string };
-    type UserRow = { email?: string | null };
+    type UserRow = { email?: string | null; role?: string };
     const staffRow = staff as StaffRow;
     let email: string | null = staffRow.email?.trim() ?? null;
-    if (!email && staffRow.user_id) {
-      const { data: user } = await supabase
+    let linkedRole: string | undefined;
+    if (staffRow.user_id) {
+      const { data: linkedUser } = await supabase
         .from("users")
-        .select("email")
+        .select("email, role")
         .eq("id", staffRow.user_id)
         .single();
-      email = (user as UserRow | null)?.email?.trim() ?? null;
+      if (!email) {
+        email = (linkedUser as UserRow | null)?.email?.trim() ?? null;
+      }
+      linkedRole = (linkedUser as UserRow | null)?.role;
+      if (linkedRole) {
+        const { assertCanManageUserSecurity, UserSecurityForbiddenError } = await import(
+          "@/lib/admin/user-security-guard"
+        );
+        try {
+          assertCanManageUserSecurity({
+            actor: { id: user.id, role: String(user.role) },
+            target: { id: staffRow.user_id, role: linkedRole },
+            action: "recovery_email",
+          });
+        } catch (e) {
+          if (e instanceof UserSecurityForbiddenError) {
+            return handleApiError(e, e.message, e.code, e.status);
+          }
+          throw e;
+        }
+      }
     }
 
     if (!email) {

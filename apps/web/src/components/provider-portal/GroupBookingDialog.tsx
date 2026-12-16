@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 import { cn } from "@/lib/utils";
 import type {
   GroupBooking, GroupBookingParticipant, TeamMember,
@@ -541,7 +542,9 @@ export function GroupBookingDialog({
     } else {
       setFormData({
         title: "",
-        scheduled_date: defaultDate ? format(defaultDate, "yyyy-MM-dd") : new Date().toISOString().split("T")[0],
+        scheduled_date: defaultDate
+          ? format(defaultDate, "yyyy-MM-dd")
+          : formatDateYmd(new Date(), resolveTz(portalProvider?.timezone)),
         scheduled_time: defaultTime || nextQuarterHour(),
         duration_minutes: 60,
         team_member_id: defaultTeamMemberId || "",
@@ -1438,7 +1441,10 @@ export function GroupBookingDialog({
                 </div>
               )}
               {formData.service_id ? (
-                <ResourceRequirementsPreview serviceIds={[formData.service_id]} />
+                <ResourceRequirementsPreview
+                  serviceIds={[formData.service_id]}
+                  atHome={formData.location_type === "at_home"}
+                />
               ) : null}
             </div>
 
@@ -1466,7 +1472,6 @@ export function GroupBookingDialog({
                   <p className="text-xs font-medium text-purple-900 mb-2">{t("web.provider.portal.groupBookingDialog.availableSlots")}</p>
                   <AvailabilitySlotPicker
                     staffId={formData.team_member_id}
-                    locationId={formData.location_id}
                     providerId={providerId}
                     duration={totalDuration}
                     selectedDate={formData.scheduled_date}
@@ -1474,6 +1479,14 @@ export function GroupBookingDialog({
                     onDateChange={date => setFormData(prev => ({ ...prev, scheduled_date: date }))}
                     onTimeChange={time => setFormData(prev => ({ ...prev, scheduled_time: time }))}
                     mode={formData.location_type === "at_home" ? "mobile" : "salon"}
+                    locationId={formData.location_type === "at_home" ? "" : formData.location_id}
+                    latitude={formData.address_latitude}
+                    longitude={formData.address_longitude}
+                    addressLine1={formData.address_line1}
+                    city={formData.address_city}
+                    country={formData.address_country}
+                    postalCode={formData.address_postal_code}
+                    serviceIds={formData.service_id ? [formData.service_id] : []}
                   />
                 </div>
               )}
@@ -2377,7 +2390,7 @@ export function GroupBookingDialog({
                 <div className="rounded-xl bg-green-50 border border-green-200 p-4 text-center">
                   <p className="text-xs text-green-700 mb-1">{t("web.provider.portal.groupBookingDialog.amountDue")}</p>
                   <p className="text-2xl font-bold text-green-800">
-                    {postCreatePaystackData.expectedAmount.toLocaleString("en-ZA", { style: "currency", currency: "ZAR" })}
+                    {formatMoney(postCreatePaystackData.expectedAmount)}
                   </p>
                 </div>
               )}

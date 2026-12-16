@@ -83,8 +83,6 @@ export async function createGroupParticipantChildBooking(
     return addMoney(sum, Number.isFinite(priceVal) ? Math.max(0, priceVal) : 0);
   }, 0);
   const merchandiseSubtotal = addMoney(price, addonTotal);
-  const grossBeforeTax = addMoney(merchandiseSubtotal, travelFee);
-
   const { data: providerVatRow } = await admin
     .from("providers")
     .select(
@@ -94,14 +92,16 @@ export async function createGroupParticipantChildBooking(
     .maybeSingle();
   const providerVat = await resolveProviderVat(admin, providerVatRow ?? {});
   const vatSplit = computeVat({
-    baseAmount: grossBeforeTax,
+    baseAmount: merchandiseSubtotal,
     ratePercent: providerVat.ratePercent,
     inclusive: providerVat.inclusive,
     currency: session.currency,
   });
   const taxAmount = providerVat.registered ? vatSplit.taxAmount : 0;
   const taxRate = providerVat.registered ? providerVat.ratePercent : 0;
-  const totalAmount = providerVat.inclusive ? grossBeforeTax : vatSplit.grossAmount;
+  const serviceGross =
+    providerVat.inclusive || !providerVat.registered ? merchandiseSubtotal : vatSplit.grossAmount;
+  const totalAmount = addMoney(serviceGross, travelFee);
 
   const noteTrim =
     typeof participant.notes === "string" && participant.notes.trim().length > 0
@@ -188,6 +188,36 @@ export async function createGroupParticipantChildBooking(
   if (bsError) {
     await admin.from("bookings").delete().eq("id", id);
     return { error: bsError.message ?? "Failed to create participant service line" };
+  }
+
+  try {
+    const { assignResourcesToBooking, checkResourceAvailability, getRequiredResourcesForOffering } =
+      await import("@/lib/resources/assignment");
+    const required = await getRequiredResourcesForOffering(admin, offeringId, session.locationType);
+    if (required.length > 0) {
+      const resourceCheck = await checkResourceAvailability(admin, required, startAt, endAt, id);
+      if (!resourceCheck.available) {
+        await admin.from("bookings").delete().eq("id", id);
+        return {
+          error: "A required room or piece of equipment is full for this time. Choose another time.",
+        };
+      }
+      await assignResourcesToBooking(
+        admin,
+        required.map((resourceId) => ({
+          booking_id: id,
+          resource_id: resourceId,
+          scheduled_start_at: startAt.toISOString(),
+          scheduled_end_at: endAt.toISOString(),
+        })),
+      );
+    }
+  } catch (resourceErr) {
+    await admin.from("bookings").delete().eq("id", id);
+    console.warn("[group participant] resource assignment failed", resourceErr);
+    return {
+      error: "A required room or piece of equipment is full for this time. Choose another time.",
+    };
   }
 
   if (addonRows.length > 0) {

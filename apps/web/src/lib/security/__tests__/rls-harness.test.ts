@@ -169,6 +169,39 @@ describe("RLS harness (static policy verification)", () => {
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION create_user_bypass_trigger");
     expect(sql).toContain("TO service_role");
   });
+
+  it("10302 moves owner-column policies onto definer helpers without reopening private columns", () => {
+    const sql = readMigration("10302_rls_policies_without_private_owner_columns.sql");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_user_owns_provider");
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_user_is_staff_row");
+    expect(sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.auth_user_owns_provider(uuid) TO anon, authenticated, service_role",
+    );
+    expect(sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.auth_user_is_staff_row(uuid) TO anon, authenticated, service_role",
+    );
+    for (const name of [
+      "Providers can manage own offerings",
+      "Providers can manage own promotions",
+      "Providers can view own time blocks",
+      "Providers can view their orders",
+      "Providers can CRUD offers for their provider",
+      "Providers can manage own group bookings",
+      "booking_holds_select_owner_or_provider",
+    ]) {
+      expect(sql).toContain(`CREATE POLICY "${name}"`);
+    }
+    expect(sql).not.toContain('CREATE POLICY "Providers can manage refunds"');
+    expect(sql).not.toContain('CREATE POLICY "Providers can view own pay runs"');
+    expect(sql).toContain(
+      'ALTER POLICY "Staff can view own profile" ON public.provider_staff TO authenticated, service_role',
+    );
+    const policies = sql
+      .split(/CREATE POLICY /)
+      .slice(1)
+      .join("\n");
+    expect(policies).not.toMatch(/providers\.user_id|provider_staff\.user_id|\bps\.user_id\s*=|\bp\.user_id\s*=/);
+  });
 });
 
 describe("RLS harness (live — optional)", () => {

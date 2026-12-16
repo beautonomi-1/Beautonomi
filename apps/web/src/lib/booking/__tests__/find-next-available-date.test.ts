@@ -1,5 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { findNextAvailableDate } from "../find-next-available-date";
+import { findNextAvailableDate, participantServicesQuery } from "../find-next-available-date";
+
+describe("participantServicesQuery", () => {
+  it("encodes one seat request per person", () => {
+    expect(
+      participantServicesQuery([
+        { serviceIds: ["cut", "cut"] },
+        { serviceIds: ["colour"] },
+      ]),
+    ).toBe("&participant_services=" + encodeURIComponent("cut,colour"));
+    expect(participantServicesQuery(null)).toBe("");
+  });
+});
 
 describe("findNextAvailableDate", () => {
   it("returns the first day with a future slot within the search window", async () => {

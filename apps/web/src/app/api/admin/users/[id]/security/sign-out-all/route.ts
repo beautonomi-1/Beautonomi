@@ -13,6 +13,10 @@ import { getUserRowIfAccessibleToAdminTenant } from "@/lib/tenant/admin-user-ten
 import { writeAuditLog, extractRequestMeta } from "@/lib/audit/audit";
 import { revokeAllUserSessions, revokeTrustedDevicesExcept } from "@/lib/auth/auth-security-db";
 import { sendSecurityAlert } from "@/lib/notifications/security-notifications";
+import {
+  assertCanManageUserSecurity,
+  UserSecurityForbiddenError,
+} from "@/lib/admin/user-security-guard";
 
 const bodySchema = z.object({
   reason: z.string().trim().min(5, "Reason required (min 5 characters)."),
@@ -43,6 +47,20 @@ export async function POST(
     const accessible = await getUserRowIfAccessibleToAdminTenant(admin, tenantId, id);
     if (!accessible) {
       return errorResponse("User not found", "NOT_FOUND", 404);
+    }
+
+    const target = accessible as { role?: string };
+    try {
+      assertCanManageUserSecurity({
+        actor: { id: user.id, role: String(user.role) },
+        target: { id, role: target.role },
+        action: "sign_out_all",
+      });
+    } catch (e) {
+      if (e instanceof UserSecurityForbiddenError) {
+        return errorResponse(e.message, e.code, e.status);
+      }
+      throw e;
     }
 
     await revokeAllUserSessions(id);

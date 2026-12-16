@@ -65,7 +65,14 @@ type NavItemConfig = {
   href: string;
   badge?: boolean;
   permission?: keyof StaffPermissions;
-  featureFlag?: "payment_yoco" | "payment_paystack_virtual_terminal" | "payment_paycloud" | typeof FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS;
+  /** Show the item when the staff member holds any of these permissions. */
+  anyPermissions?: Array<keyof StaffPermissions>;
+  featureFlag?:
+    | "payment_yoco"
+    | "payment_paystack_virtual_terminal"
+    | "payment_paycloud"
+    | typeof FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS
+    | typeof FEATURE_FLAG_KEYS.STAFF_TIME_TRACKING;
 };
 
 // Navigation sections with permission requirements
@@ -95,6 +102,13 @@ const navigationSections: { titleKey: string; items: NavItemConfig[] }[] = [
       { icon: Calendar, labelKey: "web.provider.sidebar.items.schedule", href: "/provider/schedule", permission: "view_calendar" as keyof StaffPermissions },
       { icon: Clock, labelKey: "web.provider.sidebar.items.operatingHours", href: "/provider/settings/operating-hours", permission: "edit_settings" as keyof StaffPermissions },
       { icon: CalendarRange, labelKey: "web.provider.sidebar.items.shifts", href: "/provider/team/shifts", permission: "view_team" as keyof StaffPermissions },
+      {
+        icon: Clock,
+        labelKey: "web.provider.sidebar.items.timeClock",
+        href: "/provider/team/time-clock",
+        permission: "view_team" as keyof StaffPermissions,
+        featureFlag: FEATURE_FLAG_KEYS.STAFF_TIME_TRACKING,
+      },
       { icon: CalendarRange, labelKey: "web.provider.sidebar.items.timeBlocks", href: "/provider/time-blocks", permission: "view_calendar" as keyof StaffPermissions },
       { icon: CalendarOff, labelKey: "web.provider.sidebar.items.daysOff", href: "/provider/team/days-off", permission: "view_calendar" as keyof StaffPermissions },
       { icon: CalendarOff, labelKey: "web.provider.sidebar.items.closedPeriods", href: "/provider/settings/appointment-activity/closed-periods", permission: "edit_settings" as keyof StaffPermissions },
@@ -111,8 +125,8 @@ const navigationSections: { titleKey: string; items: NavItemConfig[] }[] = [
   {
     titleKey: "web.provider.sidebar.sections.orders",
     items: [
-      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.orders", href: "/provider/ecommerce/orders", permission: "view_sales" as keyof StaffPermissions },
-      { icon: Undo2, labelKey: "web.provider.sidebar.items.returns", href: "/provider/ecommerce/returns", permission: "view_sales" as keyof StaffPermissions },
+      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.orders", href: "/provider/ecommerce/orders", anyPermissions: ["view_sales", "create_sales", "process_payments"] },
+      { icon: Undo2, labelKey: "web.provider.sidebar.items.returns", href: "/provider/ecommerce/returns", anyPermissions: ["view_sales", "create_sales", "process_payments"] },
     ],
   },
   {
@@ -126,8 +140,8 @@ const navigationSections: { titleKey: string; items: NavItemConfig[] }[] = [
   {
     titleKey: "web.provider.sidebar.sections.business",
     items: [
-      { icon: Tag, labelKey: "web.provider.sidebar.items.sales", href: "/provider/sales", permission: "view_sales" as keyof StaffPermissions, featureFlag: FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS },
-      { icon: Wallet, labelKey: "web.provider.sidebar.items.finance", href: "/provider/finance", permission: "view_sales" as keyof StaffPermissions },
+      { icon: Tag, labelKey: "web.provider.sidebar.items.sales", href: "/provider/sales", anyPermissions: ["view_sales", "create_sales", "process_payments"], featureFlag: FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS },
+      { icon: Wallet, labelKey: "web.provider.sidebar.items.finance", href: "/provider/finance", permission: "manage_finance" as keyof StaffPermissions },
       { icon: PiggyBank, labelKey: "web.provider.sidebar.items.bankAccounts", href: "/provider/settings/payout-accounts", permission: "edit_settings" as keyof StaffPermissions },
       { icon: CreditCard, labelKey: "web.provider.sidebar.items.cardMachines", href: "/provider/settings/sales/card-machines", permission: "edit_settings" as keyof StaffPermissions, featureFlag: "payment_paycloud" },
       { icon: CreditCard, labelKey: "web.provider.sidebar.items.yoco", href: "/provider/settings/sales/yoco-integration", permission: "edit_settings" as keyof StaffPermissions, featureFlag: "payment_yoco" },
@@ -138,7 +152,7 @@ const navigationSections: { titleKey: string; items: NavItemConfig[] }[] = [
       { icon: Trophy, labelKey: "web.provider.sidebar.items.rewardsBadges", href: "/provider/gamification", permission: undefined },
       { icon: Grid3x3, labelKey: "web.provider.sidebar.items.catalogue", href: "/provider/catalogue", permission: "view_products" as keyof StaffPermissions },
       { icon: Sparkles, labelKey: "web.provider.sidebar.items.packages", href: "/provider/packages", permission: "view_services" as keyof StaffPermissions },
-      { icon: Ticket, labelKey: "web.provider.sidebar.items.memberships", href: "/provider/settings/services/memberships", permission: "view_services" as keyof StaffPermissions },
+      { icon: Ticket, labelKey: "web.provider.sidebar.items.memberships", href: "/provider/settings/services/memberships", permission: "edit_services" as keyof StaffPermissions },
     ],
   },
   {
@@ -152,7 +166,7 @@ const navigationSections: { titleKey: string; items: NavItemConfig[] }[] = [
       { icon: Star, labelKey: "web.provider.sidebar.items.reviews", href: "/provider/reviews", permission: "view_reviews" as keyof StaffPermissions },
       { icon: MessageSquare, labelKey: "web.provider.sidebar.items.messages", href: "/provider/messaging", permission: "view_messages" as keyof StaffPermissions },
       { icon: Megaphone, labelKey: "web.provider.sidebar.items.marketing", href: "/provider/marketing/automations", permission: "manage_marketing" as keyof StaffPermissions },
-      { icon: Target, labelKey: "web.provider.sidebar.items.paidAds", href: "/provider/settings/ads", permission: "edit_settings" as keyof StaffPermissions },
+      { icon: Target, labelKey: "web.provider.sidebar.items.paidAds", href: "/provider/settings/ads", permission: "manage_marketing" as keyof StaffPermissions },
       { icon: Link2, labelKey: "web.provider.sidebar.items.bookingLinks", href: "/provider/express-booking", permission: "edit_settings" as keyof StaffPermissions },
     ],
   },
@@ -204,7 +218,8 @@ const isActiveRoute = (pathname: string, href: string) => {
     return pathname === "/provider/team" || pathname === "/provider/team/"
       || (pathname.startsWith("/provider/team/") && !pathname.startsWith("/provider/team/members")
         && !pathname.startsWith("/provider/team/days-off") && !pathname.startsWith("/provider/team/my-earnings")
-        && !pathname.startsWith("/provider/team/payroll") && !pathname.startsWith("/provider/team/shifts"));
+        && !pathname.startsWith("/provider/team/payroll") && !pathname.startsWith("/provider/team/shifts")
+        && !pathname.startsWith("/provider/team/time-clock"));
   }
   if (href === "/provider/team/days-off") {
     return pathname.startsWith("/provider/team/days-off");
@@ -214,6 +229,9 @@ const isActiveRoute = (pathname: string, href: string) => {
   }
   if (href === "/provider/team/payroll") {
     return pathname.startsWith("/provider/team/payroll");
+  }
+  if (href === "/provider/team/time-clock") {
+    return pathname.startsWith("/provider/team/time-clock");
   }
   if (href === "/provider/team/my-earnings") {
     return pathname.startsWith("/provider/team/my-earnings");
@@ -300,6 +318,7 @@ export function ProviderSidebar() {
   const paystackTerminalEnabled = useFeatureFlag("payment_paystack_virtual_terminal");
   const paycloudEnabled = useFeatureFlag("payment_paycloud");
   const unifiedPosEnabled = useFeatureFlag(FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS);
+  const staffTimeTrackingEnabled = useFeatureFlag(FEATURE_FLAG_KEYS.STAFF_TIME_TRACKING);
   const [navCounts, setNavCounts] = React.useState<ProviderNavCounts>(emptyNavCounts);
   
   // Track if user was a provider owner (to handle temporary role loss during tab switches)
@@ -375,13 +394,23 @@ export function ProviderSidebar() {
       if (item.featureFlag === "payment_paystack_virtual_terminal" && !paystackTerminalEnabled) return false;
       if (item.featureFlag === "payment_paycloud" && !paycloudEnabled) return false;
       if (item.featureFlag === FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS && !unifiedPosEnabled) return false;
+      if (item.featureFlag === FEATURE_FLAG_KEYS.STAFF_TIME_TRACKING && !staffTimeTrackingEnabled) return false;
       return true;
     },
-    [yocoEnabled, paystackTerminalEnabled, paycloudEnabled, unifiedPosEnabled],
+    [yocoEnabled, paystackTerminalEnabled, paycloudEnabled, unifiedPosEnabled, staffTimeTrackingEnabled],
   );
 
   const passesPermission = React.useCallback(
     (item: NavItemConfig) => {
+      if (item.anyPermissions?.length) {
+        if (permissionsLoading) return true;
+        if (!permissions) return true;
+        try {
+          return item.anyPermissions.some((key) => hasPermission(key));
+        } catch {
+          return true;
+        }
+      }
       if (!item.permission) return true;
       if (permissionsLoading) return true;
       if (!permissions) return true;

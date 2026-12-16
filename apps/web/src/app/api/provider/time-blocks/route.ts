@@ -1,9 +1,16 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
 import { resolveStaffLocationScope } from "@/lib/provider/staff-location-scope";
 import { z } from "zod";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
+import {
+  CALENDAR_SCOPE_FORBIDDEN_CODE,
+  getCalendarScopeForUser,
+  timeBlockMutableByStaff,
+  timeBlockVisibleToStaff,
+} from "@/lib/auth/calendar-scope";
 
 const createTimeBlockSchema = z.object({
   staff_id: z.string().uuid().nullable().optional(),
@@ -62,7 +69,7 @@ export async function GET(request: NextRequest) {
   try {
     const { user } = await requireRoleInApi(['provider_owner', 'provider_staff', 'superadmin'], request);
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const searchParams = request.nextUrl.searchParams;
     const staffId = searchParams.get('staff_id');
     const locationId = searchParams.get('location_id');
@@ -90,7 +97,7 @@ export async function GET(request: NextRequest) {
         recurring_pattern,
         is_active,
         notes,
-        provider_staff:staff_id(id, name:users(full_name)),
+        provider_staff:staff_id(id, name),
         blocked_time_types:blocked_time_type_id(id, name, color)
       `;
 
@@ -158,7 +165,7 @@ export async function GET(request: NextRequest) {
     const transformedBlocks = (timeBlocks || []).map((block: any) => ({
       id: block.id,
       team_member_id: block.staff_id,
-      team_member_name: block.provider_staff?.name?.full_name || null,
+      team_member_name: staffRecordName(block.provider_staff, "") || null,
       blocked_time_type_id: block.blocked_time_type_id,
       blocked_time_type_name: block.blocked_time_types?.name || null,
       blocked_time_type_color: block.blocked_time_types?.color || null,
@@ -172,7 +179,12 @@ export async function GET(request: NextRequest) {
       notes: block.notes,
     }));
 
-    return successResponse(transformedBlocks);
+    const calendarScope = await getCalendarScopeForUser(user.id, request);
+    const visibleBlocks = transformedBlocks.filter((block) =>
+      timeBlockVisibleToStaff(block.team_member_id, calendarScope.scope, calendarScope.staffId),
+    );
+
+    return successResponse(visibleBlocks);
   } catch (error) {
     return handleApiError(error, "Failed to fetch time blocks");
   }
@@ -191,7 +203,7 @@ export async function POST(request: NextRequest) {
     }
     const { user } = permissionCheck;
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const body = await request.json();
 
     // Validate input
@@ -219,6 +231,14 @@ export async function POST(request: NextRequest) {
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return notFoundResponse("Provider not found");
+    }
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    if (!timeBlockMutableByStaff(data.staff_id ?? null, scope, staffId)) {
+      return errorResponse(
+        "You can only block time on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
     }
 
     const isRecurring = data.is_recurring || false;

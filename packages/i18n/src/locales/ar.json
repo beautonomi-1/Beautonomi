@@ -10448,7 +10448,12 @@
           "calendarScopeLabel": "ظهور التقويم",
           "calendarScopeOwn": "Own مواعيد",
           "calendarScopeAll": "كل تقاويم الفريق",
-          "permIssueRefunds": "إصدار المبالغ المستردة"
+          "permIssueRefunds": "إصدار المبالغ المستردة",
+          "groupTill": "الصندوق",
+          "groupBooks": "الحسابات",
+          "groupCatalogue": "الخدمات والمنتجات",
+          "groupMarketing": "التسويق",
+          "financeLockedHint": "تعديل الإعدادات يشمل مالية الصالون، لذلك يبقى هذا مفعّلاً."
         },
         "onboardingHub": {
           "title": "إعداد",
@@ -11349,7 +11354,7 @@
           "subtitle": "Toggle what this فريق عضو can access",
           "save": "حفظ permissions",
           "readOnlyCta": "أذونات are قراءة فقط",
-          "manageFinance": "إدارة platform billing",
+          "manageFinance": "مالية الصالون",
           "managePayroll": "إدارة payroll",
           "viewOwnEarnings": "عرض own earnings",
           "detachRoleTitle": "فصل عن الدور؟",
@@ -11361,7 +11366,11 @@
           "calendarScopeAll": "كل تقاويم الفريق",
           "fullAccessMemberHint": "المالكون والموظفون ذوو صلاحية الإدارة لديهم دائمًا كل الصلاحيات. مفاتيحهم هنا للقراءة فقط.",
           "manageMarketing": "إدارة marketing",
-          "issueRefunds": "إصدار المبالغ المستردة"
+          "issueRefunds": "إصدار المبالغ المستردة",
+          "catTill": "الصندوق",
+          "catBooks": "الحسابات",
+          "catMarketing": "التسويق",
+          "financeLockedHint": "تعديل الإعدادات يشمل مالية الصالون، لذلك يبقى هذا مفعّلاً."
         },
         "announcements": {
           "loadFailed": "تعذر load announcements",
@@ -15874,7 +15883,9 @@
           "providerForms": "مزود الخدمة forms",
           "yes": "نعم",
           "repeatThisBooking": "Repeat this حجز",
-          "turnOnRepeatingVisits": "تفعيل الزيارات المتكررة"
+          "turnOnRepeatingVisits": "تفعيل الزيارات المتكررة",
+          "resourcesTitle": "الغرف والمعدات",
+          "resourcesBlocked": "غرفة أو معدة مطلوبة ممتلئة في هذا الوقت. اختر وقتاً آخر."
         },
         "bookingDetail": {
           "loadBookingNotFound": "حجز غير موجود. Please go رجوع and حاول مرة أخرى.",
@@ -17339,7 +17350,9 @@
           "noEntriesBody": "عندما لا يتوفر وقتك المفضل، يمكنك الانضمام لقائمة الانتظار في صفحة حجز المزود. سنُعلمك عند توفر موعد.",
           "statusWaiting": "قيد الانتظار",
           "statusNotified": "تم الإشعار",
-          "statusExpired": "منتهي"
+          "statusExpired": "منتهي",
+          "statusBooked": "محجوز",
+          "viewHeldBooking": "عرض الحجز والدفع"
         },
         "accountMembershipBilling": {
           "loadFailed": "تعذر load billing history",
@@ -22510,7 +22523,8 @@
         "statusWaiting": "قيد الانتظار",
         "statusContacted": "تم التواصل",
         "statusBooked": "محجوز",
-        "statusCancelled": "ملغى"
+        "statusCancelled": "ملغى",
+        "removed": "تمت الإزالة من قائمة الانتظار"
       },
       "safety": {
         "emergencyNumber": "رقم الطوارئ: 112",
@@ -28956,7 +28970,7 @@
             "catClients": "Client Management",
             "catEngagement": "التفاعل",
             "viewCalendar": "عرض التقويم",
-            "viewCalendarDesc": "عرض all مواعيد and calendar",
+            "viewCalendarDesc": "افتح التقويم. المواعيد الظاهرة تعتمد على نطاق رؤية التقويم.",
             "createAppointments": "إنشاء مواعيد",
             "createAppointmentsDesc": "إنشاء new مواعيد",
             "editAppointments": "تعديل مواعيد",
@@ -29008,8 +29022,8 @@
             "createExplorePosts": "إنشاء Explore Posts",
             "createExplorePostsDesc": "إنشاء and إدارة مزود الخدمة Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "مالية الصالون",
+            "manageFinanceDesc": "افتح المالية وضريبة القيمة المضافة وقائمة المدفوعات. هذا لا يغيّر الحساب البنكي.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -29023,7 +29037,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "إصدار المبالغ المستردة",
-            "issueRefundsDesc": "رد أموال العملاء (محفظة أو نقد أو جهاز بطاقة)"
+            "issueRefundsDesc": "رد أموال العملاء (محفظة أو نقد أو جهاز بطاقة)",
+            "catTill": "الصندوق",
+            "catBooks": "الحسابات",
+            "mixHint": "فعّل أي مزيج. يمكن لشخص واحد استقبال الزبائن وإدارة الاستقبال أو الحسابات أيضاً.",
+            "calendarScopeHint": "مواعيده فقط يخفي مواعيد الآخرين في التقويم وفي الشاشة الرئيسية.",
+            "financeLockedHint": "تعديل الإعدادات يشمل مالية الصالون، لذلك يبقى هذا مفعّلاً."
           },
           "team/roles": {
             "roles": "الأدوار",
@@ -29084,12 +29103,15 @@
               "create_explore_posts": "إنشاء Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "مالية الصالون",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "إصدار المبالغ المستردة"
             },
             "catEngagement": "التفاعل",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "الصندوق",
+            "catBooks": "الحسابات",
+            "financeLockedHint": "تعديل الإعدادات يشمل مالية الصالون، لذلك يبقى هذا مفعّلاً."
           },
           "team/time-off-types": {
             "timeOffTypes": "وقت Off Types",
@@ -34939,7 +34961,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "يستقبل المواعيد",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34947,7 +34969,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "لن يظهر للزبائن للحجز عبر الإنترنت.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34963,7 +34985,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "الاستقبال يبدأ خارج الحجز العام. فعّل يستقبل المواعيد إذا كان يقدّم خدمات أيضاً.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34976,7 +34998,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "الخطوة {{current}} من {{total}}",
+        "jobAccess_stylist": "يبدأ بتقويمه وأرباحه فقط. لا يستطيع قبض المدفوعات ولا فتح حسابات الصالون.",
+        "jobAccess_senior": "مثل المصمم، ويستطيع أيضاً حجز المواعيد وقبض المدفوعات. ما زال يرى تقويمه فقط.",
+        "jobAccess_front_desk": "يرى التقويم كله ويستطيع الحجز وقبض المدفوعات. لا يرى حسابات الصالون. فعّل يستقبل المواعيد إذا كان يقدّم خدمات أيضاً.",
+        "jobAccess_manager": "يدير الصالون: التقويم كله والفريق والتقارير والرواتب. لا يستطيع تغيير الحساب البنكي أو إعدادات النشاط."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

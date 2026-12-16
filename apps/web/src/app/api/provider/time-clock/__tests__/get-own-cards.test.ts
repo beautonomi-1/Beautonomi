@@ -42,6 +42,7 @@ vi.mock("@/lib/supabase/server", () => ({
         order: () => chain,
         gte: () => chain,
         lte: () => chain,
+        range: () => chain,
         then: (resolve: (v: unknown) => unknown) =>
           Promise.resolve({ data: [], error: null }).then(resolve),
       };

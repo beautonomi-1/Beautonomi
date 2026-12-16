@@ -20,6 +20,8 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { Colors } from "@/constants/colors";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
 import { buildShareBookingLinkPayload } from "@beautonomi/utils";
+import { useProvider } from "@/providers/ProviderContext";
+import { salonExpiryEndIsoFromYmd, salonExpiryYmdFromIso } from "@/lib/salon-expiry-day";
 
 interface BookingLink {
   id: string;
@@ -131,13 +133,6 @@ function normalizeExpressSlug(value: string): string {
     .replace(/-{2,}/g, "-");
 }
 
-function formatDateInputFromIso(value?: string | null): string {
-  if (!value) return "";
-  const d = new Date(value);
-  if (!Number.isFinite(d.getTime())) return "";
-  return d.toISOString().split("T")[0] ?? "";
-}
-
 export default function ExpressBookingScreen() {
   const { t } = useTranslation();
   const eb = useCallback(
@@ -146,6 +141,8 @@ export default function ExpressBookingScreen() {
     [t],
   );
   const router = useRouter();
+  const { provider } = useProvider();
+  const salonTz = provider?.timezone ?? null;
   const { data: link, loading, error: bookingLinkError, timedOut, refresh } = useApi<BookingLink>(
     "/api/provider/booking-link"
   );
@@ -372,7 +369,7 @@ export default function ExpressBookingScreen() {
         : "",
     );
     setNewLocationId(linkRow.location_id ?? "");
-    setNewExpiresAt(formatDateInputFromIso(linkRow.expires_at));
+    setNewExpiresAt(salonExpiryYmdFromIso(linkRow.expires_at, salonTz));
     setNewMaxUses(linkRow.max_uses != null ? String(linkRow.max_uses) : "");
     setNewIsActive(linkRow.is_active !== false);
     setCreateError(null);
@@ -406,7 +403,7 @@ export default function ExpressBookingScreen() {
         staff_ids: newStaffId ? [newStaffId] : [],
         location_type: newLocationType || null,
         location_id: newLocationType === "at_salon" ? (newLocationId || null) : null,
-        expires_at: newExpiresAt ? new Date(`${newExpiresAt}T23:59:59.999Z`).toISOString() : null,
+        expires_at: newExpiresAt ? salonExpiryEndIsoFromYmd(newExpiresAt, salonTz) : null,
         is_active: newIsActive,
       };
       if (newMaxUses.trim()) {
@@ -826,7 +823,7 @@ export default function ExpressBookingScreen() {
                         (base ? `${base}/book/l/${encodeURIComponent(el.slug)}` : "");
                       const embedUrl = el.embed_url || (fullUrl ? `${fullUrl}?embed=1` : "");
                       const isCopied = copiedShortId === el.id;
-                      const expiresLabel = el.expires_at ? formatDateInputFromIso(el.expires_at) : null;
+                      const expiresLabel = el.expires_at ? salonExpiryYmdFromIso(el.expires_at, salonTz) : null;
                       const serviceCount = Array.isArray(el.service_ids) ? el.service_ids.length : 0;
                       const staffCount = Array.isArray(el.staff_ids) ? el.staff_ids.length : 0;
                       return (

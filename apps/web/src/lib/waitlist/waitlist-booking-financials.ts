@@ -34,15 +34,17 @@ export function waitlistBookingMoney(input: {
   servicePrice: number;
   currency: string;
   vat: ResolvedProviderVat;
+  travelFee?: number;
 }): WaitlistBookingMoney {
   const subtotal = Math.max(0, Number(input.servicePrice) || 0);
+  const travelFee = Math.max(0, Number(input.travelFee) || 0);
   const ratePercent = input.vat.registered ? input.vat.ratePercent : 0;
   const totals = calculateBookingTotals({
     subtotal,
     discountAmount: 0,
     taxRate: ratePercent / 100,
     taxInclusive: input.vat.inclusive,
-    travelFee: 0,
+    travelFee,
     platformFeePercentage: 0,
     tipAmount: 0,
     currency: input.currency,
@@ -57,7 +59,7 @@ export function waitlistBookingMoney(input: {
     discount_amount: 0,
     promotion_discount_amount: 0,
     membership_discount_amount: 0,
-    travel_fee: 0,
+    travel_fee: travelFee,
     tip_amount: 0,
     platform_fee_amount: 0,
     service_fee_amount: 0,

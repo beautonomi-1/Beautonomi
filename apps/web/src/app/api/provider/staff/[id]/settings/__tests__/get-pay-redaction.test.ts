@@ -21,6 +21,10 @@ vi.mock("@/lib/subscriptions/feature-access", () => ({
   checkStaffSmsNotificationsFeatureAccess: async () => false,
 }));
 
+vi.mock("@/lib/time-clock/feature-gate", () => ({
+  isStaffTimeTrackingEnabledForProvider: async () => true,
+}));
+
 vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/supabase/api-helpers")>();
   return {
@@ -96,6 +100,7 @@ describe("GET /api/provider/staff/[id]/settings pay redaction", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.salary).toBe(9000);
-    expect(body.data.time_clock_pin).toBe("1234");
+    expect(body.data.time_clock_pin).toBe("");
+    expect(body.data.time_clock_pin_configured).toBe(true);
   });
 });

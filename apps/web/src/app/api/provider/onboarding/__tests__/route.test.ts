@@ -7,6 +7,25 @@ const mockResolveTenantIdWithZaFallback = vi.fn();
 const mockFetchScopedSingle = vi.fn();
 const mockCreateClient = vi.fn();
 
+/** Onboarding now saves double-booking on provider_settings. Older fixtures omit that table. */
+function withProviderSettingsTable(client: { from?: (table: string) => unknown } | null | undefined) {
+  if (!client || typeof client.from !== "function") return client;
+  const marked = client as { from: (table: string) => unknown; __settingsPatched?: boolean };
+  if (marked.__settingsPatched) return client;
+  const originalFrom = marked.from.bind(marked);
+  marked.from = (table: string) => {
+    if (table === "provider_settings") {
+      return {
+        upsert: vi.fn(async () => ({ data: null, error: null })),
+        insert: vi.fn(async () => ({ data: null, error: null })),
+      };
+    }
+    return originalFrom(table);
+  };
+  marked.__settingsPatched = true;
+  return client;
+}
+
 vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/supabase/api-helpers")>();
   return {
@@ -33,7 +52,7 @@ vi.mock("@/lib/mapbox/geocodeProviderLocation", () => ({
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: (...args: unknown[]) => mockCreateClient(...args),
+  createClient: (...args: unknown[]) => withProviderSettingsTable(mockCreateClient(...args)),
 }));
 
 vi.mock("@/lib/auth/effective-provider-role", () => ({

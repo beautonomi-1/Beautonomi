@@ -10431,7 +10431,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "Emitir reembolsos"
+          "permIssueRefunds": "Emitir reembolsos",
+          "groupTill": "Caixa",
+          "groupBooks": "Contas",
+          "groupCatalogue": "Serviços e produtos",
+          "groupMarketing": "Marketing",
+          "financeLockedHint": "Editar definições inclui as finanças do salão, por isso isto fica ligado."
         },
         "onboardingHub": {
           "title": "Configurar",
@@ -11332,7 +11337,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Guardar permissãos",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "Finanças do salão",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11349,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "Emitir reembolsos"
+          "issueRefunds": "Emitir reembolsos",
+          "catTill": "Caixa",
+          "catBooks": "Contas",
+          "catMarketing": "Marketing",
+          "financeLockedHint": "Editar definições inclui as finanças do salão, por isso isto fica ligado."
         },
         "announcements": {
           "loadFailed": "Não foi possível carregar announcements",
@@ -15849,7 +15858,9 @@
           "providerForms": "profissional forms",
           "yes": "Sim",
           "repeatThisBooking": "Repeat this marcação",
-          "turnOnRepeatingVisits": "Ativar repeating visits"
+          "turnOnRepeatingVisits": "Ativar repeating visits",
+          "resourcesTitle": "Salas e equipamento",
+          "resourcesBlocked": "Uma sala ou um equipamento necessário está cheio neste horário. Escolha outro horário."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Marcação não encontrada. Please Voltar and tentar novamente.",
@@ -17314,7 +17325,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "A aguardar",
           "statusNotified": "Notifié",
-          "statusExpired": "expirado"
+          "statusExpired": "expirado",
+          "statusBooked": "Marcado",
+          "viewHeldBooking": "Ver a marcação e pagar"
         },
         "accountMembershipBilling": {
           "loadFailed": "Não foi possível carregar histórico de faturação",
@@ -22485,7 +22498,8 @@
         "statusWaiting": "A aguardar",
         "statusContacted": "Contactoed",
         "statusBooked": "Marcado",
-        "statusCancelled": "Cancelado"
+        "statusCancelled": "Cancelado",
+        "removed": "Removido da lista de espera"
       },
       "safety": {
         "emergencyNumber": "Número de emergência: 112",
@@ -28905,7 +28919,7 @@
             "catClients": "cliente Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Ver Calendário",
-            "viewCalendarDesc": "Ver all consultas and calendário",
+            "viewCalendarDesc": "Abrir o calendário. As marcações visíveis dependem da visibilidade do calendário.",
             "createAppointments": "Criar consultas",
             "createAppointmentsDesc": "Criar novo consultas",
             "editAppointments": "Editar consultas",
@@ -28957,8 +28971,8 @@
             "createExplorePosts": "Criar Explorar Publicaçãos",
             "createExplorePostsDesc": "Criar and manage profissional Explorar posts",
             "permissionCount": "permissão Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Finanças do salão",
+            "manageFinanceDesc": "Abrir finanças, IVA e a lista de pagamentos. Isto não altera a conta bancária.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +28986,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Emitir reembolsos",
-            "issueRefundsDesc": "Reembolsar clientes (carteira, dinheiro ou máquina)"
+            "issueRefundsDesc": "Reembolsar clientes (carteira, dinheiro ou máquina)",
+            "catTill": "Caixa",
+            "catBooks": "Contas",
+            "mixHint": "Ative qualquer combinação. Uma pessoa pode atender clientes e também tratar da receção ou das contas.",
+            "calendarScopeHint": "Só as próprias marcações oculta as marcações das outras pessoas no calendário e no ecrã inicial.",
+            "financeLockedHint": "Editar definições inclui as finanças do salão, por isso isto fica ligado."
           },
           "team/roles": {
             "roles": "Funçãos",
@@ -29033,12 +29052,15 @@
               "create_explore_posts": "Criar Explorar Publicaçãos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Finanças do salão",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Emitir reembolsos"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "permissão Count"
+            "permissionCount": "permissão Count",
+            "catTill": "Caixa",
+            "catBooks": "Contas",
+            "financeLockedHint": "Editar definições inclui as finanças do salão, por isso isto fica ligado."
           },
           "team/time-off-types": {
             "timeOffTypes": "hora Off Tipos",
@@ -34886,7 +34908,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Atende marcações",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +34916,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Não aparece para os clientes marcarem online.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +34932,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "A receção começa fora da marcação pública. Ative Atende marcações se também faz serviços.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +34945,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Passo {{current}} de {{total}}",
+        "jobAccess_stylist": "Começa com o próprio calendário e os próprios ganhos. Não pode receber pagamentos nem abrir as contas do salão.",
+        "jobAccess_senior": "Igual a um estilista, e também pode marcar e receber pagamentos. Continua a ver só o próprio calendário.",
+        "jobAccess_front_desk": "Vê o calendário todo e pode marcar e receber pagamentos. Não vê as contas do salão. Ative Atende marcações se também faz serviços.",
+        "jobAccess_manager": "Gere o salão: o calendário todo, a equipa, os relatórios e os salários. Não pode alterar a conta bancária nem as definições do negócio."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

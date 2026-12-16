@@ -58,19 +58,8 @@ export async function postBookingEffects(input: PostBookingInput): Promise<void>
     { metric: POST_EFFECT_METRIC, tags: { ...tagsBase, op: "invalidateAvailabilityCache" } },
   );
 
-  // Waitlist matching runs detached from the await chain so it cannot extend TTFB,
-  // but is still wrapped in safely() so failures are still observable.
-  Promise.resolve().then(() =>
-    safely(
-      async () => {
-        const { findWaitlistMatches } = await import("@/lib/waitlist/matching");
-        const { processWaitlistMatches } = await import("@/lib/waitlist/auto-booking");
-        const matches = await findWaitlistMatches(supabase, draft.provider_id);
-        await processWaitlistMatches(supabase, matches.slice(0, 5), draft.provider_id);
-      },
-      { metric: POST_EFFECT_METRIC, tags: { ...tagsBase, op: "waitlistMatch" } },
-    ),
-  );
+  // A new booking takes a slot. Waitlist auto-booking runs when a cancellation
+  // frees one (`matchWaitlistOnCancellation`), using that appointment's instant.
 
   // §Payment-truth 2026-06: when the customer is being redirected to an external
   // card gateway (Paystack), the booking is NOT yet paid (`status:

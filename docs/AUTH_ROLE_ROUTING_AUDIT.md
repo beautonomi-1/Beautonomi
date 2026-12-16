@@ -29,7 +29,7 @@ Role is always read from **DB (`users.role`)**, not JWT claims. AuthProvider cac
 
 | Route / group | Allowed roles | Enforcement | Redirect / behavior | Gaps |
 |---------------|----------------|-------------|----------------------|-----|
-| `/admin/*` | superadmin | Admin layout: `RoleGuard` allowedRoles=`["superadmin"]`, redirectTo=`"/"` | Unauthorized → `/` | No middleware; client guard only. Customer/provider can hit layout before redirect. |
+| `/admin/*` | `ALL_ADMIN_ROLES` (incl. `support_agent`, section admins) | Admin shell: `RoleGuard` + section matrix from `ADMIN_SECTION_ROLES` / DB overrides | Unauthorized → `/` | `getPortalForUser` routes `support_agent` to `admin` (not customer). Legacy audits that say superadmin-only are stale. |
 | `/provider/*` | provider_owner, provider_staff | Provider layout: `RoleGuard` allowedRoles=`["provider_owner","provider_staff"]`; onboarding & embed allowed without guard | Unauthorized → `/provider/dashboard` or `/` | No provider_status check: non-active providers can reach dashboard. No middleware. |
 | `/account-settings/*` | customer + (provider as customer) | No RoleGuard in layout; pages/APIs assume authenticated user | — | Accessible by any logged-in user; APIs scope by user id. |
 | `/booking`, `/book/*`, `/checkout` | public + customer | Public or requireAuth in flows | — | OK. |

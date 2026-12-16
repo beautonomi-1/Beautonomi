@@ -12,6 +12,7 @@ import {
   displayRetailPriceMin,
   type ProductInventoryRow,
 } from "@/lib/provider-portal/product-inventory-metrics";
+import { escapeOrSearchTerm } from "@/lib/supabase/postgrest-safe";
 
 /**
  * GET /api/admin/ecommerce/catalog — all products in tenant (including inactive / not on public shop)
@@ -51,8 +52,8 @@ export async function GET(request: NextRequest) {
     if (activeOnly) query = query.eq("is_active", true);
     if (retailOnly) query = query.eq("retail_sales_enabled", true);
     if (category) query = query.eq("category", category);
-    if (search && search.trim()) {
-      const q = search.trim();
+    const q = escapeOrSearchTerm(search);
+    if (q) {
       query = query.or(`name.ilike.%${q}%,brand.ilike.%${q}%,sku.ilike.%${q}%`);
     }
 

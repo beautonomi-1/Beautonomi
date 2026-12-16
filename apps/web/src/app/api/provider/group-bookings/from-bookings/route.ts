@@ -12,6 +12,7 @@ import {
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import { z } from "zod";
 
 const bodySchema = z.object({
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
     const { assertProviderStaffGroupBookingsEnabled } = await import(
       "@/lib/bookings/assert-provider-group-bookings-enabled"
     );
-    if (!(await assertProviderStaffGroupBookingsEnabled(supabase, providerId))) {
+    if (!(await assertProviderStaffGroupBookingsEnabled(admin, providerId))) {
       return errorResponse(
         "Group appointments are disabled for this business. Enable them in settings.",
         "GROUP_BOOKINGS_DISABLED",
@@ -57,6 +58,16 @@ export async function POST(request: NextRequest) {
     }
 
     const { booking_ids } = bodySchema.parse(await request.json());
+    for (const bookingId of booking_ids) {
+      const scopeGate = await assertCalendarScopeAllowsBooking(
+        supabase,
+        user.id,
+        providerId,
+        bookingId,
+        request,
+      );
+      if (scopeGate.allowed === false) return scopeGate.response;
+    }
 
     const { data: bookings, error: bErr } = await admin
       .from("bookings")

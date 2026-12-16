@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import * as Sentry from "@sentry/nextjs";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { getPaystackSecretKey } from "@/lib/payments/paystack-server";
+import { getPaystackSecretKey, getPaystackWebhookSigningSecret } from "@/lib/payments/paystack-server";
+import {
+  verifyPaystackLegacyApiSecretWebhook,
+  verifyPaystackSigningSecretWebhook,
+} from "@/lib/payments/paystack-webhook-verify";
 import { handleChargeSuccess, handleChargeFailed } from "./_handlers/charge-success";
 import { handleSubscriptionEvent } from "./_handlers/subscription-events";
 import { handleTransferEvent } from "./_handlers/transfer-events";
@@ -145,12 +148,28 @@ async function resolvePaystackWebhookCandidateTenantIds(params: {
   return candidates;
 }
 
-async function verifyPaystackSignatureAcrossTenants(
+async function verifyPaystackSigningSecretAcrossTenants(
+  body: string,
+  paystackSignature: string,
+  candidateTenantIds: Array<string | null>,
+): Promise<boolean> {
+  const seen = new Set<string>();
+  for (const tenantId of candidateTenantIds) {
+    const signingSecret = await getPaystackWebhookSigningSecret({ tenantId });
+    if (!signingSecret || seen.has(signingSecret)) continue;
+    seen.add(signingSecret);
+    if (verifyPaystackSigningSecretWebhook(body, paystackSignature, signingSecret)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function verifyPaystackLegacySignatureAcrossTenants(
   body: string,
   signature: string,
   candidateTenantIds: Array<string | null>,
 ): Promise<boolean> {
-  const sigBuf = Buffer.from(signature, "hex");
   const seenSecrets = new Set<string>();
   for (const tenantId of candidateTenantIds) {
     let secretKey: string;
@@ -161,11 +180,7 @@ async function verifyPaystackSignatureAcrossTenants(
     }
     if (!secretKey || seenSecrets.has(secretKey)) continue;
     seenSecrets.add(secretKey);
-    const hashBuf = Buffer.from(
-      crypto.createHmac("sha512", secretKey).update(body).digest("hex"),
-      "hex",
-    );
-    if (sigBuf.length === hashBuf.length && crypto.timingSafeEqual(sigBuf, hashBuf)) {
+    if (verifyPaystackLegacyApiSecretWebhook(body, signature, secretKey)) {
       return true;
     }
   }
@@ -193,12 +208,13 @@ export async function POST(request: Request) {
       try {
         // ── 1. Read body & verify signature ─────────────────────────────────────
         const body = await request.text();
-        const signature = request.headers.get("x-paystack-signature");
+        const legacySignature = request.headers.get("x-paystack-signature");
+        const paystackSignature = request.headers.get("paystack-signature");
         if (body.length > MAX_WEBHOOK_BODY_BYTES) {
           return NextResponse.json({ error: "Payload too large" }, { status: 413 });
         }
 
-    if (!signature) {
+    if (!legacySignature && !paystackSignature) {
       return NextResponse.json({ error: "Missing signature" }, { status: 400 });
     }
 
@@ -212,11 +228,21 @@ export async function POST(request: Request) {
       body,
       hostTenantId: tenant?.id ?? null,
     });
-    const signatureValid = await verifyPaystackSignatureAcrossTenants(
-      body,
-      signature,
-      candidateTenantIds,
-    );
+    let signatureValid = false;
+    if (paystackSignature) {
+      signatureValid = await verifyPaystackSigningSecretAcrossTenants(
+        body,
+        paystackSignature,
+        candidateTenantIds,
+      );
+    }
+    if (!signatureValid && legacySignature) {
+      signatureValid = await verifyPaystackLegacySignatureAcrossTenants(
+        body,
+        legacySignature,
+        candidateTenantIds,
+      );
+    }
     if (!signatureValid) {
       captureWebhookFailure(new Error("Invalid webhook signature"), {
         stage: "verify_signature",

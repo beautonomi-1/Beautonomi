@@ -31,15 +31,17 @@ export function allocateCheckoutGift(input: {
   owedBase: number;
   checkoutTip: number;
   giftRequested: number;
+  currency?: string | null;
 }): { giftBase: number; giftTip: number } {
+  const currency = input.currency ?? undefined;
   const owed = Math.max(0, Number(input.owedBase) || 0);
   const tip = Math.max(0, Number(input.checkoutTip) || 0);
   const requested = Math.max(0, Number(input.giftRequested) || 0);
-  const giftApply = Math.min(requested, addMoney(owed, tip));
-  const giftBase = Math.min(giftApply, owed);
+  const giftApply = Math.min(requested, addMoney(owed, tip, currency));
+  const giftBase = roundCurrency(Math.min(giftApply, owed), currency);
   return {
-    giftBase: roundCurrency(giftBase),
-    giftTip: subtractMoney(giftApply, giftBase),
+    giftBase,
+    giftTip: roundCurrency(Math.max(0, subtractMoney(giftApply, giftBase, currency)), currency),
   };
 }
 
@@ -51,13 +53,15 @@ export function applyCheckoutBillAdjustment(input: {
   checkoutDiscount: number;
   /** Undo a till adjustment when the card machine is cancelled before it captures. */
   revert?: boolean;
+  currency?: string | null;
 }): { totalAmount: number; tipAmount: number; discountAmount: number } {
+  const currency = input.currency ?? undefined;
   const sign = input.revert ? -1 : 1;
-  const tip = multiplyMoney(Math.max(0, Number(input.checkoutTip) || 0), sign);
-  const discount = multiplyMoney(Math.max(0, Number(input.checkoutDiscount) || 0), sign);
+  const tip = multiplyMoney(Math.max(0, Number(input.checkoutTip) || 0), sign, currency);
+  const discount = multiplyMoney(Math.max(0, Number(input.checkoutDiscount) || 0), sign, currency);
   return {
-    totalAmount: Math.max(0, subtractMoney(addMoney(Number(input.totalAmount), tip), discount)),
-    tipAmount: Math.max(0, addMoney(Number(input.tipAmount), tip)),
-    discountAmount: Math.max(0, addMoney(Number(input.discountAmount), discount)),
+    totalAmount: Math.max(0, Number(input.totalAmount) + tip - discount),
+    tipAmount: Math.max(0, Number(input.tipAmount) + tip),
+    discountAmount: Math.max(0, Number(input.discountAmount) + discount),
   };
 }

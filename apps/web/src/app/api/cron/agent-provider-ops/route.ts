@@ -7,6 +7,8 @@ import { runReviewFraudSweepForTenant } from "@/lib/agents/workflows/trust-revie
 import { runMembershipDunningSweepForTenant } from "@/lib/agents/workflows/membership-dunning";
 import { slackNotifyAgentRunFailed } from "@/lib/integrations/slack/agent-triggers";
 import { runLockedCronRoute } from "@/lib/cron/locked-cron-route";
+import { collectAgentResultErrors } from "@/lib/agents/workflows/sweep-errors";
+import { resolveAgentCronEnvironment } from "@/lib/agents/config-loader";
 
 export const maxDuration = 300;
 
@@ -32,7 +34,7 @@ async function runJob(request: NextRequest) {
     return Response.json({ error: auth.error ?? "Unauthorized" }, { status: 401 });
   }
 
-  const environment = process.env.VERCEL_ENV === "production" ? "production" : "staging";
+  const environment = resolveAgentCronEnvironment();
   const supabase = getSupabaseAdmin();
   const pageSize = 50;
   let offset = 0;
@@ -79,5 +81,11 @@ async function runJob(request: NextRequest) {
     offset += pageSize;
   }
 
-  return Response.json({ ok: true, tenantCount: results.length, results });
+  const agentErrors = collectAgentResultErrors(results);
+  return Response.json({
+    ok: agentErrors.length === 0,
+    tenantCount: results.length,
+    agentErrors: agentErrors.length,
+    results,
+  });
 }

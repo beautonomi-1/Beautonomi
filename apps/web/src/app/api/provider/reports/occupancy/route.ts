@@ -13,6 +13,7 @@ import { dateRangeBoundsUtc, getDayInTz } from "@/lib/dates/provider-tz";
 import { eachReportDateKey, getProviderReportContext, reportDateKey } from "@/lib/reports/provider-report-utils";
 import { resolveStaffLocationScope } from "@/lib/provider/staff-location-scope";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
+import { bookingMatchesDashboardLocation } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 const MAX_DAYS = 31;
 
@@ -219,11 +220,17 @@ export async function GET(request: NextRequest) {
       return total;
     };
 
-    type BookingRow = { id: string; scheduled_at?: string; location_id?: string };
+    type BookingRow = {
+      id: string;
+      scheduled_at?: string;
+      location_id?: string | null;
+      location_type?: string | null;
+      booking_source?: string | null;
+    };
     const bookingRows = await fetchAllPaged<BookingRow>(async (from, to) => {
       const { data, error } = await supabaseAdmin
         .from("bookings")
-        .select("id, scheduled_at, location_id")
+        .select("id, scheduled_at, location_id, location_type, booking_source")
         .eq("provider_id", providerId)
         .in("status", INCLUDED_BOOKING_STATUSES as unknown as string[])
         .gte("scheduled_at", fromIso)
@@ -232,7 +239,7 @@ export async function GET(request: NextRequest) {
         .range(from, to);
       return { data, error };
     }, 20_000);
-    const bookingIds = bookingRows.filter((b) => !locationId || b.location_id === locationId).map((b) => b.id);
+    const bookingIds = bookingRows.filter((b) => bookingMatchesDashboardLocation(locationId, b)).map((b) => b.id);
     const bookingDateById = new Map<string, string>();
     bookingRows.forEach((b) => {
       if (b.scheduled_at) bookingDateById.set(b.id, reportDateKey(new Date(b.scheduled_at), tz));

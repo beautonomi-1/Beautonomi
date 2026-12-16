@@ -78,7 +78,9 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
       t(`provider.mobile.screens.resources.${key}`, opts) as string,
     [t],
   );
-  const { selectedLocationId } = useProvider();
+  const { selectedLocationId, provider } = useProvider();
+  const businessType = provider?.business_type as string | undefined;
+  const houseCallOnly = businessType === "freelancer" || businessType === "mobile";
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState("resources");
   const [search, setSearch] = useState("");
@@ -285,6 +287,9 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
         </TouchableOpacity>
       )}
       <View style={{ minHeight: 0, flex: 1 }}>
+        <Text style={{ marginBottom: 12, fontSize: 13, lineHeight: 18, color: Colors.gray[600] }}>
+          {houseCallOnly ? rs("introFreelancer") : rs("intro")}
+        </Text>
         <View style={{ marginBottom: 16, flexDirection: "row" }}>
           <View style={{ flex: 1, marginEnd: 12 }}>
             <StatCard title={rs("statTotal")} value={String(stats.total)} icon="construct-outline" iconColor="#6366f1" iconBg="#eef2ff" compact />
@@ -315,7 +320,11 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
             {loading && !resources ? (
               <SkeletonList rows={4} />
             ) : filteredResources.length === 0 ? (
-              <EmptyState icon="construct-outline" title={rs("emptyResourcesTitle")} description={rs("emptyResourcesBody")} />
+              <EmptyState
+                icon="construct-outline"
+                title={rs("emptyResourcesTitle")}
+                description={houseCallOnly ? rs("emptyResourcesBodyFreelancer") : rs("emptyResourcesBody")}
+              />
             ) : (
               <FlatList
                 {...verticalFlatListPerf}
@@ -354,9 +363,7 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
                           <View style={{ borderRadius: 9999, backgroundColor: Colors.gray[100], paddingHorizontal: 8, paddingVertical: 2, marginEnd: 8 }}>
                             <Text style={{ fontSize: 10, color: Colors.gray[600] }}>{rs(ti.labelKey)}</Text>
                           </View>
-                          {res.capacity && (
-                            <Text style={{ fontSize: 12, color: Colors.gray[400], marginEnd: 8 }}>{rs("capacity", { count: res.capacity })}</Text>
-                          )}
+                          <Text style={{ fontSize: 12, color: Colors.gray[400], marginEnd: 8 }}>{rs("capacity", { count: res.capacity ?? 1 })}</Text>
                           {res.group_name && (
                             <View
                               style={{ borderRadius: 9999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: (res.group_color ?? "#6366f1") + "15" }}
@@ -485,6 +492,7 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
                 placeholderTextColor="#9ca3af"
                 keyboardType="number-pad"
               />
+              <Text style={{ marginTop: 4, fontSize: 12, color: Colors.gray[400] }}>{rs("capacityHint")}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ marginBottom: 4, fontSize: 14, fontWeight: "500", color: Colors.gray[700] }}>{rs("groupLabel")}</Text>

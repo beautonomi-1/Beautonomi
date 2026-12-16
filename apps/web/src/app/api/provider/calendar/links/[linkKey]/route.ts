@@ -8,6 +8,11 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { z } from "zod";
+import {
+  calendarLinkSettingsForScope,
+  calendarLinkVisibleToStaff,
+  getCalendarScopeForUser,
+} from "@/lib/auth/calendar-scope";
 
 const patchSchema = z.object({
   name: z.string().min(1).optional(),
@@ -37,11 +42,25 @@ export async function PATCH(
     }
 
     const body = patchSchema.parse(await request.json());
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const { data: existing } = await supabase
+      .from("calendar_links")
+      .select("settings")
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    const existingSettings = (existing as { settings?: Record<string, unknown> | null } | null)?.settings;
+    if (!existing || !calendarLinkVisibleToStaff(existingSettings, scope, staffId)) {
+      return notFoundResponse("Calendar link not found");
+    }
 
     const { data, error } = await supabase
       .from("calendar_links")
       .update({
         ...body,
+        ...(body.settings
+          ? { settings: calendarLinkSettingsForScope(body.settings, scope, staffId) }
+          : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
@@ -76,6 +95,24 @@ export async function DELETE(
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return notFoundResponse("Provider not found");
+    }
+
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const { data: existing } = await supabase
+      .from("calendar_links")
+      .select("settings")
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    if (
+      !existing ||
+      !calendarLinkVisibleToStaff(
+        (existing as { settings?: Record<string, unknown> | null }).settings,
+        scope,
+        staffId,
+      )
+    ) {
+      return notFoundResponse("Calendar link not found");
     }
 
     const { data, error } = await supabase

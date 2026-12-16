@@ -27,8 +27,9 @@ export type AwaitingMachineRefund = {
 const AWAITING_SELECT =
   "id, booking_id, payment_id, amount, reason, machine_refund_provider, awaiting_machine_since, created_at";
 
-function roundCurrency2(n: number): number {
-  return roundCurrency(n);
+function roundCurrency2(n: number, currency?: string | null): number {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return roundCurrency(n, /^[A-Z]{3}$/.test(code) ? code : undefined);
 }
 
 function mapRow(row: Record<string, unknown>): AwaitingMachineRefund {
@@ -98,9 +99,10 @@ export async function createAwaitingYocoRefund(
     paymentId: string | null;
     reason: string;
     createdBy: string | null;
+    currency?: string | null;
   },
 ): Promise<AwaitingMachineRefund | null> {
-  const amount = roundCurrency2(input.amount);
+  const amount = roundCurrency2(input.amount, input.currency);
   if (!(amount > 0.01)) return null;
 
   const existing = await fetchAwaitingMachineRefunds(supabase, input.bookingId);
@@ -138,13 +140,13 @@ export async function createAwaitingYocoRefund(
 export async function completeAwaitingMachineRefund(
   supabase: SupabaseClient,
   row: AwaitingMachineRefund,
-  input: { amount: number; reason: string; notes?: string | null; recordedBy: string | null },
+  input: { amount: number; reason: string; notes?: string | null; recordedBy: string | null; currency?: string | null },
 ): Promise<{ ok: true; refundId: string; remaining: number } | { ok: false; message: string }> {
-  const amount = roundCurrency2(input.amount);
+  const amount = roundCurrency2(input.amount, input.currency);
   if (!(amount > 0) || amount > row.amount + 0.01) {
     return { ok: false, message: "Amount exceeds the outstanding machine refund." };
   }
-  const remaining = Math.max(0, subtractMoney(row.amount, amount));
+  const remaining = Math.max(0, subtractMoney(row.amount, amount, input.currency ?? undefined));
 
   const { error } = await supabase
     .from("booking_refunds")
@@ -163,7 +165,6 @@ export async function completeAwaitingMachineRefund(
     await supabase.from("booking_refunds").insert({
       booking_id: row.booking_id,
       payment_id: row.payment_id,
-      amount: remaining,
       reason: row.reason ?? input.reason,
       refund_method: "original",
       status: "pending",
@@ -171,6 +172,7 @@ export async function completeAwaitingMachineRefund(
       awaiting_machine_since: row.awaiting_machine_since ?? new Date().toISOString(),
       notes: "Remaining refund still owed on the Yoco card machine",
       created_by: input.recordedBy,
+      amount: roundCurrency2(remaining, input.currency),
     });
   }
 
@@ -191,8 +193,9 @@ export async function releaseAwaitingMachineRefunds(
   bookingId: string,
   amount: number,
   note: string,
+  currency?: string | null,
 ): Promise<number> {
-  let left = roundCurrency2(amount);
+  let left = roundCurrency2(amount, currency);
   if (!(left > 0)) return 0;
   const rows = await fetchAwaitingMachineRefunds(supabase, bookingId);
   let released = 0;
@@ -204,15 +207,15 @@ export async function releaseAwaitingMachineRefunds(
         .update({ status: "cancelled", notes: note })
         .eq("id", row.id)
         .eq("status", "pending");
-      left = subtractMoney(left, row.amount);
-      released = addMoney(released, row.amount);
+      left = subtractMoney(left, row.amount, currency ?? undefined);
+      released = addMoney(released, row.amount, currency ?? undefined);
     } else {
       await supabase
         .from("booking_refunds")
-        .update({ amount: subtractMoney(row.amount, left) })
+        .update({ amount: subtractMoney(row.amount, left, currency ?? undefined) })
         .eq("id", row.id)
         .eq("status", "pending");
-      released = addMoney(released, left);
+      released = addMoney(released, left, currency ?? undefined);
       left = 0;
     }
   }
@@ -238,10 +241,11 @@ export async function reconcileYocoRefundWebhook(
     yocoRefundId: string;
     paymentId: string | null;
     mode: "partial" | "full";
+    currency?: string | null;
   },
 ): Promise<boolean> {
   const awaiting = await fetchAwaitingMachineRefunds(supabase, input.bookingId);
-  const amount = roundCurrency2(input.amount);
+  const amount = roundCurrency2(input.amount, input.currency);
 
   const { data: manualRows } = await supabase
     .from("booking_refunds")
@@ -291,7 +295,7 @@ export async function reconcileYocoRefundWebhook(
 
   const match = awaiting.find((r) => Math.abs(r.amount - amount) <= 0.01) ?? awaiting[0];
   if (match && amount <= match.amount + 0.01) {
-    const remaining = Math.max(0, subtractMoney(match.amount, amount));
+    const remaining = Math.max(0, subtractMoney(match.amount, amount, input.currency ?? undefined));
     await supabase
       .from("booking_refunds")
       .update({
@@ -307,7 +311,7 @@ export async function reconcileYocoRefundWebhook(
       await supabase.from("booking_refunds").insert({
         booking_id: match.booking_id,
         payment_id: match.payment_id,
-        amount: remaining,
+        amount: roundCurrency2(remaining, input.currency),
         reason: match.reason,
         refund_method: "original",
         status: "pending",

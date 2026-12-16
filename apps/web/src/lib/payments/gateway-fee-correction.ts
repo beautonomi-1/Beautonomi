@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GatewayFeeSource } from "@/lib/payments/resolve-gateway-fees";
 import { roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 const PSP_REPORTED_SOURCES = new Set([
   "paystack",
@@ -68,8 +69,6 @@ export async function applyGatewayFeeCorrection(
     bookingId?: string | null;
   },
 ): Promise<ApplyGatewayFeeCorrectionResult> {
-  const newFee = roundCurrency(params.newFeeMajor);
-
   const { data: row, error } = await supabase
     .from("finance_transactions")
     .select("id, fees, metadata, created_at, tenant_id, provider_id, booking_id, transaction_type, currency")
@@ -101,8 +100,11 @@ export async function applyGatewayFeeCorrection(
     return { ok: true, applied: false, reason: "skip_source" };
   }
 
+  const feeCode = String(typed.currency ?? "").trim().toUpperCase();
+  const feeCurrency = /^[A-Z]{3}$/.test(feeCode) ? feeCode : LAST_RESORT_CURRENCY;
+  const newFee = roundCurrency(params.newFeeMajor, feeCurrency);
   const journaled = journaledFeeFromRow(typed);
-  const delta = subtractMoney(newFee, journaled);
+  const delta = subtractMoney(newFee, journaled, feeCurrency);
   if (Math.abs(delta) < 0.0001) {
     return { ok: true, applied: false, reason: "noop" };
   }
@@ -143,7 +145,7 @@ export async function applyGatewayFeeCorrection(
     fees: delta,
     commission: 0,
     net: 0,
-    currency: typed.currency ?? "ZAR",
+    currency: feeCurrency,
     description: "Gateway fee correction (locked period)",
     metadata: {
       adjustment_key: adjKey,

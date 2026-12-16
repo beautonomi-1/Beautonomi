@@ -104,23 +104,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const normalizedCashbackAmount = normalizePaycloudMajorAmount(parsed.data.cashback_amount ?? 0);
-    if (normalizedCashbackAmount > 0) {
-      const cashbackFlagOn = await isPaycloudCashbackEnabledForProvider(supabase, providerId);
-      if (!cashbackFlagOn || paycloudSettings?.cashback_enabled !== true) {
-        return NextResponse.json(
-          {
-            data: null,
-            error: {
-              message: "Cashback is not enabled for this account.",
-              code: "CASHBACK_NOT_ENABLED",
-            },
-          },
-          { status: 403 },
-        );
-      }
-    }
-
     const adminEarly = getSupabaseAdmin();
     const paymentEntity = await resolveSaleEntityTarget(
       adminEarly,
@@ -141,14 +124,31 @@ export async function POST(request: NextRequest) {
       expected?.depositAmount != null && expected.depositAmount > 0.01
         ? expected.depositAmount
         : expected?.amount;
+    const currency = String(parsed.data.currency ?? expected?.currency ?? "ZAR").trim().toUpperCase() || "ZAR";
+    const cashbackAmount = normalizePaycloudMajorAmount(parsed.data.cashback_amount ?? 0, currency);
+    if (cashbackAmount > 0) {
+      const cashbackFlagOn = await isPaycloudCashbackEnabledForProvider(supabase, providerId);
+      if (!cashbackFlagOn || paycloudSettings?.cashback_enabled !== true) {
+        return NextResponse.json(
+          {
+            data: null,
+            error: {
+              message: "Cashback is not enabled for this account.",
+              code: "CASHBACK_NOT_ENABLED",
+            },
+          },
+          { status: 403 },
+        );
+      }
+    }
     const rawChargeAmount = parsed.data.amount ?? defaultChargeAmount;
     const chargeAmount =
-      rawChargeAmount != null ? normalizePaycloudMajorAmount(rawChargeAmount) : undefined;
+      rawChargeAmount != null ? normalizePaycloudMajorAmount(rawChargeAmount, currency) : undefined;
     if (!chargeAmount || chargeAmount <= 0) {
       return NextResponse.json({ data: null, error: { message: "Nothing to charge.", code: "ZERO_AMOUNT" } }, { status: 400 });
     }
     const tipAmount =
-      parsed.data.tip_amount != null ? normalizePaycloudMajorAmount(parsed.data.tip_amount) : 0;
+      parsed.data.tip_amount != null ? normalizePaycloudMajorAmount(parsed.data.tip_amount, currency) : 0;
 
     if (tipAmount > 0.01 && paymentEntityType === "booking") {
       const { data: bookingTipRow } = await supabase
@@ -216,7 +216,6 @@ export async function POST(request: NextRequest) {
       tipAmount,
       serviceOutstanding: expected?.serviceOutstanding,
     });
-    const currency = parsed.data.currency ?? expected?.currency ?? "ZAR";
     const resolved = await resolvePaycloudContextForProvider(supabase, providerId, parsed.data.terminal_id);
     if (!resolved.ok) {
       const apiErr = paycloudContextFailureToApiError(resolved.reason);
@@ -390,7 +389,7 @@ export async function POST(request: NextRequest) {
         merchant_order_no: merchantOrderNo,
         amount: chargeAmount,
         tip_amount: tipAmount,
-        cashback_amount: normalizedCashbackAmount,
+        cashback_amount: cashbackAmount,
         expected_amount: chargeAmount,
         currency,
         entity_type: paymentEntityType,
@@ -405,7 +404,7 @@ export async function POST(request: NextRequest) {
           paymentEntityType === "additional_charge" ? paymentEntityId : null,
         pay_scenario: scenario.pay_scenario,
         pay_method_id: scenario.pay_method_id ?? null,
-        trans_type: normalizedCashbackAmount > 0 ? 11 : 1,
+        trans_type: cashbackAmount > 0 ? 11 : 1,
         processed_by: permissionCheck.user.id,
         environment: ctx.environment,
         status: "pending",
@@ -501,7 +500,7 @@ export async function POST(request: NextRequest) {
         payScenario: scenario.pay_scenario,
         payMethodId: scenario.pay_method_id,
         tipAmount: terminalTip > 0 ? terminalTip : undefined,
-        cashbackAmount: normalizedCashbackAmount > 0 ? normalizedCashbackAmount : undefined,
+        cashbackAmount: cashbackAmount > 0 ? cashbackAmount : undefined,
         appId: ctx.credentials.app_id,
         notifyUrl,
         intentContract,
@@ -528,7 +527,7 @@ export async function POST(request: NextRequest) {
       merchant_order_no: merchantOrderNo,
       order_amount: chargeAmount,
       tip_amount: terminalTip > 0 ? terminalTip : undefined,
-      cashback_amount: normalizedCashbackAmount > 0 ? normalizedCashbackAmount : undefined,
+      cashback_amount: cashbackAmount > 0 ? cashbackAmount : undefined,
       price_currency: currency,
       pay_scenario: scenario.pay_scenario,
       pay_method_id: scenario.pay_method_id,

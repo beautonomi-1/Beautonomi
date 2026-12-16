@@ -101,13 +101,16 @@ export function resolveProviderBookingDeposit({
   depositPercentage,
   depositAmount,
   totalAmount,
+  currency,
 }: {
   paymentOption: unknown;
   depositRequired: unknown;
   depositPercentage: unknown;
   depositAmount: unknown;
   totalAmount: number;
+  currency?: string | null;
 }): ResolvedProviderBookingDeposit {
+  const moneyCurrency = currency ?? undefined;
   const isDepositOption = paymentOption === "deposit";
   const total = Math.max(0, Number(totalAmount) || 0);
   const warnings: string[] = [];
@@ -123,7 +126,7 @@ export function resolveProviderBookingDeposit({
       paymentOption: "full",
       depositRequired: Boolean(depositRequired),
       depositPercentage: hasValidPercentage ? roundCurrency(rawPercentage) : null,
-      depositAmount: hasValidAmount ? Math.min(total, roundCurrency(rawAmount)) : null,
+      depositAmount: hasValidAmount ? Math.min(total, roundCurrency(rawAmount, moneyCurrency)) : null,
       warnings,
     };
   }
@@ -144,8 +147,8 @@ export function resolveProviderBookingDeposit({
   const resolvedPercentage = hasValidPercentage ? roundCurrency(rawPercentage) : null;
   const requestedAmount =
     resolvedPercentage != null
-      ? percentOf(total, resolvedPercentage)
-      : roundCurrency(rawAmount);
+      ? percentOf(total, resolvedPercentage, moneyCurrency)
+      : roundCurrency(rawAmount, moneyCurrency);
   const resolvedAmount = Math.min(total, requestedAmount);
 
   if (resolvedPercentage == null && requestedAmount > total + 0.01) {
@@ -171,6 +174,7 @@ export function computeWalletGiftCoverageOutstanding({
   giftCardAmount,
   unpaidAdditionalCharges = 0,
   pendingWalletGiftAmount = 0,
+  currency,
 }: {
   totalAmount: number;
   totalPaid: number;
@@ -180,10 +184,15 @@ export function computeWalletGiftCoverageOutstanding({
   unpaidAdditionalCharges?: number;
   /** Wallet and gift booking payments still pending, so they are not in totalPaid yet. */
   pendingWalletGiftAmount?: number;
+  currency?: string | null;
 }): number {
-  const paidAfterRefunds = Math.max(0, subtractMoney(Number(totalPaid) || 0, Number(totalRefunded) || 0));
-  const walletGiftCoverage = Math.max(0, addMoney(Number(walletAmount) || 0, Number(giftCardAmount) || 0));
+  const code = currency ?? undefined;
+  const paidAfterRefunds = Math.max(0, subtractMoney(Number(totalPaid) || 0, Number(totalRefunded) || 0, code));
+  const walletGiftCoverage = Math.max(0, addMoney(Number(walletAmount) || 0, Number(giftCardAmount) || 0, code));
   const pendingWalletGift = Math.max(0, Number(pendingWalletGiftAmount) || 0);
-  const coverage = Math.max(addMoney(paidAfterRefunds, pendingWalletGift), walletGiftCoverage);
-  return Math.max(0, addMoney(subtractMoney(Number(totalAmount) || 0, coverage), Number(unpaidAdditionalCharges) || 0));
+  const coverage = Math.max(addMoney(paidAfterRefunds, pendingWalletGift, code), walletGiftCoverage);
+  return Math.max(
+    0,
+    addMoney(subtractMoney(Number(totalAmount) || 0, coverage, code), Number(unpaidAdditionalCharges) || 0, code),
+  );
 }

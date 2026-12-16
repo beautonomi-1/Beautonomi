@@ -11,12 +11,14 @@ import {
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import {
   computeWalletBankRefundFee,
+  floorWalletAmount,
   getEffectiveWalletBankRefundSettings,
 } from "@/lib/wallet-bank-refunds/settings";
 import { serializeWalletBankRefundRequest } from "@/lib/wallet-bank-refunds/serialize";
 import { notifyWalletBankRefund } from "@/lib/wallet-bank-refunds/notify";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
 import { roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 const createSchema = z.object({
   customer_bank_account_id: z.string().uuid(),
@@ -24,6 +26,15 @@ const createSchema = z.object({
   customer_note: z.string().max(2000).optional(),
   idempotency_key: z.string().max(128).optional(),
 });
+
+async function walletCurrencyForUser(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+): Promise<string> {
+  const { data } = await admin.from("user_wallets").select("currency").eq("user_id", userId).maybeSingle();
+  const code = String((data as { currency?: string | null } | null)?.currency ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 
 const RPC_ERRORS: Record<string, { status: number; code: string; message: string }> = {
   OPEN_REQUEST_EXISTS: {
@@ -49,6 +60,7 @@ export async function GET(request: NextRequest) {
     const { limit, offset } = getOffsetPaginationParams(request, { defaultLimit: 20, maxLimit: 50 });
 
     const settings = await getEffectiveWalletBankRefundSettings(admin, tenantId);
+    const walletCurrency = await walletCurrencyForUser(admin, user.id);
 
     const { data: eligibleRow, error: eErr } = await admin.rpc("wallet_bank_refund_eligible", {
       p_user_id: user.id,
@@ -76,7 +88,8 @@ export async function GET(request: NextRequest) {
         sla_business_days: settings.sla_business_days,
         help_text: settings.help_text,
       },
-      eligible_amount: Number(eligibleRow ?? 0),
+      eligible_amount: floorWalletAmount(Number(eligibleRow ?? 0), walletCurrency),
+      currency: walletCurrency,
       open_request: open,
       requests,
       pagination: {
@@ -97,6 +110,7 @@ export async function POST(request: NextRequest) {
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const admin = getSupabaseAdmin();
     const settings = await getEffectiveWalletBankRefundSettings(admin, tenantId);
+    const walletCurrency = await walletCurrencyForUser(admin, user.id);
 
     if (!settings.enabled) {
       return errorResponse("Bank refunds are not available in your market right now.", "FEATURE_DISABLED", 403);
@@ -108,7 +122,7 @@ export async function POST(request: NextRequest) {
       return errorResponse("Validation failed", "VALIDATION_ERROR", 400);
     }
 
-    const amount = roundCurrency(parsed.data.amount);
+    const amount = roundCurrency(parsed.data.amount, walletCurrency);
     if (amount < settings.min_amount) {
       return errorResponse(`The minimum bank refund is ${settings.min_amount}.`, "AMOUNT_TOO_LOW", 400);
     }
@@ -119,7 +133,7 @@ export async function POST(request: NextRequest) {
         400,
       );
     }
-    const { fee, net } = computeWalletBankRefundFee(amount, settings);
+    const { fee, net } = computeWalletBankRefundFee(amount, settings, walletCurrency);
     if (net <= 0) {
       return errorResponse("Amount must be more than the processing fee.", "AMOUNT_TOO_LOW", 400);
     }

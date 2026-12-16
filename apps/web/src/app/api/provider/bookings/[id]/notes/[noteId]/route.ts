@@ -7,6 +7,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import { z } from "zod";
 
 const patchSchema = z.object({
@@ -50,6 +51,8 @@ export async function PATCH(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")
@@ -106,6 +109,8 @@ export async function DELETE(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

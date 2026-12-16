@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdminSection, successResponse, handleApiError  } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_PROVIDERS_OPERATIONS } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { escapeOrSearchTerm } from "@/lib/supabase/postgrest-safe";
 
 /**
  * GET /api/admin/reviews
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     const customerId = searchParams.get("customer_id");
     const startDate = searchParams.get("start_date");
     const endDate = searchParams.get("end_date");
-    const search = searchParams.get("search")?.trim() ?? "";
+    const search = escapeOrSearchTerm(searchParams.get("search"));
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "50");
     const offset = (page - 1) * limit;

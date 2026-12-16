@@ -10433,7 +10433,12 @@
           "calendarScopeLabel": "khalendara visibility",
           "calendarScopeOwn": "Own ndingo",
           "calendarScopeAll": "All tshigwada khalendaras",
-          "permIssueRefunds": "Neani mbuyiselo"
+          "permIssueRefunds": "Neani mbuyiselo",
+          "groupTill": "Kheshi",
+          "groupBooks": "Masheleni",
+          "groupCatalogue": "Mishumo na zwibveledzwa",
+          "groupMarketing": "Maima",
+          "financeLockedHint": "U shandukisa nzudzanyo zwi katela masheleni a saloni, nga zwenezwo izwi zwi sala zwo vulea."
         },
         "onboardingHub": {
           "title": "Vhea",
@@ -11334,7 +11339,7 @@
           "subtitle": "Shandukisani zwi re hone mushumi uyu a nga zwi fihlela",
           "save": "Vhulunga thendelos",
           "readOnlyCta": "Mafhungo a vhalwa u vhala fhedzi",
-          "manageFinance": "Langulula platform Mbadedzo",
+          "manageFinance": "Masheleni a saloni",
           "managePayroll": "Langulula payroll",
           "viewOwnEarnings": "Vhona own earnings",
           "detachRoleTitle": "Detach from Vhushumo?",
@@ -11346,7 +11351,11 @@
           "calendarScopeAll": "All tshigwada khalendaras",
           "fullAccessMemberHint": "Vhane na vhashumi vha re na u swikelela ha ndaulo vha na pfanelo dzoṱhe tshifhinga tshoṱhe. Zwikhiya zwavho zwi vhalwa fhedzi fhano.",
           "manageMarketing": "Langulula Marketing",
-          "issueRefunds": "Neani mbuyiselo"
+          "issueRefunds": "Neani mbuyiselo",
+          "catTill": "Kheshi",
+          "catBooks": "Masheleni",
+          "catMarketing": "Maima",
+          "financeLockedHint": "U shandukisa nzudzanyo zwi katela masheleni a saloni, nga zwenezwo izwi zwi sala zwo vulea."
         },
         "announcements": {
           "loadFailed": "A zwo koni u ḽoḓa announcements",
@@ -15852,7 +15861,9 @@
           "providerForms": "muneḓi forms",
           "yes": "Ee",
           "repeatThisBooking": "Repeat this u buka",
-          "turnOnRepeatingVisits": "Ṋetshedza repeating visits"
+          "turnOnRepeatingVisits": "Ṋetshedza repeating visits",
+          "resourcesTitle": "Zwifhati na zwishumiswa",
+          "resourcesBlocked": "Tshifhato kana tshishumiswa tshine tsha todea tsho dala nga tshifhinga itshi. Nangani tshifhinga tshinwe."
         },
         "bookingDetail": {
           "loadBookingNotFound": "U buka a tsho wanala. Please Humela murahu and lingedza hafhu.",
@@ -17317,7 +17328,9 @@
           "noEntriesBody": "Loko nkarhi lowu u wu rhandaka wu nga kumeki, u nga joyina nxaxamelo wa ku yima eka pheji ya mu nyiki ya ku endla odara. Hi ta ku tivisa loko xivindxi xi pfula.",
           "statusWaiting": "I khou linda",
           "statusNotified": "Yo tivisiwa",
-          "statusExpired": "tshifhinga tsho fhela"
+          "statusExpired": "tshifhinga tsho fhela",
+          "statusBooked": "Yo bukiwa",
+          "viewHeldBooking": "Vhona u buka u kone u badela"
         },
         "accountMembershipBilling": {
           "loadFailed": "Zwo kundelwa u ḽoḓa matakadze a mbadedzo",
@@ -22488,7 +22501,8 @@
         "statusWaiting": "I khou linda",
         "statusContacted": "Ikwaneed",
         "statusBooked": "Yo bukiwa",
-        "statusCancelled": "Yo khanselwa"
+        "statusCancelled": "Yo khanselwa",
+        "removed": "Yo bviswa kha mutevhe wa u linda"
       },
       "safety": {
         "emergencyNumber": "Emergency nombolo: 112",
@@ -28909,7 +28923,7 @@
             "catClients": "mushumi Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Vhona Khalendara",
-            "viewCalendarDesc": "Vhona all ndingo and khalendara",
+            "viewCalendarDesc": "Vulai khalendara. Uri ndi zwiṱanganedzo zwifhio zwine zwa vhonala zwi ḓitika nga u vhonala ha khalendara.",
             "createAppointments": "Vumba ndingo",
             "createAppointmentsDesc": "Vumba ntswa ndingo",
             "editAppointments": "Lulamisisa ndingo",
@@ -28961,8 +28975,8 @@
             "createExplorePosts": "Vumba Ṱoḓisisa Posos",
             "createExplorePostsDesc": "Vumba and manage muneḓi Ṱoḓisisa posts",
             "permissionCount": "thendelo Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Masheleni a saloni",
+            "manageFinanceDesc": "Vulai masheleni, VAT na mutevhe wa mbadelo. Izwi a zwi shandukisi akhaunthu ya bannga.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28976,7 +28990,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Neani mbuyiselo",
-            "issueRefundsDesc": "Humisela vharengi (tshikwama, tshelede kana mutshini wa khadi)"
+            "issueRefundsDesc": "Humisela vharengi (tshikwama, tshelede kana mutshini wa khadi)",
+            "catTill": "Kheshi",
+            "catBooks": "Masheleni",
+            "mixHint": "Vulai tshikwama tshiṅwe na tshiṅwe. Muthu a nga ṱanganedza vharengi a dovha a langa resepe kana masheleni.",
+            "calendarScopeHint": "Zwiṱanganedzo zwawe fhedzi zwi dzumba zwa vhaṅwe kha khalendara na kha sikirini ya hayani.",
+            "financeLockedHint": "U shandukisa nzudzanyo zwi katela masheleni a saloni, nga zwenezwo izwi zwi sala zwo vulea."
           },
           "team/roles": {
             "roles": "Vhushumos",
@@ -29037,12 +29056,15 @@
               "create_explore_posts": "Vumba Ṱoḓisisa Posos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Masheleni a saloni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Neani mbuyiselo"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "thendelo Count"
+            "permissionCount": "thendelo Count",
+            "catTill": "Kheshi",
+            "catBooks": "Masheleni",
+            "financeLockedHint": "U shandukisa nzudzanyo zwi katela masheleni a saloni, nga zwenezwo izwi zwi sala zwo vulea."
           },
           "team/time-off-types": {
             "timeOffTypes": "tshifhinga Off Lushakas",
@@ -34892,7 +34914,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "U dzhia zwiṱanganedzo",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34900,7 +34922,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "A vha nga vhonali uri vharengi vha ṅwalise kha inthanete.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34916,7 +34938,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Resepe i thoma nnḓa ha u ṅwalisa ha tshitshavha. Vulai U dzhia zwiṱanganedzo arali a ita na mishumo.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34929,7 +34951,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Sitepe {{current}} ya {{total}}",
+        "jobAccess_stylist": "U thoma nga khalendara yawe na mbuelo yawe. A nga koni u ṱanganedza mbadelo kana u vula masheleni a saloni.",
+        "jobAccess_senior": "Sa stylist, nahone a nga ṅwalisa zwiṱanganedzo na u ṱanganedza mbadelo. U kha ḓi vhona khalendara yawe fhedzi.",
+        "jobAccess_front_desk": "U vhona khalendara yoṱhe nahone a nga ṅwalisa na u ṱanganedza mbadelo. A zwi vhoni masheleni a saloni. Vulai U dzhia zwiṱanganedzo arali a ita na mishumo.",
+        "jobAccess_manager": "U langa saloni: khalendara yoṱhe, thimu, mivhigo na muholo. A nga koni u shandukisa akhaunthu ya bannga kana nzudzanyo dza bindu."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

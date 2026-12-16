@@ -104,6 +104,7 @@ describe("reverseMembershipPayment", () => {
 
     expect(inserted.find((r) => r.refund_component === "membership_provider_earnings")?.net).toBe(-97);
     expect(inserted.find((r) => r.refund_component === "membership_sale")?.net).toBe(-100);
+    expect(inserted.every((r) => (r as { currency?: string }).currency === "ZAR")).toBe(true);
     expect(result.fullyReversed).toBe(true);
     expect(result.membershipCancelled).toBe(true);
     expect(membershipUpdates).toHaveLength(1);

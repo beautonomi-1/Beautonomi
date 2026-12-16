@@ -41,7 +41,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { format, parse, startOfDay } from "date-fns";
+
+function calendarDay(value: string): Date {
+  return startOfDay(parse(value.slice(0, 10), "yyyy-MM-dd", new Date()));
+}
 import {
   X,
   Coffee,
@@ -323,7 +327,7 @@ export function TimeBlockSidebar({
               </Label>
               <div className="flex items-center gap-2 text-sm">
                 <CalendarIcon className="w-4 h-4 text-gray-400" />
-                <span>{format(new Date(selectedBlock.date), "EEEE, MMMM d, yyyy")}</span>
+                <span>{format(calendarDay(selectedBlock.date), "EEEE, MMMM d, yyyy")}</span>
               </div>
               <div className="flex items-center gap-2 text-sm">
                 <Clock className="w-4 h-4 text-gray-400" />
@@ -540,14 +544,14 @@ export function TimeBlockSidebar({
                   >
                     <CalendarIcon className="me-2 h-4 w-4" />
                     {draft.date
-                      ? format(new Date(draft.date), "PPP")
+                      ? format(calendarDay(draft.date), "PPP")
                       : t("web.calendar.timeBlockSidebar.selectDate")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
-                    selected={draft.date ? new Date(draft.date) : undefined}
+                    selected={draft.date ? calendarDay(draft.date) : undefined}
                     onSelect={(date) => {
                       if (date) {
                         updateBlockDraft({ date: format(date, "yyyy-MM-dd") });
@@ -610,14 +614,14 @@ export function TimeBlockSidebar({
                         >
                           <CalendarIcon className="me-2 h-4 w-4" />
                           {draft.repeatUntil
-                            ? format(new Date(draft.repeatUntil), "PPP")
+                            ? format(calendarDay(draft.repeatUntil), "PPP")
                             : t("web.calendar.timeBlockSidebar.noEndDate")}
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-0">
                         <Calendar
                           mode="single"
-                          selected={draft.repeatUntil ? new Date(draft.repeatUntil) : undefined}
+                          selected={draft.repeatUntil ? calendarDay(draft.repeatUntil) : undefined}
                           onSelect={(date) => {
                             updateBlockDraft({
                               repeatUntil: date ? format(date, "yyyy-MM-dd") : undefined,

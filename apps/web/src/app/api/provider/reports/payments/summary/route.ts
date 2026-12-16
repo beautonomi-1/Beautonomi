@@ -14,6 +14,7 @@ import { isProviderEarningsRefundComponent } from "@/lib/ledger/refund-component
 import { providerNetAfterRefunds } from "@/lib/reports/provider-revenue-semantics";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { subtractMoney, addMoney, multiplyMoney } from "@beautonomi/utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const maxDuration = 60;
 
@@ -147,7 +148,7 @@ export async function GET(request: NextRequest) {
         .lte("scheduled_at", toDate.toISOString())
         .not("status", "eq", "cancelled");
       if (locationId) {
-        bookingsQuery = bookingsQuery.eq("location_id", locationId);
+        bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
       }
       const { data, error } = await bookingsQuery
         .order("scheduled_at", { ascending: true })
@@ -378,7 +379,7 @@ export async function GET(request: NextRequest) {
             .eq("provider_id", providerId)
             .in("id", slice);
           if (locationId) {
-            bq = bq.eq("location_id", locationId);
+            bq = bq.or(dashboardBookingLocationOrFilter(locationId));
           }
           return bq;
         });
@@ -434,7 +435,7 @@ export async function GET(request: NextRequest) {
             .eq("provider_id", providerId)
             .in("id", slice);
           if (locationId) {
-            bq = bq.eq("location_id", locationId);
+            bq = bq.or(dashboardBookingLocationOrFilter(locationId));
           }
           return bq;
         });

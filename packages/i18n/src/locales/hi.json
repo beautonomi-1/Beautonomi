@@ -10431,7 +10431,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "वापसी जारी करें"
+          "permIssueRefunds": "वापसी जारी करें",
+          "groupTill": "काउंटर",
+          "groupBooks": "खाते",
+          "groupCatalogue": "सेवाएँ और उत्पाद",
+          "groupMarketing": "मार्केटिंग",
+          "financeLockedHint": "सेटिंग बदलने में सैलून का वित्त शामिल है, इसलिए यह चालू रहता है."
         },
         "onboardingHub": {
           "title": "Set up",
@@ -11332,7 +11337,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Save permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "सैलून वित्त",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11349,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "वापसी जारी करें"
+          "issueRefunds": "वापसी जारी करें",
+          "catTill": "काउंटर",
+          "catBooks": "खाते",
+          "catMarketing": "मार्केटिंग",
+          "financeLockedHint": "सेटिंग बदलने में सैलून का वित्त शामिल है, इसलिए यह चालू रहता है."
         },
         "announcements": {
           "loadFailed": "Could not load announcements",
@@ -15849,7 +15858,9 @@
           "providerForms": "Prestataire forms",
           "yes": "Oui",
           "repeatThisBooking": "Repeat this réservation",
-          "turnOnRepeatingVisits": "Activer les visites répétées"
+          "turnOnRepeatingVisits": "Activer les visites répétées",
+          "resourcesTitle": "कमरे और उपकरण",
+          "resourcesBlocked": "इस समय आवश्यक कमरा या उपकरण भरा हुआ है। कोई दूसरा समय चुनें।"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Réservation introuvable. Please go retour and réessayer.",
@@ -17314,7 +17325,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "En attente",
           "statusNotified": "Notifié",
-          "statusExpired": "Expiré"
+          "statusExpired": "Expiré",
+          "statusBooked": "बुक किया गया",
+          "viewHeldBooking": "बुकिंग देखें और भुगतान करें"
         },
         "accountMembershipBilling": {
           "loadFailed": "Impossible de load billing history",
@@ -22485,7 +22498,8 @@
         "statusWaiting": "En attente",
         "statusContacted": "Contacté",
         "statusBooked": "Réservé",
-        "statusCancelled": "Annulé"
+        "statusCancelled": "Annulé",
+        "removed": "प्रतीक्षा सूची से हटाया गया"
       },
       "safety": {
         "emergencyNumber": "आपातकालीन नंबर: 112",
@@ -28905,7 +28919,7 @@
             "catClients": "Client Management",
             "catEngagement": "Engagement",
             "viewCalendar": "View Calendar",
-            "viewCalendarDesc": "View all appointments and calendar",
+            "viewCalendarDesc": "कैलेंडर खोलें. कौन सी अपॉइंटमेंट दिखेंगी यह कैलेंडर दृश्यता पर निर्भर करता है.",
             "createAppointments": "Create Appointments",
             "createAppointmentsDesc": "Create new appointments",
             "editAppointments": "Edit Appointments",
@@ -28957,8 +28971,8 @@
             "createExplorePosts": "Create Explore Posts",
             "createExplorePostsDesc": "Create and manage provider Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "सैलून वित्त",
+            "manageFinanceDesc": "वित्त, VAT और भुगतान सूची खोलें. इससे बैंक खाता नहीं बदलता.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +28986,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "वापसी जारी करें",
-            "issueRefundsDesc": "ग्राहकों को वापसी दें (वॉलेट, नकद या कार्ड मशीन)"
+            "issueRefundsDesc": "ग्राहकों को वापसी दें (वॉलेट, नकद या कार्ड मशीन)",
+            "catTill": "काउंटर",
+            "catBooks": "खाते",
+            "mixHint": "कोई भी मिश्रण चालू करें. एक व्यक्ति ग्राहक ले सकता है और रिसेप्शन या खाते भी संभाल सकता है.",
+            "calendarScopeHint": "केवल अपनी अपॉइंटमेंट कैलेंडर और होम स्क्रीन पर दूसरों की अपॉइंटमेंट छिपा देती है.",
+            "financeLockedHint": "सेटिंग बदलने में सैलून का वित्त शामिल है, इसलिए यह चालू रहता है."
           },
           "team/roles": {
             "roles": "Roles",
@@ -29033,12 +29052,15 @@
               "create_explore_posts": "Create Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "सैलून वित्त",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "वापसी जारी करें"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "काउंटर",
+            "catBooks": "खाते",
+            "financeLockedHint": "सेटिंग बदलने में सैलून का वित्त शामिल है, इसलिए यह चालू रहता है."
           },
           "team/time-off-types": {
             "timeOffTypes": "Time Off Types",
@@ -34886,7 +34908,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "अपॉइंटमेंट लेता है",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +34916,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "वे ऑनलाइन बुकिंग में ग्राहकों को नहीं दिखेंगे.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +34932,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "रिसेप्शन सार्वजनिक बुकिंग से बाहर शुरू होता है. यदि सेवाएँ भी करता है तो अपॉइंटमेंट लेता है चालू करें.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +34945,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "चरण {{current}} / {{total}}",
+        "jobAccess_stylist": "अपने कैलेंडर और अपनी कमाई से शुरू होता है. भुगतान नहीं ले सकता और सैलून के खाते नहीं खोल सकता.",
+        "jobAccess_senior": "स्टाइलिस्ट जैसा, और अपॉइंटमेंट बुक कर सकता है और भुगतान ले सकता है. फिर भी केवल अपना कैलेंडर देखता है.",
+        "jobAccess_front_desk": "पूरा कैलेंडर देखता है और बुक कर सकता है तथा भुगतान ले सकता है. सैलून के खाते नहीं देखता. यदि सेवाएँ भी करता है तो अपॉइंटमेंट लेता है चालू करें.",
+        "jobAccess_manager": "सैलून चलाता है: पूरा कैलेंडर, टीम, रिपोर्ट और पेरोल. बैंक खाता या व्यवसाय सेटिंग नहीं बदल सकता."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

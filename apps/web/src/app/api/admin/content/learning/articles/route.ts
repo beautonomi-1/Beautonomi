@@ -11,6 +11,7 @@ import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/audit";
 import { ADMIN_SECTION_CONTENT_CATALOG } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { sanitizeLearnArticleHtml } from "@/lib/html/learn-article-html";
 
 /** Full URL or relative path under /public (e.g. /images/learn/...) */
 const optionalMediaUrl = z
@@ -111,8 +112,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const contentFormat = parsed.data.content_format ?? "html";
     const insert = {
       ...parsed.data,
+      body:
+        contentFormat === "html"
+          ? sanitizeLearnArticleHtml(parsed.data.body)
+          : parsed.data.body,
       tenant_id: tenantId,
       author_id: user.id,
       published_at: parsed.data.published_at ?? (parsed.data.status === "published" ? new Date().toISOString() : null),

@@ -12,7 +12,8 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { hasPermission } from "@/lib/auth/permissions";
-import { getCalendarScopeForUser, filterBookingsByCalendarScope } from "@/lib/auth/calendar-scope";
+import { getCalendarScopeForUser, filterBookingsByCalendarScope, visibleGroupBookingIdsForStaff, emptyCalendarScopeId } from "@/lib/auth/calendar-scope";
+import { chunkIds, fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { checkBookingLimitsFeatureAccess } from "@/lib/subscriptions/feature-access";
 import { formatLimitUpgradeMessage } from "@/lib/subscriptions/subscription-upgrade-copy";
 import type { Booking } from "@/types/beautonomi";
@@ -33,9 +34,9 @@ import {
 } from "@/lib/server/provider/dashboard-booking-location-filter";
 import { mapStatusToProvider } from "@/lib/utils/booking-status";
 import { checkActiveHoldOverlap, canOverrideDoubleBooking } from "@/lib/bookings/conflict-check";
+import { missingBookingStatusTimestamp } from "@/lib/bookings/booking-status-timestamps";
 import { evaluateProviderSlotAgainstGrid } from "@/lib/provider-booking/compute-provider-slot-grid";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
-import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import {
   findCustomerIdsByContactSearchAmongIds,
   findGroupBookingIdsByParticipantContactSearch,
@@ -77,6 +78,7 @@ import {
 import { resolveCustomServicesInBookingBody } from "@/lib/bookings/resolve-custom-services-in-booking-body";
 import { mapProviderBookingServiceLineForApi } from "@/lib/bookings/walk-in-custom-service";
 import { createOrResolveShadowCustomer } from "@/lib/users/create-shadow-customer";
+import { resolveProviderAtHomeTravel } from "@/lib/travel/resolve-provider-at-home-travel";
 import { resolveUserIdByPhoneCandidates } from "@/lib/users/resolve-user-id-by-phone";
 
 function sumUnpaidAdditionalCharges(charges: unknown): number {
@@ -86,54 +88,58 @@ function sumUnpaidAdditionalCharges(charges: unknown): number {
     .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount ?? 0)), 0);
 }
 
-/** Inline `id.in.(…)` lists beyond this risk exceeding the PostgREST URL limit. */
-const MAX_SCOPED_BOOKING_IDS = 400;
-
 /**
  * Booking ids (non-group) where the staff member is the booking-level staff or on
- * any service line, within the optional scheduled_at window. Returns null when the
- * set is too large to inline or the lookup fails, so callers keep post-filtering.
+ * any service line, within the optional scheduled_at window. Pages every match.
+ * Returns null when the lookup fails, so callers keep post-filtering.
  */
 async function loadScopedStaffBookingIds(
   admin: ReturnType<typeof getSupabaseAdmin>,
   opts: { providerId: string; staffId: string; fromIso: string | null; toIso: string | null },
 ): Promise<string[] | null> {
-  let lineQuery = admin
-    .from("booking_services")
-    .select("booking_id, booking:bookings!inner(id)")
-    .eq("staff_id", opts.staffId)
-    .eq("booking.provider_id", opts.providerId)
-    .is("booking.group_booking_id", null);
-  if (opts.fromIso) lineQuery = lineQuery.gte("booking.scheduled_at", opts.fromIso);
-  if (opts.toIso) lineQuery = lineQuery.lte("booking.scheduled_at", opts.toIso);
-
-  let headerQuery = admin
-    .from("bookings")
-    .select("id")
-    .eq("provider_id", opts.providerId)
-    .eq("staff_id", opts.staffId)
-    .is("group_booking_id", null);
-  if (opts.fromIso) headerQuery = headerQuery.gte("scheduled_at", opts.fromIso);
-  if (opts.toIso) headerQuery = headerQuery.lte("scheduled_at", opts.toIso);
-
-  const [lines, headers] = await Promise.all([
-    lineQuery.range(0, MAX_SCOPED_BOOKING_IDS * 4),
-    headerQuery.range(0, MAX_SCOPED_BOOKING_IDS),
-  ]);
-  if (lines.error) return null;
-  // bookings.staff_id is absent on some schemas (42703); service lines still scope correctly.
-  if (headers.error && headers.error.code !== "42703") return null;
-
-  const ids = new Set<string>();
-  for (const row of lines.data ?? []) {
-    if ((row as { booking_id?: string }).booking_id) ids.add(String((row as { booking_id: string }).booking_id));
+  try {
+    const lines = await fetchAllPaged<{ booking_id?: string | null }>(async (from, to) => {
+      let lineQuery = admin
+        .from("booking_services")
+        .select("booking_id, booking:bookings!inner(id)")
+        .eq("staff_id", opts.staffId)
+        .eq("booking.provider_id", opts.providerId)
+        .is("booking.group_booking_id", null)
+        .order("id", { ascending: true });
+      if (opts.fromIso) lineQuery = lineQuery.gte("booking.scheduled_at", opts.fromIso);
+      if (opts.toIso) lineQuery = lineQuery.lte("booking.scheduled_at", opts.toIso);
+      const { data, error } = await lineQuery.range(from, to);
+      return { data, error };
+    });
+    const ids = new Set<string>();
+    for (const row of lines) {
+      if (row.booking_id) ids.add(String(row.booking_id));
+    }
+    try {
+      const headers = await fetchAllPaged<{ id?: string | null }>(async (from, to) => {
+        let headerQuery = admin
+          .from("bookings")
+          .select("id")
+          .eq("provider_id", opts.providerId)
+          .eq("staff_id", opts.staffId)
+          .is("group_booking_id", null)
+          .order("id", { ascending: true });
+        if (opts.fromIso) headerQuery = headerQuery.gte("scheduled_at", opts.fromIso);
+        if (opts.toIso) headerQuery = headerQuery.lte("scheduled_at", opts.toIso);
+        const { data, error } = await headerQuery.range(from, to);
+        return { data, error };
+      });
+      for (const row of headers) {
+        if (row.id) ids.add(String(row.id));
+      }
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code;
+      if (code !== "42703") return null;
+    }
+    return [...ids];
+  } catch {
+    return null;
   }
-  for (const row of headers.error ? [] : headers.data ?? []) {
-    if ((row as { id?: string }).id) ids.add(String((row as { id: string }).id));
-  }
-  if (ids.size > MAX_SCOPED_BOOKING_IDS) return null;
-  if ((lines.data?.length ?? 0) > MAX_SCOPED_BOOKING_IDS * 4) return null;
-  return [...ids];
 }
 
 // Map frontend status to database enum values
@@ -249,10 +255,7 @@ async function handleGetProviderBookings(request: NextRequest) {
     const { timezone: tz } = await getProviderReportContext(supabaseAdmin, providerId);
     const ymdParam = /^\d{4}-\d{2}-\d{2}$/;
 
-    let query = supabaseAdmin
-      .from("bookings")
-      .select(
-        `
+    const bookingListSelect = `
         *,
         version,
         customers:users!bookings_customer_id_fkey(id, full_name, email, phone, identity_verified, identity_verification_status),
@@ -307,84 +310,31 @@ async function handleGetProviderBookings(request: NextRequest) {
           status
         ),
         ${BOOKING_ADDONS_SELECT}
-      `
-      )
+      `;
+    let query = supabaseAdmin
+      .from("bookings")
+      .select(bookingListSelect)
       .eq("provider_id", providerId)
       // Participant bookings linked to a group are represented by the synthetic
       // group:uuid row built from group_bookings below. Excluding them here
       // prevents each participant from appearing twice in the merged list.
       .is("group_booking_id", null);
 
-    // Apply filters
+    // Apply filters. The same helper is reused when an own-calendar id list
+    // has to be loaded in several requests, so each request keeps the same rows.
     const customerId = searchParams.get("customer_id");
-    if (customerId) {
-      query = query.eq("customer_id", customerId);
-    }
-
     const status = searchParams.get("status");
-    if (status && status !== "all") {
-      // Handle comma-separated statuses; map frontend values (e.g. "booked") to DB enum (pending, confirmed, in_progress, completed, cancelled, no_show)
-      if (status.includes(",")) {
-        const raw = status
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        const statuses = [
-          ...new Set(raw.map(mapStatusToDatabase).filter((s): s is string => s !== null)),
-        ];
-        if (statuses.length) query = query.in("status", statuses);
-      } else {
-        const dbStatus = mapStatusToDatabase(status);
-        if (dbStatus) query = query.eq("status", dbStatus);
-      }
-    }
-
     const paymentStatus = searchParams.get("payment_status");
-    if (paymentStatus && paymentStatus !== "all") {
-      query = query.eq("payment_status", paymentStatus);
-    }
-
     const startDate = searchParams.get("start_date");
     const endDate = searchParams.get("end_date");
-    if (startDate && ymdParam.test(startDate.slice(0, 10))) {
-      const fromIso = dateRangeBoundsUtc(
-        startDate.slice(0, 10),
-        startDate.slice(0, 10),
-        tz
-      ).fromIso;
-      query = query.gte("scheduled_at", fromIso);
-    }
-    if (endDate && ymdParam.test(endDate.slice(0, 10))) {
-      const endYmd = endDate.slice(0, 10);
-      const toIso = dateRangeBoundsUtc(endYmd, endYmd, tz).toIso;
-      query = query.lte("scheduled_at", toIso);
-    }
-
     const fromNow = searchParams.get("from_now") === "1";
-    if (fromNow) {
-      query = query.gte("scheduled_at", new Date().toISOString());
-    }
-
-    // Location: salon-scoped bookings use location_id; at-home bookings use location_type and have null location_id.
     const locationId = searchParams.get("location_id");
     const locationTypeFilter = searchParams.get("location_type");
-    if (locationTypeFilter === "at_home") {
-      query = query.eq("location_type", "at_home");
-    } else if (locationId) {
-      query = query.or(dashboardBookingLocationOrFilter(locationId));
-    }
-
-    // §Provider-audit 2026-04 (round 6): server-side search by
-    // booking_number / customer name / customer phone. Previously the
-    // mobile bookings list filtered the whole fetched page in JS, which
-    // silently missed matches outside the limit and got slow for
-    // providers with thousands of bookings. Name/phone requires a
-    // pre-lookup on `users` (same pattern used by /api/provider/clients).
     const searchRaw = searchParams.get("search");
+    let listSearchOr: string | null = null;
     if (searchRaw && searchRaw.trim().length > 0) {
       const trimmed = searchRaw.trim();
       const safe = trimmed.replace(/[%_,()]/g, "");
-
       const bookingCustomerIds = await loadDistinctBookingCustomerIdsForProvider(
         supabaseAdmin,
         providerId,
@@ -396,16 +346,62 @@ async function handleGetProviderBookings(request: NextRequest) {
         [],
         { nameOnly: !canViewClients },
       );
-
       const orClauses: string[] = [`booking_number.ilike.%${safe}%`];
       if (customerIds.length > 0) {
         orClauses.push(
           `customer_id.in.(${customerIds.slice(0, MAX_INLINE_MATCH_IDS).join(",")})`,
         );
       }
-      query = query.or(orClauses.join(","));
+      listSearchOr = orClauses.join(",");
     }
 
+    const applyBookingListFilters = <Q extends {
+      eq: (column: string, value: string) => Q;
+      in: (column: string, values: string[]) => Q;
+      gte: (column: string, value: string) => Q;
+      lte: (column: string, value: string) => Q;
+      or: (filters: string) => Q;
+    }>(source: Q): Q => {
+      let next = source;
+      if (customerId) next = next.eq("customer_id", customerId);
+      if (status && status !== "all") {
+        if (status.includes(",")) {
+          const statuses = [
+            ...new Set(
+              status
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .map(mapStatusToDatabase)
+                .filter((s): s is string => s !== null),
+            ),
+          ];
+          if (statuses.length) next = next.in("status", statuses);
+        } else {
+          const dbStatus = mapStatusToDatabase(status);
+          if (dbStatus) next = next.eq("status", dbStatus);
+        }
+      }
+      if (paymentStatus && paymentStatus !== "all") next = next.eq("payment_status", paymentStatus);
+      if (startDate && ymdParam.test(startDate.slice(0, 10))) {
+        next = next.gte(
+          "scheduled_at",
+          dateRangeBoundsUtc(startDate.slice(0, 10), startDate.slice(0, 10), tz).fromIso,
+        );
+      }
+      if (endDate && ymdParam.test(endDate.slice(0, 10))) {
+        const endYmd = endDate.slice(0, 10);
+        next = next.lte("scheduled_at", dateRangeBoundsUtc(endYmd, endYmd, tz).toIso);
+      }
+      if (fromNow) next = next.gte("scheduled_at", new Date().toISOString());
+      if (locationTypeFilter === "at_home") next = next.eq("location_type", "at_home");
+      else if (locationId) next = next.or(dashboardBookingLocationOrFilter(locationId));
+      if (listSearchOr) next = next.or(listSearchOr);
+      return next;
+    };
+    query = applyBookingListFilters(query);
+
+    let ownBookingIdSlices: string[][] | null = null;
     // calendar_scope=own must narrow rows before the page is cut: clients stop
     // walking pages on a short page, so post-filtering a full page dropped bookings.
     if (calendarScope !== "all" && scopeStaffId) {
@@ -424,7 +420,9 @@ async function handleGetProviderBookings(request: NextRequest) {
             : null,
       });
       if (scopedIds) {
-        query = query.in("id", scopedIds.length > 0 ? scopedIds : ["00000000-0000-0000-0000-000000000000"]);
+        const slices = chunkIds(scopedIds.length > 0 ? scopedIds : ["00000000-0000-0000-0000-000000000000"]);
+        if (slices.length === 1) query = query.in("id", slices[0]);
+        else ownBookingIdSlices = slices;
       }
     }
 
@@ -433,16 +431,17 @@ async function handleGetProviderBookings(request: NextRequest) {
     const limitParam = searchParams.get("limit");
     const offsetParam = searchParams.get("offset");
     let pageOffset = 0;
+    let pageLimit: number | null = null;
     if (limitParam) {
       const parsedLimit = Number(limitParam);
       if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
-        const capped = Math.min(parsedLimit, 1000);
+        pageLimit = Math.min(parsedLimit, 1000);
         const parsedOffset = Number(offsetParam ?? NaN);
         if (Number.isFinite(parsedOffset) && parsedOffset >= 0) {
           pageOffset = Math.floor(parsedOffset);
-          query = query.range(pageOffset, pageOffset + capped - 1);
-        } else {
-          query = query.limit(capped);
+          if (!ownBookingIdSlices) query = query.range(pageOffset, pageOffset + pageLimit - 1);
+        } else if (!ownBookingIdSlices) {
+          query = query.limit(pageLimit);
         }
       }
     }
@@ -483,7 +482,53 @@ async function handleGetProviderBookings(request: NextRequest) {
       }
     }
 
-    const { data: bookings, error } = await query.order(orderColumn, { ascending });
+    let bookings: Array<Record<string, unknown>> | null = null;
+    let error: { code?: string; message?: string } | null = null;
+    if (ownBookingIdSlices) {
+      const indexed: Array<{ id?: string; scheduled_at?: string; created_at?: string }> = [];
+      for (const slice of ownBookingIdSlices) {
+        const indexedQuery = applyBookingListFilters(
+          (supabaseAdmin.from("bookings") as any)
+            .select("id, scheduled_at, created_at")
+            .eq("provider_id", providerId)
+            .is("group_booking_id", null)
+            .in("id", slice),
+        );
+        const indexedResult = await indexedQuery;
+        if (indexedResult.error) throw indexedResult.error;
+        indexed.push(...((indexedResult.data ?? []) as typeof indexed));
+      }
+      indexed.sort((a, b) => {
+        const left = new Date(String((orderColumn === "created_at" ? a.created_at : a.scheduled_at) ?? 0)).getTime();
+        const right = new Date(String((orderColumn === "created_at" ? b.created_at : b.scheduled_at) ?? 0)).getTime();
+        if (left !== right) return ascending ? left - right : right - left;
+        return String(a.id ?? "").localeCompare(String(b.id ?? ""));
+      });
+      const pageRows = pageLimit == null ? indexed.slice(pageOffset) : indexed.slice(pageOffset, pageOffset + pageLimit);
+      const pageIds = pageRows.map((row) => row.id).filter((id): id is string => Boolean(id));
+      const fullRows = pageIds.length
+        ? await fetchInIdChunks<Record<string, unknown>>(
+            pageIds,
+            (slice) =>
+              applyBookingListFilters(
+                supabaseAdmin
+                  .from("bookings")
+                  .select(bookingListSelect)
+                  .eq("provider_id", providerId)
+                  .is("group_booking_id", null)
+                  .in("id", slice),
+              ),
+            { throwOnError: true },
+          )
+        : [];
+      const byId = new Map(fullRows.map((row) => [String(row.id ?? ""), row]));
+      bookings = pageIds.map((id) => byId.get(id)).filter((row): row is Record<string, unknown> => Boolean(row));
+      error = null;
+    } else {
+      const pageResult = await query.order(orderColumn, { ascending }).order("id", { ascending });
+      bookings = (pageResult.data ?? null) as Array<Record<string, unknown>> | null;
+      error = pageResult.error;
+    }
 
     if (error) {
       throw error;
@@ -742,6 +787,33 @@ async function handleGetProviderBookings(request: NextRequest) {
     if (fromNow) {
       groupQuery = groupQuery.gte("scheduled_at", new Date().toISOString());
     }
+    let groupIdSlices: string[][] | null = null;
+    if (includeGroupRows && calendarScope !== "all" && scopeStaffId) {
+      const groupWindow = {
+        fromIso:
+          startDate && ymdParam.test(startDate.slice(0, 10))
+            ? dateRangeBoundsUtc(startDate.slice(0, 10), startDate.slice(0, 10), tz).fromIso
+            : fromNow
+              ? new Date().toISOString()
+              : null,
+        toIso:
+          endDate && ymdParam.test(endDate.slice(0, 10))
+            ? dateRangeBoundsUtc(endDate.slice(0, 10), endDate.slice(0, 10), tz).toIso
+            : null,
+      };
+      const visibleGroupIds = await visibleGroupBookingIdsForStaff(
+        supabaseAdmin,
+        providerId,
+        scopeStaffId,
+        groupWindow,
+      );
+      const groupSlices = chunkIds(
+        visibleGroupIds.length > 0 ? visibleGroupIds : [emptyCalendarScopeId()],
+      );
+      if (groupSlices.length === 1) groupQuery = groupQuery.in("id", groupSlices[0]);
+      else groupIdSlices = groupSlices;
+    }
+    let groupSearchOr: string | null = null;
     if (locationId) groupQuery = groupQuery.or(dashboardGroupBookingLocationOrFilter(locationId));
     if (includeGroupRows && searchRaw && searchRaw.trim().length > 0) {
       const safe = searchRaw.trim().replace(/[%_,()]/g, "");
@@ -756,11 +828,93 @@ async function handleGetProviderBookings(request: NextRequest) {
           `id.in.(${participantGroupIds.slice(0, MAX_INLINE_MATCH_IDS).join(",")})`,
         );
       }
-      groupQuery = groupQuery.or(orParts.join(","));
+      groupSearchOr = orParts.join(",");
+      groupQuery = groupQuery.or(groupSearchOr);
     }
-    const { data: groupRows, error: groupErr } = includeGroupRows
-      ? await groupQuery.order(orderColumn, { ascending }).limit(500)
-      : { data: [] as any[], error: null as { code?: string } | null };
+    let groupRows: any[] = [];
+    let groupErr: { code?: string; message?: string } | null = null;
+    if (includeGroupRows && groupIdSlices) {
+      const merged: Array<{ id?: string; scheduled_at?: string; created_at?: string }> = [];
+      for (const slice of groupIdSlices) {
+        let sliceQuery = supabaseAdmin
+          .from("group_bookings")
+          .select("id, scheduled_at, created_at")
+          .eq("provider_id", providerId)
+          .in("id", slice);
+        if (status && status !== "all") {
+          const rawStatuses = status.includes(",")
+            ? status.split(",").map((s) => s.trim()).filter(Boolean)
+            : [status];
+          const groupStatuses = [
+            ...new Set(
+              rawStatuses.flatMap((s) => {
+                const db = mapStatusToDatabase(s);
+                if (s === "booked" || db === "confirmed") return ["booked", "confirmed"];
+                if (s === "started" || db === "in_progress") return ["started", "in_progress"];
+                return [s, db].filter((v): v is string => Boolean(v));
+              }),
+            ),
+          ];
+          if (groupStatuses.length) sliceQuery = sliceQuery.in("status", groupStatuses);
+        }
+        if (startDate && ymdParam.test(startDate.slice(0, 10))) {
+          sliceQuery = sliceQuery.gte(
+            "scheduled_at",
+            dateRangeBoundsUtc(startDate.slice(0, 10), startDate.slice(0, 10), tz).fromIso,
+          );
+        }
+        if (endDate && ymdParam.test(endDate.slice(0, 10))) {
+          const endYmd = endDate.slice(0, 10);
+          sliceQuery = sliceQuery.lte("scheduled_at", dateRangeBoundsUtc(endYmd, endYmd, tz).toIso);
+        }
+        if (fromNow) sliceQuery = sliceQuery.gte("scheduled_at", new Date().toISOString());
+        if (locationId) sliceQuery = sliceQuery.or(dashboardGroupBookingLocationOrFilter(locationId));
+        if (groupSearchOr) sliceQuery = sliceQuery.or(groupSearchOr);
+        const sliceResult = await sliceQuery;
+        if (sliceResult.error) {
+          groupErr = sliceResult.error;
+          break;
+        }
+        merged.push(...(sliceResult.data ?? []));
+      }
+      merged.sort((a, b) => {
+        const left = new Date(String(a?.[orderColumn] ?? 0)).getTime();
+        const right = new Date(String(b?.[orderColumn] ?? 0)).getTime();
+        if (left !== right) return ascending ? left - right : right - left;
+        return String(a.id ?? "").localeCompare(String(b.id ?? ""));
+      });
+      const pageIds = merged
+        .slice(0, 500)
+        .map((row) => row.id)
+        .filter((id): id is string => Boolean(id));
+      let fullRows: Record<string, unknown>[] = [];
+      if (pageIds.length) {
+        try {
+          fullRows = await fetchInIdChunks<Record<string, unknown>>(
+            pageIds,
+            (slice) =>
+              supabaseAdmin
+                .from("group_bookings")
+                .select(
+                  "*, booking_participants(id, participant_name, participant_email, participant_phone, is_primary_contact, service_id, service_name, price, duration_minutes, addons)",
+                )
+                .eq("provider_id", providerId)
+                .in("id", slice),
+            { throwOnError: true },
+          );
+        } catch (err) {
+          groupErr = { message: err instanceof Error ? err.message : "Failed to load group rows" };
+          fullRows = [];
+        }
+      }
+      const order = new Map(pageIds.map((id, index) => [id, index]));
+      fullRows.sort((a, b) => (order.get(String(a.id ?? "")) ?? 0) - (order.get(String(b.id ?? "")) ?? 0));
+      groupRows = fullRows;
+    } else if (includeGroupRows) {
+      const groupResult = await groupQuery.order(orderColumn, { ascending }).order("id", { ascending: true }).limit(500);
+      groupRows = groupResult.data ?? [];
+      groupErr = groupResult.error;
+    }
     if (groupErr && !["42P01", "42703"].includes(groupErr.code ?? "")) {
       console.warn("[GET /api/provider/bookings] Failed to merge group bookings:", groupErr);
     }
@@ -1353,6 +1507,9 @@ async function handleCreateProviderBooking(request: NextRequest) {
         }
       }
     }
+    if (body.location_type === "at_home") {
+      locationId = null;
+    }
 
     // Referral source (where did this client come from?) — must belong to this provider
     const referralWarnings: string[] = [];
@@ -1528,7 +1685,87 @@ async function handleCreateProviderBooking(request: NextRequest) {
     // checkout would. Without this, members were being silently overcharged
     // when their stylist created the booking from the provider app.
     const bookingLocationType = body.location_type || "at_salon";
-    const serverTravelFee = bookingLocationType === "at_home" ? Number(body.travel_fee) || 0 : 0;
+    let serverTravelFee = 0;
+    let serverTravelBufferMinutes: number | null = null;
+    let serviceAreaOverrideApplied = false;
+    let serviceAreaOverrideReason = "";
+    if (bookingLocationType === "at_home") {
+      const serviceAreaOverride =
+        (body as { service_area_override?: boolean }).service_area_override === true;
+      const overrideReason =
+      typeof (body as { service_area_override_reason?: unknown }).service_area_override_reason ===
+      "string"
+        ? String((body as { service_area_override_reason?: string }).service_area_override_reason).trim()
+        : "";
+    if (serviceAreaOverride) {
+      const canOverride = await hasPermission(user.id, "edit_appointments", undefined, request);
+      if (!canOverride) {
+        return errorResponse(
+          "You do not have permission to override the service area.",
+          "FORBIDDEN",
+          403,
+        );
+      }
+      if (!overrideReason) {
+        return errorResponse("A reason is required to override the service area.", "VALIDATION_ERROR", 400);
+      }
+    }
+    const travelResolved = await resolveProviderAtHomeTravel(
+      supabaseAdmin,
+      providerId,
+      {
+        line1: String(body.address?.line1 || body.address_line1 || ""),
+        city: body.address?.city || body.address_city,
+        state: body.address?.state || body.address_state,
+        country: body.address?.country || body.address_country,
+        postal_code: body.address?.postal_code || body.address_postal_code,
+        latitude: bodyLat,
+        longitude: bodyLng,
+      },
+      { serviceAreaOverride, overrideReason },
+    );
+    if (travelResolved.ok === false) {
+      return errorResponse(
+        travelResolved.reason,
+        travelResolved.errorCode,
+        travelResolved.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+      );
+    }
+      serverTravelFee = travelResolved.quote.travelFee;
+      serverTravelBufferMinutes = travelResolved.quote.bufferMinutes ?? null;
+      serviceAreaOverrideApplied = travelResolved.overrideApplied;
+      serviceAreaOverrideReason = overrideReason;
+      // A group visit is one trip. The session fee stays on the group and on
+      // the first child that carries it. Later participants keep the address
+      // check and the travel buffer, without a second travel charge.
+      const rawGroupId = (body as { group_booking_id?: unknown }).group_booking_id;
+      const groupIdForFee =
+        typeof rawGroupId === "string" && /^[0-9a-f-]{36}$/i.test(rawGroupId.trim())
+          ? rawGroupId.trim()
+          : null;
+      if (groupIdForFee) {
+        const { data: groupFeeRow } = await supabaseAdmin
+          .from("group_bookings")
+          .select("travel_fee")
+          .eq("id", groupIdForFee)
+          .eq("provider_id", providerId)
+          .maybeSingle();
+        if (groupFeeRow) {
+          const { data: siblingFees } = await supabaseAdmin
+            .from("bookings")
+            .select("travel_fee, status")
+            .eq("group_booking_id", groupIdForFee);
+          const siblingHasFee = (siblingFees ?? []).some((row) => {
+            const status = String((row as { status?: string }).status ?? "");
+            if (status === "cancelled" || status === "no_show") return false;
+            return Number((row as { travel_fee?: unknown }).travel_fee) > 0.009;
+          });
+          serverTravelFee = siblingHasFee
+            ? 0
+            : Math.max(0, Number((groupFeeRow as { travel_fee?: unknown }).travel_fee) || 0);
+        }
+      }
+    }
 
     // §Provider-promo (audit 2026-06): re-resolve the promotion code on the server
     // using the same logic as public checkout, so staff (or a modified client)
@@ -1637,6 +1874,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
       depositPercentage: body.deposit_percentage,
       depositAmount: body.deposit_amount,
       totalAmount: finalTotalAmount,
+      currency: bookingCurrency,
     });
     const isDepositOption = resolvedPaymentOption === "deposit";
 
@@ -1691,6 +1929,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
       total_amount: finalTotalAmount,
       currency: body.currency || lastResortCurrency,
       status: mappedBookingStatus,
+      ...missingBookingStatusTimestamp(mappedBookingStatus, {}, new Date().toISOString()),
       payment_status: (() => {
         if (isDepositOption) {
           // Deposit booking: if an in-person payment was collected now, partially_paid; otherwise pending.
@@ -1703,7 +1942,12 @@ async function handleCreateProviderBooking(request: NextRequest) {
           ? "paid"
           : "pending";
       })(),
-      special_requests: body.special_requests || null,
+      special_requests:
+        serviceAreaOverrideApplied && serviceAreaOverrideReason
+          ? [body.special_requests, `[Service area override] ${serviceAreaOverrideReason}`]
+              .filter((s) => typeof s === "string" && s.trim())
+              .join("\n")
+          : body.special_requests || null,
       // Deposit metadata
       deposit_required: resolvedDepositRequired,
       deposit_percentage: resolvedDepositPercentage,
@@ -1793,8 +2037,8 @@ async function handleCreateProviderBooking(request: NextRequest) {
     // intentionally outside the availability grid without changing their global
     // "allow double booking" setting.
     const bodyOverride = body.allow_override === true || body.allow_override_slot === true;
-    const allowOverride =
-      bodyOverride || (await canOverrideDoubleBooking(supabaseAdmin, providerId));
+    const salonAllowsOverlap = await canOverrideDoubleBooking(supabaseAdmin, providerId);
+    const allowOverride = bodyOverride || salonAllowsOverlap;
     // When a participant booking is created for an existing group booking, the
     // group itself now occupies the slot in the availability grid. Callers can
     // pass exclude_group_booking_id so the grid ignores the parent group and
@@ -1818,7 +2062,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
       endAt,
       { dbStaffId: staffId, ...(holdIdForExclude ? { excludeHoldId: holdIdForExclude } : {}) }
     );
-    if (holdOverlap) {
+    if (holdOverlap && !allowOverride) {
       return errorResponse(
         "This time slot is no longer available. Please select another time.",
         "CONFLICT",
@@ -1826,9 +2070,9 @@ async function handleCreateProviderBooking(request: NextRequest) {
       );
     }
 
-    // Same shared engine as GET /available-slots + GET /check-availability — single source of truth
-    // at commit time (unless provider allows intentional double-booking override).
-    if (!allowOverride) {
+    // Hours and time off still apply when the salon allows a second client.
+    // An explicit override is the only way to save outside that grid.
+    if (!bodyOverride) {
       // gridDur must match what the slot picker shows — exclude the generic defaultBuffer
       // (15 min) that was added to endAt for the hold-overlap window only.
       // Using duration+buffer caused end-of-day slots that the picker marked as
@@ -1881,7 +2125,12 @@ async function handleCreateProviderBooking(request: NextRequest) {
 
       const locType = (bookingData.location_type as string) || "at_salon";
       const mode = locType === "at_home" ? "mobile" : "salon";
-      const travelBufferRaw = mode === "mobile" ? null : "0";
+      const travelBufferRaw =
+        mode === "mobile"
+          ? serverTravelBufferMinutes != null
+            ? String(serverTravelBufferMinutes)
+            : null
+          : "0";
 
       const slotEval = await evaluateProviderSlotAgainstGrid(supabaseAdmin as any, {
         providerId,
@@ -1915,7 +2164,11 @@ async function handleCreateProviderBooking(request: NextRequest) {
         for (const svc of body.services) {
           const offeringId = svc.serviceId || svc.service_id || svc.offering_id;
           if (!offeringId) continue;
-          const required = await getRequiredResourcesForOffering(supabaseAdmin as any, offeringId);
+          const required = await getRequiredResourcesForOffering(
+            supabaseAdmin as any,
+            offeringId,
+            bookingLocationType,
+          );
           required.forEach((rid: string) => allResourceIds.add(rid));
         }
         requiredResourceIds = Array.from(allResourceIds);
@@ -2130,7 +2383,28 @@ async function handleCreateProviderBooking(request: NextRequest) {
         }
       }
     } else {
-      // Direct insert (no staff, or provider allows double-booking override)
+      // Direct insert (no staff, or the salon allows a second client).
+      // A full room is still refused. The locking RPC is not used here, so check before saving.
+      if (requiredResourceIds.length > 0) {
+        try {
+          const { checkResourceAvailability } = await import("@/lib/resources/assignment");
+          const resourceCheck = await checkResourceAvailability(
+            supabaseAdmin as any,
+            requiredResourceIds,
+            startAt,
+            endAt,
+          );
+          if (!resourceCheck.available) {
+            return errorResponse(
+              "A required resource (room/equipment) is not available at this time. Please select another time or remove the resource requirement.",
+              "RESOURCE_CONFLICT",
+              409,
+            );
+          }
+        } catch (resourceErr) {
+          console.warn("Resource pre-check skipped:", resourceErr);
+        }
+      }
       console.log("Inserting booking with data:", JSON.stringify(bookingData, null, 2));
       const { data: insertedBooking, error } = await supabaseAdmin
         .from("bookings")
@@ -2456,11 +2730,20 @@ async function handleCreateProviderBooking(request: NextRequest) {
       (body.payment_method === "cash" || body.payment_method === "card") &&
       finalTotalAmount > 0
     ) {
-      const collectedAmount =
-        isDepositOption && resolvedDepositAmount ? resolvedDepositAmount : finalTotalAmount;
+      const collectedCurrencyCode = String(booking.currency || bookingCurrency || "")
+        .trim()
+        .toUpperCase();
+      const collectedCurrency = /^[A-Z]{3}$/.test(collectedCurrencyCode)
+        ? collectedCurrencyCode
+        : LAST_RESORT_CURRENCY;
+      const collectedAmount = roundCurrency(
+        isDepositOption && resolvedDepositAmount ? resolvedDepositAmount : finalTotalAmount,
+        collectedCurrency,
+      );
       const { error: paymentRowError } = await supabaseAdmin.from("booking_payments").insert({
         booking_id: booking.id,
         amount: collectedAmount,
+        currency: collectedCurrency,
         payment_method: body.payment_method === "card" ? "card" : "cash",
         payment_provider: body.payment_method === "card" ? "other" : "cash",
         status: "completed",
@@ -2556,6 +2839,16 @@ async function handleCreateProviderBooking(request: NextRequest) {
           "Resource assignment could not be completed automatically. Check resource availability manually."
         );
       }
+    }
+
+    if (mappedBookingStatus === "completed" && booking?.id) {
+      const { releaseFinishedVisitTail } = await import("@/lib/bookings/release-finished-visit-tail");
+      const stamp = (booking as { completed_at?: string | null }).completed_at || bookingData.completed_at;
+      await releaseFinishedVisitTail(
+        supabaseAdmin,
+        booking.id,
+        new Date(typeof stamp === "string" ? stamp : Date.now()),
+      );
     }
 
     // Transform to match Booking type (partial row → full Booking shape at runtime)
@@ -2727,6 +3020,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
             walletAmount: Number(booking.wallet_amount ?? 0),
             giftCardAmount: Number(booking.gift_card_amount ?? 0),
             paymentStatus: booking.payment_status,
+            currency: bookingCurrency,
           },
         });
         paymentLinkWarnings.push(...linkResult.warnings);
@@ -2736,6 +3030,29 @@ async function handleCreateProviderBooking(request: NextRequest) {
     void import("@/lib/subscriptions/subscription-limit-notifications")
       .then((m) => m.maybeNotifyProviderSubscriptionLimits(providerId))
       .catch((e) => console.warn("Subscription usage notification:", e));
+
+    const waitlistEntryId =
+      typeof body.waitlist_entry_id === "string" ? body.waitlist_entry_id.trim() : "";
+    if (waitlistEntryId) {
+      try {
+        const { linkWaitlistEntryToBooking } = await import("@/lib/waitlist/link-waitlist-booking");
+        const linked = await linkWaitlistEntryToBooking(supabaseAdmin, {
+          providerId,
+          bookingId: booking.id,
+          waitlistEntryId,
+        });
+        if (!linked.linked) {
+          resourceWarnings.push(
+            "The appointment was saved, but the waitlist row was not marked booked.",
+          );
+        }
+      } catch (waitlistLinkErr) {
+        console.warn("Waitlist link failed", waitlistLinkErr);
+        resourceWarnings.push(
+          "The appointment was saved, but the waitlist row was not marked booked.",
+        );
+      }
+    }
 
     const responsePayload: any = transformedBooking;
     const responseWarnings = [

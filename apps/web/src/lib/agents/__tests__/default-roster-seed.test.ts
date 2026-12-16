@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENT_ROSTER_SEED, AGENT_ROSTER_SEED_KEYS } from "@/lib/agents/default-roster-seed";
+import {
+  AGENT_E2E_ACTIVATED_KEYS,
+  AGENT_FRESH_INSTALL_OPERATIONAL_STATE,
+  AGENT_ROSTER_SEED,
+  AGENT_ROSTER_SEED_KEYS,
+} from "@/lib/agents/default-roster-seed";
 
 const JSON_ROSTER = JSON.parse(
   readFileSync(join(process.cwd(), "../../scripts/agent-roster-seed.json"), "utf8"),
@@ -27,14 +32,19 @@ describe("AGENT_ROSTER_SEED", () => {
     for (const row of AGENT_ROSTER_SEED) {
       expect(row.preferred_model_id).toBeNull();
       expect(row.fallback_model_id).toBeNull();
+      expect(row.operational_state).toBe(AGENT_FRESH_INSTALL_OPERATIONAL_STATE);
       if (row.key === "support-assistant") {
-        expect(row.operational_state).toBe("disabled");
         expect(row.vision_enabled).toBe(false);
       } else {
-        expect(row.operational_state).toBe("active");
         expect(row.vision_enabled).toBe(true);
       }
     }
+  });
+
+  it("documents E2E activation keys separately from fresh-install defaults", () => {
+    expect(AGENT_E2E_ACTIVATED_KEYS).toHaveLength(11);
+    expect(AGENT_E2E_ACTIVATED_KEYS).not.toContain("support-assistant");
+    expect(new Set(AGENT_E2E_ACTIVATED_KEYS).size).toBe(AGENT_E2E_ACTIVATED_KEYS.length);
   });
 
   it("matches AI Platform roster task defaults", () => {

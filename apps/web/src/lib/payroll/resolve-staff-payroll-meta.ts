@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PayModel, PayPlanSnapshot } from "./compute-compensation";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 export type StaffPayrollMeta = {
   jurisdictionCode: string | null;
@@ -66,29 +67,43 @@ export async function loadStaffPayrollMetaBatch(
   if (!staffIds.length) return out;
 
   // Jurisdiction lives on provider_locations (938); provider_staff has no jurisdiction_code column.
-  const { data: staffRows, error: staffErr } = await admin
-    .from("provider_staff")
-    .select(
-      "id, statutory_mode, primary_work_location_id, primary_work_location:provider_locations!primary_work_location_id(jurisdiction_code)",
-    )
-    .in("id", staffIds);
-  if (staffErr) {
-    console.warn("[payroll] loadStaffPayrollMetaBatch staff:", staffErr.message);
+  const staffRows: StaffRow[] = [];
+  const planRows: PayPlanRow[] = [];
+  for (const slice of chunkIds(staffIds)) {
+    staffRows.push(
+      ...(await fetchAllPaged<StaffRow>(async (from, to) => {
+        const { data, error } = await admin
+          .from("provider_staff")
+          .select(
+            "id, statutory_mode, primary_work_location_id, primary_work_location:provider_locations!primary_work_location_id(jurisdiction_code)",
+          )
+          .in("id", slice)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data: data as never, error };
+      })),
+    );
+    planRows.push(
+      ...(await fetchAllPaged<PayPlanRow>(async (from, to) => {
+        const { data, error } = await admin
+          .from("staff_pay_plans")
+          .select(
+            "staff_id, pay_model, employment_type, base_amount, hourly_rate, service_rate, product_rate, tier_mode, threshold_amount, tiers, effective_from, effective_to",
+          )
+          .eq("provider_id", providerId)
+          .in("staff_id", slice)
+          .lte("effective_from", payDate)
+          .or(`effective_to.is.null,effective_to.gte.${payDate}`)
+          .order("effective_from", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        return { data, error };
+      })),
+    );
   }
 
-  const { data: planRows } = await admin
-    .from("staff_pay_plans")
-    .select(
-      "staff_id, pay_model, employment_type, base_amount, hourly_rate, service_rate, product_rate, tier_mode, threshold_amount, tiers, effective_from, effective_to",
-    )
-    .eq("provider_id", providerId)
-    .in("staff_id", staffIds)
-    .lte("effective_from", payDate)
-    .or(`effective_to.is.null,effective_to.gte.${payDate}`)
-    .order("effective_from", { ascending: false });
-
   const planByStaff = new Map<string, PayPlanRow>();
-  for (const p of (planRows ?? []) as PayPlanRow[]) {
+  for (const p of planRows) {
     if (!planByStaff.has(p.staff_id)) planByStaff.set(p.staff_id, p);
   }
 

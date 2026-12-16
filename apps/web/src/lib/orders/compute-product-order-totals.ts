@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMoney, percentOf, sumLineVat, sumMoney, subtractMoney, multiplyMoney } from "@beautonomi/utils";
+import { addMoney, percentOf, roundCurrency, sumLineVat, sumMoney, subtractMoney, multiplyMoney } from "@beautonomi/utils";
 import { lineVatRatePercent, resolveProviderVat } from "@/lib/tax/resolve-provider-vat";
 import { applyProductOrderPromotion } from "@/lib/ecommerce/product-order-promotion";
 import {
@@ -9,6 +9,7 @@ import {
 import { fetchScopedSingle } from "@/lib/tenant/scoped-overrides";
 import { computeProductOrderDeliveryQuote } from "@/lib/orders/product-order-delivery-quote";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { providerMoneyLocaleFromParts, resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 export type ProductOrderCartLine = {
   quantity: number;
@@ -96,6 +97,7 @@ export type ProductOrderTotalsResult = {
   taxInclusive: boolean;
   /** F2-39: `product_orders.provider_vat_number_snapshot` at time of sale (null when not registered). */
   providerVatNumber: string | null;
+  currency?: string;
 };
 
 const DELIVERY_QUOTE_ERROR_MESSAGES: Record<
@@ -119,12 +121,14 @@ export async function computeProductOrderTotals(
   let deliveryFeeType: string | null = null;
   let deliveryDistanceKm: number | null = null;
   if (input.fulfillmentType === "delivery" && input.deliveryAddressId) {
+    const quoteCurrency = (await resolveProviderMoneyLocale(supabase, input.providerId)).currency;
     const quoteResult = await computeProductOrderDeliveryQuote({
       supabase,
       userId: input.customerId,
       providerId: input.providerId,
       deliveryAddressId: input.deliveryAddressId,
       cartItems: input.cartItems,
+      currency: quoteCurrency,
     });
     if (quoteResult.ok === false) {
       return { ok: false, code: quoteResult.code, message: DELIVERY_QUOTE_ERROR_MESSAGES[quoteResult.code] };
@@ -134,14 +138,43 @@ export async function computeProductOrderTotals(
     deliveryDistanceKm = quoteResult.quote.distanceKm;
   }
 
+  const { data: providerRow } = await getSupabaseAdmin()
+    .from("providers")
+    .select(
+      "tenant_id, customer_fee_config_id, currency, tax_rate_percent, tax_inclusive, is_vat_registered, vat_number",
+    )
+    .eq("id", input.providerId)
+    .maybeSingle();
+
+  const storedCurrency = (providerRow as { currency?: string | null } | null)?.currency;
+  const providerTenantId =
+    (providerRow as { tenant_id?: string | null } | null)?.tenant_id ?? input.tenantId ?? null;
+  let tenantMoney: { default_currency?: string | null } | null = null;
+  if (providerTenantId && !(storedCurrency ?? "").trim()) {
+    const { data: tenant } = await getSupabaseAdmin()
+      .from("tenants")
+      .select("default_currency")
+      .eq("id", providerTenantId)
+      .maybeSingle();
+    tenantMoney = tenant as { default_currency?: string | null } | null;
+  }
+  const currency = providerMoneyLocaleFromParts(
+    { currency: storedCurrency },
+    tenantMoney,
+  ).currency;
+  deliveryFee = roundCurrency(deliveryFee, currency);
+
   let subtotal = 0;
   const items: ProductOrderTotalsResult["items"] = [];
   for (const item of input.cartItems) {
     const p = item.product;
     const variant = item.product_variant;
-    const unitPrice = variant ? parseFloat(String(variant.retail_price)) : parseFloat(String(p.retail_price));
-    const lineTotal = multiplyMoney(unitPrice, item.quantity);
-    subtotal = addMoney(subtotal, lineTotal);
+    const unitPrice = roundCurrency(
+      variant ? parseFloat(String(variant.retail_price)) : parseFloat(String(p.retail_price)),
+      currency,
+    );
+    const lineTotal = multiplyMoney(unitPrice, item.quantity, currency);
+    subtotal = addMoney(subtotal, lineTotal, currency);
     items.push({
       product_id: p.id,
       product_variant_id: variant?.id ?? null,
@@ -169,21 +202,10 @@ export async function computeProductOrderTotals(
     }
     promotionId = promo.promotionId;
     promotionCode = promo.code;
-    promotionDiscount = Math.min(promo.discountAmount, subtotal);
+    promotionDiscount = Math.min(roundCurrency(promo.discountAmount, currency), subtotal);
   }
 
-  const discountedSubtotal = Math.max(0, subtractMoney(subtotal, promotionDiscount));
-
-  const { data: providerRow } = await getSupabaseAdmin()
-    .from("providers")
-    .select(
-      "tenant_id, customer_fee_config_id, currency, tax_rate_percent, tax_inclusive, is_vat_registered, vat_number",
-    )
-    .eq("id", input.providerId)
-    .maybeSingle();
-
-  const currency =
-    (providerRow as { currency?: string | null } | null)?.currency?.trim() || "ZAR";
+  const discountedSubtotal = Math.max(0, subtractMoney(subtotal, promotionDiscount, currency));
   const providerVat = await resolveProviderVat(supabase, providerRow ?? {});
 
   const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 1;
@@ -213,7 +235,7 @@ export async function computeProductOrderTotals(
       ?.customer_fee_config_id;
     if (feeConfigId) {
       const feeConfig = await getEffectivePlatformFeeConfig(input.providerId, discountedSubtotal);
-      platformFee = calculatePlatformFeeAmount(feeConfig, discountedSubtotal);
+      platformFee = calculatePlatformFeeAmount(feeConfig, discountedSubtotal, currency);
     } else {
       const scopedSettings = await fetchScopedSingle<Record<string, unknown>>({
         supabase,
@@ -230,17 +252,21 @@ export async function computeProductOrderTotals(
       if (payouts) {
         const feeType = (payouts.platform_service_fee_type as string) || "fixed";
         if (feeType === "percentage") {
-          platformFee = percentOf(discountedSubtotal, Number(payouts.platform_service_fee_percentage) || 0);
+          platformFee = percentOf(
+            discountedSubtotal,
+            Number(payouts.platform_service_fee_percentage) || 0,
+            currency,
+          );
         } else {
-          platformFee = Number(payouts.platform_service_fee_fixed) || 0;
+          platformFee = roundCurrency(Number(payouts.platform_service_fee_fixed) || 0, currency);
         }
       }
     }
   }
 
   const totalAmount = providerVat.inclusive
-    ? sumMoney(discountedSubtotal, deliveryFee, platformFee)
-    : sumMoney(discountedSubtotal, taxAmount, deliveryFee, platformFee);
+    ? sumMoney(currency, discountedSubtotal, deliveryFee, platformFee)
+    : sumMoney(currency, discountedSubtotal, taxAmount, deliveryFee, platformFee);
 
   return {
     ok: true,
@@ -260,6 +286,7 @@ export async function computeProductOrderTotals(
       // F2-39: snapshot the VAT treatment / number that applied at time of sale.
       taxInclusive: providerVat.inclusive,
       providerVatNumber: providerVat.registered ? providerVat.vatNumber ?? null : null,
+      currency,
     },
   };
 }

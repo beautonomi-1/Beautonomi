@@ -270,16 +270,12 @@ export async function POST(request: NextRequest) {
       }
     }
     const giftCardInput = parsed.gift_card ?? null;
-    let orderCurrency = "ZAR";
     if (giftCardInput) {
       const { isGiftCardsEnabledForTenant } = await import("@/lib/subscriptions/entitlements");
       const giftEnabled = await isGiftCardsEnabledForTenant(orderTenantId);
       if (!giftEnabled) {
         return errorResponse("Gift cards are currently unavailable.", "FEATURE_DISABLED", 400);
       }
-      const { getTenantRegionConfig } = await import("@/lib/regions/config");
-      const region = await getTenantRegionConfig(orderTenantId);
-      orderCurrency = region?.defaultCurrency ?? orderCurrency;
     }
 
     // Get cart items for this provider (include product_variant when present)
@@ -368,6 +364,7 @@ export async function POST(request: NextRequest) {
       items: orderItems,
       taxInclusive,
       providerVatNumber,
+      currency: orderCurrency,
     } = totalsResult.totals;
 
     // Gift card is applied first (reserved after the order row exists), then wallet,
@@ -401,6 +398,7 @@ export async function POST(request: NextRequest) {
         requested: giftCardInput.amount != null ? Number(giftCardInput.amount) : null,
         orderTotal: totalAmount,
         cardBalance: Number(giftCard.balance ?? 0),
+        currency: orderCurrency,
       });
       if (giftCardAmountPlanned <= 0) {
         return errorResponse("This gift card has no balance left.", "GIFT_CARD_INVALID", 400);

@@ -21,7 +21,7 @@ import { recordProductOrderPayment } from "@/lib/orders/record-product-order-pay
 function chain(result: { data?: unknown; error?: unknown }) {
   const api: Record<string, unknown> = {};
   const self = () => api;
-  for (const m of ["select", "eq", "in", "not", "maybeSingle", "single", "insert", "update", "limit"]) {
+  for (const m of ["select", "eq", "in", "is", "not", "maybeSingle", "single", "insert", "update", "limit"]) {
     api[m] = vi.fn(self);
   }
   api.maybeSingle = vi.fn(async () => result);
@@ -60,6 +60,7 @@ describe("settlePaycloudPayment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rpcMock.mockResolvedValue({ data: null, error: null });
+    adminFromMock.mockImplementation(() => chain({ data: null }));
   });
 
   it("settles unpaid add-ons via record_walk_in_additional_charge_payment when base already paid", async () => {

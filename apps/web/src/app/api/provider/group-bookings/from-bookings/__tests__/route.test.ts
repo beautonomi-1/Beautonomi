@@ -129,6 +129,15 @@ function buildAdmin(options: {
           }),
         };
       }
+      if (table === "providers") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: { id: PROVIDER_ID }, error: null }),
+            }),
+          }),
+        };
+      }
       if (table === "booking_participants") {
         return {
           insert: vi.fn().mockResolvedValue({

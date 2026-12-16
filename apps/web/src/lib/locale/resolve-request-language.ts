@@ -7,17 +7,9 @@ import { DISPLAY_CURRENCY_COOKIE, parseDisplayCurrencyCookie } from "@/lib/local
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { getTenantScopedCurrencyPreferenceOptions } from "@/lib/preferences/tenant-currency-options";
+import type { RequestLanguageContext } from "@/lib/locale/request-language-context";
 
-export type RequestLanguageContext = {
-  language: string;
-  dir: "ltr" | "rtl";
-  formatLocale: string;
-  regionCode: string;
-  chargeCurrency: string;
-  displayCurrency: string;
-  timezone: string;
-  marketSupportedLanguages: string[];
-};
+export type { RequestLanguageContext };
 
 /** Server-side language for RSC layout, metadata, and getServerT. */
 export async function resolveRequestLanguage(): Promise<RequestLanguageContext> {

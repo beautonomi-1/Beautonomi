@@ -1924,7 +1924,9 @@ export default function WhatsAppChat({
                       <MapPin className="w-3 h-3" /> {t("web.messaging.whatsappChat.location")}
                     </div>
                     <div className="text-sm text-gray-800 capitalize">
-                      {d.location?.name || (req.location_type === "at_home" ? t("web.messaging.whatsappChat.atYourHome") : req.location_type === "at_salon" ? t("web.messaging.whatsappChat.atTheSalon") : req.location_type || "–")}
+                      {req.location_type === "at_home"
+                        ? t("web.messaging.whatsappChat.atYourHome")
+                        : d.location?.name || (req.location_type === "at_salon" ? t("web.messaging.whatsappChat.atTheSalon") : req.location_type || "–")}
                     </div>
                     {req.location_type === "at_home" && req.address_line1 && (
                       <div className="text-xs text-gray-500 mt-0.5">

@@ -8,6 +8,14 @@ import {
   mergeWaitlistContact,
   WAITLIST_COLUMNS_WITHOUT_CONTACT,
 } from "@/lib/waitlist/waitlist-columns";
+import { queueWaitlistGuestNotice } from "@/lib/waitlist/notify-guest";
+
+function calendarDayLabel(value: string | null | undefined): string {
+  if (!value) return "soon";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString();
+}
 
 /**
  * POST /api/provider/waitlist/[id]/notify
@@ -48,7 +56,7 @@ export async function POST(
         providers!inner(
           id,
           business_name,
-          user_id
+          tenant_id
         ),
         offerings:service_id(
           id,
@@ -63,6 +71,15 @@ export async function POST(
       return notFoundResponse("Waitlist entry not found");
     }
 
+    if (entry.status === "booked" || entry.status === "cancelled") {
+      return handleApiError(
+        new Error("Waitlist entry is not waiting"),
+        "This waitlist entry cannot be notified",
+        "INVALID_STATUS",
+        400,
+      );
+    }
+
     const [forSend] = await mergeWaitlistContact([entry], true);
     const contact = forSend ?? {
       ...entry,
@@ -70,71 +87,78 @@ export async function POST(
       customer_phone: null as string | null,
     };
 
-    // Update status to notified
+    const serviceName = (entry.offerings as { title?: string } | null)?.title || "your requested service";
+    const providerRow = entry.providers as { business_name?: string; tenant_id?: string | null } | null;
+    const providerName = providerRow?.business_name || "the salon";
+    const preferredDate = calendarDayLabel(entry.preferred_date);
+    const preferredTime = entry.preferred_time_start || "";
+    const variables = {
+      provider_name: providerName,
+      available_date: preferredDate,
+      available_time: preferredTime,
+      services: serviceName,
+      provider_id: providerId,
+      waitlist_entry_id: entry.id,
+    };
+
+    let delivered = false;
+    try {
+      if (entry.customer_id) {
+        const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
+        const channels: ("push" | "email" | "sms")[] = ["push"];
+        if (contact.customer_email) channels.push("email");
+        if (contact.customer_phone) channels.push("sms");
+        const notificationResult = await sendTemplateNotification(
+          "booking_waitlist_available",
+          [entry.customer_id],
+          variables,
+          channels,
+          { appType: "customer", tenantId: providerRow?.tenant_id ?? null },
+        );
+        delivered = notificationResult.success === true;
+        if (!delivered) {
+          console.warn("Failed to send waitlist notification:", notificationResult.error);
+        }
+      } else if (contact.customer_email || contact.customer_phone) {
+        delivered = await queueWaitlistGuestNotice({
+          entryId: entry.id,
+          email: contact.customer_email,
+          phone: contact.customer_phone,
+          variables,
+          tenantId: providerRow?.tenant_id ?? null,
+        });
+        if (!delivered) {
+          console.warn("Waitlist guest has no customer account; notification was not sent", {
+            waitlist_entry_id: entry.id,
+          });
+        }
+      } else {
+        console.warn("Waitlist guest has no customer account; notification was not sent", {
+          waitlist_entry_id: entry.id,
+        });
+      }
+    } catch (notificationError) {
+      console.error("Error sending waitlist notification:", notificationError);
+    }
+
+    if (!delivered) {
+      return handleApiError(
+        new Error("Waitlist notice was not sent"),
+        "This client could not be notified",
+        "NOTIFY_FAILED",
+        502,
+      );
+    }
+
     const { data: updatedEntry, error: updateError } = await supabase
       .from("waitlist_entries")
-      .update({
-        status: 'contacted', // Using 'contacted' as equivalent to 'notified'
-        notified_at: new Date().toISOString(),
-      })
+      .update({ status: "contacted" })
       .eq("id", id)
       .select(WAITLIST_COLUMNS_WITHOUT_CONTACT)
       .single();
 
     if (updateError || !updatedEntry) {
       throw updateError || new Error("Failed to update waitlist entry");
-    }
-
-    // Send notification via OneSignal using template
-    try {
-      const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
-      
-      // Determine notification channels based on available contact info
-      const channels: ("push" | "email" | "sms")[] = ["push"];
-      if (contact.customer_email) {
-        channels.push("email");
-      }
-      if (contact.customer_phone) {
-        channels.push("sms");
-      }
-
-      // Build template variables
-      const serviceName = (entry.offerings as any)?.title || "your requested service";
-      const providerName = (entry.providers as any)?.business_name || "the salon";
-      const preferredDate = entry.preferred_date 
-        ? new Date(entry.preferred_date).toLocaleDateString()
-        : "soon";
-      const preferredTime = entry.preferred_time_start || "";
-
-      // Send notification using template if customer_id exists
-      if (entry.customer_id) {
-        const notificationResult = await sendTemplateNotification(
-          "booking_waitlist_available",
-          [entry.customer_id],
-          {
-            provider_name: providerName,
-            available_date: preferredDate,
-            available_time: preferredTime,
-            services: serviceName,
-            provider_id: providerId,
-            waitlist_entry_id: entry.id,
-          },
-          channels,
-          { appType: "customer" }
-        );
-
-        if (!notificationResult.success) {
-          console.warn("Failed to send waitlist notification:", notificationResult.error);
-        }
-      } else if (contact.customer_email || contact.customer_phone) {
-        // Guest row has contact, but there is no user to notify. Do not log the address.
-        console.warn("Waitlist guest has no customer account; notification was not sent", {
-          waitlist_entry_id: entry.id,
-        });
-      }
-    } catch (notificationError) {
-      // Log error but don't fail the request
-      console.error("Error sending waitlist notification:", notificationError);
     }
 
     const [visibleUpdated] = await mergeWaitlistContact(

@@ -524,7 +524,11 @@ export function DashboardClient({
 
       <ProviderDashboardExcellenceBanner />
 
-      <DashboardInsightsPanel stats={stats} tenantCurrency={tenantCurrency} />
+      <DashboardInsightsPanel
+        stats={stats}
+        tenantCurrency={tenantCurrency}
+        showSalonMoney={stats.salon_money_visible === true}
+      />
 
       {/* Rewards & Achievements Card - always show to encourage progress */}
       {stats.gamification ? (
@@ -545,6 +549,8 @@ export function DashboardClient({
 
       {/* Key Metrics - Primary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-6">
+        {stats.salon_money_visible === true ? (
+        <>
         <StatCard
           title={t("web.provider.dashboard.revenueThisMonth")}
           value={formatCurrency(stats.revenue_this_month, tenantCurrency)}
@@ -583,9 +589,15 @@ export function DashboardClient({
             href={payoutBalanceCard.href}
           />
         ) : null}
+        </>
+        ) : null}
         <StatCard
           title={t("web.provider.dashboard.pendingPayments")}
-          value={formatCurrency(stats.pending_payments_amount, tenantCurrency)}
+          value={
+            stats.salon_money_visible === true
+              ? formatCurrency(stats.pending_payments_amount, tenantCurrency)
+              : String(stats.pending_payments_count ?? 0)
+          }
           subtitle={t("web.provider.dashboard.unpaidBookings", { count: stats.pending_payments_count })}
           icon={ICON_DOLLAR_5}
           color="orange"
@@ -621,6 +633,7 @@ export function DashboardClient({
           <p className="text-xl sm:text-2xl font-semibold">{stats.appointments_today}</p>
           <p className="text-xs text-gray-500 mt-1">{t("web.provider.dashboard.scheduledForToday")}</p>
         </div>
+        {stats.salon_money_visible === true ? (
         <div 
           className="provider-metric-card-interactive"
           role="button"
@@ -642,6 +655,7 @@ export function DashboardClient({
           ) : null}
           <p className="text-xs text-gray-500 mt-1">{t("web.provider.dashboard.recognizedWhenPaid")}</p>
         </div>
+        ) : null}
         <div 
           className="provider-metric-card-interactive"
           role="button"
@@ -664,6 +678,7 @@ export function DashboardClient({
       </div>
 
       {/* Earnings & Expenses */}
+      {stats.salon_money_visible === true ? (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-4 sm:mb-6">
         {/* Earnings Breakdown */}
         <div className="provider-surface">
@@ -757,6 +772,7 @@ export function DashboardClient({
           </div>
         </div>
       </div>
+      ) : null}
 
       {/* Performance Metrics & Booking Status */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mb-4 sm:mb-6">

@@ -12,6 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getProviderRevenue, getProviderNetAfterRefundsByBooking } from "@/lib/reports/revenue-helpers";
 import { LEDGER_FULL_PROVIDER_NET_TYPES, MAX_BOOKINGS_FOR_REPORT, MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /** Display order for known lifecycle statuses; unknown DB values sort last alphabetically. */
 const STATUS_DISPLAY_ORDER = [
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
       .order("scheduled_at", { ascending: true });
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     let exactCountQuery = supabaseAdmin
@@ -86,7 +87,7 @@ export async function GET(request: NextRequest) {
       .eq("provider_id", providerId)
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString());
-    if (locationId) exactCountQuery = exactCountQuery.eq("location_id", locationId);
+    if (locationId) exactCountQuery = exactCountQuery.or(dashboardBookingLocationOrFilter(locationId));
 
     const [{ data: bookings, error: bookingsError }, { count: exactBookingCount }] = await Promise.all([
       bookingsQuery.limit(MAX_BOOKINGS_FOR_REPORT),

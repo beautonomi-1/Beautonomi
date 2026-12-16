@@ -90,7 +90,8 @@ export async function GET(request: NextRequest) {
             name,
             capacity,
             is_active,
-            location_id
+            location_id,
+            resource_type
           )
         `,
         )
@@ -108,6 +109,7 @@ export async function GET(request: NextRequest) {
             capacity: number;
             is_active: boolean;
             location_id: string | null;
+            resource_type: string;
           }>
         >();
 
@@ -117,6 +119,7 @@ export async function GET(request: NextRequest) {
           capacity?: number | null;
           is_active?: boolean | null;
           location_id?: string | null;
+          resource_type?: string | null;
         };
 
         type OrRow = {
@@ -143,6 +146,7 @@ export async function GET(request: NextRequest) {
             capacity: Number(res.capacity ?? 1),
             is_active: res.is_active !== false,
             location_id: res.location_id ?? null,
+            resource_type: res.resource_type ?? "room",
           });
           byOffering.set(oid, list);
         }

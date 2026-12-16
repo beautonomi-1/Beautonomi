@@ -110,6 +110,8 @@ export interface ValidatedBookingData {
 
   /** Resource IDs required across all services */
   allResourceIds: string[];
+  /** Seats each required room must hold. A group takes one seat per person. */
+  resourceSeatCounts: Record<string, number>;
 
   /** Pre-built booking_services rows + total duration */
   bookingServicesData: any[];
@@ -193,13 +195,21 @@ export async function validateBooking(
     );
   }
   if (draft.location_type === "at_salon" && draft.location_id) {
-    const { data: loc } = await supabase
+    const { data: loc, error: locError } = await supabaseAdmin
       .from("provider_locations")
       .select("id, location_type")
       .eq("id", draft.location_id)
       .eq("provider_id", draft.provider_id)
       .eq("is_active", true)
       .maybeSingle();
+    if (locError) {
+      return handleApiError(
+        locError,
+        "We couldn't validate the selected location. Please try again.",
+        "BOOKING_VALIDATION_FAILED",
+        503,
+      );
+    }
     if (!loc) {
       return handleApiError(
         new Error("Selected location is not available"),
@@ -216,6 +226,9 @@ export async function validateBooking(
         400
       );
     }
+  }
+  if (draft.location_type === "at_home") {
+    draft.location_id = undefined;
   }
   if (draft.location_type === "at_home" && !draft.address) {
     return handleApiError(
@@ -502,10 +515,10 @@ export async function validateBooking(
   let offerings: any[] = [];
   try {
     offerings = await fetchInIdChunks(offeringIds, (slice) =>
-      supabase
+      supabaseAdmin
         .from("offerings")
         .select(
-          "id, provider_id, title, duration_minutes, buffer_minutes, price, currency, supports_at_home, at_home_price_adjustment, is_active, online_booking_enabled, service_type, master_service_id, parent_service_id"
+          "id, provider_id, title, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, supports_at_home, at_home_price_adjustment, is_active, online_booking_enabled, service_type, master_service_id, parent_service_id"
         )
         .in("id", slice),
       { throwOnError: true },
@@ -798,7 +811,7 @@ export async function validateBooking(
     let addons: any[] = [];
     try {
       addons = await fetchInIdChunks(addonIds, (slice) =>
-        supabase
+        supabaseAdmin
           .from("offerings")
           .select(
             "id, provider_id, price, currency, duration_minutes, is_active, online_booking_enabled, service_type, applicable_service_ids, master_service_id"
@@ -1089,26 +1102,24 @@ export async function validateBooking(
     0
   );
 
-  // §Release-audit 2026-04: the server must not trust the client-submitted
-  // travel_fee when a booking_hold exists — the hold already carries the
-  // server-recomputed fee (see calculateTravelFeeForHold). Previously a
-  // malicious / stale client could submit travel_fee=0 and skip the charge.
-  // When no hold is present we fall back to the draft value; the holdless
-  // path (direct booking creation, mobile, on-demand) stays unchanged so
-  // existing journeys keep working.
+  // The server never trusts a client travel_fee. A hold stores the quoted fee.
+  // A house call without a hold is quoted from the address coordinates and
+  // refused when those coordinates are missing or outside the service area.
   let travelFee = 0;
+  let authoritativeTravelBuffer: number | null = null;
   if (draft.location_type === "at_home") {
     if (validatedDraft.hold_id) {
       try {
         const { data: holdMetaRow } = await supabaseAdmin
           .from("booking_holds")
-          .select("metadata")
+          .select("metadata, address_snapshot")
           .eq("id", validatedDraft.hold_id)
           .maybeSingle();
         const holdMeta =
           holdMetaRow && typeof holdMetaRow === "object"
             ? (holdMetaRow as { metadata?: unknown }).metadata
             : null;
+        let quoteConfirmed = false;
         if (holdMeta && typeof holdMeta === "object" && !Array.isArray(holdMeta)) {
           const holdTravelFeeRaw = (holdMeta as { travel_fee?: unknown }).travel_fee;
           const holdTravelFee =
@@ -1119,10 +1130,73 @@ export async function validateBooking(
                 : null;
           if (holdTravelFee != null && Number.isFinite(holdTravelFee) && holdTravelFee >= 0) {
             travelFee = holdTravelFee;
+            quoteConfirmed = true;
           }
+          const holdBufferRaw = (holdMeta as { travel_buffer_minutes?: unknown }).travel_buffer_minutes;
+          const holdBuffer =
+            typeof holdBufferRaw === "number"
+              ? holdBufferRaw
+              : typeof holdBufferRaw === "string"
+                ? Number(holdBufferRaw)
+                : null;
+          if (holdBuffer != null && Number.isFinite(holdBuffer) && holdBuffer >= 0) {
+            authoritativeTravelBuffer = holdBuffer;
+          }
+        }
+        const addrSnap = (holdMetaRow as { address_snapshot?: unknown } | null)?.address_snapshot as
+          | {
+              latitude?: number;
+              longitude?: number;
+              line1?: string;
+              city?: string;
+              country?: string;
+              postal_code?: string;
+            }
+          | null
+          | undefined;
+        if (
+          !quoteConfirmed &&
+          addrSnap?.latitude != null &&
+          addrSnap?.longitude != null
+        ) {
+          const travelResult = await calculateTravelFeeForHold(supabaseAdmin, draft.provider_id, {
+            latitude: addrSnap.latitude,
+            longitude: addrSnap.longitude,
+            line1: addrSnap.line1,
+            city: addrSnap.city,
+            country: addrSnap.country,
+            postal_code: addrSnap.postal_code,
+          });
+          if (!travelResult.withinServiceArea) {
+            return handleApiError(
+              new Error(travelResult.errorCode ?? "OUTSIDE_SERVICE_AREA"),
+              "This address is outside the provider's service area.",
+              travelResult.errorCode ?? "OUTSIDE_SERVICE_AREA",
+              travelResult.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+            );
+          }
+          travelFee = Math.max(0, travelResult.travelFee);
+          quoteConfirmed = true;
+          if (travelResult.bufferMinutes != null) {
+            authoritativeTravelBuffer = travelResult.bufferMinutes;
+          }
+        }
+        if (!quoteConfirmed) {
+          return handleApiError(
+            new Error("INVALID_HOLD_TRAVEL_QUOTE"),
+            "This house call booking is missing a valid travel quote. Please re-select your address.",
+            "INVALID_HOLD_TRAVEL_QUOTE",
+            400,
+          );
         }
       } catch (err) {
         console.error("[validate-booking] failed to read hold travel_fee override:", err);
+        return handleApiError(
+          err instanceof Error ? err : new Error("Travel quote failed"),
+          "Could not verify travel fee. Please try again.",
+          "SERVICE_UNAVAILABLE",
+          503,
+        );
       }
     } else if (draft.address) {
       const addr = draft.address as {
@@ -1145,12 +1219,34 @@ export async function validateBooking(
             country: addr.country,
             postal_code: addr.postal_code,
           });
-          if (travelResult.withinServiceArea) {
-            travelFee = Math.max(0, travelResult.travelFee);
+          if (!travelResult.withinServiceArea) {
+            return handleApiError(
+              new Error(travelResult.errorCode ?? "OUTSIDE_SERVICE_AREA"),
+              "This address is outside the provider's service area.",
+              travelResult.errorCode ?? "OUTSIDE_SERVICE_AREA",
+              travelResult.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+            );
+          }
+          travelFee = Math.max(0, travelResult.travelFee);
+          if (travelResult.bufferMinutes != null) {
+            authoritativeTravelBuffer = travelResult.bufferMinutes;
           }
         } catch (err) {
           console.error("[validate-booking] server travel fee calculation failed:", err);
+          return handleApiError(
+            err instanceof Error ? err : new Error("Travel quote failed"),
+            "Could not verify travel fee. Please try again.",
+            "SERVICE_UNAVAILABLE",
+            503,
+          );
         }
+      } else {
+        return handleApiError(
+          new Error("VALIDATION_ERROR"),
+          "A house call needs a validated customer address.",
+          "VALIDATION_ERROR",
+          400,
+        );
       }
     }
   }
@@ -1428,7 +1524,7 @@ export async function validateBooking(
     "@/lib/provider/salon-membership-entitlement"
   );
   const membershipResolved = await resolveMembershipDiscount({
-    supabase,
+    supabase: supabaseAdmin,
     customerId,
     providerId: draft.provider_id,
     subtotal: combinedAfterPromo,
@@ -1541,11 +1637,13 @@ export async function validateBooking(
   }
 
   const baseAfterLoyalty = Math.max(0, subtractMoney(subtotalAfterMembership, loyaltyDiscountAmount));
+  // Travel is added after VAT, matching calculateBookingTotals and the booking total check.
+  const taxableBase = Math.max(0, subtractMoney(baseAfterLoyalty, travelFee));
 
   const taxAmount =
     taxRate > 0
       ? computeVat({
-          baseAmount: baseAfterLoyalty,
+          baseAmount: taxableBase,
           ratePercent: taxRate,
           inclusive: taxIncluded,
           currency: (provider as any)?.currency ?? undefined,
@@ -1572,7 +1670,7 @@ export async function validateBooking(
       if (baseAfterLoyalty >= minBookingAmount) {
         if (feeConfig.fee_type === "percentage") {
           serviceFeePercentage = Number(feeConfig.fee_percentage || 0);
-          serviceFeeAmount = percentOf(baseAfterLoyalty, serviceFeePercentage);
+          serviceFeeAmount = percentOf(taxableBase, serviceFeePercentage);
           if (feeConfig.max_fee_amount) {
             serviceFeeAmount = Math.min(serviceFeeAmount, Number(feeConfig.max_fee_amount));
           }
@@ -1608,7 +1706,7 @@ export async function validateBooking(
 
     if (serviceFeeType === "percentage") {
       serviceFeePercentage = fallbackFeePercentage;
-      serviceFeeAmount = percentOf(baseAfterLoyalty, serviceFeePercentage);
+      serviceFeeAmount = percentOf(taxableBase, serviceFeePercentage);
     } else {
       serviceFeeAmount = fallbackFeeFixed;
     }
@@ -1633,7 +1731,7 @@ export async function validateBooking(
   serviceFeePercentage = normalizePersistedServiceFeePercentage(
     serviceFeeAmount,
     serviceFeePercentage,
-    [persistedSubtotalForFee, netAfterLineDiscounts, baseAfterLoyalty],
+    [persistedSubtotalForFee, netAfterLineDiscounts, taxableBase, baseAfterLoyalty],
   );
 
   const totalAmount = taxIncluded
@@ -1693,49 +1791,6 @@ export async function validateBooking(
   let conflictResult: ConflictResult | null = null;
   // holdReservedEndAt is set early when validatedDraft.hold_id is present (see authoritative hold snapshot).
 
-  // ── Resource availability ────────────────────────────────────────────────
-  const {
-    getActiveOfferingResourceLinks,
-    resolveBookingResourceIds,
-    checkResourceAvailability,
-  } = await import("@/lib/resources/assignment");
-  // Service-role reads: customer RLS hides other customers' booking_resources,
-  // which would make capacity look free.
-  const resourceLinks = await getActiveOfferingResourceLinks(
-    supabaseAdmin,
-    draft.services.map((s: any) => s.offering_id),
-  );
-  const allResourceIds = resolveBookingResourceIds(
-    resourceLinks,
-    Array.isArray(draft.resource_ids) ? draft.resource_ids : null,
-  );
-
-  if (allResourceIds.length > 0) {
-    const selectedDatetime = new Date(draft.selected_datetime);
-    let resMinutes = 0;
-    for (const s of draft.services) {
-      const off = offeringById.get(s.offering_id);
-      resMinutes += Number(off.duration_minutes || 0) + Number(off.buffer_minutes || 0);
-    }
-    const resEnd = new Date(selectedDatetime.getTime() + resMinutes * 60000);
-
-    const resourceCheck = await checkResourceAvailability(
-      supabaseAdmin,
-      allResourceIds,
-      selectedDatetime,
-      resEnd
-    );
-
-    if (!resourceCheck.available) {
-      return handleApiError(
-        new Error("Required resources are not available"),
-        `Required resources are not available: ${resourceCheck.conflicts.map((c: any) => c.reason).join(", ")}`,
-        "RESOURCE_UNAVAILABLE",
-        409
-      );
-    }
-  }
-
   // ── Build booking_services data ──────────────────────────────────────────
   let bookingServicesData: any[];
   let totalDuration = 0;
@@ -1768,11 +1823,9 @@ export async function validateBooking(
     groupAssignedParticipants = participants;
 
     const servicesMap = new Map<string, { duration_minutes: number; buffer_minutes?: number }>();
-    for (const s of draft.services) {
-      const off = offeringById.get(s.offering_id);
-      if (!off) continue;
-      servicesMap.set(s.offering_id, {
-        duration_minutes: Number(off.duration_minutes),
+    for (const [id, off] of offeringById) {
+      servicesMap.set(id, {
+        duration_minutes: Number(off.duration_minutes || 0),
         buffer_minutes: Number(off.buffer_minutes || 0),
       });
     }
@@ -1875,12 +1928,13 @@ export async function validateBooking(
         normalizeProviderTimezone((provider as { timezone?: string | null }).timezone) ?? DEFAULT_BOOKING_DISPLAY_TIMEZONE;
       const travelBufferMinutesForAnyStaffPick =
         draft.location_type === "at_home"
-          ? Number(validatedDraft.availability_travel_buffer_minutes ?? 0)
+          ? Number(authoritativeTravelBuffer ?? validatedDraft.availability_travel_buffer_minutes ?? 0)
           : 0;
       const picked = await pickFirstStaffForNullStaffLines({
         supabaseAdmin,
         providerId: draft.provider_id,
         locationId: locationIdForCalendar,
+        atHome: draft.location_type === "at_home",
         bookingServicesData: bookingServicesData as any,
         offeringBufferMinutesById,
         providerTimeZone: providerTzForAnyStaffPick,
@@ -1900,6 +1954,66 @@ export async function validateBooking(
           409
         );
       }
+    }
+  }
+
+  // Rooms are resolved after every participant line exists. A guest service that
+  // the primary booker did not select still contributes its required rooms, and
+  // the window is the latest scheduled end plus that service's buffer. No linked
+  // rooms means nothing is checked or locked.
+  const {
+    getActiveOfferingResourceLinks,
+    resolveBookingResourceIds,
+    checkResourceAvailability,
+    peopleNeedingResource,
+    linksForVisitMode,
+  } = await import("@/lib/resources/assignment");
+  const resourceLinks = linksForVisitMode(
+    await getActiveOfferingResourceLinks(
+      supabaseAdmin,
+      bookingServicesData.map((line: { offering_id: string }) => line.offering_id),
+    ),
+    draft.location_type,
+  );
+  const allResourceIds = resolveBookingResourceIds(
+    resourceLinks,
+    Array.isArray(draft.resource_ids) ? draft.resource_ids : null,
+  );
+  const resourceSeatCounts: Record<string, number> = {};
+  for (const resourceId of allResourceIds) {
+    resourceSeatCounts[resourceId] = Math.max(
+      1,
+      peopleNeedingResource(bookingServicesData, resourceLinks, resourceId),
+    );
+  }
+
+  const serviceWindowStart = new Date(draft.selected_datetime);
+  let serviceWindowEndMs = serviceWindowStart.getTime();
+  for (const line of bookingServicesData as Array<{ offering_id: string; scheduled_end_at: string }>) {
+    const off = offeringById.get(line.offering_id);
+    const endMs = new Date(line.scheduled_end_at).getTime() + Number(off?.buffer_minutes || 0) * 60000;
+    if (Number.isFinite(endMs) && endMs > serviceWindowEndMs) serviceWindowEndMs = endMs;
+  }
+  const serviceWindowEnd = new Date(serviceWindowEndMs);
+
+  if (allResourceIds.length > 0) {
+    const resourceCheck = await checkResourceAvailability(
+      supabaseAdmin,
+      allResourceIds,
+      serviceWindowStart,
+      serviceWindowEnd,
+      undefined,
+      undefined,
+      resourceSeatCounts,
+    );
+
+    if (!resourceCheck.available) {
+      return handleApiError(
+        new Error("Required resources are not available"),
+        `Required resources are not available: ${resourceCheck.conflicts.map((c: any) => c.reason).join(", ")}`,
+        "RESOURCE_UNAVAILABLE",
+        409,
+      );
     }
   }
 
@@ -1929,9 +2043,13 @@ export async function validateBooking(
     } = await import("@/lib/bookings/conflict-check");
 
     const offeringBufferMinutesById = new Map<string, number>();
+    const offeringProcessingMinutesById = new Map<string, number>();
+    const offeringFinishingMinutesById = new Map<string, number>();
     for (const [oid, off] of offeringById) {
       // Keep parity with public availability: missing/invalid buffer = 0, not 15.
       offeringBufferMinutesById.set(oid, Number(off?.buffer_minutes ?? 0));
+      offeringProcessingMinutesById.set(oid, Number(off?.processing_minutes ?? 0));
+      offeringFinishingMinutesById.set(oid, Number(off?.finishing_minutes ?? 0));
     }
 
     const snapshotLines = bookingServicesData.map((line: any) => ({
@@ -1944,8 +2062,6 @@ export async function validateBooking(
     if (snapshotLines.length === 0) {
       // No segments (should not happen after validation) — skip conflict machinery
     } else {
-      const selectedDatetimeForConflict = new Date(draft.selected_datetime);
-
       // Other guests' active holds vs each scheduled segment (including synthetic solo: dbStaffId null → provider-wide).
       // Exclude the customer's own hold so it doesn't conflict with itself during checkout.
       const ownHoldId = validatedDraft.hold_id ?? (draft as any).hold_id;
@@ -1958,28 +2074,35 @@ export async function validateBooking(
           excludeHoldId: ownHoldId,
         });
         if (holdOverlap) {
-          console.warn("[validate-booking] hold overlap blocked booking", {
-            providerId: draft.provider_id,
-            ownHoldId,
-            staffId: dbStaffId,
-            segStart: segStart.toISOString(),
-            segEnd: segEnd.toISOString(),
-          });
-          return handleApiError(
-            new Error("This time slot is no longer available. Please select another time."),
-            "This time slot is no longer available. Please select another time.",
-            "CONFLICT",
-            409
-          );
+          allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
+          if (!allowOverride) {
+            console.warn("[validate-booking] hold overlap blocked booking", {
+              providerId: draft.provider_id,
+              ownHoldId,
+              staffId: dbStaffId,
+              segStart: segStart.toISOString(),
+              segEnd: segEnd.toISOString(),
+            });
+            return handleApiError(
+              new Error("This time slot is no longer available. Please select another time."),
+              "This time slot is no longer available. Please select another time.",
+              "CONFLICT",
+              409
+            );
+          }
+          conflictResult = { hasConflict: true, conflictingBookings: [] };
+          console.warn("Double booking override allowed for provider:", draft.provider_id);
         }
       }
 
       const fullStart = new Date(snapshotLines[0].scheduled_start_at);
-      const lastSnapshotLine = snapshotLines[snapshotLines.length - 1];
-      const fullEnd = new Date(lastSnapshotLine.scheduled_end_at);
-      if (groupTotalDurationMinutes != null && groupTotalDurationMinutes > 0) {
-        fullEnd.setTime(Math.max(fullEnd.getTime(), fullStart.getTime() + groupTotalDurationMinutes * 60000));
+      let appointmentEndMs = fullStart.getTime();
+      for (const line of snapshotLines) {
+        const buf = offeringBufferMinutesById.get(line.offering_id) ?? 0;
+        const endMs = new Date(line.scheduled_end_at).getTime() + buf * 60000;
+        if (Number.isFinite(endMs) && endMs > appointmentEndMs) appointmentEndMs = endMs;
       }
+      const fullEnd = new Date(appointmentEndMs);
       const rangeStart = new Date(fullStart.getTime() - 24 * 60 * 60 * 1000);
       const rangeEnd = new Date(fullEnd.getTime() + 24 * 60 * 60 * 1000);
       const { data: groupBlockers, error: groupBlockersError } = await supabaseAdmin
@@ -1993,9 +2116,6 @@ export async function validateBooking(
         throw groupBlockersError;
       }
 
-      const requestedStaffIds = new Set(
-        snapshotLines.map((line) => line.staff_id).filter((staffId): staffId is string => typeof staffId === "string" && staffId.length > 0),
-      );
       const conflictsWithGroupBooking = (groupBlockers || []).some((group: any) => {
         const groupStatus = String(group.status || "").toLowerCase();
         if (groupStatus === "cancelled" || groupStatus === "canceled" || groupStatus === "no_show") return false;
@@ -2004,17 +2124,31 @@ export async function validateBooking(
         const groupDuration = Math.max(1, Number(group.duration_minutes || 60));
         const groupEnd = new Date(groupStart.getTime() + groupDuration * 60000);
         const staffId = typeof group.staff_id === "string" ? group.staff_id : null;
-        const sameStaffOrProviderWide = !staffId || requestedStaffIds.size === 0 || requestedStaffIds.has(staffId);
-        return sameStaffOrProviderWide && groupStart < fullEnd && groupEnd > fullStart;
+        return snapshotLines.some((line) => {
+          const lineStaffId = typeof line.staff_id === "string" && line.staff_id.length > 0 ? line.staff_id : null;
+          const sameStaffOrProviderWide = !staffId || !lineStaffId || staffId === lineStaffId;
+          if (!sameStaffOrProviderWide) return false;
+          const buf = offeringBufferMinutesById.get(line.offering_id) ?? 0;
+          const lineStart = new Date(line.scheduled_start_at);
+          const lineEndMs = new Date(line.scheduled_end_at).getTime() + buf * 60000;
+          if (!Number.isFinite(lineStart.getTime()) || !Number.isFinite(lineEndMs)) return false;
+          const lineEnd = new Date(lineEndMs);
+          return groupStart < lineEnd && groupEnd > lineStart;
+        });
       });
 
       if (conflictsWithGroupBooking) {
-        return handleApiError(
-          new Error("This time slot is no longer available. Please select another time."),
-          "This time slot is no longer available. Please select another time.",
-          "CONFLICT",
-          409
-        );
+        allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
+        if (!allowOverride) {
+          return handleApiError(
+            new Error("This time slot is no longer available. Please select another time."),
+            "This time slot is no longer available. Please select another time.",
+            "CONFLICT",
+            409
+          );
+        }
+        conflictResult = { hasConflict: true, conflictingBookings: [] };
+        console.warn("Double booking override allowed for provider:", draft.provider_id);
       }
 
       const segConflict = await checkBookingSnapshotSegmentConflicts(
@@ -2022,7 +2156,8 @@ export async function validateBooking(
         draft.provider_id,
         snapshotLines,
         offeringBufferMinutesById,
-        (draft as any).reschedule_booking_id
+        (draft as any).reschedule_booking_id,
+        { processing: offeringProcessingMinutesById, finishing: offeringFinishingMinutesById },
       );
       conflictResult = {
         hasConflict: segConflict.hasConflict,
@@ -2041,56 +2176,73 @@ export async function validateBooking(
         console.warn("Double booking override allowed for provider:", draft.provider_id);
       }
 
-      // Advisory lock: reduces TOCTOU vs concurrent confirms (legacy: first staff + whole blocked span)
-      const firstLine = snapshotLines[0];
-      if (firstLine?.staff_id) {
-        if (validatedDraft.hold_id && holdReservedEndAt) {
-          const lockRes = await lockBookingServices(
-            supabase,
-            firstLine.staff_id,
-            selectedDatetimeForConflict,
-            holdReservedEndAt,
-            0,
-            (draft as any).reschedule_booking_id ?? null
-          );
-          conflictResult = lockRes;
-          if (lockRes.hasConflict) {
-            allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
-            if (!allowOverride) {
-              return handleApiError(
-                new Error("This time slot is no longer available. Please select another time."),
-                "This time slot is no longer available. Please select another time.",
-                "CONFLICT",
-                409
-              );
-            }
-            console.warn("Double booking override allowed for provider:", draft.provider_id);
+      // Lock each service line on its own. Two services by the same stylist
+      // keep the gap between them free. A longer hold adds only the tail after
+      // that stylist's last service, and only when they are the only stylist.
+      const lineSpans: Array<{ staffId: string; startMs: number; endMs: number }> = [];
+      for (const line of snapshotLines) {
+        if (typeof line.staff_id !== "string" || line.staff_id.length === 0) continue;
+        const buf = offeringBufferMinutesById.get(line.offering_id) ?? 0;
+        const startMs = new Date(line.scheduled_start_at).getTime();
+        const endMs = new Date(line.scheduled_end_at).getTime() + buf * 60000;
+        if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
+        lineSpans.push({ staffId: line.staff_id, startMs, endMs });
+      }
+      const distinctStaffIds = new Set(lineSpans.map((span) => span.staffId));
+      const soleStaffId = distinctStaffIds.size === 1 ? lineSpans[0]?.staffId ?? null : null;
+      let soleStaffLatestEnd = 0;
+      for (const span of lineSpans) {
+        if (span.staffId === soleStaffId && span.endMs > soleStaffLatestEnd) {
+          soleStaffLatestEnd = span.endMs;
+        }
+        const lockRes = await lockBookingServices(
+          supabase,
+          span.staffId,
+          new Date(span.startMs),
+          new Date(span.endMs),
+          0,
+          (draft as any).reschedule_booking_id ?? null
+        );
+        conflictResult = lockRes;
+        if (lockRes.hasConflict) {
+          allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
+          if (!allowOverride) {
+            return handleApiError(
+              new Error("This time slot is no longer available. Please select another time."),
+              "This time slot is no longer available. Please select another time.",
+              "CONFLICT",
+              409
+            );
           }
-        } else {
-          const lastLine = snapshotLines[snapshotLines.length - 1];
-          const lastBuf = offeringBufferMinutesById.get(lastLine.offering_id) ?? 0;
-          const lockEndAt = new Date(new Date(lastLine.scheduled_end_at).getTime() + lastBuf * 60000);
-          const lockRes = await lockBookingServices(
-            supabase,
-            firstLine.staff_id,
-            selectedDatetimeForConflict,
-            lockEndAt,
-            0,
-            (draft as any).reschedule_booking_id ?? null
-          );
-          conflictResult = lockRes;
-          if (lockRes.hasConflict) {
-            allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
-            if (!allowOverride) {
-              return handleApiError(
-                new Error("This time slot is no longer available. Please select another time."),
-                "This time slot is no longer available. Please select another time.",
-                "CONFLICT",
-                409
-              );
-            }
-            console.warn("Double booking override allowed for provider:", draft.provider_id);
+          console.warn("Double booking override allowed for provider:", draft.provider_id);
+        }
+      }
+      if (
+        soleStaffId &&
+        soleStaffLatestEnd > 0 &&
+        holdReservedEndAt &&
+        holdReservedEndAt.getTime() > soleStaffLatestEnd
+      ) {
+        const tailLock = await lockBookingServices(
+          supabase,
+          soleStaffId,
+          new Date(soleStaffLatestEnd),
+          holdReservedEndAt,
+          0,
+          (draft as any).reschedule_booking_id ?? null
+        );
+        conflictResult = tailLock;
+        if (tailLock.hasConflict) {
+          allowOverride = await canOverrideDoubleBooking(supabase, draft.provider_id);
+          if (!allowOverride) {
+            return handleApiError(
+              new Error("This time slot is no longer available. Please select another time."),
+              "This time slot is no longer available. Please select another time.",
+              "CONFLICT",
+              409
+            );
           }
+          console.warn("Double booking override allowed for provider:", draft.provider_id);
         }
       }
     }
@@ -2122,12 +2274,11 @@ export async function validateBooking(
     );
   }
 
-  const bookingEndFromServices = new Date(selectedDatetime.getTime() + effectiveDuration * 60000);
-  // Hold flow: validate + lock used hold.end_at; create_booking_with_locking must use the same end or we get false 409s.
-  // For group bookings, if participants extend the duration past the hold window, use the computed end instead.
-  const bookingEnd = holdReservedEndAt && bookingEndFromServices <= holdReservedEndAt
-    ? holdReservedEndAt
-    : bookingEndFromServices;
+  // Saved end, room lock, and staff lock share the latest service line. A longer hold still wins.
+  const bookingEnd =
+    holdReservedEndAt && holdReservedEndAt.getTime() > serviceWindowEnd.getTime()
+      ? holdReservedEndAt
+      : serviceWindowEnd;
 
   // Guard: end must be strictly after start. Zero-duration services (duration_minutes = 0 in DB,
   // or a corrupted cart) would produce bookingEnd === selectedDatetime which passes the DB
@@ -2148,7 +2299,7 @@ export async function validateBooking(
   // For at_home bookings, extend the blocked window by travel buffer to match availability engine behavior.
   const travelBufferMinutes =
     draft.location_type === "at_home"
-      ? Number(validatedDraft.availability_travel_buffer_minutes ?? 0)
+      ? Number(authoritativeTravelBuffer ?? validatedDraft.availability_travel_buffer_minutes ?? 0)
       : 0;
   const locationIdForCalendar =
     draft.location_type === "at_salon" ? draft.location_id ?? null : null;
@@ -2169,6 +2320,7 @@ export async function validateBooking(
       const cal = await isProviderCalendarWindowBlocked(supabaseAdmin, {
         providerId: draft.provider_id,
         locationId: locationIdForCalendar,
+        atHome: draft.location_type === "at_home",
         staffId: line.staff_id ?? null,
         startAt: segStart,
         endAt: effectiveEnd,
@@ -2224,6 +2376,7 @@ export async function validateBooking(
           date,
           draft.provider_id,
           locationIdForCalendar,
+          { atHome: draft.location_type === "at_home" },
         );
         shiftCache.set(key, r);
       }
@@ -2404,6 +2557,7 @@ export async function validateBooking(
     conflictResult,
 
     allResourceIds,
+    resourceSeatCounts,
 
     bookingServicesData,
     totalDuration,

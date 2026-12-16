@@ -19,6 +19,7 @@ import {
   bookingServiceLineIsPackage,
   offeringFromBookingService,
 } from "@/lib/reports/normalize-booking-relations";
+import { dashboardBookingLocationOrFilter, dashboardGroupBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /**
  * GET /api/provider/reports/packages
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
         .gte("scheduled_at", fromDate.toISOString())
         .lte("scheduled_at", toDate.toISOString());
     }
-    if (locationId) bookingsQuery = bookingsQuery.eq("location_id", locationId);
+    if (locationId) bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;
     if (bookingsError) throw bookingsError;
@@ -109,7 +110,7 @@ export async function GET(request: NextRequest) {
         .gte("scheduled_at", fromDate.toISOString())
         .lte("scheduled_at", toDate.toISOString());
     }
-    if (locationId) groupBookingsQuery = groupBookingsQuery.eq("location_id", locationId);
+    if (locationId) groupBookingsQuery = groupBookingsQuery.or(dashboardGroupBookingLocationOrFilter(locationId));
 
     const { data: groupBookings, error: groupBookingsError } = await groupBookingsQuery;
     if (groupBookingsError) throw groupBookingsError;

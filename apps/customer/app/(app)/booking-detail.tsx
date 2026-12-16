@@ -1113,7 +1113,9 @@ export default function BookingDetailScreen() {
       else if (booking.services?.[0]?.offering_id) rescheduleParams.service_id = booking.services[0].offering_id;
       if (staffId) rescheduleParams.staff_id = staffId;
       if ((booking as any).location_type) rescheduleParams.location_type = (booking as any).location_type;
-      if ((booking as any).location_id) rescheduleParams.location_id = (booking as any).location_id;
+      if ((booking as any).location_type !== "at_home" && (booking as any).location_id) {
+        rescheduleParams.location_id = (booking as any).location_id;
+      }
       router.push({
         pathname: "/(app)/book",
         params: rescheduleParams,
@@ -1140,7 +1142,9 @@ export default function BookingDetailScreen() {
         (booking.services ?? []) as RebookServiceLine[],
         {
           locationId:
-            (booking as { location_id?: string | null }).location_id ?? location?.id ?? null,
+            booking.location_type === "at_home"
+              ? null
+              : ((booking as { location_id?: string | null }).location_id ?? location?.id ?? null),
           locationType: booking.location_type,
         },
       ),

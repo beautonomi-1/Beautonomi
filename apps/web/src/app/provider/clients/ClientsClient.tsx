@@ -1160,7 +1160,7 @@ function ClientDetailSheet({
       
       setIsLoadingRateableBookings(true);
       try {
-        const data = await fetcher.get<{ data?: any[] }>(`/api/provider/bookings?customer_id=${client.customer_id}&status=completed,no_show`);
+        const data = await fetcher.get<{ data?: any[] }>(`/api/provider/bookings?customer_id=${client.customer_id}&status=completed,no_show&limit=50`);
         const bookings = data.data || [];
         const bookingIds = bookings.map((b: any) => b.id);
 
@@ -1223,7 +1223,7 @@ toast.info(t("web.provider.clientsPage.noCompletedToRate"));
         if (!client?.customer_id) return;
         
         try {
-          const data = await fetcher.get<{ data?: any[] }>(`/api/provider/bookings?customer_id=${client.customer_id}`);
+          const data = await fetcher.get<{ data?: any[] }>(`/api/provider/bookings?customer_id=${client.customer_id}&status=completed,no_show&limit=50`);
           const bookings = (data.data || []).filter((b: any) => 
             b.status === 'completed' || b.status === 'no_show'
           );

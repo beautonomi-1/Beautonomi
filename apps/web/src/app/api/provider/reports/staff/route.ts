@@ -13,6 +13,7 @@ import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/repor
 import { getProviderRevenue } from "@/lib/reports/revenue-helpers";
 import { LEDGER_FULL_PROVIDER_NET_TYPES } from "@/lib/reports/constants";
 import { allocateLedgerNetByStaff } from "@/lib/reports/staff-ledger-revenue";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
       .not("status", "in", "(cancelled,no_show)");
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;

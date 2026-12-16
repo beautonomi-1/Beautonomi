@@ -587,6 +587,8 @@ export interface FilterParams {
 export interface PaginationParams {
   page: number;
   limit: number;
+  /** Load every row for the filter. The calendar uses this so a busy day is not cut at `limit`. */
+  fetchAll?: boolean;
 }
 
 export interface PaginatedResponse<T> {
@@ -897,6 +899,8 @@ export interface TimeBlock {
   recurrence_rule?: RecurrenceRule;
   blocked_time_type_id?: string;
   blocked_time_type_name?: string;
+  /** Set when the block belongs to one salon branch. */
+  location_id?: string | null;
   is_active: boolean;
   created_date: string;
 }

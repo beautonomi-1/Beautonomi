@@ -59,7 +59,7 @@ function headersToRecord(h: HeadersInit | undefined): Record<string, string> {
   return { ...(h as Record<string, string>) };
 }
 
-const groupUuid = "11111111-1111-1111-1111-111111111111";
+const groupUuid = "11111111-1111-4111-8111-111111111111";
 const syntheticId = `group:${groupUuid}`;
 
 const minimalGroupDetail = {

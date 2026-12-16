@@ -7,6 +7,7 @@ import { fetchNetAfterRefundsLedgerRows } from "@/lib/reports/revenue-helpers";
 import { computeProviderRevenueBreakdown } from "@/lib/reports/provider-revenue-semantics";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 import { DASHBOARD_REVENUE_TRANSACTION_TYPES, MAX_FINANCE_TRANSACTIONS } from "@/lib/reports/constants";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const maxDuration = 60;
 import {
@@ -156,11 +157,11 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       fetchNetAfterRefundsLedgerRows(supabaseAdmin, providerId, new Date(0), now, locationId),
       Promise.all([
-        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId); if (locationId) q = q.eq("location_id", locationId); return q; })(),
-        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).gte("scheduled_at", thisMonthStart.toISOString()).lte("scheduled_at", thisMonthEndDate.toISOString()); if (locationId) q = q.eq("location_id", locationId); return q; })(),
-        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).gte("scheduled_at", lastMonthStart.toISOString()).lte("scheduled_at", lastMonthEnd.toISOString()); if (locationId) q = q.eq("location_id", locationId); return q; })(),
+        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId); if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId)); return q; })(),
+        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).gte("scheduled_at", thisMonthStart.toISOString()).lte("scheduled_at", thisMonthEndDate.toISOString()); if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId)); return q; })(),
+        (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).gte("scheduled_at", lastMonthStart.toISOString()).lte("scheduled_at", lastMonthEnd.toISOString()); if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId)); return q; })(),
       ]),
-      (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).eq("status", "confirmed").gt("scheduled_at", now.toISOString()); if (locationId) q = q.eq("location_id", locationId); return q; })(),
+      (() => { let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).eq("status", "confirmed").gt("scheduled_at", now.toISOString()); if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId)); return q; })(),
       fetchAllPaged<{ customer_id?: string | null }>(async (from, to) => {
         let q = supabaseAdmin
           .from("bookings")
@@ -168,7 +169,7 @@ export async function GET(request: NextRequest) {
           .eq("provider_id", providerId)
           .order("created_at", { ascending: true })
           .order("id", { ascending: true });
-        if (locationId) q = q.eq("location_id", locationId);
+        if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
         const { data, error } = await q.range(from, to);
         return { data, error };
       }, MAX_FINANCE_TRANSACTIONS).catch((customerError) => {
@@ -253,7 +254,7 @@ export async function GET(request: NextRequest) {
       trendPromises.push(
         (async () => {
           let q = supabaseAdmin.from("bookings").select("id", { count: "exact", head: true }).eq("provider_id", providerId).gte("scheduled_at", bucket.start.toISOString()).lte("scheduled_at", bucket.end.toISOString());
-          if (locationId) q = q.eq("location_id", locationId);
+          if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
           const bookingsData = await q;
           return {
             month: bucket.label,

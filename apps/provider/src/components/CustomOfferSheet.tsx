@@ -109,13 +109,10 @@ export function CustomOfferSheet({
   const [uploadingImages, setUploadingImages] = useState(false);
   const [locationType, setLocationType] = useState<"at_salon" | "at_home">("at_salon");
   const [locationId, setLocationId] = useState<string | null>(null);
-  const teamUrl = useMemo(
-    () =>
-      locationId
-        ? `/api/provider/team?location_id=${encodeURIComponent(locationId)}`
-        : "/api/provider/team",
-    [locationId],
-  );
+  const teamUrl = useMemo(() => {
+    if (locationType === "at_home" || !locationId) return "/api/provider/team";
+    return `/api/provider/team?location_id=${encodeURIComponent(locationId)}`;
+  }, [locationId, locationType]);
   const {
     data: teamData,
     loading: teamListLoading,
@@ -429,6 +426,8 @@ export function CustomOfferSheet({
         if (addressState.trim()) payload.address_state = addressState.trim();
         if (addressPostalCode.trim()) payload.address_postal_code = addressPostalCode.trim();
         if (addressCountry.trim()) payload.address_country = addressCountry.trim();
+        if (addressLatitude != null) payload.address_latitude = addressLatitude;
+        if (addressLongitude != null) payload.address_longitude = addressLongitude;
         const fee = Number(travelFee);
         if (!Number.isNaN(fee) && fee >= 0) payload.travel_fee = fee;
       }

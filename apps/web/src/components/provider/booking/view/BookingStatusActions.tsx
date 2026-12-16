@@ -95,6 +95,7 @@ export function BookingStatusActions({
     qr_code_verified: raw.qr_code_verified as boolean | undefined,
     arrival_otp_pending: raw.arrival_otp_pending as boolean | undefined,
     qr_arrival_pending: raw.qr_arrival_pending as boolean | undefined,
+    display_time_zone: raw.display_time_zone as string | undefined,
   });
 
   const actionAllowed = (action: ProviderBookingAction) => {

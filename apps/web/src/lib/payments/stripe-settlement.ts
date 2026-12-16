@@ -189,6 +189,7 @@ export async function handleStripeRefundCreated(refund: StripeRefundLike): Promi
     amount: refundAmount,
     fees: 0,
     net_amount: refundAmount,
+    currency,
     status: "refunded",
     provider: "stripe",
     transaction_type: "refund",

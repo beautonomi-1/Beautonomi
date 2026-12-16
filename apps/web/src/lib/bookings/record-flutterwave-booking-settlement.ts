@@ -5,7 +5,13 @@ import {
   type CommissionMode,
 } from "./record-booking-online-charge-ledger";
 import { resolveFlutterwaveGatewayFees } from "@/lib/payments/resolve-gateway-fees";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { toMinorUnits, roundCurrency } from "@beautonomi/utils";
+
+function chargeCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
 
 export type RecordFlutterwaveBookingSettlementInput = {
   bookingId: string;
@@ -54,7 +60,20 @@ export async function recordFlutterwaveBookingSettlement(
 ): Promise<RecordFlutterwaveBookingSettlementResult> {
   try {
     let bookingPaymentId = input.bookingPaymentId?.trim() || null;
-    const currency = input.recordPayment?.currency?.toUpperCase() ?? "ZAR";
+    let currency = chargeCurrencyCode(input.recordPayment?.currency);
+    if (!currency) {
+      try {
+        const { data: booking } = await supabase
+          .from("bookings")
+          .select("currency")
+          .eq("id", input.bookingId)
+          .maybeSingle();
+        currency = chargeCurrencyCode((booking as { currency?: string | null } | null)?.currency);
+      } catch {
+        currency = null;
+      }
+    }
+    currency = currency ?? LAST_RESORT_CURRENCY;
 
     if (!bookingPaymentId && input.recordPayment) {
       const recorded = await recordBookingFlutterwavePayment(supabase, {
@@ -63,7 +82,7 @@ export async function recordFlutterwaveBookingSettlement(
         transactionId: input.transactionId ?? input.reference,
         reference: input.reference,
         amountMajor: input.amountMajor,
-        currency: input.recordPayment.currency ?? null,
+        currency,
         source: input.recordPayment.source,
         paymentOption: input.recordPayment.paymentOption ?? null,
         requiresDeposit: input.recordPayment.requiresDeposit ?? undefined,
@@ -102,7 +121,7 @@ export async function recordFlutterwaveBookingSettlement(
       : Number(input.feesSmallestOrMajor ?? 0);
     const resolved = resolveFlutterwaveGatewayFees({ feeMinor, currency });
     const feesMajor = input.feesAlreadyMajor
-      ? roundCurrency(Number(input.feesSmallestOrMajor ?? 0))
+      ? roundCurrency(Number(input.feesSmallestOrMajor ?? 0), currency)
       : resolved.feesMajor;
     const feeSource = input.feeSource ?? resolved.feeSource;
 

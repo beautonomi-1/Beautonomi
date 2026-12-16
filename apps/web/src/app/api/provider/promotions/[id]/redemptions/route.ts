@@ -1,6 +1,5 @@
 import { addMoney, roundCurrency } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
@@ -22,7 +21,7 @@ export async function GET(
     const permissionCheck = await requirePermission("manage_marketing", request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     const providerId = await getProviderIdForUser(user.id, supabase);

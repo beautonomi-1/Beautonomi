@@ -64,6 +64,8 @@ import {
 } from "./AtHomeAddressSection";
 import { ProviderBookingDateTimePicker } from "./ProviderBookingDateTimePicker";
 import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import { buildZonedIsoForWallClock } from "@beautonomi/utils";
 import { ReferralSourceSelect } from "./ReferralSourceSelect";
 import { PromoCodeSection } from "./PromoCodeSection";
 import { RecurrenceSection, type RecurrencePattern } from "./RecurrenceSection";
@@ -157,6 +159,7 @@ export function AppointmentCreateFlow({
   const [collectDeposit, setCollectDeposit] = useState(false);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [clientName, setClientName] = useState("");
+  const [waitlistEntryId, setWaitlistEntryId] = useState("");
   const [notes, setNotes] = useState("");
   const [staffId, setStaffId] = useState("");
   const [date, setDate] = useState("");
@@ -203,7 +206,7 @@ export function AppointmentCreateFlow({
   const [taxRate, setTaxRate] = useState(0);
   const [taxInclusive, setTaxInclusive] = useState(true);
 
-  useProviderPortal();
+  const { provider } = useProviderPortal();
   const { format: formatMoney, currency } = useProviderMoneyFormat();
   const { hasPermission, isOwner, isLoading: permissionsLoading } = usePermissions();
   const [showCustomOfferModal, setShowCustomOfferModal] = useState(false);
@@ -336,6 +339,7 @@ export function AppointmentCreateFlow({
     setLocationId(draftSlot.locationId ?? locations[0]?.id ?? "");
     setClientName(draftSlot.prefillClientName ?? "");
     setClientId(draftSlot.prefillCustomerId ?? "");
+    setWaitlistEntryId(draftSlot.prefillWaitlistEntryId ?? "");
     if (draftSlot.appointmentKind) setAppointmentKind(draftSlot.appointmentKind);
     setConflictMessage(null);
     setCreateStep("form");
@@ -511,6 +515,47 @@ export function AppointmentCreateFlow({
     return 30;
   }, [appointmentKind, atHomeAddress.travelPreviewMinutes]);
 
+  const [houseCallStaff, setHouseCallStaff] = useState<TeamMember[] | null>(null);
+  useEffect(() => {
+    if (appointmentKind !== "at_home") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await providerPortalFetch("/api/provider/team");
+        const body = (await res.json().catch(() => null)) as {
+          data?: Array<{ id?: string; name?: string; is_active?: boolean }>;
+        } | null;
+        const rows = Array.isArray(body?.data) ? body.data : [];
+        if (cancelled) return;
+        setHouseCallStaff(
+          rows
+            .filter((row) => row.id && row.is_active !== false)
+            .map((row) => ({
+              id: row.id as string,
+              name: row.name || "Staff",
+              email: "",
+              mobile: "",
+              role: "employee" as const,
+              is_active: true,
+            })),
+        );
+      } catch {
+        if (!cancelled) setHouseCallStaff(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [appointmentKind]);
+
+  const staffRoster = useMemo(
+    () =>
+      appointmentKind === "at_home" && houseCallStaff && houseCallStaff.length > 0
+        ? houseCallStaff
+        : teamMembers,
+    [appointmentKind, houseCallStaff, teamMembers],
+  );
+
   const providerBookingCreateInput = useMemo((): ProviderBookingCreateValidationInput => {
     const kind = appointmentKind;
     const { intakeForms, intakeResponses: intakeResponsesForPackage } =
@@ -531,9 +576,9 @@ export function AppointmentCreateFlow({
       isRecurring,
       recurringHasSavedClient: Boolean(clientId.trim()),
       recurringOccurrences: recurrenceOccurrences,
-      staffListLength: teamMembers.length,
+      staffListLength: staffRoster.length,
       allServicesHaveStaff:
-        teamMembers.length === 0 ||
+        staffRoster.length === 0 ||
         selectedServices.length === 0 ||
         !selectedServices.some((s) => !s.staffId),
       intakeForms,
@@ -551,7 +596,7 @@ export function AppointmentCreateFlow({
     selectedProducts.length,
     date,
     startTime,
-    teamMembers.length,
+    staffRoster.length,
     atHomeReady,
     atHomeAddress.addressLine1,
     atHomeAddress.addressLatitude,
@@ -616,10 +661,11 @@ export function AppointmentCreateFlow({
     setCheckingAvailability(true);
     setConflictMessage(null);
     try {
-      const timePart = startTime.length === 5 ? `${startTime}:00` : startTime;
-      const scheduledLocal = new Date(`${date}T${timePart}`);
       const params = new URLSearchParams();
-      params.set("scheduled_at", scheduledLocal.toISOString());
+      params.set(
+        "scheduled_at",
+        buildZonedIsoForWallClock(date, startTime.trim().slice(0, 5), provider?.timezone),
+      );
       params.set("duration_minutes", String(totals.duration));
       if (slotStaffIds.length) params.set("staff_ids", slotStaffIds.join(","));
       else if (staffId) params.set("staff_ids", staffId);
@@ -630,6 +676,18 @@ export function AppointmentCreateFlow({
       if (offeringIds.length) params.set("offering_ids", offeringIds.join(","));
       params.set("mode", appointmentKind === "at_home" ? "mobile" : "salon");
       params.set("travel_buffer", String(atHomeTravelBufferMinutes));
+      if (
+        appointmentKind === "at_home" &&
+        atHomeAddress.addressLatitude != null &&
+        atHomeAddress.addressLongitude != null
+      ) {
+        params.set("latitude", String(atHomeAddress.addressLatitude));
+        params.set("longitude", String(atHomeAddress.addressLongitude));
+        if (atHomeAddress.addressLine1) params.set("address_line1", atHomeAddress.addressLine1);
+        if (atHomeAddress.addressCity) params.set("city", atHomeAddress.addressCity);
+        if (atHomeAddress.addressCountry) params.set("country", atHomeAddress.addressCountry);
+        if (atHomeAddress.addressPostalCode) params.set("postal_code", atHomeAddress.addressPostalCode);
+      }
 
       const res = await providerPortalFetch(`/api/provider/bookings/check-availability?${params}`);
       const body = (await res.json().catch(() => null)) as {
@@ -668,7 +726,7 @@ export function AppointmentCreateFlow({
         clientId,
         notes,
         staffId: slotStaffIds[0] ?? staffId,
-        teamMembers,
+        teamMembers: staffRoster,
         date,
         startTime,
         locationId,
@@ -697,6 +755,7 @@ export function AppointmentCreateFlow({
         taxAmount: totals.taxAmount,
         totalAmount: totals.totalAmount,
         duration: totals.duration,
+        waitlistEntryId,
       });
 
       if (warnings?.length) {
@@ -886,7 +945,7 @@ export function AppointmentCreateFlow({
               </div>
             ) : null}
 
-            {locations.length > 1 ? (
+            {appointmentKind !== "at_home" && locations.length > 1 ? (
               <BookingSectionCard>
                 <BookingSectionLabel className="mb-2">{t(`${ac}.location`)}</BookingSectionLabel>
                 <Select value={locationId} onValueChange={setLocationId}>
@@ -917,7 +976,7 @@ export function AppointmentCreateFlow({
               <CreateServicesSection
                 catalog={services}
                 services={selectedServices}
-                teamMembers={teamMembers}
+                teamMembers={staffRoster}
                 defaultStaffId={staffId}
                 customerId={clientId || undefined}
                 onSendQuote={() => {
@@ -965,7 +1024,7 @@ export function AppointmentCreateFlow({
                   <SelectValue placeholder={t(`${ac}.selectStaff`)} />
                 </SelectTrigger>
                 <SelectContent>
-                  {teamMembers.map((m) => (
+                  {staffRoster.map((m) => (
                     <SelectItem key={m.id} value={m.id}>
                       {m.name}
                     </SelectItem>
@@ -980,22 +1039,28 @@ export function AppointmentCreateFlow({
             <BookingSectionCard id="booking-create-section-schedule">
               <BookingSectionLabel className="mb-2">{t(`${ac}.dateAndTime`)}</BookingSectionLabel>
               <ProviderBookingDateTimePicker
-                date={date || new Date().toISOString().split("T")[0]}
+                date={date || formatDateYmd(new Date(), resolveTz(provider?.timezone))}
                 startTime={startTime}
                 onDateChange={setDate}
                 onTimeChange={setStartTime}
                 durationMinutes={totals.duration || 60}
-                locationId={locationId || locations[0]?.id || ""}
+                locationId={appointmentKind === "at_home" ? "" : locationId || locations[0]?.id || ""}
                 serviceIds={slotServiceIds}
                 staffIds={slotStaffIds}
                 mode={appointmentKind === "at_home" ? "mobile" : "salon"}
                 travelBufferMinutes={atHomeTravelBufferMinutes}
+                latitude={appointmentKind === "at_home" ? atHomeAddress.addressLatitude : null}
+                longitude={appointmentKind === "at_home" ? atHomeAddress.addressLongitude : null}
+                addressLine1={atHomeAddress.addressLine1}
+                city={atHomeAddress.addressCity}
+                country={atHomeAddress.addressCountry}
+                postalCode={atHomeAddress.addressPostalCode}
                 needsServiceFirst={needsServiceFirstForScheduling}
               />
             </BookingSectionCard>
 
             <PackagePickerSection
-              locationId={locationId}
+              locationId={appointmentKind === "at_home" ? "" : locationId}
               catalogServices={services}
               selectedPackageId={selectedPackageId}
               onPackageApplied={({ packageId, services: svcLines, products: prodLines }) => {
@@ -1183,7 +1248,10 @@ export function AppointmentCreateFlow({
             </div>
 
             <div className="space-y-4">
-            <ResourceRequirementsPreview serviceIds={selectedServices.map((s) => s.serviceId)} />
+            <ResourceRequirementsPreview
+              serviceIds={selectedServices.map((s) => s.serviceId)}
+              atHome={appointmentKind === "at_home"}
+            />
 
             <CreateFormIntakeSection
               responses={intakeResponses}
@@ -1211,7 +1279,7 @@ export function AppointmentCreateFlow({
             clientName={clientName}
             clientId={clientId || undefined}
             staffId={slotStaffIds[0] ?? staffId}
-            teamMembers={teamMembers}
+            teamMembers={staffRoster}
             date={date}
             startTime={startTime}
             services={selectedServices}

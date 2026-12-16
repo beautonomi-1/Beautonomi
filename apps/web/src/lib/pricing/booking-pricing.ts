@@ -11,8 +11,8 @@ export type BookingPricingTaxMode = {
 };
 
 /**
- * Tax + platform fee + tip totals after all line discounts and loyalty,
- * on a single base that already includes travel when applicable.
+ * Tax and platform fee after line discounts and loyalty.
+ * The base is the service amount. Travel is added by the caller, after VAT.
  */
 export function computeTaxPlatformTipTotal(input: {
   baseAfterMembershipAndLoyalty: number;

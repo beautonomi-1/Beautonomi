@@ -440,6 +440,7 @@ export async function recordSuccessfulProviderSubscriptionRenewalFromInvoice(
         tenantId: (merchantRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
         providerId,
         amountMajor: convertFromSmallestUnit(Number(amount || 0), String(payload.currency || "ZAR")),
+        currency: String(payload.currency || "ZAR"),
         invoiceCode: invoiceCode ?? null,
       });
     }
@@ -494,7 +495,7 @@ export async function recordSuccessfulProviderSubscriptionRenewalFromInvoice(
   const payloadCurrency = String(payload.currency || "ZAR");
   const amountInCurrency = convertFromSmallestUnit(Number(amount || 0), payloadCurrency);
   const feesInCurrency = convertFromSmallestUnit(Number(fees || 0), payloadCurrency);
-  const netAmount = subtractMoney(amountInCurrency, feesInCurrency);
+  const netAmount = subtractMoney(amountInCurrency, feesInCurrency, payloadCurrency);
 
   const { data: subscriptionDetails } = await supabase
     .from("provider_subscriptions")
@@ -617,6 +618,7 @@ export async function recordSuccessfulProviderSubscriptionRenewalFromInvoice(
         amount: amountInCurrency,
         fees: feesInCurrency,
         net_amount: netAmount,
+        currency: payloadCurrency.trim().toUpperCase(),
         status: "refunded",
         provider: "paystack",
         transaction_type: "provider_subscription_payment",
@@ -728,6 +730,7 @@ export async function recordSuccessfulProviderSubscriptionRenewalFromInvoice(
         providerId,
         tenantId: details?.tenant_id ?? null,
         amountMajor: amountInCurrency,
+        currency: payloadCurrency,
         financeTransactionId: payment.financeTransactionId,
       });
     }
@@ -782,6 +785,7 @@ export async function recordSuccessfulProviderSubscriptionRenewalFromInvoice(
         providerId,
         tenantId: details?.tenant_id ?? null,
         amountMajor: amountInCurrency,
+        currency: payloadCurrency,
         financeTransactionId: payment.financeTransactionId,
       });
       return;
@@ -922,6 +926,7 @@ async function handleSubscriptionInvoice(
           tenantId: (byCustomer as { tenant_id?: string | null }).tenant_id ?? null,
           providerId: byCustomer.provider_id,
           amountMajor: convertFromSmallestUnit(Number(amount || 0), String(payload.currency || "ZAR")),
+          currency: String(payload.currency || "ZAR"),
           invoiceCode: invoiceCode ? String(invoiceCode) : null,
         });
       }
@@ -965,6 +970,7 @@ async function handleSubscriptionInvoice(
         tenantId: (merchantRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
         providerId,
         amountMajor: convertFromSmallestUnit(Number(amount || 0), String(payload.currency || "ZAR")),
+        currency: String(payload.currency || "ZAR"),
         invoiceCode: invoiceCode ? String(invoiceCode) : null,
       });
       console.log(
@@ -1118,6 +1124,7 @@ async function handleSubscriptionInvoice(
       amount: convertFromSmallestUnit(amount, payload.currency || "ZAR"),
       fees: convertFromSmallestUnit(fees, payload.currency || "ZAR"),
       net_amount: convertFromSmallestUnit(amount - fees, payload.currency || "ZAR"),
+      currency: String(payload.currency || "ZAR").trim().toUpperCase(),
       status: "failed",
       provider: "paystack",
       transaction_type: "provider_subscription_payment",

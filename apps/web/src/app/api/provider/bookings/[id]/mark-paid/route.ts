@@ -30,6 +30,7 @@ import { recordCheckoutTipPayment } from "@/lib/bookings/record-checkout-tip-pay
 import { syncBookingAfterPaystackSuccess } from "@/lib/bookings/sync-booking-after-paystack-success";
 import { releaseGiftCardOrRemember, rememberGiftCaptureStillDue } from "@/lib/bookings/rollback-collectible-split-leg";
 import { addMoney, subtractMoney } from "@beautonomi/utils";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 type AdditionalChargeRow = {
   id?: string;
@@ -186,6 +187,9 @@ export async function POST(
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     // Validate input
     const {
       payment_method,
@@ -219,7 +223,7 @@ export async function POST(
       if (yocoGate) return yocoGate;
     }
 
-    const manualCardGate = await requireManualCardEnabledForProvider(supabase, providerId, {
+    const manualCardGate = await requireManualCardEnabledForProvider(supabaseAdmin, providerId, {
       payment_method,
       payment_provider,
     });
@@ -237,7 +241,7 @@ export async function POST(
     }
 
     // Verify booking exists and belongs to provider
-    const { data: booking, error: bookingError } = await supabase
+    const { data: booking, error: bookingError } = await supabaseAdmin
       .from("bookings")
       .select("id, status, group_booking_id, tenant_id, total_amount, discount_amount, total_refunded, payment_status, payment_reference, provider_id, customer_id, booking_number, ref_number, total_paid, wallet_amount, gift_card_amount, tip_amount, travel_fee, tax_amount, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, booking_source, location_id, location_type, currency, additional_charges(id, amount, status, description, currency)")
       .eq("id", bookingId)
@@ -372,6 +376,7 @@ export async function POST(
       }
     }
 
+    const bookingCurrency = (booking as { currency?: string }).currency || "ZAR";
     const bill = applyCheckoutBillAdjustment({
       totalAmount: Number(booking.total_amount || 0),
       tipAmount: Number((booking as { tip_amount?: number }).tip_amount || 0),
@@ -379,6 +384,7 @@ export async function POST(
       checkoutTip: 0,
       checkoutDiscount: Number(checkout_discount || 0),
       revert: body.checkout_revert === true,
+      currency: bookingCurrency,
     });
     if (
       bill.totalAmount !== Number(booking.total_amount || 0) ||
@@ -404,22 +410,34 @@ export async function POST(
     let giftTipPaid = 0;
     const giftCode = typeof gift_card_code === "string" ? gift_card_code.trim().toUpperCase() : "";
     const giftRequested = Math.max(0, Number(gift_card_amount) || 0);
-    const bookingCurrency = (booking as { currency?: string }).currency || "ZAR";
     if (giftCode && giftRequested > 0) {
       const owedBeforeGift = Math.max(
         0,
         subtractMoney(
           Number(booking.total_amount || 0),
           Math.max(
-            Math.max(0, subtractMoney(Number(booking.total_paid || 0), Number((booking as { total_refunded?: number }).total_refunded || 0))),
-            addMoney(Number(booking.wallet_amount || 0), Number(booking.gift_card_amount || 0)),
+            Math.max(
+              0,
+              subtractMoney(
+                Number(booking.total_paid || 0),
+                Number((booking as { total_refunded?: number }).total_refunded || 0),
+                bookingCurrency,
+              ),
+            ),
+            addMoney(
+              Number(booking.wallet_amount || 0),
+              Number(booking.gift_card_amount || 0),
+              bookingCurrency,
+            ),
           ),
+          bookingCurrency,
         ),
       );
       const allocatedGift = allocateCheckoutGift({
         owedBase: owedBeforeGift,
         checkoutTip: checkoutTipDue,
         giftRequested,
+        currency: bookingCurrency,
       });
       const giftBase = allocatedGift.giftBase;
       const giftApply = addMoney(giftBase, allocatedGift.giftTip, bookingCurrency);
@@ -465,7 +483,7 @@ export async function POST(
           .eq("payment_provider", "gift_card")
           .in("status", ["pending", "completed", "partially_refunded"]);
         const recordedGiftPayments = (recordedGiftRows ?? []).reduce(
-          (sum, row) => addMoney(sum, Number((row as { amount?: number }).amount || 0)),
+          (sum, row) => addMoney(sum, Number((row as { amount?: number }).amount || 0), bookingCurrency),
           0,
         );
         const giftLegId = buildSyntheticWalletGiftProviderId(
@@ -533,12 +551,13 @@ export async function POST(
             .eq("id", bookingId);
           if (giftUpdateError) throw giftUpdateError;
           booking.gift_card_amount = nextGift;
-          booking.total_paid = addMoney(Number(booking.total_paid || 0), giftBase);
+          booking.total_paid = addMoney(Number(booking.total_paid || 0), giftBase, bookingCurrency);
           await ensureWalletGiftBookingPayments(supabaseAdmin, {
             bookingId,
             tenantId: (booking as { tenant_id?: string | null }).tenant_id,
             walletAmount: 0,
             giftCardAmount: giftBase,
+            currency: bookingCurrency,
             initialStatus: "completed",
             paymentLegSuffix: `:checkout:${giftCode}`,
           });
@@ -553,7 +572,7 @@ export async function POST(
               .update({ gift_card_amount: previousGift })
               .eq("id", bookingId);
             booking.gift_card_amount = previousGift;
-            booking.total_paid = subtractMoney(Number(booking.total_paid || 0), giftBase);
+            booking.total_paid = subtractMoney(Number(booking.total_paid || 0), giftBase, bookingCurrency);
             throw new Error("Gift card payment was not recorded");
           }
         }
@@ -565,6 +584,7 @@ export async function POST(
             bookingId,
             tenantId: (booking as { tenant_id?: string | null }).tenant_id ?? null,
             tip: giftTipPaid,
+            currency: bookingCurrency,
             paymentMethod: "gift_card",
             paymentProvider: "gift_card",
             processedBy: user.id,
@@ -593,6 +613,7 @@ export async function POST(
           bookingId,
           tenantId: bookingTenantId,
           tip: remainder,
+          currency: bookingCurrency,
           paymentMethod: effectivePaymentMethod,
           paymentProvider: tipProvider,
           processedBy: user.id,
@@ -627,7 +648,7 @@ export async function POST(
     const walletAlreadyApplied = Number((booking as any).wallet_amount || 0);
     const giftCardAlreadyApplied = Number((booking as any).gift_card_amount || 0);
     const bookingTotal = booking.total_amount || 0;
-    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, bookingId);
+    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, bookingId, bookingCurrency);
     const remainingBalance = computeBookingOutstandingDisplay({
       totalAmount: bookingTotal,
       totalPaid: currentTotalPaid,
@@ -637,6 +658,7 @@ export async function POST(
       unpaidAdditionalCharges: 0,
       paymentStatus: (booking as { payment_status?: string | null }).payment_status,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency: bookingCurrency,
     });
     if (effectivePaymentMethod === "gift_card" && remainingBalance > 0.01) {
       return errorResponse(
@@ -653,7 +675,7 @@ export async function POST(
         )
       : [];
     const unpaidAdditionalCharges = unpaidChargeRows.reduce(
-      (sum, charge) => addMoney(sum, Number(charge?.amount || 0)),
+      (sum, charge) => addMoney(sum, Number(charge?.amount || 0), bookingCurrency),
       0,
     );
 
@@ -913,7 +935,7 @@ export async function POST(
           `Payment created: ${formatMoney(paymentAmount)}. Booking total_paid: ${formatMoney(updatedBooking.total_paid || 0)}, status: ${updatedBooking.payment_status}`,
         );
 
-        const expectedTotalPaid = addMoney(currentTotalPaid || 0, paymentAmount);
+        const expectedTotalPaid = addMoney(currentTotalPaid || 0, paymentAmount, bookingCurrency);
         if (Math.abs((updatedBooking.total_paid || 0) - expectedTotalPaid) > 0.01) {
           console.warn(
             `Payment trigger may not have fired correctly. Expected total_paid: ${formatMoney(expectedTotalPaid)}, Actual: ${formatMoney(updatedBooking.total_paid || 0)}`,

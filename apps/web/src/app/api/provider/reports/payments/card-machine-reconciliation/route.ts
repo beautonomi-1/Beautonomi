@@ -14,6 +14,10 @@ import {
 } from "@/lib/reports/provider-report-utils";
 import { MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import {
+  dashboardBookingLocationOrFilter,
+  dashboardGroupBookingLocationOrFilter,
+} from "@/lib/server/provider/dashboard-booking-location-filter";
+import {
   CARD_MACHINE_EXCEPTION_ROW_CAP,
   isPaycloudPaymentException,
   isYocoPaymentException,
@@ -89,7 +93,11 @@ async function idsAtLocation(
   const out = new Set<string>();
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const slice = ids.slice(i, i + ID_CHUNK);
-    const { data } = await admin.from(table).select("id").in("id", slice).eq("location_id", locationId);
+    let query = admin.from(table).select("id").in("id", slice);
+    if (table === "bookings") query = query.or(dashboardBookingLocationOrFilter(locationId));
+    else if (table === "group_bookings") query = query.or(dashboardGroupBookingLocationOrFilter(locationId));
+    else query = query.eq("location_id", locationId);
+    const { data } = await query;
     for (const row of data ?? []) {
       out.add((row as { id: string }).id);
     }
@@ -205,7 +213,7 @@ export async function GET(request: NextRequest) {
     let awaitingQuery = admin
       .from("booking_refunds")
       .select(
-        "id, booking_id, amount, reason, machine_refund_provider, awaiting_machine_since, created_at, booking:bookings!inner(provider_id, booking_number, ref_number, location_id)",
+        "id, booking_id, amount, reason, machine_refund_provider, awaiting_machine_since, created_at, booking:bookings!inner(provider_id, booking_number, ref_number, location_id, location_type, booking_source)",
       )
       .eq("status", "pending")
       .not("machine_refund_provider", "is", null)
@@ -214,7 +222,11 @@ export async function GET(request: NextRequest) {
       .limit(CARD_MACHINE_EXCEPTION_ROW_CAP);
 
     if (locationId) {
-      awaitingQuery = awaitingQuery.eq("booking.location_id", locationId);
+      const bookingScope = dashboardBookingLocationOrFilter(locationId)
+        .replaceAll("location_id", "booking.location_id")
+        .replaceAll("location_type", "booking.location_type")
+        .replaceAll("booking_source", "booking.booking_source");
+      awaitingQuery = awaitingQuery.or(bookingScope);
     }
 
     const { data: awaitingRows } = await awaitingQuery;
@@ -256,7 +268,7 @@ export async function GET(request: NextRequest) {
       "Payment rows use each capture’s timestamp in your salon timezone. Yoco amounts are stored in cents; PayCloud and awaiting refunds are in major currency units.";
     if (locationId) {
       reportBasis +=
-        " With a branch selected, only payments linked to that branch’s booking, sale, group booking, or product order are counted.";
+        " With a branch selected, that branch’s payments are counted, including a house call that is not tied to a salon branch. A visit at another branch stays out. A till sale and a product order still follow their own location.";
     }
     if (exceptionsTruncated) {
       reportBasis += " Some exception rows are not shown — narrow the date range or branch to see more.";

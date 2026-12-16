@@ -9,6 +9,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { pushCustomerLogin } from "@/lib/guest-browse-policy";
 import { useSelectedAddress, hasValidServiceCoordinates } from "@/providers/SelectedAddressProvider";
 import { api } from "@/lib/api-client";
+import { requiredResourceIdsBeforeHold } from "@/lib/booking-required-resources";
 import { useLocation } from "@/hooks/useLocation";
 import { useAddresses, type SavedAddress } from "@/hooks/useAddresses";
 import { useAtHomeAddressPrefill } from "@/hooks/useAtHomeAddressPrefill";
@@ -73,7 +74,14 @@ type Step = "service" | "venue" | "staff" | "date" | "time" | "addons";
 type TravelFeePreview =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "success"; travelFee: number; distanceKm?: number; travelTimeMinutes?: number }
+  | {
+      status: "success";
+      travelFee: number;
+      distanceKm?: number;
+      travelTimeMinutes?: number;
+      travelBufferMinutes?: number;
+      quoteToken?: string | null;
+    }
   | { status: "error"; reason: string; distanceKm?: number };
 
 export interface SelectedServiceItem {
@@ -1613,6 +1621,8 @@ export default function BookScreen() {
   const atHomeTravelBufferMinutes = useMemo(() => {
     if (locationType !== "at_home") return 30;
     if (travelFeePreview.status === "success") {
+      const buffer = (travelFeePreview as { travelBufferMinutes?: number }).travelBufferMinutes;
+      if (typeof buffer === "number" && Number.isFinite(buffer) && buffer >= 0) return Math.ceil(buffer);
       const m = (travelFeePreview as { travelTimeMinutes?: number }).travelTimeMinutes;
       if (typeof m === "number" && Number.isFinite(m) && m > 0) return Math.ceil(m);
     }
@@ -1681,6 +1691,15 @@ export default function BookScreen() {
       }
       if (locationType === "at_home") {
         params.set("travel_buffer_minutes", String(atHomeTravelBufferMinutes));
+        params.set("location_type", "at_home");
+        if (atHomeCoords?.latitude != null && atHomeCoords.longitude != null) {
+          params.set("latitude", String(atHomeCoords.latitude));
+          params.set("longitude", String(atHomeCoords.longitude));
+          if (atHomeAddress.line1) params.set("address_line1", atHomeAddress.line1);
+          if (atHomeAddress.city) params.set("city", atHomeAddress.city);
+          if (atHomeAddress.country) params.set("country", atHomeAddress.country);
+          if (atHomeAddress.postal_code) params.set("postal_code", atHomeAddress.postal_code);
+        }
       }
       if (reschedule_booking_id) {
         params.set("exclude_booking_id", reschedule_booking_id);
@@ -1714,6 +1733,11 @@ export default function BookScreen() {
     locationType,
     selectedLocation,
     atHomeTravelBufferMinutes,
+    atHomeCoords,
+    atHomeAddress.line1,
+    atHomeAddress.city,
+    atHomeAddress.country,
+    atHomeAddress.postal_code,
     maxAdvanceDays,
     selectedServices,
     excludeHoldIdForSlots,
@@ -1825,6 +1849,15 @@ export default function BookScreen() {
         }
         if (locationType === "at_home") {
           params.set("travel_buffer_minutes", String(atHomeTravelBufferMinutes));
+          params.set("location_type", "at_home");
+          if (atHomeCoords?.latitude != null && atHomeCoords.longitude != null) {
+            params.set("latitude", String(atHomeCoords.latitude));
+            params.set("longitude", String(atHomeCoords.longitude));
+            if (atHomeAddress.line1) params.set("address_line1", atHomeAddress.line1);
+            if (atHomeAddress.city) params.set("city", atHomeAddress.city);
+            if (atHomeAddress.country) params.set("country", atHomeAddress.country);
+            if (atHomeAddress.postal_code) params.set("postal_code", atHomeAddress.postal_code);
+          }
         }
         if (reschedule_booking_id) {
           params.set("exclude_booking_id", reschedule_booking_id);
@@ -1872,6 +1905,11 @@ export default function BookScreen() {
     selectedServices,
     excludeHoldIdForSlots,
     atHomeTravelBufferMinutes,
+    atHomeCoords,
+    atHomeAddress.line1,
+    atHomeAddress.city,
+    atHomeAddress.country,
+    atHomeAddress.postal_code,
     reschedule_booking_id,
     provider?.timezone,
   ]);
@@ -2021,22 +2059,29 @@ export default function BookScreen() {
         setTravelFeePreview({ status: "idle" });
         return;
       }
+      if (atHomeCoords?.latitude == null || atHomeCoords?.longitude == null) {
+        setTravelFeePreview({ status: "idle" });
+        return;
+      }
       const res = await api.post<{
-        valid?: boolean;
+        serviceable?: boolean;
         travelFee?: number;
         distanceKm?: number;
         travelTimeMinutes?: number;
+        travelBufferMinutes?: number;
         reason?: string;
         errorCode?: string;
-      }>("/api/location/validate", {
+        quoteToken?: string | null;
+      }>(`/api/public/providers/${encodeURIComponent(provider.slug)}/travel-quote`, {
         address,
-        provider_id: provider.id,
-        latitude: atHomeCoords?.latitude,
-        longitude: atHomeCoords?.longitude,
+        line1: atHomeAddress.line1.trim(),
+        city: atHomeAddress.city.trim(),
+        country: atHomeAddress.country,
+        postal_code: atHomeAddress.postal_code.trim() || undefined,
+        latitude: atHomeCoords.latitude,
+        longitude: atHomeCoords.longitude,
       });
-      const data = res.data as
-        | { valid?: boolean; travelFee?: number; distanceKm?: number; travelTimeMinutes?: number; reason?: string; errorCode?: string }
-        | undefined;
+      const data = res.data;
       if (res.error || !data) {
         setTravelFeePreview({
           status: "error",
@@ -2045,12 +2090,14 @@ export default function BookScreen() {
         });
         return;
       }
-      if (data.valid && typeof data.travelFee === "number") {
+      if (data.serviceable && typeof data.travelFee === "number") {
         setTravelFeePreview({
           status: "success",
           travelFee: data.travelFee,
           distanceKm: data.distanceKm,
           travelTimeMinutes: data.travelTimeMinutes,
+          travelBufferMinutes: data.travelBufferMinutes,
+          quoteToken: data.quoteToken ?? null,
         });
       } else {
         setTravelFeePreview({
@@ -2121,6 +2168,16 @@ export default function BookScreen() {
     // be created. This happens when the user re-enters the date/time step from
     // checkout without having filled in an address on this mount (e.g. the
     // hold-snapshot restoration above is still pending or the user cleared it).
+    if (locationType === "at_home" && travelFeePreview.status !== "success") {
+      Alert.alert(
+        t("booking.addressRequired"),
+        travelFeePreview.status === "error"
+          ? (travelFeePreview as { reason: string }).reason
+          : t("booking.travelFeePreview.errorGeneric"),
+        [{ text: t("common.ok"), onPress: () => setStep("venue") }],
+      );
+      return;
+    }
     if (locationType === "at_home" && !atHomePlaceConfirmed) {
       Alert.alert(
         t("booking.addressRequired"),
@@ -2202,6 +2259,22 @@ export default function BookScreen() {
       // cached response instead of creating a second hold and double-
       // contending the slot. Generate inline using crypto.randomUUID with
       // a Math.random fallback to avoid pulling a new dependency.
+      const resourceGate = await requiredResourceIdsBeforeHold(api, {
+        providerSlug: provider.slug,
+        serviceIds: servicesForHold.map((s) => s.offeringId),
+        startAt,
+        endAt,
+        rescheduleBookingId: reschedule_booking_id || null,
+        locationType,
+      });
+      if (!resourceGate.ok) {
+        Alert.alert(
+          t("customer.mobile.screens.bookCheckout.resourcesTitle"),
+          t("customer.mobile.screens.bookCheckout.resourcesBlocked"),
+        );
+        return;
+      }
+
       const holdIdempotencyKey =
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -2226,10 +2299,18 @@ export default function BookScreen() {
           exclude_booking_id: reschedule_booking_id || null,
           guest_fingerprint_hash: fingerprint,
           preferred_staff_ids: preferredStaffIds,
-          ...(locationType === "at_home" ? { availability_travel_buffer_minutes: atHomeTravelBufferMinutes } : {}),
+          ...(locationType === "at_home"
+            ? {
+                availability_travel_buffer_minutes: atHomeTravelBufferMinutes,
+                ...(travelFeePreview.status === "success" && travelFeePreview.quoteToken
+                  ? { travel_quote_token: travelFeePreview.quoteToken }
+                  : {}),
+              }
+            : {}),
           ...(packageIdForCheckout
             ? { package_id: packageIdForCheckout, primary_package_id: packageIdForCheckout }
             : {}),
+          ...(resourceGate.resourceIds.length > 0 ? { resource_ids: resourceGate.resourceIds } : {}),
         },
         {
           timeout: 120_000,

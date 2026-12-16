@@ -14,6 +14,7 @@ import {
   buildSalonMembershipMap,
 } from "@/lib/provider/attach-salon-membership-to-clients";
 import { contactMatchesSearchQuery } from "@/lib/provider/client-contact-search";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /**
  * GET /api/provider/clients/serviced
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     
     // Filter by location if provided
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
     
     const { data: bookings, error: bookingsError } = await bookingsQuery;

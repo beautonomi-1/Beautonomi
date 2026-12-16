@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   redactDashboardCustomerContact,
@@ -44,5 +46,45 @@ describe("redactDashboardSalonMoney", () => {
     expect(redacted.insights.today_bookings[0].customers.phone).toBeNull();
     expect(redacted.insights.upcoming_bookings[0].customers.phone).toBeNull();
     expect(payload.insights.today_bookings[0].customers.phone).toBe("0820000000");
+  });
+});
+
+describe("dashboard salon money gate", () => {
+  it("lets finance and reports see salon takings, not the till", () => {
+    const src = readFileSync(
+      path.join(process.cwd(), "src/lib/server/provider/get-provider-dashboard.ts"),
+      "utf8",
+    );
+    const fn = src.slice(
+      src.indexOf("async function viewerCanSeeSalonMoney"),
+      src.indexOf("function dashboardResponse"),
+    );
+    expect(fn).toContain('hasPermission(user.id, "manage_finance"');
+    expect(fn).toContain('hasPermission(user.id, "view_reports"');
+    expect(fn).not.toContain("process_payments");
+    expect(fn).not.toContain("view_sales");
+    expect(src).toContain("salon_money_visible: canSeeMoney");
+  });
+
+  it("counts and lists only the caller's appointments when their calendar is own", () => {
+    const dashboard = readFileSync(
+      path.join(process.cwd(), "src/lib/server/provider/get-provider-dashboard.ts"),
+      "utf8",
+    );
+    const upcoming = readFileSync(
+      path.join(process.cwd(), "src/lib/server/provider/fetch-upcoming-bookings-for-dashboard.ts"),
+      "utf8",
+    );
+    expect(dashboard).toContain("getCalendarScopeForUser");
+    expect(dashboard).toContain("visibleBookingIdsForStaff");
+    expect(dashboard).toContain('calendarViewer.scope === "own" && calendarViewer.staffId');
+    expect(dashboard).toContain("useSalonSnapshot = Boolean(snapshot) && !ownStaffId");
+    expect(dashboard).toContain('eq("staff_id", ownStaffId)');
+    expect(dashboard).toContain("fetchInIdChunks");
+    expect(dashboard).toContain("onlyBookingIds: upcomingOwnBookingIds");
+    expect(dashboard).toContain("onlyGroupIds: upcomingOwnGroupIds");
+    expect(upcoming).toContain("onlyBookingIds");
+    expect(upcoming).toContain("onlyGroupIds");
+    expect(dashboard).toContain("ownStaffId ?? \"salon\"");
   });
 });

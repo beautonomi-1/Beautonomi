@@ -47,15 +47,9 @@ export async function getProviderProtectionPolicy(): Promise<ProviderProtectionP
     return policyCache.policy;
   }
   try {
-    const { data: row } = await getSupabaseAdmin()
-      .from("platform_settings")
-      .select("settings")
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle();
-    const settings = (row as { settings?: Record<string, unknown> } | null)?.settings ?? {};
-    const security = (settings.security as Record<string, unknown> | undefined) ?? {};
-    const pp = (security.provider_protection as Record<string, unknown> | undefined) ?? {};
+    const { loadPlatformSecuritySettings } = await import("@/lib/security/platform-security-settings");
+    const { settings } = await loadPlatformSecuritySettings();
+    const pp = (settings.provider_protection as Record<string, unknown> | undefined) ?? {};
     const mode = (v: unknown, fallback: ProviderProtectionMode): ProviderProtectionMode =>
       v === "monitor" || v === "enforce" || v === "off" ? v : fallback;
     const policy: ProviderProtectionPolicy = {

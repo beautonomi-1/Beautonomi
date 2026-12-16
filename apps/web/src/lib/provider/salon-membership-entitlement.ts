@@ -77,13 +77,16 @@ export async function resolveMembershipDiscount(params: {
   if (!params.customerId || params.subtotal <= 0) return result;
 
   try {
-    // Salon membership (per-provider): take the most recent qualifying row.
-    const { data: membership } = await params.supabase
+    // One row per customer and salon (user_memberships unique on user_id, provider_id).
+    const { data: membership, error: membershipError } = await params.supabase
       .from("user_memberships")
       .select("status, expires_at, past_due_since, plan:membership_plans!user_memberships_plan_id_fkey(id, provider_id, discount_percent, is_active, name)")
       .eq("user_id", params.customerId)
       .eq("provider_id", params.providerId)
       .maybeSingle();
+    if (membershipError) {
+      throw new Error(membershipError.message || "Failed to read the membership");
+    }
 
     const planProviderId = membership?.plan?.provider_id ?? null;
     const planMatchesProvider = planProviderId === params.providerId;
@@ -113,13 +116,16 @@ export async function resolveMembershipDiscount(params: {
 
     // Platform membership: gated — no purchase path exists; skip unless explicitly enabled.
     if (process.env.PLATFORM_CUSTOMER_MEMBERSHIPS_ENABLED === "true") {
-      const { data: platformMemberships } = await params.supabase
+      const { data: platformMemberships, error: platformError } = await params.supabase
         .from("customer_memberships")
         .select(
           "id, status, expires_at, provider_id, membership:memberships(id, discount_percentage, discount_cap_per_booking, discount_applies_to, name)",
         )
         .eq("customer_id", params.customerId)
         .eq("status", "active");
+      if (platformError) {
+        throw new Error(platformError.message || "Failed to read the platform membership");
+      }
 
       for (const row of platformMemberships ?? []) {
         const providerScope = row.provider_id ?? null;
@@ -143,8 +149,10 @@ export async function resolveMembershipDiscount(params: {
         }
       }
     }
-  } catch {
-    // membership tables may not exist in some dev envs — silently ignore
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (/does not exist|42P01/i.test(message)) return result;
+    throw err;
   }
 
   return result;

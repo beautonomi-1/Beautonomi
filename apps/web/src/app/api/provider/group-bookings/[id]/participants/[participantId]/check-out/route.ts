@@ -10,7 +10,9 @@ import {
   userHasProviderAccessAdmin,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 import { evaluateGroupCompletion } from "@/lib/bookings/completion-guards";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
 import {
   deductBookingRetailStock,
   lineUpBookingStockWithSavedStatus,
@@ -57,6 +59,14 @@ export async function POST(
     ) {
       return forbiddenResponse("You do not have access to this group booking");
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      group.provider_id,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Fetch the participant first to enforce check-in-before-check-out ordering
     // and to guard against double check-out resetting an already-recorded time.
@@ -163,6 +173,9 @@ export async function POST(
         .eq("provider_id", group.provider_id)
         .not("status", "in", "(cancelled,no_show)")
         .select("id");
+      if (!bookingError && completedRows?.length) {
+        await releaseFinishedVisitTail(admin, participant.booking_id, new Date(now));
+      }
       if (bookingError || !completedRows?.length) {
         try {
           await lineUpBookingStockWithSavedStatus(admin, participant.booking_id, stockTaken, []);

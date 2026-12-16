@@ -20,7 +20,7 @@ import {
   bookingMatchesDashboardLocation,
   dashboardBookingLocationOrFilter,
 } from "@/lib/server/provider/dashboard-booking-location-filter";
-import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
+import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 
 /** Default per-stream fetch cap multiplier (parallel streams merge before slice). */
 export const ACTIVITY_FEED_FETCH_MULTIPLIER = 4;
@@ -392,6 +392,46 @@ function unwrapJoinedBooking(row: BookingEventFetchRow): BookingFetchRow | null 
   return b ?? null;
 }
 
+function isMissingColumn(error: unknown): boolean {
+  return typeof error === "object" && error != null && (error as { code?: string }).code === "42703";
+}
+
+/** Appointments this person works but does not host, touched during the feed window. */
+async function loadOwnActivityBookings(
+  supabaseAdmin: SupabaseClient,
+  providerId: string,
+  staffId: string,
+  bookingSelect: string,
+  sinceIso: string,
+  excludeHost: boolean,
+): Promise<BookingFetchRow[]> {
+  const rows = await fetchAllPaged<{ booking?: BookingFetchRow | BookingFetchRow[] | null }>(async (from, to) => {
+    const run = (skipHost: boolean) => {
+      let query = supabaseAdmin
+        .from("booking_services")
+        .select(`booking:bookings!inner(${bookingSelect})`)
+        .eq("staff_id", staffId)
+        .eq("booking.provider_id", providerId)
+        .gte("booking.updated_at", sinceIso)
+        .order("id", { ascending: true });
+      if (skipHost) query = query.neq("booking.staff_id", staffId);
+      return query.range(from, to);
+    };
+    const first = await run(excludeHost);
+    if (excludeHost && isMissingColumn(first.error)) {
+      const second = await run(false);
+      return { data: second.data as never, error: second.error };
+    }
+    return { data: first.data as never, error: first.error };
+  });
+  const bookings: BookingFetchRow[] = [];
+  for (const row of rows) {
+    const booking = Array.isArray(row.booking) ? row.booking[0] : row.booking;
+    if (booking?.id) bookings.push(booking);
+  }
+  return bookings;
+}
+
 /**
  * Mixed activity feed: booking lifecycle milestones, ledger earnings & payouts, paid retail
  * orders, reviews — merged by timestamp descending.
@@ -404,6 +444,8 @@ export async function buildProviderActivityFeed(
     locationId?: string | null;
     limit?: number;
     fetchMultiplier?: number;
+    /** Own-calendar staff. Limits milestones to appointments they host or work. */
+    staffId?: string | null;
   },
 ): Promise<ProviderActivityFeedPayload> {
   const tz = opts.timezone;
@@ -455,7 +497,7 @@ export async function buildProviderActivityFeed(
     .order("updated_at", { ascending: false })
     .limit(perStreamLimit);
 
-  const bookingEventsQuery = supabaseAdmin
+  let bookingEventsQuery = supabaseAdmin
     .from("booking_events")
     .select(
       `id, booking_id, event_type, event_data, created_at, bookings!inner(${bookingSelect})`,
@@ -473,6 +515,8 @@ export async function buildProviderActivityFeed(
     cancelledBookingsQuery = cancelledBookingsQuery.or(locFilter);
     noShowBookingsQuery = noShowBookingsQuery.or(locFilter);
   }
+
+  const ownStaffId = opts.staffId ?? null;
 
   const ledgerQuery = supabaseAdmin
     .from("finance_transactions")
@@ -506,7 +550,7 @@ export async function buildProviderActivityFeed(
     .order("created_at", { ascending: false })
     .limit(perStreamLimit);
 
-  const bookingPaymentsQuery = supabaseAdmin
+  let bookingPaymentsQuery = supabaseAdmin
     .from("booking_payments")
     .select(
       `id, booking_id, amount, created_at, bookings!inner(${bookingSelect})`,
@@ -517,27 +561,127 @@ export async function buildProviderActivityFeed(
     .order("created_at", { ascending: false })
     .limit(perStreamLimit);
 
+  if (ownStaffId) {
+    createdBookingsQuery = createdBookingsQuery.eq("staff_id", ownStaffId);
+    completedBookingsQuery = completedBookingsQuery.eq("staff_id", ownStaffId);
+    cancelledBookingsQuery = cancelledBookingsQuery.eq("staff_id", ownStaffId);
+    noShowBookingsQuery = noShowBookingsQuery.eq("staff_id", ownStaffId);
+    bookingEventsQuery = bookingEventsQuery.eq("bookings.staff_id", ownStaffId);
+    bookingPaymentsQuery = bookingPaymentsQuery.eq("bookings.staff_id", ownStaffId);
+  }
+
   const [
-    { data: createdBookingRows },
-    { data: completedBookingRows },
-    { data: cancelledBookingRows },
-    { data: noShowBookingRows },
-    { data: bookingEventRows },
-    { data: ledgerRaw },
-    { data: productOrdersRaw },
-    { data: newClientRows },
-    { data: bookingPaymentRows },
+    createdResult,
+    completedResult,
+    cancelledResult,
+    noShowResult,
+    eventResult,
+    ledgerResult,
+    productResult,
+    clientResult,
+    paymentResult,
   ] = await Promise.all([
     createdBookingsQuery,
     completedBookingsQuery,
     cancelledBookingsQuery,
     noShowBookingsQuery,
     bookingEventsQuery,
-    ledgerQuery,
-    productOrdersQuery,
-    newClientsQuery,
+    ownStaffId ? Promise.resolve({ data: [], error: null }) : ledgerQuery,
+    ownStaffId ? Promise.resolve({ data: [], error: null }) : productOrdersQuery,
+    ownStaffId ? Promise.resolve({ data: [], error: null }) : newClientsQuery,
     bookingPaymentsQuery,
   ]);
+
+  const staffColumnMissing = [createdResult, completedResult, cancelledResult, noShowResult].some((result) =>
+    isMissingColumn(result.error),
+  );
+  let createdBookingRows = (staffColumnMissing ? [] : createdResult.data ?? []) as BookingFetchRow[];
+  let completedBookingRows = (staffColumnMissing ? [] : completedResult.data ?? []) as BookingFetchRow[];
+  let cancelledBookingRows = (staffColumnMissing ? [] : cancelledResult.data ?? []) as BookingFetchRow[];
+  let noShowBookingRows = (staffColumnMissing ? [] : noShowResult.data ?? []) as BookingFetchRow[];
+  let bookingEventRows = (isMissingColumn(eventResult.error) ? [] : eventResult.data ?? []) as BookingEventFetchRow[];
+  let ledgerRaw = (ledgerResult.data ?? []) as LedgerFetchRow[];
+  let productOrdersRaw = productResult.data;
+  let newClientRows = clientResult.data;
+  let bookingPaymentRows = isMissingColumn(paymentResult.error) ? [] : paymentResult.data ?? [];
+
+  if (ownStaffId) {
+    const sinceMs = since.getTime();
+    let lineRows: BookingFetchRow[] = [];
+    try {
+      lineRows = await loadOwnActivityBookings(
+        supabaseAdmin,
+        providerId,
+        ownStaffId,
+        bookingSelect,
+        since.toISOString(),
+        !staffColumnMissing,
+      );
+    } catch (err) {
+      console.warn("[activity] own-calendar service lines skipped:", err);
+    }
+    const seen = new Set<string>(
+      [...createdBookingRows, ...completedBookingRows, ...cancelledBookingRows, ...noShowBookingRows].map((row) => String(row.id)),
+    );
+    const lineOnlyIds: string[] = [];
+    for (const row of lineRows) {
+      const id = String(row.id ?? "");
+      if (!id || seen.has(id)) continue;
+      if (locationId && !bookingMatchesDashboardLocation(locationId, row)) continue;
+      seen.add(id);
+      lineOnlyIds.push(id);
+      const createdAt = new Date(String(row.created_at ?? "")).getTime();
+      const completedAt = new Date(String(row.completed_at ?? "")).getTime();
+      const cancelledAt = new Date(String(row.cancelled_at ?? "")).getTime();
+      const updatedAt = new Date(String(row.updated_at ?? "")).getTime();
+      if (Number.isFinite(createdAt) && createdAt >= sinceMs) createdBookingRows.push(row);
+      if (Number.isFinite(completedAt) && completedAt >= sinceMs) completedBookingRows.push(row);
+      if (Number.isFinite(cancelledAt) && cancelledAt >= sinceMs) cancelledBookingRows.push(row);
+      if (String(row.status ?? "") === "no_show" && Number.isFinite(updatedAt) && updatedAt >= sinceMs) {
+        noShowBookingRows.push(row);
+      }
+    }
+    if (lineOnlyIds.length > 0) {
+      const lineEvents = await fetchInIdChunks<BookingEventFetchRow>(lineOnlyIds, (slice) =>
+        supabaseAdmin
+          .from("booking_events")
+          .select(`id, booking_id, event_type, event_data, created_at, bookings!inner(${bookingSelect})`)
+          .in("booking_id", slice)
+          .in("event_type", [...PROVIDER_ACTIVITY_FEED_BOOKING_EVENT_TYPES])
+          .gte("created_at", since.toISOString()),
+      );
+      bookingEventRows = [...bookingEventRows, ...lineEvents];
+      const linePayments = await fetchInIdChunks<{
+        id: string;
+        booking_id: string;
+        amount: number | null;
+        created_at: string;
+        bookings: BookingFetchRow | BookingFetchRow[] | null;
+      }>(lineOnlyIds, (slice) =>
+        supabaseAdmin
+          .from("booking_payments")
+          .select(`id, booking_id, amount, created_at, bookings!inner(${bookingSelect})`)
+          .in("booking_id", slice)
+          .eq("status", "completed")
+          .gte("created_at", since.toISOString()),
+      );
+      bookingPaymentRows = [...bookingPaymentRows, ...linePayments] as typeof bookingPaymentRows;
+    }
+    const ownIds = [...seen];
+    ledgerRaw = ownIds.length
+      ? await fetchInIdChunks<LedgerFetchRow>(ownIds, (slice) =>
+          supabaseAdmin
+            .from("finance_transactions")
+            .select("id, transaction_type, description, amount, net, created_at, booking_id, product_order_id, refund_component")
+            .eq("provider_id", providerId)
+            .in("transaction_type", [...PROVIDER_ACTIVITY_FEED_LEDGER_TYPES])
+            .in("booking_id", slice)
+            .gte("created_at", since.toISOString()),
+        )
+      : [];
+    productOrdersRaw = [];
+    newClientRows = [];
+  }
 
   let productOrderRows = (productOrdersRaw ?? []) as Array<{
     id: string;
@@ -586,13 +730,15 @@ export async function buildProviderActivityFeed(
       .map((r) => String(r.product_order_id)),
   );
 
-  const { data: reviewRows } = await supabaseAdmin
-    .from("reviews")
-    .select("id, rating, comment, created_at, users!reviews_customer_id_fkey(full_name)")
-    .eq("provider_id", providerId)
-    .gte("created_at", since.toISOString())
-    .order("created_at", { ascending: false })
-    .limit(Math.max(8, perStreamLimit));
+  const { data: reviewRows } = ownStaffId
+    ? { data: [] as Array<Record<string, unknown>> }
+    : await supabaseAdmin
+        .from("reviews")
+        .select("id, rating, comment, created_at, users!reviews_customer_id_fkey(full_name)")
+        .eq("provider_id", providerId)
+        .gte("created_at", since.toISOString())
+        .order("created_at", { ascending: false })
+        .limit(Math.max(8, perStreamLimit));
 
   const activities: ProviderActivityFeedItem[] = [];
   const seenNoShowIds = new Set<string>();

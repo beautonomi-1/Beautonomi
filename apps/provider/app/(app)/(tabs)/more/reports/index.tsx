@@ -19,6 +19,7 @@ import { appendReportLocation } from "@/lib/reportLocationQuery";
 import { Colors } from "@/constants/colors";
 import { PROVIDER_REPORT_CATEGORIES, type ProviderReportItem } from "./reportCatalog";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { pushWebProviderAdvancedReports } from "@/lib/provider-portal-web";
 
 interface AnalyticsSummary {
   revenue: { thisMonth: number; current_period?: number; growth: string };
@@ -272,6 +273,35 @@ export default function ReportsIndex() {
           </View>
         ))
       )}
+
+      <TouchableOpacity
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          pushWebProviderAdvancedReports(router);
+        }}
+        style={{
+          marginTop: 8,
+          marginBottom: 24,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: Colors.gray[200],
+          backgroundColor: Colors.white,
+          padding: 16,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ flex: 1, marginEnd: 12 }}>
+          <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.gray[900] }}>
+            {ri("webAdvancedReportsTitle")}
+          </Text>
+          <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 4 }}>
+            {ri("webAdvancedReportsSubtitle")}
+          </Text>
+        </View>
+        <Ionicons name="open-outline" size={22} color={Colors.gray[600]} />
+      </TouchableOpacity>
 
       <View style={{ height: 32 }} />
     </ScreenContainer>

@@ -8,6 +8,7 @@ import { normalizeBookingChannel } from "@/lib/reports/booking-channel-breakdown
 import { MAX_REPORT_DAYS, MAX_BOOKINGS_FOR_REPORT } from "@/lib/reports/constants";
 import { bookingLineShares, averageOfLedgerNets } from "@/lib/reports/staff-ledger-revenue";
 import { getProviderReportContext, reportDateKey, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     
     // Filter by location if provided
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
     
     let exactCountQuery = supabaseAdmin
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
       .eq("provider_id", providerId)
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString());
-    if (locationId) exactCountQuery = exactCountQuery.eq("location_id", locationId);
+    if (locationId) exactCountQuery = exactCountQuery.or(dashboardBookingLocationOrFilter(locationId));
 
     const [{ data: bookings, error: bookingsError }, { count: exactBookingCount }] =
       await Promise.all([

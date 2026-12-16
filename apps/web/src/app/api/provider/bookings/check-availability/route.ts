@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { addMinutes } from "date-fns";
 import { evaluateProviderSlotAgainstGrid } from "@/lib/provider-booking/compute-provider-slot-grid";
-import { checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
+import { canOverrideDoubleBooking, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
 import {
   requireRoleInApi,
   getProviderIdForUser,
@@ -10,6 +10,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 /**
  * GET /api/provider/bookings/check-availability
@@ -37,14 +38,36 @@ export async function GET(request: NextRequest) {
     const scheduledAtRaw = sp.get("scheduled_at");
     const durationMinutes = parseInt(sp.get("duration_minutes") || "60", 10);
     const staffIdsParam = sp.get("staff_ids");
-    const locationId = sp.get("location_id")?.trim() || null;
+    const requestedLocationId = sp.get("location_id")?.trim() || null;
     const excludeBookingId = sp.get("exclude_booking_id")?.trim() || undefined;
     const excludeGroupBookingId = sp.get("exclude_group_booking_id")?.trim() || undefined;
     const offeringIdsParam = sp.get("offering_ids");
     const offeringIds = offeringIdsParam ? offeringIdsParam.split(",").map((s) => s.trim()).filter(Boolean) : [];
 
     const mode = (sp.get("mode") || "salon").toLowerCase() === "mobile" ? "mobile" : "salon";
-    const travelBufferRaw = sp.get("travel_buffer");
+    const locationId = mode === "mobile" ? null : requestedLocationId;
+    let travelBufferRaw = sp.get("travel_buffer");
+    if (mode === "mobile") {
+      const lat = Number(sp.get("latitude"));
+      const lng = Number(sp.get("longitude"));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(supabaseAdmin, providerId, {
+          latitude: lat,
+          longitude: lng,
+          line1: sp.get("address_line1") ?? undefined,
+          city: sp.get("city") ?? undefined,
+          country: sp.get("country") ?? undefined,
+          postal_code: sp.get("postal_code") ?? undefined,
+        });
+        if (!quote.withinServiceArea) {
+          return successResponse({
+            available: false,
+            conflicts: ["This address is outside the provider's service area."],
+          });
+        }
+        if (quote.bufferMinutes != null) travelBufferRaw = String(quote.bufferMinutes);
+      }
+    }
     const minNoticeMinutes = parseInt(sp.get("min_notice_minutes") || sp.get("minNoticeMinutes") || "0", 10);
     const maxAdvanceDays = parseInt(sp.get("max_advance_days") || sp.get("maxAdvanceDays") || "365", 10);
 
@@ -63,10 +86,11 @@ export async function GET(request: NextRequest) {
 
     const staffIds = staffIdsParam ? staffIdsParam.split(",").filter(Boolean) : [];
     const holdStaffId = staffIds.length === 1 ? staffIds[0] : null;
+    const salonAllowsOverlap = await canOverrideDoubleBooking(supabaseAdmin, providerId);
     const holdBlocked = await checkActiveHoldOverlap(supabaseAdmin, providerId, startTime, endTime, {
       dbStaffId: holdStaffId,
     });
-    if (holdBlocked) {
+    if (holdBlocked && !salonAllowsOverlap) {
       conflicts.push("Another customer is holding this time slot (checkout in progress)");
     }
 

@@ -1,4 +1,4 @@
-import { addDays, endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
+import { addDays, endOfMonth, endOfWeek, format, startOfDay, startOfMonth, startOfWeek } from "date-fns";
 import {
   bookingScheduleYmd,
   formatBusinessDayYYYYMMDD,
@@ -155,6 +155,44 @@ export type DateStripTimeBlock = {
   date: string;
   is_active?: boolean;
 };
+
+export type ClosedDayBlock = {
+  start_at: string;
+  end_at: string;
+  block_type?: string | null;
+  staff_id?: string | null;
+  location_id?: string | null;
+};
+
+/** A full-day holiday is about 24 hours. A lunch break or a short closure is not. */
+const CLOSED_DAY_MIN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Days the bookings list should mark closed.
+ * A break, a maintenance window, one stylist's time off, or another branch's closure does not close the day.
+ */
+export function closedDateKeysFromBlocks(
+  blocks: ClosedDayBlock[],
+  selectedLocationId?: string | null,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const block of blocks) {
+    if (block.block_type && block.block_type !== "unavailable") continue;
+    if (block.staff_id) continue;
+    if (block.location_id && block.location_id !== selectedLocationId) continue;
+    const start = new Date(block.start_at);
+    const end = new Date(block.end_at);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) continue;
+    if (end.getTime() - start.getTime() < CLOSED_DAY_MIN_MS) continue;
+    let cursor = startOfDay(start);
+    const endDay = startOfDay(end);
+    while (cursor <= endDay) {
+      keys.add(format(cursor, "yyyy-MM-dd"));
+      cursor = addDays(cursor, 1);
+    }
+  }
+  return keys;
+}
 
 /** Build strip counter map from bookings, time blocks, and closed days. */
 export function buildDateStripInfo(

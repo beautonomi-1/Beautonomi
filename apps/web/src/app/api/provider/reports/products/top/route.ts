@@ -18,6 +18,7 @@ import { MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { addMoney, multiplyMoney } from "@beautonomi/utils";
 import { saleLineKeptAmounts } from "@/lib/payroll/commission-calculator";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /** Orders query shape — ids preserved through location filter */
 type ProductOrderTopRow = LocationLinkedProductOrderRow & {
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
           .gte("scheduled_at", fromDate.toISOString())
           .lte("scheduled_at", toDate.toISOString());
         if (locationId) {
-          bookingsQuery = bookingsQuery.eq("location_id", locationId);
+          bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
         }
         const { data, error } = await bookingsQuery
           .order("scheduled_at", { ascending: true })

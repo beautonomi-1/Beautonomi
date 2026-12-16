@@ -205,6 +205,7 @@ async function resumeSavedWalletMembership(input: {
         kind: "membership_order",
         tenantIdHint: input.tenantId,
         paymentProvider: "wallet",
+        currency: (order as { currency?: string | null }).currency,
       });
       if (!membershipPayment.recorded && !membershipPayment.alreadyRecorded) {
         throw new Error("membership payment was not recorded");
@@ -369,6 +370,7 @@ export async function createMembershipPurchase(input: PurchaseMembershipInput): 
         kind: "membership_order",
         tenantIdHint: input.tenantId,
         paymentProvider: "wallet",
+        currency,
       });
       if (!membershipPayment.recorded && !membershipPayment.alreadyRecorded) {
         throw new Error("membership payment was not recorded");

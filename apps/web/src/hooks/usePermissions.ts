@@ -9,7 +9,7 @@ interface UsePermissionsResult {
   permissions: StaffPermissions | null;
   isLoading: boolean;
   isOwner: boolean;
-  /** Owner, or staff with role manager / is_admin (server: isProviderOwnerOrManager). */
+  /** Owner, titled manager, or staff granted team or finance access (server: isProviderOwnerOrManager). */
   isManager: boolean;
   hasPermission: (permission: keyof StaffPermissions) => boolean;
   hasAnyPermission: (permissions: (keyof StaffPermissions)[]) => boolean;
@@ -18,7 +18,7 @@ interface UsePermissionsResult {
 
 // Cache permissions to survive tab switches and temporary role loss
 const permissionsCache = new Map<string, { permissions: StaffPermissions; isOwner: boolean; isManager?: boolean; timestamp: number }>();
-const CACHE_DURATION = 15 * 60 * 1000; // 15 minutes
+const CACHE_DURATION = 60 * 1000;
 const STORAGE_KEY = 'beautonomi_permissions_cache';
 const pendingPermissionsRequests = new Map<
   string,
@@ -53,6 +53,30 @@ export function usePermissions(): UsePermissionsResult {
   const [isManager, setIsManager] = useState(false);
   const lastUserIdRef = useRef<string | null>(null);
   const lastRoleRef = useRef<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const lastRefreshAtRef = useRef(0);
+
+  useEffect(() => {
+    const refresh = () => {
+      const now = Date.now();
+      if (now - lastRefreshAtRef.current < 2000) return;
+      lastRefreshAtRef.current = now;
+      setRefreshTick((n) => n + 1);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, CACHE_DURATION);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     const loadPermissions = async () => {
@@ -229,7 +253,7 @@ export function usePermissions(): UsePermissionsResult {
     };
 
     loadPermissions();
-  }, [user, role]);
+  }, [user, role, refreshTick]);
 
   const hasPermission = (permission: keyof StaffPermissions): boolean => {
     // If we're the owner, always allow

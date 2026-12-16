@@ -4,6 +4,7 @@ import { requireAdminSection, handleApiError, successResponse  } from "@/lib/sup
 import { ADMIN_SECTION_CONTENT_CATALOG } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
 import { fetchScopedListMerged } from "@/lib/tenant/scoped-overrides";
+import { sanitizeRichPageHtml } from "@/lib/html/rich-page-html";
 
 export async function GET(request: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
         tenant_id: tenantId,
         section_key,
         title,
-        content,
+        content: sanitizeRichPageHtml(content),
         display_order: display_order || 0,
         is_active: is_active !== undefined ? is_active : true,
         ...(image_url !== undefined && { image_url: image_url || null }),

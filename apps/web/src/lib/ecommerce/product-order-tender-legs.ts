@@ -37,10 +37,11 @@ export function buildProductOrderTenderLegs(input: {
   orderNumber: string;
   promotionDiscount?: number | null;
   giftCardAmount?: number | null;
+  currency?: string | null;
 }): ProductOrderTenderLeg[] {
   const legs: ProductOrderTenderLeg[] = [];
-  const promo = roundCurrency(Math.max(0, Number(input.promotionDiscount ?? 0)));
-  const gift = roundCurrency(Math.max(0, Number(input.giftCardAmount ?? 0)));
+  const promo = roundCurrency(Math.max(0, Number(input.promotionDiscount ?? 0)), input.currency ?? undefined);
+  const gift = roundCurrency(Math.max(0, Number(input.giftCardAmount ?? 0)), input.currency ?? undefined);
   if (promo > 0) {
     legs.push({
       transaction_type: "promotion_discount",

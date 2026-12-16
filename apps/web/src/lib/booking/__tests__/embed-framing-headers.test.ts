@@ -65,6 +65,14 @@ describe("booking iframe framing policy", () => {
     expect(proxy).toContain("pathname === '/checkout/cancelled'");
   });
 
+  it("collects CSP violations and can enforce nonce CSP via env", () => {
+    const proxy = readFileSync(join(__dirname, "../../../../src/proxy.ts"), "utf8");
+    const csp = readFileSync(join(__dirname, "../../security/csp-nonce.ts"), "utf8");
+    expect(csp).toContain("report-uri /api/security/csp-report");
+    expect(proxy).toContain("CSP_ENFORCE_NONCE");
+    expect(proxy).toContain("/api/security/csp-report");
+  });
+
   it("redirects legacy /book/continue to /booking pay step", () => {
     const continuePage = readFileSync(
       join(__dirname, "../../../app/book/continue/page.tsx"),

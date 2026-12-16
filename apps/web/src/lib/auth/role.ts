@@ -40,7 +40,7 @@ export function getPortalForUser(params: {
 }): Portal {
   const { role, provider_status } = params;
 
-  if (role === "superadmin" || role?.startsWith("admin_")) return "admin";
+  if (role === "superadmin" || role === "support_agent" || role?.startsWith("admin_")) return "admin";
   if (role === "customer") return "customer";
 
   // §Release-audit 2026-04: DB can store role = "provider_onboarding" directly

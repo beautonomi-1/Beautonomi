@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { notifyPayRunStaff } from "@/lib/notifications/notify-staff-event";
 import { payrollDisabledMessage } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 /**
  * POST /api/provider/pay-runs/[id]/approve
@@ -51,31 +52,67 @@ export async function POST(
       );
     }
 
-    const { error: updateError } = await supabaseAdmin
+    const { data: approved, error: updateError } = await supabaseAdmin
       .from("provider_pay_runs")
       .update({ status: "approved", approved_at: new Date().toISOString() })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .eq("status", "draft")
+      .select("id");
 
     if (updateError) throw updateError;
+    if (!approved?.length) {
+      return handleApiError(
+        new Error("Only draft pay runs can be approved"),
+        "INVALID_STATE",
+        400,
+      );
+    }
 
-    const { from, to } = await import("@/lib/payroll/period-bounds").then((m) =>
-      import("@/lib/payroll/provider-payroll-context").then(async (ctx) => {
-        const tz = await ctx.getProviderPayrollTimezone(supabaseAdmin, providerId);
-        return m.resolvePayPeriodBounds(
-          payRun.pay_period_start as string,
-          payRun.pay_period_end as string,
-          tz,
-        );
-      }),
-    );
+    try {
+      const { from, to } = await import("@/lib/payroll/period-bounds").then((m) =>
+        import("@/lib/payroll/provider-payroll-context").then(async (ctx) => {
+          const tz = await ctx.getProviderPayrollTimezone(supabaseAdmin, providerId);
+          return m.resolvePayPeriodBounds(
+            payRun.pay_period_start as string,
+            payRun.pay_period_end as string,
+            tz,
+          );
+        }),
+      );
 
-    await supabaseAdmin
-      .from("staff_earnings_lines")
-      .update({ pay_run_id: id })
-      .eq("provider_id", providerId)
-      .gte("created_at", from.toISOString())
-      .lte("created_at", to.toISOString())
-      .is("pay_run_id", null);
+      const itemStaff = await fetchAllPaged<{ staff_id: string }>(async (rangeFrom, rangeTo) => {
+        const { data, error } = await supabaseAdmin
+          .from("provider_pay_run_items")
+          .select("id, staff_id")
+          .eq("pay_run_id", id)
+          .order("id", { ascending: true })
+          .range(rangeFrom, rangeTo);
+        return { data, error };
+      });
+      const staffIds = [...new Set(itemStaff.map((row) => row.staff_id).filter(Boolean))];
+
+      for (const slice of chunkIds(staffIds)) {
+        const { error: stampError } = await supabaseAdmin
+          .from("staff_earnings_lines")
+          .update({ pay_run_id: id })
+          .eq("provider_id", providerId)
+          .in("staff_id", slice)
+          .gte("created_at", from.toISOString())
+          .lte("created_at", to.toISOString())
+          .is("pay_run_id", null);
+        if (stampError) throw stampError;
+      }
+    } catch (stampError) {
+      await supabaseAdmin.from("staff_earnings_lines").update({ pay_run_id: null }).eq("provider_id", providerId).eq("pay_run_id", id);
+      await supabaseAdmin
+        .from("provider_pay_runs")
+        .update({ status: "draft", approved_at: null })
+        .eq("id", id)
+        .eq("provider_id", providerId)
+        .eq("status", "approved");
+      throw stampError;
+    }
 
     void notifyPayRunStaff(supabaseAdmin, id, "staff_pay_run_approved", {
       periodStart: payRun.pay_period_start as string,

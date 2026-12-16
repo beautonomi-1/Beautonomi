@@ -80,4 +80,50 @@ describe("staff permissions round-trip (normalize on save)", () => {
     expect(stored.manage_payroll).toBe(true);
     expect(stored.manage_team).toBeUndefined();
   });
+
+  it("stores legacy team-settings keys as the canonical permissions they grant", () => {
+    const stored = staffPermissionsToStoredJson({
+      manage_clients: true,
+      manage_payments: true,
+      manage_services: true,
+      manage_settings: true,
+    });
+    expect(stored.view_clients).toBe(true);
+    expect(stored.edit_clients).toBe(true);
+    expect(stored.process_payments).toBe(true);
+    expect(stored.view_services).toBe(true);
+    expect(stored.edit_services).toBe(true);
+    expect(stored.view_settings).toBe(true);
+    expect(stored.edit_settings).toBe(true);
+    expect(stored.manage_finance).toBe(true);
+    expect(stored.manage_clients).toBeUndefined();
+  });
+
+  it("never stores an empty object, so an all-off save does not restore role defaults", () => {
+    const stored = staffPermissionsToStoredJson({});
+    expect(stored.calendar_scope).toBe("own");
+    expect(Object.keys(stored).length).toBeGreaterThan(0);
+    expect(stored.view_calendar).toBeUndefined();
+  });
+
+  it("defaults manage_payroll on for owner and manager, off for employees", () => {
+    expect(getDefaultStaffPermissionsForDbRole("owner").manage_payroll).toBe(true);
+    expect(getDefaultStaffPermissionsForDbRole("manager").manage_payroll).toBe(true);
+    expect(getDefaultStaffPermissionsForDbRole("employee").manage_payroll).toBe(false);
+  });
+
+  it("migration 10303 defaults include manage_payroll", () => {
+    const sql = fs.readFileSync(
+      path.resolve(process.cwd(), "../../supabase/migrations/10303_staff_default_manage_payroll.sql"),
+      "utf8",
+    );
+    const block = (role: string) => {
+      const start = sql.indexOf(`WHEN '${role}'`);
+      const end = sql.indexOf("WHEN '", start + 8);
+      return sql.slice(start, end > start ? end : sql.indexOf("ELSE", start));
+    };
+    expect(block("owner")).toContain('"manage_payroll": true');
+    expect(block("manager")).toContain('"manage_payroll": true');
+    expect(block("employee")).toContain('"manage_payroll": false');
+  });
 });

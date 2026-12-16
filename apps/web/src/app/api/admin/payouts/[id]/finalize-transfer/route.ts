@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAdminSection } from "@/lib/supabase/api-helpers";
+import { requireAdminSection, handleApiError } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_FINANCE } from "@/lib/admin-sections";
 import { finalizeTransfer } from "@/lib/payments/paystack-complete";
 import { writeAuditLog } from "@/lib/audit/audit";
@@ -150,16 +150,6 @@ export async function POST(
       error: null,
     });
   } catch (error: unknown) {
-    console.error("Error finalizing payout transfer:", error);
-    return NextResponse.json(
-      {
-        data: null,
-        error: {
-          message: error instanceof Error ? error.message : "Failed to finalize transfer",
-          code: "INTERNAL_ERROR",
-        },
-      },
-      { status: 500 }
-    );
+    return handleApiError(error, "Failed to finalize transfer");
   }
 }

@@ -9,6 +9,7 @@ import { resolveBookingPaymentIdForRefund } from "@/lib/bookings/resolve-booking
 import { syncPaymentTransactionRefundState } from "@/lib/finance/sync-payment-transaction-refund";
 import { logger } from "@/lib/utils/logger";
 import { addMoney, roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 /** Payment kinds handled by dedicated dispute reversal helpers — not booking chargebacks. */
 export const PLATFORM_BILLING_PAYMENT_KINDS = new Set([
@@ -76,8 +77,9 @@ export type ProcessBookingChargebackResult = {
   amount?: number;
 };
 
-function round2(n: number): number {
-  return roundCurrency(n);
+function round2(n: number, currency?: string | null): number {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return roundCurrency(n, /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY);
 }
 
 function chargebackRefundProviderId(
@@ -150,10 +152,12 @@ export async function processBookingChargeback(
     .eq("id", bookingId)
     .maybeSingle();
 
+  const bookingCurrency =
+    (booking as { currency?: string | null } | null)?.currency || params.currency || LAST_RESORT_CURRENCY;
   const totalPaid = Number((booking as { total_paid?: number } | null)?.total_paid ?? 0);
   const totalRefunded = Number((booking as { total_refunded?: number } | null)?.total_refunded ?? 0);
-  const remaining = Math.max(0, subtractMoney(totalPaid, totalRefunded));
-  refundAmount = round2(Math.min(refundAmount, remaining > 0 ? remaining : refundAmount));
+  const remaining = Math.max(0, subtractMoney(totalPaid, totalRefunded, bookingCurrency));
+  refundAmount = round2(Math.min(round2(refundAmount, bookingCurrency), remaining > 0 ? remaining : refundAmount), bookingCurrency);
 
   const bookingPaymentId = await resolveBookingPaymentIdForRefund(
     params.supabase,
@@ -200,12 +204,12 @@ export async function processBookingChargeback(
         const st = String((r as { status?: string }).status ?? "").toLowerCase();
         return st === "completed" || st === "pending";
       })
-      .reduce((sum, r) => addMoney(sum, Number((r as { amount?: number }).amount ?? 0)), 0);
+      .reduce((sum, r) => addMoney(sum, Number((r as { amount?: number }).amount ?? 0), bookingCurrency), 0);
 
     await syncPaymentTransactionRefundState({
       supabase: params.supabase,
       bookingId,
-      cumulativeRefundAmount: round2(cumulative),
+      cumulativeRefundAmount: round2(cumulative, bookingCurrency),
       reason,
     });
   } catch (syncErr) {

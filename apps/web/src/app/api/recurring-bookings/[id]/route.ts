@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAuthInApi, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { z } from "zod";
 import { preferredTimeSchema } from "@/lib/recurring/preferred-time-schema";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 
 /**
  * GET /api/recurring-bookings/[id]
@@ -15,7 +16,7 @@ import { preferredTimeSchema } from "@/lib/recurring/preferred-time-schema";
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     const { data: recurring, error: recErr } = await supabase
@@ -85,21 +86,21 @@ export async function PATCH(
 ) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
     const body = await request.json();
 
     const validated = updateRecurringSchema.parse(body);
 
     // Verify ownership
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("recurring_appointments")
       .select("id")
       .eq("id", id)
       .eq("customer_id", user.id)
       .single();
 
-    if (!existing) {
+    if (existingError || !existing) {
       return notFoundResponse("Recurring booking not found");
     }
 
@@ -123,6 +124,7 @@ export async function PATCH(
       .from("recurring_appointments")
       .update(updateData)
       .eq("id", id)
+      .eq("customer_id", user.id)
       .select()
       .single();
 
@@ -157,23 +159,26 @@ export async function DELETE(
 ) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     // Verify ownership
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("recurring_appointments")
-      .select("id")
+      .select("id, provider_id")
       .eq("id", id)
       .eq("customer_id", user.id)
       .single();
 
-    if (!existing) {
+    if (existingError || !existing) {
       return notFoundResponse("Recurring booking not found");
     }
 
     // Soft-cancel: stop cron from picking this row (`is_active` + `end_date` window in process-recurring-bookings).
-    const todayYmd = new Date().toISOString().split("T")[0];
+    const { data: providerRow } = existing.provider_id
+      ? await supabase.from("providers").select("timezone").eq("id", existing.provider_id).maybeSingle()
+      : { data: null };
+    const todayYmd = formatDateYmd(new Date(), resolveTz(providerRow?.timezone));
     const { data: prevRow } = await supabase
       .from("recurring_appointments")
       .select("metadata")
@@ -191,7 +196,8 @@ export async function DELETE(
         metadata: { ...prevMeta, cancelled_by_customer_at: new Date().toISOString() },
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("customer_id", user.id);
 
     if (error) {
       throw error;

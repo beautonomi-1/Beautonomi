@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import {
   formatPromoCalendarDate,
   mapPromotionRowToProviderDto,
@@ -17,9 +19,19 @@ export async function getProviderTimezoneAndTenant(
     .eq("id", providerId)
     .single();
   if (error || !data?.tenant_id) return null;
+  const stored = data.timezone as string | null;
+  let tenant: { default_timezone?: string | null } | null = null;
+  if (!normalizeProviderTimezone(stored)) {
+    const { data: tenantRow } = await supabase
+      .from("tenants")
+      .select("default_timezone")
+      .eq("id", data.tenant_id as string)
+      .maybeSingle();
+    tenant = tenantRow as { default_timezone?: string | null } | null;
+  }
   return {
     tenantId: data.tenant_id as string,
-    timezone: (data.timezone as string | null) ?? "Africa/Johannesburg",
+    timezone: providerMoneyLocaleFromParts({ timezone: stored }, tenant).timezone,
   };
 }
 

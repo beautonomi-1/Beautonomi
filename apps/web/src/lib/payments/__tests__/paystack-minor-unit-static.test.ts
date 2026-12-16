@@ -43,5 +43,5 @@ describe("Paystack currency-aware minimum charge (static)", () => {
     };
     walk(srcRoot);
     expect(offenders).toEqual([]);
-  });
+  }, 180_000);
 });

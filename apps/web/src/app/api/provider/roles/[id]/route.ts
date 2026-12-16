@@ -65,7 +65,7 @@ export async function PATCH(
 
     const { data: existing } = await supabase
       .from("provider_roles")
-      .select("id")
+      .select("id, permissions")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -99,9 +99,31 @@ export async function PATCH(
           { disallowed_permissions: disallowed },
         );
       }
+      let storedPermissions: unknown = existing.permissions;
+      if (typeof storedPermissions === "string") {
+        try {
+          storedPermissions = JSON.parse(storedPermissions);
+        } catch {
+          storedPermissions = {};
+        }
+      }
+      const existingNormalized = normalizeStaffPermissions(
+        storedPermissions && typeof storedPermissions === "object"
+          ? (storedPermissions as Record<string, unknown>)
+          : {},
+      );
+      const existingBooleans: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(existingNormalized)) {
+        if (key !== "calendar_scope" && value === true) existingBooleans[key] = true;
+      }
+      const scope =
+        validationResult.data.calendar_scope ??
+        (existingNormalized.calendar_scope === "all" || existingNormalized.calendar_scope === "own"
+          ? existingNormalized.calendar_scope
+          : undefined);
       updateData.permissions = staffPermissionsToStoredJson(
-        validationResult.data.permissions ?? {},
-        validationResult.data.calendar_scope,
+        validationResult.data.permissions ?? existingBooleans,
+        scope,
       );
     }
     if (validationResult.data.is_active !== undefined) {

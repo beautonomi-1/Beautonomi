@@ -38,9 +38,13 @@ import type { StaffPermissions } from "@/lib/auth/permissions";
 export type MorePermissionGate =
   | "edit_settings"
   | "manage_finance"
+  | "books"
   | "payouts"
   | "reports"
-  | "sales";
+  | "sales"
+  | "marketing"
+  | "catalogue"
+  | "team";
 
 export type MoreMenuItem = {
   icon: LucideIcon;
@@ -81,7 +85,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/settings/ads",
         color: "#d97706",
         bg: "#fffbeb",
-        permission: "edit_settings",
+        permission: "marketing",
       },
       {
         icon: CreditCard,
@@ -90,6 +94,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/settings/services/memberships",
         color: "#7c3aed",
         bg: "#ede9fe",
+        permission: "catalogue",
       },
       {
         icon: Tag,
@@ -98,6 +103,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/promotions",
         color: "#ea580c",
         bg: "#fff7ed",
+        permission: "marketing",
       },
     ],
   },
@@ -135,6 +141,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/resources-forms",
         color: "#0d9488",
         bg: "#ccfbf1",
+        permission: "edit_settings",
       },
       {
         icon: MessageSquare,
@@ -178,6 +185,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/team",
         color: "#14b8a6",
         bg: "#ccfbf1",
+        permission: "team",
       },
       {
         icon: Wallet,
@@ -186,7 +194,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/finance",
         color: "#22c55e",
         bg: "#f0fdf4",
-        permission: "payouts",
+        permission: "books",
       },
       {
         icon: Receipt,
@@ -288,6 +296,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/locations",
         color: "#059669",
         bg: "#ecfdf5",
+        permission: "edit_settings",
       },
       {
         icon: Car,
@@ -296,6 +305,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/settings/sales/travel-fees",
         color: "#f59e0b",
         bg: "#fef3c7",
+        permission: "edit_settings",
       },
       {
         icon: XCircle,
@@ -304,6 +314,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
         href: "/provider/settings/cancellation-policies",
         color: "#ef4444",
         bg: "#fee2e2",
+        permission: "edit_settings",
       },
       {
         icon: Ribbon,
@@ -344,7 +355,7 @@ export const MORE_MENU_SECTIONS: MoreMenuSection[] = [
 /** Mirrors mobile `QUICK_ACTIONS` quick grid above the fold. */
 export const MORE_QUICK_ACTIONS: MoreQuickAction[] = [
   { icon: BookOpen, labelKey: `${MORE_TAB}.qaBookings`, href: "/provider/bookings", color: "#6366f1" },
-  { icon: Flashlight, labelKey: `${MORE_TAB}.qaExpressBooking`, href: "/provider/express-booking", color: "#f59e0b" },
+  { icon: Flashlight, labelKey: `${MORE_TAB}.qaExpressBooking`, href: "/provider/express-booking", color: "#f59e0b", permission: "edit_settings" },
   { icon: Monitor, labelKey: `${MORE_TAB}.qaFrontDesk`, href: "/provider/front-desk", color: "#d97706" },
   { icon: MessageSquare, labelKey: `${MORE_TAB}.qaCustomRequests`, href: "/provider/custom-requests", color: "#f97316" },
   { icon: Layers, labelKey: `${MORE_TAB}.qaCatalogue`, href: "/provider/catalogue", color: "#ec4899" },
@@ -353,13 +364,14 @@ export const MORE_QUICK_ACTIONS: MoreQuickAction[] = [
     labelKey: `${MORE_TAB}.qaBuyAds`,
     href: "/provider/settings/ads",
     color: "#f59e0b",
-    permission: "edit_settings",
+    permission: "marketing",
   },
   {
     icon: CreditCard,
     labelKey: `${MORE_TAB}.qaMemberships`,
     href: "/provider/settings/services/memberships",
     color: "#7c3aed",
+    permission: "catalogue",
   },
   {
     icon: Smartphone,
@@ -469,12 +481,24 @@ export function passesMorePermissionGate(
       return (
         permissions?.manage_finance === true || permissions?.edit_settings === true
       );
+    case "books":
+      return (
+        permissions?.manage_finance === true ||
+        permissions?.view_reports === true ||
+        permissions?.edit_settings === true
+      );
     case "payouts":
       return canRequestPayouts || permissions?.edit_settings === true;
     case "reports":
       return permissions?.view_reports === true;
     case "sales":
       return canViewSales;
+    case "marketing":
+      return permissions?.manage_marketing === true;
+    case "catalogue":
+      return permissions?.edit_services === true;
+    case "team":
+      return permissions?.view_team === true || permissions?.manage_team === true;
     default:
       return true;
   }

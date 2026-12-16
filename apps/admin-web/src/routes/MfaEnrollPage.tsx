@@ -33,11 +33,12 @@ function safeAdminNextParam(raw: string | null): string {
 function QrCodePreview({ value }: { value: string }) {
   if (!value) return null;
   if (value.trim().startsWith("<svg")) {
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(value.trim())}`;
     return (
-      <div
-        className="mx-auto flex h-52 w-52 items-center justify-center overflow-hidden rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-200 [&_svg]:h-full [&_svg]:w-full"
-        dangerouslySetInnerHTML={{ __html: value }}
-        aria-label="Authenticator setup QR code"
+      <img
+        src={src}
+        alt="Authenticator setup QR code"
+        className="mx-auto h-52 w-52 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-200 object-contain"
       />
     );
   }

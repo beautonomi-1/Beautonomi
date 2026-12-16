@@ -15,6 +15,8 @@ import { SUPPORT_ASSISTANT_AGENT_KEY } from "./availability";
 import { tryAutoLinkSupportContextForAssistant } from "./context-link";
 import { resolveReplyLocale, resolveUserPreferredLanguage } from "@/lib/agents/locale";
 import { shouldEscalateAssistantForMessageLocale } from "./locale-escalation";
+import { clarifyingQuestionForMissingSupportContext } from "./missing-linkable-context";
+import { recordAgentRuntimeOutcome } from "@/lib/agents/actions/agent-eval-outcomes";
 
 const ENV = process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "production";
 const ENVIRONMENT = ENV === "production" ? "production" : ENV === "staging" ? "staging" : "development";
@@ -108,6 +110,13 @@ export async function createSupportAssistantTextStream(params: {
     category: ticket.category as string | null,
   });
 
+  const missingContext = clarifyingQuestionForMissingSupportContext({
+    category: ticket.category as string | null,
+    supportContextId: ticket.support_context_id as string | null,
+    recentRecordCount: recentRecords.length,
+    userText: params.userText,
+  });
+
   const runId = randomUUID();
   await params.admin.from("agent_runs").insert({
     id: runId,
@@ -121,6 +130,51 @@ export async function createSupportAssistantTextStream(params: {
     shadow_mode: false,
     correlation_id: params.ticketId,
   });
+
+  if (missingContext) {
+    const now = new Date().toISOString();
+    const { data: assistantRow, error: insertErr } = await params.admin
+      .from("support_ticket_messages")
+      .insert({
+        ticket_id: params.ticketId,
+        user_id: null,
+        message: missingContext,
+        is_internal: false,
+        author_kind: "assistant",
+      })
+      .select()
+      .single();
+    if (!insertErr && assistantRow) {
+      await params.admin
+        .from("support_tickets")
+        .update({
+          last_message_at: assistantRow.created_at ?? now,
+          last_message_from: "assistant",
+          updated_at: now,
+        })
+        .eq("id", params.ticketId);
+    }
+    await params.admin
+      .from("agent_runs")
+      .update({
+        status: insertErr ? "retryable_failure" : "completed",
+        ended_at: now,
+        error_class: insertErr ? "insert_failed" : null,
+      })
+      .eq("id", runId);
+    await recordAgentRuntimeOutcome({
+      agentKey: "support-assistant",
+      agentVersion: def?.active_version ?? "1",
+      metric: "run_terminal_status",
+      value: insertErr ? 0 : 1,
+      passed: !insertErr,
+      promptVersion: "support-assistant",
+    });
+    if (insertErr || !assistantRow) throw new Error("INSERT_FAILED");
+    const err = new Error("CLARIFY_CONTEXT");
+    (err as Error & { assistantMessage?: unknown }).assistantMessage = assistantRow;
+    throw err;
+  }
 
   const system = `You are Beautonomi's support assistant. Reply in plain text only (no JSON). Be concise. Never promise refunds or account deletion. Use verified facts and public help articles only.${
     replyLocale !== "en" ? ` Write in ${replyLocale}.` : ""
@@ -172,7 +226,22 @@ export async function createSupportAssistantTextStream(params: {
           })
           .eq("id", params.ticketId);
       }
-      await params.admin.from("agent_runs").update({ status: "succeeded" }).eq("id", runId);
+      await params.admin
+        .from("agent_runs")
+        .update({
+          status: insertErr ? "retryable_failure" : "completed",
+          ended_at: new Date().toISOString(),
+          error_class: insertErr ? "insert_failed" : null,
+        })
+        .eq("id", runId);
+      await recordAgentRuntimeOutcome({
+        agentKey: "support-assistant",
+        agentVersion: def?.active_version ?? "1",
+        metric: "run_terminal_status",
+        value: insertErr ? 0 : 1,
+        passed: !insertErr,
+        promptVersion: "support-assistant",
+      });
       const costUsd = await estimateCostUsd(finish.model, finish.tokensIn, finish.tokensOut);
       await logAiUsage({
         actor_user_id: null,
@@ -204,7 +273,10 @@ export async function createSupportAssistantTextStream(params: {
     },
   });
   } catch (err) {
-    await params.admin.from("agent_runs").update({ status: "retryable_failure" }).eq("id", runId);
+    await params.admin
+      .from("agent_runs")
+      .update({ status: "retryable_failure", ended_at: new Date().toISOString(), error_class: "llm_error" })
+      .eq("id", runId);
     throw err;
   }
 

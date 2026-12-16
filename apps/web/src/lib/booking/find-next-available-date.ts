@@ -10,6 +10,18 @@ export type AvailabilitySlot = {
   is_available?: boolean;
 };
 
+/** Query fragment so a group search asks for one seat per person. */
+export function participantServicesQuery(
+  participants?: Array<{ serviceIds?: string[] | null }> | null,
+): string {
+  if (!participants?.length) return "";
+  const encoded = participants
+    .map((participant) => [...new Set((participant.serviceIds ?? []).filter(Boolean))].join("|"))
+    .filter(Boolean)
+    .join(",");
+  return encoded ? `&participant_services=${encodeURIComponent(encoded)}` : "";
+}
+
 export type FindNextAvailableParams = {
   providerSlug: string;
   providerTimezone: string | null;

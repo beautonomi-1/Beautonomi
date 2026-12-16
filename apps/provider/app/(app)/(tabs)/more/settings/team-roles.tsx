@@ -22,6 +22,11 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { twStyle } from "@/lib/twStyle";
+import {
+  booleansFromStoredPermissions,
+  setStaffPermissionGroup,
+  toggleStaffPermission,
+} from "@/lib/staff-permission-editor";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 
 interface Role {
@@ -58,7 +63,6 @@ const PERMISSION_GROUPS = [
   {
     titleKey: "groupBusiness",
     permissions: [
-      { key: "view_reports", labelKey: "permViewReports", icon: "bar-chart-outline" },
       { key: "view_team", labelKey: "permViewTeam", icon: "people-outline" },
       { key: "manage_team", labelKey: "permManageTeam", icon: "people-circle-outline" },
       { key: "view_settings", labelKey: "permViewSettings", icon: "options-outline" },
@@ -66,20 +70,36 @@ const PERMISSION_GROUPS = [
     ],
   },
   {
-    titleKey: "groupSalesProducts",
+    titleKey: "groupTill",
     permissions: [
       { key: "view_sales", labelKey: "permViewSales", icon: "receipt-outline" },
       { key: "create_sales", labelKey: "permCreateSales", icon: "add-circle-outline" },
       { key: "process_payments", labelKey: "permProcessPayments", icon: "card-outline" },
       { key: "issue_refunds", labelKey: "permIssueRefunds", icon: "cash-outline" },
+    ],
+  },
+  {
+    titleKey: "groupBooks",
+    permissions: [
+      { key: "view_reports", labelKey: "permViewReports", icon: "bar-chart-outline" },
       { key: "manage_finance", labelKey: "permManageFinance", icon: "wallet-outline" },
       { key: "manage_payroll", labelKey: "permManagePayroll", icon: "cash-outline" },
       { key: "view_own_earnings", labelKey: "permViewOwnEarnings", icon: "trending-up-outline" },
-      { key: "manage_marketing", labelKey: "permManageMarketing", icon: "megaphone-outline" },
+    ],
+  },
+  {
+    titleKey: "groupCatalogue",
+    permissions: [
       { key: "view_services", labelKey: "permViewServices", icon: "list-outline" },
       { key: "edit_services", labelKey: "permEditServices", icon: "construct-outline" },
       { key: "view_products", labelKey: "permViewProducts", icon: "cube-outline" },
       { key: "edit_products", labelKey: "permEditProducts", icon: "cube-outline" },
+    ],
+  },
+  {
+    titleKey: "groupMarketing",
+    permissions: [
+      { key: "manage_marketing", labelKey: "permManageMarketing", icon: "megaphone-outline" },
     ],
   },
   {
@@ -102,36 +122,6 @@ const PERMISSION_GROUPS = [
 ];
 
 const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.permissions);
-const LEGACY_PERMISSION_ALIASES: Record<string, string[]> = {
-  view_calendar: ["view_bookings", "manage_bookings"],
-  edit_appointments: ["manage_bookings"],
-  cancel_appointments: ["manage_bookings"],
-  view_products: ["manage_products"],
-  edit_products: ["manage_products"],
-  view_sales: ["process_sales", "view_finances"],
-  create_sales: ["process_sales"],
-  process_payments: ["process_sales", "view_finances"],
-  view_team: ["manage_staff"],
-  manage_team: ["manage_staff"],
-  view_reports: ["view_finances"],
-};
-
-function normalizeRolePermissions(
-  permissions: Record<string, boolean | string> | null | undefined,
-): Record<string, boolean> {
-  const source = permissions ?? {};
-  const normalized: Record<string, boolean> = {};
-  for (const perm of ALL_PERMISSIONS) {
-    if (source[perm.key] === true) {
-      normalized[perm.key] = true;
-      continue;
-    }
-    if (LEGACY_PERMISSION_ALIASES[perm.key]?.some((legacyKey) => source[legacyKey] === true)) {
-      normalized[perm.key] = true;
-    }
-  }
-  return normalized;
-}
 
 export default function TeamRolesScreen() {
   const { t } = useTranslation();
@@ -191,7 +181,7 @@ export default function TeamRolesScreen() {
   const avgPermissions = useMemo(() => {
     if (!roles?.length) return 0;
     const sum = roles.reduce(
-      (acc, r) => acc + Object.values(r.permissions).filter(Boolean).length,
+      (acc, r) => acc + Object.values(r.permissions).filter((value) => value === true).length,
       0
     );
     return Math.round(sum / roles.length);
@@ -210,7 +200,7 @@ export default function TeamRolesScreen() {
     setForm({
       name: role.name,
       description: role.description ?? "",
-      permissions: normalizeRolePermissions(role.permissions),
+      permissions: booleansFromStoredPermissions(role.permissions),
       calendar_scope: role.permissions?.calendar_scope === "all" ? "all" : "own",
     });
     setShowForm(true);
@@ -222,7 +212,7 @@ export default function TeamRolesScreen() {
     setForm({
       name: tr("copyName", { name: role.name }),
       description: role.description ?? "",
-      permissions: normalizeRolePermissions(role.permissions),
+      permissions: booleansFromStoredPermissions(role.permissions),
       calendar_scope: role.permissions?.calendar_scope === "all" ? "all" : "own",
     });
     setShowForm(true);
@@ -230,22 +220,20 @@ export default function TeamRolesScreen() {
 
   function togglePermission(key: string) {
     if (!canManageTeam) return;
+    if (key === "manage_finance" && form.permissions.edit_settings) return;
     setForm((p) => ({
       ...p,
-      permissions: { ...p.permissions, [key]: !p.permissions[key] },
+      permissions: toggleStaffPermission(p.permissions, key),
     }));
   }
 
   function toggleGroupAll(keys: string[]) {
     if (!canManageTeam) return;
     const allEnabled = keys.every((k) => form.permissions[k]);
-    setForm((p) => {
-      const next = { ...p.permissions };
-      keys.forEach((k) => {
-        next[k] = !allEnabled;
-      });
-      return { ...p, permissions: next };
-    });
+    setForm((p) => ({
+      ...p,
+      permissions: setStaffPermissionGroup(p.permissions, keys, !allEnabled),
+    }));
   }
 
   function selectAllPermissions() {
@@ -276,7 +264,7 @@ export default function TeamRolesScreen() {
     const payload = {
       name: form.name.trim(),
       description: form.description.trim() || null,
-      permissions: normalizeRolePermissions(form.permissions),
+      permissions: booleansFromStoredPermissions(form.permissions),
       calendar_scope: form.calendar_scope,
     };
     const wasEditing = Boolean(editing);
@@ -433,7 +421,7 @@ export default function TeamRolesScreen() {
           contentContainerStyle={{ paddingBottom: 120 }}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           renderItem={({ item: role }: { item: Role }) => {
-            const permCount = enabledCount(normalizeRolePermissions(role.permissions));
+            const permCount = enabledCount(booleansFromStoredPermissions(role.permissions));
             return (
               <TouchableOpacity
                 style={twStyle("rounded-xl border border-gray-100 bg-white p-4")}
@@ -647,12 +635,21 @@ export default function TeamRolesScreen() {
                             : "#9ca3af"
                         }
                       />
-                      <Text style={twStyle("text-sm text-gray-700")}>
-                        {tr(perm.labelKey)}
-                      </Text>
+                      <View style={twStyle("flex-1 me-2")}>
+                        <Text style={twStyle("text-sm text-gray-700")}>
+                          {tr(perm.labelKey)}
+                        </Text>
+                        {perm.key === "manage_finance" && form.permissions.edit_settings ? (
+                          <Text style={twStyle("text-xs text-gray-500")}>{tr("financeLockedHint")}</Text>
+                        ) : null}
+                      </View>
                     </View>
                     <Switch
                       value={!!form.permissions[perm.key]}
+                      disabled={
+                        !canManageTeam ||
+                        (perm.key === "manage_finance" && !!form.permissions.edit_settings)
+                      }
                       onValueChange={() => togglePermission(perm.key)}
                       trackColor={{ false: "#d1d5db", true: "#818cf8" }}
                       thumbColor={

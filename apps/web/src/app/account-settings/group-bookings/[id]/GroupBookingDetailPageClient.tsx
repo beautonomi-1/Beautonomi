@@ -170,7 +170,7 @@ export default function GroupBookingDetailPageClient() {
     }
   };
 
-  const handleReschedule = async () => {
+  const handleReschedule = async (acceptTravelFeeChange = false) => {
     if (!groupId || !rescheduleDate || !rescheduleTime) return;
     const parsed = Date.parse(`${rescheduleDate}T${rescheduleTime}:00`);
     if (!Number.isFinite(parsed)) {
@@ -181,11 +181,24 @@ export default function GroupBookingDetailPageClient() {
     try {
       await fetcher.post(`/api/me/group-bookings/${encodeURIComponent(groupId)}/reschedule`, {
         new_datetime: new Date(parsed).toISOString(),
+        ...(acceptTravelFeeChange ? { accept_travel_fee_change: true } : {}),
       });
       toast.success(t("booking.rescheduled") as string);
       setRescheduleOpen(false);
       await load();
     } catch (err) {
+      if (
+        !acceptTravelFeeChange &&
+        err instanceof FetchError &&
+        err.code === "TRAVEL_FEE_CHANGED"
+      ) {
+        if (window.confirm(err.message)) {
+          setRescheduling(false);
+          await handleReschedule(true);
+          return;
+        }
+        return;
+      }
       toast.error(err instanceof FetchError ? err.message : gbd("couldNotReschedule"));
     } finally {
       setRescheduling(false);

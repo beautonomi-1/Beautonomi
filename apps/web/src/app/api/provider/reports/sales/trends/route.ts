@@ -20,6 +20,7 @@ import {
 import { getProviderRevenue } from "@/lib/reports/revenue-helpers";
 import { LEDGER_FULL_PROVIDER_NET_TYPES } from "@/lib/reports/constants";
 import { getProviderReportContext, reportDateKey } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 function trendBucketKey(ymd: string, granularity: string, tz: string): string {
   const anchor = new Date(`${ymd}T12:00:00.000Z`);
@@ -114,7 +115,7 @@ export async function GET(request: NextRequest) {
       .order("scheduled_at", { ascending: true });
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;

@@ -9,6 +9,7 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 export const maxDuration = 30;
 
@@ -40,7 +41,9 @@ export async function GET(request: NextRequest) {
     const durationMinutes = Math.max(15, Math.min(480, parseInt(sp.get("duration_minutes") || "60", 10)));
     const staffIdsParam = sp.get("staff_ids");
     const locationIdRaw = sp.get("location_id")?.trim();
-    const locationId = locationIdRaw && locationIdRaw.length > 0 ? locationIdRaw : null;
+    const mode = (sp.get("mode") || "salon").toLowerCase() === "mobile" ? "mobile" : "salon";
+    const locationId =
+      mode === "mobile" ? null : locationIdRaw && locationIdRaw.length > 0 ? locationIdRaw : null;
     const excludeBookingId = sp.get("exclude_booking_id")?.trim() || undefined;
     const excludeHoldId = sp.get("exclude_hold_id")?.trim() || undefined;
     const excludeGroupBookingId = sp.get("exclude_group_booking_id")?.trim() || undefined;
@@ -49,8 +52,32 @@ export async function GET(request: NextRequest) {
       return errorResponse("date is required (YYYY-MM-DD)", "VALIDATION_ERROR", 400);
     }
 
-    const mode = (sp.get("mode") || "salon").toLowerCase() === "mobile" ? "mobile" : "salon";
     const travelBufferRaw = sp.get("travel_buffer");
+    let resolvedTravelBuffer = travelBufferRaw;
+    if (mode === "mobile") {
+      const lat = Number(sp.get("latitude"));
+      const lng = Number(sp.get("longitude"));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(supabaseAdmin, providerId, {
+          latitude: lat,
+          longitude: lng,
+          line1: sp.get("address_line1") ?? undefined,
+          city: sp.get("city") ?? undefined,
+          country: sp.get("country") ?? undefined,
+          postal_code: sp.get("postal_code") ?? undefined,
+        });
+        if (!quote.withinServiceArea) {
+          return successResponse({
+            date: dateStr,
+            slots: [] as string[],
+            slot_grid: [] as Array<{ time: string; available: boolean; reason?: string }>,
+            provider_timezone: null as string | null,
+            travel_quote_code: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
+          });
+        }
+        if (quote.bufferMinutes != null) resolvedTravelBuffer = String(quote.bufferMinutes);
+      }
+    }
 
     const minNoticeMinutes = parseInt(sp.get("min_notice_minutes") || sp.get("minNoticeMinutes") || "0", 10);
     const maxAdvanceDays = parseInt(sp.get("max_advance_days") || sp.get("maxAdvanceDays") || "365", 10);
@@ -76,7 +103,7 @@ export async function GET(request: NextRequest) {
       excludeHoldId,
       excludeGroupBookingId,
       mode,
-      travelBufferRaw,
+      travelBufferRaw: resolvedTravelBuffer,
       minNoticeMinutes,
       maxAdvanceDays,
       resourceOfferingIds,

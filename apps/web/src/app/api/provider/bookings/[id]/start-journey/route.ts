@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
 import { notifyProviderEnRoute } from "@/lib/notifications/notification-service";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /** PostgREST reports an unknown column as PGRST204 ("… in the schema cache"). */
 function isUnknownColumnError(error: unknown): boolean {
@@ -59,6 +60,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get booking details
     const { data: booking, error: bookingError } = await supabase

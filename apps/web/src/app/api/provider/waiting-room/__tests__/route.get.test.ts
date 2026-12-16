@@ -2,6 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockNextRequest, MOCK_USERS } from "@/__tests__/helpers/mock-supabase";
 import { GET } from "../route";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    getCalendarScopeForUser: vi.fn(async () => ({ scope: "all", staffId: null, isOwner: true })),
+  };
+});
+
 vi.mock("@/lib/auth/requirePermission", () => ({
   requirePermission: vi.fn(),
 }));
@@ -49,8 +57,14 @@ describe("GET /api/provider/waiting-room", () => {
     vi.clearAllMocks();
     const { requirePermission } = await import("@/lib/auth/requirePermission");
     const { getProviderIdForUser } = await import("@/lib/supabase/api-helpers");
+    const { getCalendarScopeForUser } = await import("@/lib/auth/calendar-scope");
     vi.mocked(requirePermission).mockResolvedValue({ authorized: true, user: owner } as any);
     vi.mocked(getProviderIdForUser).mockResolvedValue("provider-1");
+    vi.mocked(getCalendarScopeForUser).mockResolvedValue({
+      scope: "all",
+      staffId: null,
+      isOwner: true,
+    });
   });
 
   it("returns checked-in bookings mapped to waiting-room entries and staff names", async () => {
@@ -114,6 +128,51 @@ describe("GET /api/provider/waiting-room", () => {
     expect(bookingChain.eq).toHaveBeenCalledWith("provider_id", "provider-1");
     expect(bookingChain.eq).toHaveBeenCalledWith("location_id", "loc-1");
     expect(bookingChain.in).toHaveBeenCalledWith("status", ["waiting", "checked_in", "confirmed"]);
+  });
+
+  it("hides another staff member's waiting-room entry when calendar scope is own", async () => {
+    const { getCalendarScopeForUser } = await import("@/lib/auth/calendar-scope");
+    vi.mocked(getCalendarScopeForUser).mockResolvedValue({
+      scope: "own",
+      staffId: "staff-1",
+      isOwner: false,
+    });
+    const bookingChain = createAwaitableChain({
+      data: [
+        {
+          id: "mine",
+          scheduled_at: "2026-05-01T09:00:00.000Z",
+          checked_in_time: "2026-05-01T08:55:00.000Z",
+          status: "checked_in",
+          notes: null,
+          special_requests: null,
+          is_group_booking: false,
+          group_booking_id: null,
+          customers: { full_name: "Mine", email: null, phone: null },
+          booking_services: [{ staff_id: "staff-1", offering: { title: "Cut" }, staff: { name: "Me" } }],
+        },
+        {
+          id: "theirs",
+          scheduled_at: "2026-05-01T10:00:00.000Z",
+          checked_in_time: "2026-05-01T09:55:00.000Z",
+          status: "checked_in",
+          notes: null,
+          special_requests: null,
+          is_group_booking: false,
+          group_booking_id: null,
+          customers: { full_name: "Theirs", email: null, phone: null },
+          booking_services: [{ staff_id: "staff-2", offering: { title: "Color" }, staff: { name: "Other" } }],
+        },
+      ],
+      error: null,
+    });
+    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+    vi.mocked(getSupabaseAdmin).mockReturnValue({ from: vi.fn(() => bookingChain) } as any);
+
+    const response = await GET(createMockNextRequest() as any);
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.map((row: { id: string }) => row.id)).toEqual(["mine"]);
   });
 
   it("maps in-progress status filter to active service entries", async () => {

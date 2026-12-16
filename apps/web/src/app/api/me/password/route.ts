@@ -4,6 +4,7 @@ import { requireRoleInApi, handleApiError, successResponse } from "@/lib/supabas
 import { resolvePublicAuthPolicyForTenant } from "@/lib/config/resolve-public-auth-policy";
 import { passwordMeetsPolicyRequirements } from "@/lib/config/auth-policy-public";
 import { getUserAuthSecurityState } from "@/lib/auth/user-auth-security-state";
+import { messageFromSupabasePasswordError } from "@/lib/auth/supabase-password-errors";
 
 type PasswordRequestBody = {
   mode?: "change" | "set";
@@ -13,6 +14,10 @@ type PasswordRequestBody = {
 };
 
 function passwordUpdateErrorResponse(message: string) {
+  const mapped = messageFromSupabasePasswordError(message);
+  if (mapped !== message) {
+    return NextResponse.json({ error: mapped }, { status: 400 });
+  }
   const lower = message.toLowerCase();
   const isCurrentPasswordError =
     lower.includes("current") ||

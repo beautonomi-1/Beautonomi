@@ -1,7 +1,7 @@
 import { addMoney } from "@beautonomi/utils";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAdminSection, getPaginationParams  } from "@/lib/supabase/api-helpers";
+import { requireAdminSection, getPaginationParams, handleApiError } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_FINANCE } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/lib/admin/negative-provider-payout-balances";
 import { getActiveProviderPayoutHoldsForProviders } from "@/lib/fraud/provider-payout-hold";
 import { fetchAllPages, type PageableQuery } from "@/lib/admin/finance-ledger-tenant";
+import { escapeOrSearchTerm, parsePayoutTransferStatus } from "@/lib/supabase/postgrest-safe";
 
 type PayoutRow = {
   id?: string;
@@ -155,12 +156,12 @@ export async function GET(request: NextRequest) {
 
     const status = searchParams.get("status"); // pending, processing, completed, failed
     const providerId = searchParams.get("provider_id");
-    const q = searchParams.get("q")?.trim() || "";
+    const q = escapeOrSearchTerm(searchParams.get("q"));
     const startDate = searchParams.get("start_date")?.slice(0, 10) || "";
     const endDate = searchParams.get("end_date")?.slice(0, 10) || "";
     const minAmountRaw = searchParams.get("min_amount");
     const maxAmountRaw = searchParams.get("max_amount");
-    const transferStatus = searchParams.get("transfer_status")?.trim() || "";
+    const transferStatus = parsePayoutTransferStatus(searchParams.get("transfer_status")) ?? "";
     const exportFormat = searchParams.get("export")?.trim().toLowerCase() || "";
     const requestedLimit = exportFormat === "csv" ? Math.min(5000, Math.max(limit, 5000)) : limit;
 
@@ -387,17 +388,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Unexpected error in /api/admin/payouts:", error);
-    return NextResponse.json(
-      {
-        data: null,
-        error: {
-          message: error instanceof Error ? error.message : "Failed to fetch payouts",
-          code: "INTERNAL_ERROR",
-        },
-      },
-      { status: 500 }
-    );
+    return handleApiError(error, "Failed to fetch payouts");
   }
 }
 

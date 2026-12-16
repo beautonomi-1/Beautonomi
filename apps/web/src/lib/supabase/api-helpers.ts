@@ -18,6 +18,7 @@ import type { UserRole } from '@/types/beautonomi';
 import {
   ALL_ADMIN_ROLES,
   ADMIN_SECTION_ROLES,
+  ADMIN_SECTION_SECURITY_COMPLIANCE,
   ALL_SECTIONS,
   canAccessSection,
   type AdminSection,
@@ -353,51 +354,19 @@ async function assertAdminUserActive(userId: string): Promise<void> {
   }
 }
 
-/** Reads `platform_settings.settings.security` once per call (two_factor + admin_session_max_age). */
+/** Reads canonical platform security policy (private table with fallback). */
 async function getAdminSecurityPolicy(): Promise<AdminSecurityPolicy> {
-  const supabase = getSupabaseAdmin();
-  const { data: row } = await supabase
-    .from("platform_settings")
-    .select("settings")
-    .eq("is_active", true)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const settings = (row as { settings?: Record<string, unknown> } | null)?.settings ?? {};
-  const security = (settings.security as Record<string, unknown> | undefined) ?? {};
-  const twoFactor =
-    (security.two_factor as
-      | {
-          enabled?: unknown;
-          required_for_admins?: unknown;
-          required_roles?: unknown;
-          enforce_all_from?: unknown;
-        }
-      | undefined) ?? {};
-
-  const requiredRoles = Array.isArray(twoFactor.required_roles)
-    ? (twoFactor.required_roles as unknown[]).filter((r): r is string => typeof r === "string")
-    : [...DEFAULT_MFA_REQUIRED_ADMIN_ROLES];
-
-  const enforceAllFrom =
-    typeof twoFactor.enforce_all_from === "string" ? twoFactor.enforce_all_from : null;
-
-  const rawMaxAge = security.admin_session_max_age;
-  const maxAge =
-    typeof rawMaxAge === "number" && Number.isFinite(rawMaxAge) && rawMaxAge >= 0
-      ? Math.floor(rawMaxAge)
-      : DEFAULT_ADMIN_SESSION_MAX_AGE_MINUTES;
-
+  const { loadPlatformSecuritySettings } = await import("@/lib/security/platform-security-settings");
+  const { settings } = await loadPlatformSecuritySettings();
+  const twoFactor = settings.two_factor;
   return {
     two_factor: {
-      enabled: twoFactor.enabled === true,
-      // Default flipped to true (Part L): when 2FA is enabled, superadmin + admin_finance must use it.
-      required_for_admins: twoFactor.required_for_admins !== false,
-      required_roles: requiredRoles,
-      enforce_all_from: enforceAllFrom,
+      enabled: twoFactor.enabled,
+      required_for_admins: twoFactor.required_for_admins,
+      required_roles: twoFactor.required_roles,
+      enforce_all_from: twoFactor.enforce_all_from,
     },
-    admin_session_max_age_minutes: maxAge,
+    admin_session_max_age_minutes: settings.admin_session_max_age,
   };
 }
 
@@ -596,7 +565,11 @@ export async function requireAdminMfaIfRequired(
   if (!request || !isAdminApiRequest(request)) return;
   if (userRole && !(ALL_ADMIN_ROLES as readonly string[]).includes(String(userRole))) return;
 
-  const policy = policyOverride ?? (await getAdminTwoFactorPolicy());
+  const policy =
+    policyOverride ??
+    (process.env.ADMIN_MFA_ALWAYS === "true"
+      ? { enabled: true, required_for_admins: true, required_roles: [] as string[], enforce_all_from: null }
+      : await getAdminTwoFactorPolicy());
   const roleInScope = (() => {
     if (!userRole) return true;
     if (policy.required_roles.length > 0) {
@@ -739,9 +712,14 @@ async function requireRoleInApiImpl(
           }
           resolvedUserData = upserted;
           // Also ensure the wallet exists for this newly-created row.
+          const { signupWalletCurrencyFromRequest } = await import("@/lib/auth/signup-wallet-currency");
+          const walletCurrency = await signupWalletCurrencyFromRequest(request);
           await admin
             .from("user_wallets")
-            .upsert({ user_id: authUser.id, currency: "ZAR" }, { onConflict: "user_id", ignoreDuplicates: true });
+            .upsert(
+              { user_id: authUser.id, currency: walletCurrency },
+              { onConflict: "user_id", ignoreDuplicates: true },
+            );
         }
 
         let userRole = resolvedUserData!.role as UsersRoleFromDb;
@@ -801,6 +779,8 @@ async function requireRoleInApiImpl(
         if (rolesIncludeAdmin(roles)) {
           await assertAdminUserActive(resolvedUserData!.id);
         }
+        const { alignFreshSignupWallet } = await import("@/lib/auth/signup-wallet-currency");
+        await alignFreshSignupWallet(request, authUser);
         return { user: { id: resolvedUserData!.id, role: userRole, email: authUser.email, user_metadata: authUser.user_metadata, full_name: resolvedUserData!.full_name } };
       } catch (err) {
         throw err;
@@ -859,6 +839,8 @@ async function requireRoleInApiImpl(
     }
     
     // Return user object (session not needed, using getUser() for security)
+    const { alignFreshSignupWallet } = await import("@/lib/auth/signup-wallet-currency");
+    await alignFreshSignupWallet(request, user);
     return { user: effectiveUser };
   } catch (error) {
     // Re-throw network errors and other specific errors with their original message
@@ -1291,7 +1273,8 @@ export { normalizePhoneToE164 } from "@beautonomi/phone";
 const GRC_FORCED_MFA = { enabled: true, required_for_admins: true, required_roles: [] as string[] };
 
 /**
- * Platform-wide GRC API guard: admin shell role, forced MFA (AAL2), feature flag, permission RPC.
+ * Platform-wide GRC API guard: admin shell role, forced MFA (AAL2), feature flag,
+ * Security & Compliance section matrix, then the GRC permission RPC.
  * Does not require tenant membership (unlike requireAdminSection).
  */
 export async function requireGrcPermission(
@@ -1316,6 +1299,21 @@ export async function requireGrcPermission(
     .maybeSingle();
   if (!(flagRow as { enabled?: boolean } | null)?.enabled) {
     throw new GrcHttpError("Security & Compliance hub is not enabled", 403, "GRC_DISABLED");
+  }
+
+  const effectiveSections = await getEffectiveAdminSectionRoles(request);
+  if (
+    !canAccessSection(
+      user.role as UserRole,
+      ADMIN_SECTION_SECURITY_COMPLIANCE,
+      effectiveSections,
+    )
+  ) {
+    throw new GrcHttpError(
+      "You do not have access to Security & Compliance",
+      403,
+      "GRC_FORBIDDEN",
+    );
   }
 
   const supabase = await getSupabaseServer(request);

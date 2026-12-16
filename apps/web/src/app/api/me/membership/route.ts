@@ -1,6 +1,7 @@
 import { roundCurrency } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAuthInApi, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
@@ -26,12 +27,13 @@ export async function GET(request: NextRequest) {
     // 403'd admin / onboarding / support accounts mid-booking (checkout preview).
     const { user } = await requireAuthInApi(request);
     const supabase = await getSupabaseServer(request);
+    const admin = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const tenantRegion = await getTenantRegionConfig(tenantId);
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
 
     // 1) Platform membership (customer_memberships + memberships)
-    const { data: activeRows, error: cmError } = await supabase
+    const { data: activeRows, error: cmError } = await admin
       .from("customer_memberships")
       .select(
         `
@@ -58,14 +60,17 @@ export async function GET(request: NextRequest) {
     } | null = null;
     let benefits: { name: string; description?: string }[] = [];
 
-    if (!cmError && activeRows && activeRows.length > 0) {
+    if (cmError) {
+      throw new Error(cmError.message || "Failed to read memberships");
+    }
+    if (activeRows && activeRows.length > 0) {
       const validRows = (activeRows as any[]).filter((row) => isNotExpired(row?.expires_at ?? null));
       const first = validRows[0] as any;
       const plan = first?.membership;
       if (first && plan) {
         hasPlatformMembership = true;
         try {
-          const { data: benefitRows } = await supabase
+          const { data: benefitRows } = await admin
             .from("membership_benefits")
             .select("benefit_name, benefit_description")
             .eq("membership_id", plan.id)
@@ -91,7 +96,7 @@ export async function GET(request: NextRequest) {
         .filter((row) => row?.id && !isNotExpired(row?.expires_at ?? null))
         .map((row) => row.id as string);
       if (staleIds.length > 0) {
-        await supabase
+        await admin
           .from("customer_memberships")
           .update({
             status: "expired",
@@ -104,7 +109,7 @@ export async function GET(request: NextRequest) {
 
     // 2) Salon/provider memberships (user_memberships + membership_plans + providers)
     //    Include active AND past_due (past_due with grace still confers benefits).
-    const { data: umRows, error: umError } = await (supabase
+    const { data: umRows, error: umError } = await (admin
       .from("user_memberships") as any)
       .select(
         `
@@ -160,9 +165,13 @@ export async function GET(request: NextRequest) {
       card: { last4: string; brand: string; exp: string } | null;
     }[] = [];
 
+    if (umError) {
+      throw new Error(umError.message || "Failed to read salon memberships");
+    }
+
     // Collect payment_method_ids to fetch card info in one go.
     const pmIdSet = new Set<string>();
-    if (!umError && umRows && Array.isArray(umRows)) {
+    if (umRows && Array.isArray(umRows)) {
       for (const row of umRows as any[]) {
         if (row.payment_method_id) pmIdSet.add(row.payment_method_id);
       }
@@ -183,7 +192,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (!umError && umRows && Array.isArray(umRows)) {
+    if (umRows && Array.isArray(umRows)) {
       // Expire an ended active term only when the renewal cron will not charge it.
       // A saved card with a next billing date stays active so the cron can renew it.
       // `past_due` rows stay with the cron, which owns the grace window.
@@ -239,7 +248,7 @@ export async function GET(request: NextRequest) {
         }
       }
       if (staleUserMembershipIds.length > 0) {
-        await (supabase.from("user_memberships") as any)
+        await (admin.from("user_memberships") as any)
           .update({
             status: "expired",
             auto_renew: false,
@@ -257,7 +266,7 @@ export async function GET(request: NextRequest) {
         ),
       ];
       if (scheduledIds.length > 0) {
-        const { data: scheduledPlans } = await supabase
+        const { data: scheduledPlans } = await admin
           .from("membership_plans")
           .select("id, name")
           .in("id", scheduledIds);

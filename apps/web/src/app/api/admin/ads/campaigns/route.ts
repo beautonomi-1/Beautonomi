@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
       const { data: provs, error: pSearchErr } = await admin
         .from("providers")
         .select("id")
-        .or(`business_name.ilike.%${search}%,owner_name.ilike.%${search}%`);
+        .or(`business_name.ilike.%${safeLike}%,owner_name.ilike.%${safeLike}%`);
       if (pSearchErr) throw pSearchErr;
       providerIdsFromSearch = (provs ?? []).map((p) => (p as { id: string }).id);
     }

@@ -9,7 +9,7 @@ import {
   getProviderIdForUser,
   notFoundResponse,
 } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission } from "@/lib/auth/requirePermission";
 
 const patchSchema = z.object({
   status: z.enum(["active", "cancelled", "expired"]).optional(),
@@ -28,7 +28,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const permissionCheck = await requirePermission("edit_settings", request);
+    const permissionCheck = await requireAnyPermission(["edit_services", "edit_settings"], request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
     const supabase = await getSupabaseServer(request);

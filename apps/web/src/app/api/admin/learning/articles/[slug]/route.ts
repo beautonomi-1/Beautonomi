@@ -9,6 +9,7 @@ import { requireAdminSection, handleApiError } from "@/lib/supabase/api-helpers"
 import { unauthorizedResponse } from "@/lib/auth/requireRole";
 import { ADMIN_SECTION_OVERVIEW } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { sanitizeLearnArticleHtml } from "@/lib/html/learn-article-html";
 
 export async function GET(
   request: NextRequest,
@@ -28,7 +29,9 @@ export async function GET(
         "id, title, slug, summary, body, content_format, content_type, audience, is_internal, status, updated_at, learning_categories(id, title, slug, audience, visibility)"
       )
       .eq("slug", slug)
-      .or(`tenant_id.eq.${tenantId},tenant_id.is.null`)
+      .or(
+        `tenant_id.eq.${tenantId},tenant_id.is.null,and(is_internal.eq.false,status.eq.published)`
+      )
       .maybeSingle();
 
     if (error || !data) {
@@ -38,7 +41,11 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ data, error: null });
+    const row = data as { body?: string };
+    // Admin readers insert `body` as HTML for every format, including markdown that may contain raw tags.
+    const safeBody = sanitizeLearnArticleHtml(row.body ?? "");
+
+    return NextResponse.json({ data: { ...data, body: safeBody }, error: null });
   } catch (err) {
     return handleApiError(err, "Failed to load article");
   }

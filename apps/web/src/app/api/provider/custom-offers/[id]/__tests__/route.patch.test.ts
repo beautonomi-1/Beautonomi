@@ -7,6 +7,17 @@ const mockGetProviderIdForUser = vi.fn();
 const mockGetSupabaseAdmin = vi.fn();
 const mockPatchCustomOfferMessageAttachments = vi.fn();
 const mockGetNotificationTemplate = vi.fn();
+const mockGeocodeStored = vi.fn();
+const mockResolveTravel = vi.fn();
+const mockOfferUpdate = vi.fn();
+
+vi.mock("@/lib/travel/geocode-stored-house-call-address", () => ({
+  geocodeStoredHouseCallAddress: (...args: unknown[]) => mockGeocodeStored(...args),
+}));
+
+vi.mock("@/lib/travel/resolve-provider-at-home-travel", () => ({
+  resolveProviderAtHomeTravel: (...args: unknown[]) => mockResolveTravel(...args),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   getSupabaseServer: (...args: unknown[]) => mockGetSupabaseServer(...args),
@@ -45,7 +56,20 @@ vi.mock("@/lib/supabase/api-helpers", () => ({
     Response.json({ data: null, error: { message: msg, code, ...(extra as object) } }, { status }),
 }));
 
-function setupOffer(status: string) {
+const houseCallRequest = {
+  location_type: "at_home",
+  address_line1: "12 Oak Street",
+  address_line2: null,
+  address_city: "Johannesburg",
+  address_state: "Gauteng",
+  address_country: "South Africa",
+  address_postal_code: "2000",
+};
+
+function setupOffer(
+  status: string,
+  options: { parentRequest?: Record<string, unknown> | null; travelFee?: number } = {},
+) {
   mockRequirePermission.mockResolvedValue({ authorized: true, user: { id: "user-1" } });
   mockGetProviderIdForUser.mockResolvedValue("provider-1");
   mockGetNotificationTemplate.mockResolvedValue(null);
@@ -63,9 +87,19 @@ function setupOffer(status: string) {
                   status,
                   request_id: "req-1",
                   currency: "ZAR",
+                  travel_fee: options.travelFee ?? 0,
                 },
                 error: null,
               }),
+            }),
+          }),
+        };
+      }
+      if (table === "custom_requests") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({ data: options.parentRequest ?? null, error: null }),
             }),
           }),
         };
@@ -77,9 +111,10 @@ function setupOffer(status: string) {
     from: (table: string) => {
       if (table === "custom_offers") {
         return {
-          update: () => ({
-            eq: () => Promise.resolve({ error: null }),
-          }),
+          update: (values: unknown) => {
+            mockOfferUpdate(values);
+            return { eq: () => Promise.resolve({ error: null }) };
+          },
         };
       }
       if (table === "custom_requests") {
@@ -158,5 +193,70 @@ describe("PATCH /api/provider/custom-offers/[id]", () => {
       { params: Promise.resolve({ id: "offer-1" }) },
     );
     expect(res.status).toBe(409);
+  });
+
+  it("keeps the saved travel fee when a house-call edit leaves the fee alone", async () => {
+    setupOffer("changes_requested", { parentRequest: houseCallRequest, travelFee: 60 });
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { PATCH } = await import("../route");
+    const res = await PATCH(
+      new NextRequest("https://app.example.com/api/provider/custom-offers/offer-1", {
+        method: "PATCH",
+        body: JSON.stringify({ price: 450, duration_minutes: 90, expiration_at: future, location_id: "11111111-1111-4111-8111-111111111111" }),
+      }),
+      { params: Promise.resolve({ id: "offer-1" }) },
+    );
+    expect(res.status).toBe(200);
+    expect(mockGeocodeStored).not.toHaveBeenCalled();
+    expect(mockResolveTravel).not.toHaveBeenCalled();
+    expect(mockOfferUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ travel_fee: 60, location_id: null }),
+    );
+  });
+
+  it("re-quotes a house-call fee change from the saved request address", async () => {
+    setupOffer("changes_requested", { parentRequest: houseCallRequest, travelFee: 60 });
+    mockGeocodeStored.mockResolvedValue({ ok: true, latitude: -26.2, longitude: 28.04 });
+    mockResolveTravel.mockResolvedValue({ ok: true, quote: { travelFee: 0 }, overrideApplied: false });
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { PATCH } = await import("../route");
+    const res = await PATCH(
+      new NextRequest("https://app.example.com/api/provider/custom-offers/offer-1", {
+        method: "PATCH",
+        body: JSON.stringify({ price: 450, duration_minutes: 90, expiration_at: future, travel_fee: 999 }),
+      }),
+      { params: Promise.resolve({ id: "offer-1" }) },
+    );
+    expect(res.status).toBe(200);
+    expect(mockGeocodeStored).toHaveBeenCalledWith(expect.objectContaining({ address_line1: "12 Oak Street" }));
+    expect(mockResolveTravel).toHaveBeenCalledWith(
+      expect.anything(),
+      "provider-1",
+      expect.objectContaining({ line1: "12 Oak Street", latitude: -26.2, longitude: 28.04 }),
+      expect.objectContaining({ serviceAreaOverride: false }),
+    );
+    expect(mockOfferUpdate).toHaveBeenCalledWith(expect.objectContaining({ travel_fee: 0 }));
+  });
+
+  it("refuses a house-call fee change when the saved address cannot be located", async () => {
+    setupOffer("changes_requested", { parentRequest: houseCallRequest, travelFee: 60 });
+    mockGeocodeStored.mockResolvedValue({
+      ok: false,
+      errorCode: "ADDRESS_NOT_FOUND",
+      reason: "We could not find this address.",
+      status: 400,
+    });
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { PATCH } = await import("../route");
+    const res = await PATCH(
+      new NextRequest("https://app.example.com/api/provider/custom-offers/offer-1", {
+        method: "PATCH",
+        body: JSON.stringify({ price: 450, duration_minutes: 90, expiration_at: future, travel_fee: 10 }),
+      }),
+      { params: Promise.resolve({ id: "offer-1" }) },
+    );
+    expect(res.status).toBe(400);
+    expect(mockResolveTravel).not.toHaveBeenCalled();
+    expect(mockOfferUpdate).not.toHaveBeenCalled();
   });
 });

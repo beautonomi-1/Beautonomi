@@ -2,12 +2,39 @@
  * Staff daily / weekly schedule summaries (provider_staff.notification_settings).
  * Invoked from the send-reminders cron alongside appointment reminders.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { effectiveStaffNotificationSettings } from "@/lib/notifications/staff-notification-settings-sync";
 import { sendToUser } from "@/lib/notifications/onesignal";
 
 const SUMMARY_SEND_LOCAL_HOUR = 7;
+
+async function scheduleTimezone(
+  admin: SupabaseClient,
+  provider: { id?: string; timezone?: string | null; tenant_id?: string | null } | null | undefined,
+  cache: Map<string, string>,
+): Promise<string> {
+  const stored = normalizeProviderTimezone(provider?.timezone);
+  if (stored) return stored;
+  const cacheKey = provider?.tenant_id || provider?.id || "";
+  const hit = cacheKey ? cache.get(cacheKey) : undefined;
+  if (hit) return hit;
+  let tenant: { default_timezone?: string | null } | null = null;
+  if (provider?.tenant_id) {
+    const { data } = await admin
+      .from("tenants")
+      .select("default_timezone")
+      .eq("id", provider.tenant_id)
+      .maybeSingle();
+    tenant = data as { default_timezone?: string | null } | null;
+  }
+  const timezone = providerMoneyLocaleFromParts({ timezone: provider?.timezone }, tenant).timezone;
+  if (cacheKey) cache.set(cacheKey, timezone);
+  return timezone;
+}
 
 function bookingAssignedToStaff(
   booking: {
@@ -93,9 +120,10 @@ export async function sendStaffScheduleSummaries(): Promise<{
     providers: { business_name?: string; timezone?: string | null; tenant_id?: string | null };
   };
 
+  const scheduleClocks = new Map<string, string>();
   for (const row of (staffRows ?? []) as Row[]) {
     const settings = effectiveStaffNotificationSettings(row);
-    const tz = row.providers?.timezone || "Africa/Johannesburg";
+    const tz = await scheduleTimezone(admin, row.providers, scheduleClocks);
     const { hour, dateKey, weekday } = localHourAndDateKey(now, tz);
     if (hour !== SUMMARY_SEND_LOCAL_HOUR) continue;
 

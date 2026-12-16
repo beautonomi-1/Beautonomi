@@ -23,6 +23,7 @@ import {
   reportDateRangeFromParams,
   summarizeLedgerLocationAttribution,
 } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -85,7 +86,7 @@ export async function GET(request: NextRequest) {
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString())
       .not("status", "in", "(cancelled,no_show)");
-    if (locationId) bkQuery = bkQuery.eq("location_id", locationId);
+    if (locationId) bkQuery = bkQuery.or(dashboardBookingLocationOrFilter(locationId));
     const { data: bookingsRes } = await bkQuery;
 
     const staffIds = [

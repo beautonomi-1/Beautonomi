@@ -17,12 +17,14 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
+import { useProvider } from "@/providers/ProviderContext";
 
 /* ─── types matching actual API contracts ─── */
 interface AppointmentSettings {
   defaultAppointmentStatus: string;
   autoConfirmAppointments: boolean;
   requireConfirmationForBookings: boolean;
+  allowDoubleBooking?: boolean;
   confirmationSlaHours: number;
   unconfirmedExpireHoursBeforeSlot: number;
   closeoutGraceMinutesSalon: number;
@@ -166,6 +168,9 @@ function NumericInput({
 /* ─── screen ─── */
 export default function BookingSettingsScreen() {
   const { t } = useTranslation();
+  const { provider } = useProvider();
+  const businessType = provider?.business_type as string | undefined;
+  const houseCallOnly = businessType === "freelancer" || businessType === "mobile";
   const bs = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.screens.bookingSettings.${key}`, opts) as string,
@@ -202,6 +207,7 @@ export default function BookingSettingsScreen() {
 
   const [autoConfirm, setAutoConfirm] = useState(false);
   const [requireConfirmation, setRequireConfirmation] = useState(true);
+  const [allowDoubleBooking, setAllowDoubleBooking] = useState(false);
   const [defaultStatus, setDefaultStatus] = useState("booked");
   const [confirmationSlaHours, setConfirmationSlaHours] = useState(4);
   const [unconfirmedExpireHours, setUnconfirmedExpireHours] = useState(2);
@@ -221,6 +227,7 @@ export default function BookingSettingsScreen() {
     if (apptSettings) {
       setAutoConfirm(apptSettings.autoConfirmAppointments ?? false);
       setRequireConfirmation(apptSettings.requireConfirmationForBookings ?? true);
+      setAllowDoubleBooking(apptSettings.allowDoubleBooking === true);
       setDefaultStatus(apptSettings.defaultAppointmentStatus ?? "booked");
       setConfirmationSlaHours(apptSettings.confirmationSlaHours ?? 4);
       setUnconfirmedExpireHours(apptSettings.unconfirmedExpireHoursBeforeSlot ?? 2);
@@ -255,6 +262,7 @@ export default function BookingSettingsScreen() {
       defaultAppointmentStatus: defaultStatus,
       autoConfirmAppointments: autoConfirm,
       requireConfirmationForBookings: requireConfirmation,
+      allowDoubleBooking,
       confirmationSlaHours,
       unconfirmedExpireHoursBeforeSlot: unconfirmedExpireHours,
       closeoutGraceMinutesSalon: closeoutGraceSalon,
@@ -287,7 +295,7 @@ export default function BookingSettingsScreen() {
       refreshCustom();
     }
   }, [
-    saveAppt, saveOnline, saveCustomRequests, defaultStatus, autoConfirm, requireConfirmation,
+    saveAppt, saveOnline, saveCustomRequests, defaultStatus, autoConfirm, requireConfirmation, allowDoubleBooking,
     confirmationSlaHours, unconfirmedExpireHours, closeoutGraceSalon, closeoutGraceAtHome, lateArrivalGraceMinutes,
     enabled, advanceNoticeHours, cancellationHours, acceptsCustomRequests, refreshAppt, refreshOnline, refreshCustom,
   ]);
@@ -342,12 +350,18 @@ export default function BookingSettingsScreen() {
           value={autoConfirm}
           onValueChange={(v) => { setAutoConfirm(v); markChanged(); }}
         />
+        <ToggleRow
+          label={bs("requireConfirmation")}
+          description={bs("requireConfirmationDesc")}
+          value={requireConfirmation}
+          onValueChange={(v) => { setRequireConfirmation(v); markChanged(); }}
+        />
         <View style={twStyle("border-b-0")}>
           <ToggleRow
-            label={bs("requireConfirmation")}
-            description={bs("requireConfirmationDesc")}
-            value={requireConfirmation}
-            onValueChange={(v) => { setRequireConfirmation(v); markChanged(); }}
+            label={bs("allowDoubleBooking")}
+            description={houseCallOnly ? bs("allowDoubleBookingDescFreelancer") : bs("allowDoubleBookingDesc")}
+            value={allowDoubleBooking}
+            onValueChange={(v) => { setAllowDoubleBooking(v); markChanged(); }}
           />
         </View>
       </View>

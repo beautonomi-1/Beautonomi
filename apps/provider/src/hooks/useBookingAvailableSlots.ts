@@ -15,6 +15,12 @@ export type BookingSlotsQueryParams = {
   service_ids?: string;
   mode?: string;
   travel_buffer?: number;
+  latitude?: number;
+  longitude?: number;
+  address_line1?: string;
+  city?: string;
+  country?: string;
+  postal_code?: string;
   exclude_booking_id?: string;
   exclude_group_booking_id?: string;
 };

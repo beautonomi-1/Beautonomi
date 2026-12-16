@@ -96,6 +96,14 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useTranslation } from "@beautonomi/i18n";
 import { addMoney, getDefaultMoneyLocale } from "@beautonomi/utils";
 import { bookingListMatchesQuery } from "@/lib/phone";
+import {
+  addDaysToYmd,
+  dateRangeBoundsUtc,
+  formatDateYmd,
+  getDayInTz,
+  resolveTz,
+  wallClockPartsInTz,
+} from "@/lib/dates/provider-tz";
 
 type BookingStatus = "all" | "pending" | "confirmed" | "in_progress" | "completed" | "cancelled" | "no_show";
 type DateRange = "today" | "week" | "month" | "all_time";
@@ -103,24 +111,24 @@ type ViewMode = "table" | "cards" | "day";
 
 const VIEW_STORAGE_KEY = "provider_bookings_view_mode";
 
-function getDateRangeParams(range: DateRange): { start_date?: string; end_date?: string } {
+function getDateRangeParams(
+  range: DateRange,
+  timeZone: string | null | undefined,
+): { start_date?: string; end_date?: string } {
   if (range === "all_time") return {};
-  const now = new Date();
-  if (range === "today") {
-    const ymd = now.toISOString().split("T")[0];
-    return { start_date: ymd, end_date: ymd };
-  }
+  const tz = resolveTz(timeZone);
+  const today = formatDateYmd(new Date(), tz);
+  if (range === "today") return { start_date: today, end_date: today };
   if (range === "week") {
-    const start = new Date(now);
-    start.setDate(now.getDate() - now.getDay());
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    return { start_date: start.toISOString().split("T")[0], end_date: end.toISOString().split("T")[0] };
+    const start = addDaysToYmd(today, -getDayInTz(new Date(), tz));
+    return { start_date: start, end_date: addDaysToYmd(start, 6) };
   }
-  // month
+  const [year, month] = today.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthPrefix = today.slice(0, 7);
   return {
-    start_date: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0],
-    end_date: new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split("T")[0],
+    start_date: `${monthPrefix}-01`,
+    end_date: `${monthPrefix}-${String(lastDay).padStart(2, "0")}`,
   };
 }
 
@@ -286,7 +294,7 @@ export function BookingsClient({
       const loc = locationFilter !== "all" ? locationFilter : selectedLocationId;
       if (loc) params.set("location_id", loc);
 
-      const { start_date, end_date } = getDateRangeParams(dateRange);
+      const { start_date, end_date } = getDateRangeParams(dateRange, provider?.timezone);
       if (start_date) params.set("start_date", start_date);
       if (end_date) params.set("end_date", end_date);
 
@@ -339,7 +347,7 @@ export function BookingsClient({
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [statusFilter, paymentStatusFilter, dateRange, locationFilter, selectedLocationId]);
+  }, [statusFilter, paymentStatusFilter, dateRange, locationFilter, selectedLocationId, provider?.timezone]);
 
   useEffect(() => { loadBookings(); }, [loadBookings]);
 
@@ -616,6 +624,9 @@ export function BookingsClient({
       qr_code_verified: (booking as any).qr_code_verified,
       arrival_otp_pending: (booking as any).arrival_otp_pending,
       qr_arrival_pending: (booking as any).qr_arrival_pending,
+      display_time_zone:
+        (booking as { display_time_zone?: string | null }).display_time_zone ||
+        (booking as { provider_timezone?: string | null }).provider_timezone,
     });
     const action = model.primaryAction;
     if (!action || !actionAllowedByPermission(action)) return null;
@@ -793,22 +804,14 @@ export function BookingsClient({
     if (!hasMounted) {
       return { count: 0, revenue: 0, pendingCount: 0, inProgressCount: 0 };
     }
-    const now = new Date();
     let rangeStart = 0;
     let rangeEnd = Number.POSITIVE_INFINITY;
     if (statsRange !== "all") {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (statsRange === "today") {
-        rangeStart = d.getTime();
-        rangeEnd = rangeStart + 24 * 60 * 60 * 1000;
-      } else if (statsRange === "week") {
-        const start = new Date(d);
-        start.setDate(d.getDate() - d.getDay());
-        rangeStart = start.getTime();
-        rangeEnd = rangeStart + 7 * 24 * 60 * 60 * 1000;
-      } else {
-        rangeStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-        rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
+      const { start_date, end_date } = getDateRangeParams(statsRange, provider?.timezone);
+      if (start_date && end_date) {
+        const bounds = dateRangeBoundsUtc(start_date, end_date, resolveTz(provider?.timezone));
+        rangeStart = new Date(bounds.fromIso).getTime();
+        rangeEnd = new Date(bounds.toIso).getTime() + 1;
       }
     }
     let count = 0;
@@ -828,7 +831,7 @@ export function BookingsClient({
       }
     }
     return { count, revenue, pendingCount, inProgressCount };
-  }, [bookings, hasMounted, statsRange]);
+  }, [bookings, hasMounted, statsRange, provider?.timezone]);
 
   const statsRangeLabel = useMemo(() => {
     if (statsRange === "today") return t("web.provider.common.statsRange.today");
@@ -869,8 +872,8 @@ export function BookingsClient({
       client_name: booking.customer_name || t("web.provider.common.customer"),
       service_id: firstService.offering_id || firstService.service_id || "",
       service_name: firstService.offering_name || firstService.service_name || t("web.provider.common.service"),
-      scheduled_date: new Date(booking.scheduled_at).toLocaleDateString(getDefaultMoneyLocale(), { weekday: "short", month: "short", day: "numeric", year: "numeric" }),
-      scheduled_time: new Date(booking.scheduled_at).toLocaleTimeString(getDefaultMoneyLocale(), { hour: "2-digit", minute: "2-digit" }),
+      scheduled_date: new Date(booking.scheduled_at).toLocaleDateString(getDefaultMoneyLocale(), { weekday: "short", month: "short", day: "numeric", year: "numeric", ...(bookingZone(booking) ? { timeZone: bookingZone(booking) } : {}) }),
+      scheduled_time: new Date(booking.scheduled_at).toLocaleTimeString(getDefaultMoneyLocale(), { hour: "2-digit", minute: "2-digit", ...(bookingZone(booking) ? { timeZone: bookingZone(booking) } : {}) }),
       duration_minutes: firstService.duration_minutes || firstService.duration || 60,
       price: booking.total_amount || 0,
       status: booking.status as any,
@@ -1013,22 +1016,39 @@ export function BookingsClient({
   // §Hydration 2026-04: stable placeholder during SSR prevents #418 from
   // locale-dependent date formatting. Client swaps in the formatted string
   // once mounted.
-  const fmtDate = (iso?: string | null) => {
+  const bookingZone = (b: object | null | undefined) => {
+    const row = b as { display_time_zone?: string | null; provider_timezone?: string | null } | null | undefined;
+    return row?.display_time_zone?.trim() || row?.provider_timezone?.trim() || undefined;
+  };
+  const fmtDate = (iso?: string | null, timeZone?: string) => {
     if (!iso || !hasMounted) return "—";
     try {
-      return new Date(iso).toLocaleDateString(getDefaultMoneyLocale(), { month: "short", day: "numeric" });
+      return new Date(iso).toLocaleDateString(getDefaultMoneyLocale(), {
+        month: "short",
+        day: "numeric",
+        ...(timeZone ? { timeZone } : {}),
+      });
     } catch { return "—"; }
   };
-  const fmtTime = (iso?: string | null) => {
+  const fmtTime = (iso?: string | null, timeZone?: string) => {
     if (!iso || !hasMounted) return "—";
     try {
-      return new Date(iso).toLocaleTimeString(getDefaultMoneyLocale(), { hour: "2-digit", minute: "2-digit" });
+      return new Date(iso).toLocaleTimeString(getDefaultMoneyLocale(), {
+        hour: "2-digit",
+        minute: "2-digit",
+        ...(timeZone ? { timeZone } : {}),
+      });
     } catch { return "—"; }
   };
-  const fmtDateLong = (iso?: string | null) => {
+  const fmtDateLong = (iso?: string | null, timeZone?: string) => {
     if (!iso || !hasMounted) return "—";
     try {
-      return new Date(iso).toLocaleDateString(getDefaultMoneyLocale(), { weekday: "short", month: "short", day: "numeric" });
+      return new Date(iso).toLocaleDateString(getDefaultMoneyLocale(), {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        ...(timeZone ? { timeZone } : {}),
+      });
     } catch { return "—"; }
   };
 
@@ -1157,8 +1177,8 @@ export function BookingsClient({
                         </TableCell>
                         <TableCell className="py-3">
                           <div className="leading-tight" suppressHydrationWarning>
-                            <div className="text-sm font-medium text-gray-900">{fmtDate(b.scheduled_at)}</div>
-                            <div className="text-[11px] text-gray-500">{fmtTime(b.scheduled_at)}</div>
+                            <div className="text-sm font-medium text-gray-900">{fmtDate(b.scheduled_at, bookingZone(b))}</div>
+                            <div className="text-[11px] text-gray-500">{fmtTime(b.scheduled_at, bookingZone(b))}</div>
                           </div>
                         </TableCell>
                         <TableCell className="py-3">
@@ -1287,13 +1307,13 @@ export function BookingsClient({
                   <div>
                     <span className="text-gray-500 text-xs">{t("web.provider.common.date")}</span>
                     <p className="font-medium" suppressHydrationWarning>
-                      {fmtDateLong(b.scheduled_at)}
+                      {fmtDateLong(b.scheduled_at, bookingZone(b))}
                     </p>
                   </div>
                   <div>
                     <span className="text-gray-500 text-xs">{t("web.provider.common.time")}</span>
                     <p className="font-medium" suppressHydrationWarning>
-                      {fmtTime(b.scheduled_at)}
+                      {fmtTime(b.scheduled_at, bookingZone(b))}
                     </p>
                   </div>
                   <div>
@@ -1374,11 +1394,11 @@ export function BookingsClient({
           {canCreateAppointments && (
             <Button
               onClick={() => {
-                const today = new Date().toISOString().split("T")[0];
+                const nowInSalon = wallClockPartsInTz(new Date(), resolveTz(provider?.timezone));
                 openCreateMode({
                   staffId: "",
-                  date: today,
-                  startTime: new Date().toTimeString().slice(0, 5),
+                  date: nowInSalon.scheduled_date,
+                  startTime: nowInSalon.scheduled_time,
                 });
               }}
               className="provider-btn-brand px-5"

@@ -85,12 +85,18 @@ export function saleCardAmountStillDue(
   saleTotal: number,
   giftCardPaid: number,
   cardAlreadyTaken = 0,
+  currency?: string | null,
 ): number {
   return roundCurrency(
     Math.max(
       0,
-      subtractMoney(subtractMoney(Number(saleTotal), Math.max(0, Number(giftCardPaid) || 0)), Math.max(0, Number(cardAlreadyTaken) || 0)),
+      subtractMoney(
+        subtractMoney(Number(saleTotal), Math.max(0, Number(giftCardPaid) || 0), currency ?? undefined),
+        Math.max(0, Number(cardAlreadyTaken) || 0),
+        currency ?? undefined,
+      ),
     ),
+    currency ?? undefined,
   );
 }
 
@@ -153,7 +159,7 @@ export async function sumSuccessfulSaleCardTakenBySaleIds(
   };
   const { data: yocoRows, error: yocoError } = await supabase
     .from("provider_yoco_payments")
-    .select("sale_id, amount, refund_amount, refund_status")
+    .select("sale_id, amount, refund_amount, refund_status, currency")
     .in("sale_id", ids)
     .eq("status", "successful");
   if (yocoError) throw new Error(yocoError.message);
@@ -162,13 +168,16 @@ export async function sumSuccessfulSaleCardTakenBySaleIds(
     amount?: number | string | null;
     refund_amount?: number | string | null;
     refund_status?: string | null;
+    currency?: string | null;
   }>) {
     if (String(row.refund_status ?? "") === "fully_refunded") continue;
-    const gross = fromMinorUnits(Number(row.amount ?? 0), LAST_RESORT_CURRENCY);
-    const refunded = fromMinorUnits(Number(row.refund_amount ?? 0), LAST_RESORT_CURRENCY);
+    const code = String(row.currency ?? "").trim().toUpperCase();
+    const currency = /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+    const gross = fromMinorUnits(Number(row.amount ?? 0), currency);
+    const refunded = fromMinorUnits(Number(row.refund_amount ?? 0), currency);
     add(
       String(row.sale_id ?? ""),
-      Math.max(0, subtractMoney(gross, Math.max(0, refunded), LAST_RESORT_CURRENCY)),
+      Math.max(0, subtractMoney(gross, Math.max(0, refunded), currency)),
     );
   }
   const { data: paycloudRows, error: paycloudError } = await supabase
@@ -194,7 +203,7 @@ export async function saleCardAmountStillDueForSale(
 ): Promise<number | null> {
   const { data: sale, error } = await supabase
     .from("sales")
-    .select("total_amount, payment_status")
+    .select("total_amount, payment_status, currency")
     .eq("id", saleId)
     .eq("provider_id", providerId)
     .maybeSingle();
@@ -204,7 +213,12 @@ export async function saleCardAmountStillDueForSale(
   const giftPaid = await sumSaleGiftCardPaid(supabase, saleId);
   const cardTaken =
     (await sumSuccessfulSaleCardTakenBySaleIds(supabase, [saleId])).get(saleId) ?? 0;
-  return saleCardAmountStillDue(Number(sale.total_amount ?? 0), giftPaid, cardTaken);
+  return saleCardAmountStillDue(
+    Number(sale.total_amount ?? 0),
+    giftPaid,
+    cardTaken,
+    (sale as { currency?: string | null }).currency,
+  );
 }
 
 async function findGiftCard(
@@ -232,7 +246,7 @@ export async function reserveSaleGiftCard(
   supabase: SupabaseClient,
   input: { code: string; amount: number; saleId: string; currency: string; userId: string },
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  const amount = roundCurrency(input.amount);
+  const amount = roundCurrency(input.amount, input.currency);
   if (!(amount > 0)) return { ok: false, message: "Gift card amount is invalid" };
 
   const { data: existing, error: existingError } = await supabase
@@ -251,13 +265,14 @@ export async function reserveSaleGiftCard(
   const rejected = saleGiftCardRejectReason(found.card, amount, input.currency);
   if (rejected) return { ok: false, message: rejected };
 
-  const previousBalance = roundCurrency(Number(found.card.balance ?? 0));
-  const nextBalance = subtractMoney(previousBalance, amount);
+  const storedBalance = Number(found.card.balance ?? 0);
+  const previousBalance = roundCurrency(storedBalance, input.currency);
+  const nextBalance = subtractMoney(previousBalance, amount, input.currency);
   const { data: held, error: holdError } = await supabase
     .from("gift_cards")
     .update({ balance: nextBalance, updated_at: new Date().toISOString() })
     .eq("id", found.card.id)
-    .eq("balance", previousBalance)
+    .eq("balance", storedBalance)
     .eq("is_active", true)
     .select("id")
     .maybeSingle();
@@ -398,26 +413,28 @@ export async function settleReservedSaleGiftCard(
 export async function restoreSaleGiftCard(supabase: SupabaseClient, saleId: string): Promise<void> {
   const { data: redemption } = await supabase
     .from("gift_card_redemptions")
-    .select("id, status, amount, gift_card_id")
+    .select("id, status, amount, currency, gift_card_id")
     .eq("sale_id", saleId)
     .maybeSingle();
-  const row = redemption as RedemptionRow | null;
+  const row = redemption as (RedemptionRow & { currency?: string | null }) | null;
   if (!row || (row.status !== "reserved" && row.status !== "captured")) return;
 
   const { data: card } = await supabase
     .from("gift_cards")
-    .select("id, balance")
+    .select("id, balance, currency")
     .eq("id", row.gift_card_id)
     .maybeSingle();
   const giftCard = card as GiftCardRow | null;
   if (!giftCard) return;
-  const currentBalance = roundCurrency(Number(giftCard.balance ?? 0));
-  const restored = addMoney(currentBalance, Number(row.amount ?? 0));
+  const restoreCurrency = giftCard.currency || row.currency;
+  const storedBalance = Number(giftCard.balance ?? 0);
+  const currentBalance = roundCurrency(storedBalance, restoreCurrency);
+  const restored = addMoney(currentBalance, Number(row.amount ?? 0), restoreCurrency ?? undefined);
   const { data: restoredRow } = await supabase
     .from("gift_cards")
     .update({ balance: restored, updated_at: new Date().toISOString() })
     .eq("id", giftCard.id)
-    .eq("balance", currentBalance)
+    .eq("balance", storedBalance)
     .select("id")
     .maybeSingle();
   if (!restoredRow) return;
@@ -441,25 +458,28 @@ export async function restoreSaleGiftCard(supabase: SupabaseClient, saleId: stri
 export async function voidSaleGiftCard(supabase: SupabaseClient, saleId: string): Promise<void> {
   const { data: redemption } = await supabase
     .from("gift_card_redemptions")
-    .select("id, status, amount, gift_card_id")
+    .select("id, status, amount, currency, gift_card_id")
     .eq("sale_id", saleId)
     .maybeSingle();
-  const row = redemption as RedemptionRow | null;
+  const row = redemption as (RedemptionRow & { currency?: string | null }) | null;
   if (!row || row.status !== "reserved") return;
 
   const { data: card } = await supabase
     .from("gift_cards")
-    .select("id, balance")
+    .select("id, balance, currency")
     .eq("id", row.gift_card_id)
     .maybeSingle();
   const giftCard = card as GiftCardRow | null;
   if (!giftCard) return;
-  const restored = addMoney(Number(giftCard.balance ?? 0), Number(row.amount ?? 0));
+  const restoreCurrency = giftCard.currency || row.currency;
+  const storedBalance = Number(giftCard.balance ?? 0);
+  const currentBalance = roundCurrency(storedBalance, restoreCurrency);
+  const restored = addMoney(currentBalance, Number(row.amount ?? 0), restoreCurrency ?? undefined);
   const { data: restoredRow } = await supabase
     .from("gift_cards")
     .update({ balance: restored, updated_at: new Date().toISOString() })
     .eq("id", giftCard.id)
-    .eq("balance", roundCurrency(Number(giftCard.balance ?? 0)))
+    .eq("balance", storedBalance)
     .select("id")
     .maybeSingle();
   if (!restoredRow) return;

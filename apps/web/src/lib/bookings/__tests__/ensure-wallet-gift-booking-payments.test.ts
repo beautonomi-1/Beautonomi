@@ -130,6 +130,18 @@ describe("ensureWalletGiftBookingPayments", () => {
     });
     expect(inserts[0]?.amount).toBe(12.35);
   });
+
+  it("rounds a zero-decimal wallet amount and stores that currency", async () => {
+    const { admin, inserts } = makeAdmin();
+    await ensureWalletGiftBookingPayments(admin, {
+      bookingId: "b-xof",
+      tenantId: "t-1",
+      walletAmount: 150.4,
+      giftCardAmount: 0,
+      currency: "XOF",
+    });
+    expect(inserts[0]).toMatchObject({ amount: 150, currency: "XOF" });
+  });
 });
 
 describe("completeWalletGiftSyntheticPayments", () => {

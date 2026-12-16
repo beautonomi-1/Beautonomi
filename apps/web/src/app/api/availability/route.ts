@@ -20,6 +20,8 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 import {
   isStaffInLocationScope,
   listActiveServiceProviderStaffIdsForLocation,
@@ -64,7 +66,8 @@ export async function GET(request: NextRequest) {
       searchParams.get("excludeHoldId")?.trim() || undefined;
     const excludeBookingId =
       searchParams.get("exclude_booking_id")?.trim() || undefined;
-    const locationId = searchParams.get("locationId")?.trim() || undefined;
+    const locationId =
+      mode === "mobile" ? undefined : searchParams.get("locationId")?.trim() || undefined;
     const audiencePublic = searchParams.get("audience")?.trim() === "public";
 
     if (!date) {
@@ -245,16 +248,45 @@ export async function GET(request: NextRequest) {
       activeStaffRows = activeStaffRows.filter((s) => allowed.has(s.id));
     }
 
+    const houseCall = mode === "mobile";
+    let travelBufferMinutes =
+      houseCall && Number.isFinite(travelBuffer) && travelBuffer >= 0
+        ? Math.min(360, travelBuffer)
+        : houseCall
+          ? HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES
+          : 0;
+    if (houseCall && providerIdForEngine) {
+      const lat = Number(searchParams.get("latitude") ?? searchParams.get("lat"));
+      const lng = Number(searchParams.get("longitude") ?? searchParams.get("lng"));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(getSupabaseAdmin(), providerIdForEngine, {
+          latitude: lat,
+          longitude: lng,
+          line1: searchParams.get("address_line1") ?? undefined,
+          city: searchParams.get("city") ?? undefined,
+          country: searchParams.get("country") ?? undefined,
+          postal_code: searchParams.get("postal_code") ?? undefined,
+        });
+        if (!quote.withinServiceArea) {
+          return successResponse({
+            date,
+            slots: [],
+            public_slots: [],
+            travel_quote_code: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
+          });
+        }
+        if (quote.bufferMinutes != null) travelBufferMinutes = quote.bufferMinutes;
+      }
+    }
+
     let publicSlots = await computePublicSlugAvailabilitySlots({
       supabase,
       providerId: providerIdForEngine,
       date,
       totalBlockedMinutes: Number.isFinite(duration) && duration > 0 ? duration : 60,
-      travelBufferMinutes:
-        mode === "mobile" && Number.isFinite(travelBuffer) && travelBuffer >= 0
-          ? Math.min(360, travelBuffer)
-          : 0,
+      travelBufferMinutes,
       locationId: locationId ?? null,
+      atHome: mode === "mobile",
       staffIdParam: wantsAnyStaff ? "any" : staffIdTrim,
       activeStaffRows,
       excludeHoldId,
@@ -275,12 +307,15 @@ export async function GET(request: NextRequest) {
         ?.split(",")
         .map((s) => s.trim())
         .filter(Boolean) ?? [];
-    const resourceCheckOfferingIds =
-      orderedOfferingIds.length > 0
-        ? orderedOfferingIds
-        : serviceIdParam
-          ? [serviceIdParam]
-          : [];
+    const partyOfferingIds = (searchParams.get("participant_services") ?? "")
+      .split(",")
+      .flatMap((person) => person.split("|").map((id) => id.trim()).filter(Boolean));
+    const resourceCheckOfferingIds = [
+      ...new Set([
+        ...(orderedOfferingIds.length > 0 ? orderedOfferingIds : serviceIdParam ? [serviceIdParam] : []),
+        ...partyOfferingIds,
+      ]),
+    ];
 
     if (resourceCheckOfferingIds.length > 0 && publicSlots.length > 0) {
       const admin = getSupabaseAdmin();
@@ -291,17 +326,37 @@ export async function GET(request: NextRequest) {
         .in("id", resourceCheckOfferingIds);
       const validOfferingIds = (ownedOfferings || []).map((o: { id: string }) => o.id);
       if (validOfferingIds.length > 0) {
-        const { getActiveOfferingResourceLinks, resolveBookingResourceIds, checkResourceAvailability } =
-          await import("@/lib/resources/assignment");
-        const resourceIds = resolveBookingResourceIds(
+        const {
+          getActiveOfferingResourceLinks,
+          resolveBookingResourceIds,
+          checkResourceAvailability,
+          parseParticipantServicesParam,
+          seatCountsForParticipantOfferings,
+          linksForVisitMode,
+        } = await import("@/lib/resources/assignment");
+        const resourceLinks = linksForVisitMode(
           await getActiveOfferingResourceLinks(admin, validOfferingIds),
+          mode,
+        );
+        const resourceIds = resolveBookingResourceIds(resourceLinks);
+        const partySeats = seatCountsForParticipantOfferings(
+          parseParticipantServicesParam(searchParams.get("participant_services")),
+          resourceLinks,
         );
         if (resourceIds.length > 0) {
           const filtered = [] as typeof publicSlots;
           for (const slot of publicSlots) {
             const startAt = new Date(slot.start);
             const endAt = new Date(slot.end);
-            const check = await checkResourceAvailability(admin, resourceIds, startAt, endAt);
+            const check = await checkResourceAvailability(
+              admin,
+              resourceIds,
+              startAt,
+              endAt,
+              undefined,
+              undefined,
+              partySeats,
+            );
             if (check.available) {
               filtered.push(slot);
             } else {

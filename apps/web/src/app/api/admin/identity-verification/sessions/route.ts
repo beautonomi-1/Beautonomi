@@ -7,13 +7,7 @@
 import { NextRequest } from "next/server";
 import { requireRoleInApi, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-
-function sanitizeIlikeTerm(raw: string) {
-  return raw.trim().replace(/[%_\\,]/g, "");
-}
-
-const UUID_RE =
-  /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+import { escapeOrSearchTerm, isUuid } from "@/lib/supabase/postgrest-safe";
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,7 +21,7 @@ export async function GET(request: NextRequest) {
     const sessionKind = searchParams.get("session_kind") ?? "";
     const hasFlags  = searchParams.get("has_flags") === "true";
     const nameMismatch = searchParams.get("name_mismatch") === "true";
-    const q         = sanitizeIlikeTerm(searchParams.get("q") ?? "");
+    const q         = escapeOrSearchTerm(searchParams.get("q"));
 
     const supabase = getSupabaseAdmin();
 
@@ -36,7 +30,7 @@ export async function GET(request: NextRequest) {
     if (q) {
       const orClauses: string[] = [];
 
-      if (UUID_RE.test(q)) {
+      if (isUuid(q)) {
         orClauses.push(`id.eq.${q}`, `user_id.eq.${q}`, `provider_id.eq.${q}`);
       }
 

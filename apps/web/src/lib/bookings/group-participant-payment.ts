@@ -28,14 +28,19 @@ export function computeGroupShareApplication(input: {
   shareDue: number;
   sharePaid: number;
   bookingOutstanding: number;
+  currency?: string | null;
 }): { applied: number; excess: number } {
-  const charge = roundCurrency(Math.max(0, input.chargeMajor));
+  const currency = input.currency ?? undefined;
+  const charge = roundCurrency(Math.max(0, input.chargeMajor), currency);
   const shareRemaining =
-    input.shareDue > 0 ? Math.max(0, subtractMoney(input.shareDue, input.sharePaid)) : charge;
+    input.shareDue > 0
+      ? Math.max(0, subtractMoney(input.shareDue, input.sharePaid, currency))
+      : charge;
   const applied = roundCurrency(
     Math.max(0, Math.min(charge, shareRemaining, Math.max(0, input.bookingOutstanding))),
+    currency,
   );
-  return { applied, excess: Math.max(0, subtractMoney(charge, applied)) };
+  return { applied, excess: Math.max(0, subtractMoney(charge, applied, currency)) };
 }
 
 async function recordGuestShareSettlement(
@@ -217,7 +222,8 @@ export async function applyGroupParticipantPaystackSuccess(
 
   const prevPaid = Number(p.amount_paid ?? 0);
   const due = Number(p.amount_due ?? 0);
-  const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, input.bookingId);
+  const shareCurrency = input.currency;
+  const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, input.bookingId, shareCurrency);
   const bookingOutstanding = computeBookingOutstandingDisplay({
     totalAmount: Number(b.total_amount ?? 0),
     totalPaid: Number(b.total_paid ?? 0),
@@ -227,12 +233,14 @@ export async function applyGroupParticipantPaystackSuccess(
     unpaidAdditionalCharges: 0,
     paymentStatus: b.payment_status ?? null,
     pendingWalletGiftAmount: pendingWalletGift,
+    currency: shareCurrency,
   });
   const { applied, excess } = computeGroupShareApplication({
     chargeMajor: amountMajor,
     shareDue: due,
     sharePaid: prevPaid,
     bookingOutstanding,
+    currency: shareCurrency,
   });
 
   if (applied <= 0) {

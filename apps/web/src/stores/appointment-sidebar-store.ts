@@ -58,6 +58,8 @@ export interface DraftSlot {
   prefillClientPhone?: string;
   prefillCustomerId?: string;
   prefillServiceId?: string;
+  /** Waitlist row that opened this appointment. Saved with the booking. */
+  prefillWaitlistEntryId?: string;
 }
 
 export interface AppointmentSidebarState {

@@ -4,6 +4,7 @@ import { requireAdminSection } from "@/lib/supabase/api-helpers";
 import { unauthorizedResponse } from "@/lib/auth/requireRole";
 import { writeAuditLog } from "@/lib/audit/audit";
 import { ADMIN_SECTION_INTEGRATIONS_DEV } from "@/lib/admin-sections";
+import { safeFetch } from "@/lib/http/safe-fetch";
 
 /**
  * POST /api/admin/webhooks/failures/[id]/retry
@@ -117,7 +118,7 @@ export async function POST(
     type EndpointRow = { url: string; secret?: string; headers?: Record<string, string> };
     const endpointData = endpoint as EndpointRow;
 
-    const response = await fetch(endpointData.url, {
+    const response = await safeFetch(endpointData.url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

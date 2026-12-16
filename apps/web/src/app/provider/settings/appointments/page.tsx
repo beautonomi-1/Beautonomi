@@ -34,6 +34,7 @@ export default function AppointmentSettingsPage() {
   const [originalSettings, setOriginalSettings] = React.useState(settings);
   const [acceptsCustomRequests, setAcceptsCustomRequests] = React.useState(true);
   const [originalAcceptsCustom, setOriginalAcceptsCustom] = React.useState(true);
+  const [houseCallOnly, setHouseCallOnly] = React.useState(false);
 
   // Update local settings when settings change
   React.useEffect(() => {
@@ -57,6 +58,26 @@ export default function AppointmentSettingsPage() {
         }
       } catch {
         /* keep defaults */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetcher.get<{ data?: { business_type?: string } }>(
+          "/api/provider/profile",
+        );
+        const businessType = res.data?.business_type;
+        if (!cancelled) {
+          setHouseCallOnly(businessType === "freelancer" || businessType === "mobile");
+        }
+      } catch {
+        /* salon wording stays */
       }
     })();
     return () => {
@@ -208,6 +229,32 @@ export default function AppointmentSettingsPage() {
                   checked={localSettings?.requireConfirmationForBookings || false}
                   onCheckedChange={(checked) =>
                     setLocalSettings({ ...localSettings, requireConfirmationForBookings: checked })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t pt-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="flex-1">
+                <Label htmlFor="allow-double-booking" className="text-base sm:text-lg font-medium block mb-2">
+                  {t("web.provider.settings.appointments.allowDoubleBooking")}
+                </Label>
+                <p className="text-sm text-gray-600">
+                  {t(
+                    houseCallOnly
+                      ? "web.provider.settings.appointments.allowDoubleBookingHintFreelancer"
+                      : "web.provider.settings.appointments.allowDoubleBookingHint",
+                  )}
+                </p>
+              </div>
+              <div className="flex-shrink-0">
+                <Switch
+                  id="allow-double-booking"
+                  checked={localSettings?.allowDoubleBooking === true}
+                  onCheckedChange={(checked) =>
+                    setLocalSettings({ ...localSettings, allowDoubleBooking: checked })
                   }
                 />
               </div>

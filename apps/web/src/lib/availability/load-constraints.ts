@@ -677,7 +677,7 @@ export async function loadExistingBookings(
     .eq('staff_id', staffId)
     .gt('scheduled_end_at', `${date}T00:00:00`)
     .lt('scheduled_start_at', `${date}T23:59:59`)
-    .neq('bookings.status', 'cancelled');
+    .not('bookings.status', 'in', '(cancelled,no_show)');
 
   if (excludeBookingId) {
     query = query.neq('booking_id', excludeBookingId);
@@ -704,8 +704,10 @@ export async function loadExistingBookings(
       ) {
         return false;
       }
-      // Filter out cancelled bookings (should be handled by query but double-check)
-      return bs.bookings?.status !== 'cancelled';
+      // A no-show never sat, so that time can be booked. A finished visit still
+      // occupies until its end is released to the time the client actually left.
+      const status = bs.bookings?.status;
+      return status !== 'cancelled' && status !== 'no_show';
     })
     .map((bs: any) => {
       // Apply staff overrides if they exist, otherwise use service defaults
@@ -763,7 +765,7 @@ async function loadExistingBookingsForProviderOnDate(
     .eq('bookings.provider_id', providerId)
     .gt('scheduled_end_at', `${date}T00:00:00`)
     .lt('scheduled_start_at', `${date}T23:59:59`)
-    .neq('bookings.status', 'cancelled');
+    .not('bookings.status', 'in', '(cancelled,no_show)');
 
   if (excludeBookingId) {
     query = query.neq('booking_id', excludeBookingId);
@@ -789,7 +791,8 @@ async function loadExistingBookingsForProviderOnDate(
       ) {
         return false;
       }
-      return bs.bookings?.status !== 'cancelled';
+      const status = bs.bookings?.status;
+      return status !== 'cancelled' && status !== 'no_show';
     })
     .map((bs: any) => {
       const bufferMinutes = bs.offerings?.buffer_minutes ?? 0;
@@ -923,7 +926,7 @@ async function loadExistingGroupBookingsAsSyntheticBookings(
     .eq('provider_id', providerId)
     .gt('scheduled_at', dayStart)
     .lt('scheduled_at', dayEnd)
-    .not('status', 'in', '(cancelled,no_show)');
+    .not('status', 'in', '(cancelled,no_show,completed)');
 
   if (excludeGroupBookingId) {
     query = query.neq('id', excludeGroupBookingId);
@@ -1055,6 +1058,8 @@ export type LoadAvailabilityConstraintsOptions = {
   publicCalendarParity?: {
     providerId: string;
     locationId?: string | null;
+    /** A visit at the client ignores a block tied to one salon branch. */
+    atHome?: boolean;
     date: string;
     slotStaffId: string | null;
     staffIdsForTimeOff: string[];
@@ -1090,7 +1095,8 @@ export async function loadEffectiveStaffShifts(
   staffId: string | null,
   date: string,
   providerId?: string,
-  locationId?: string | null
+  locationId?: string | null,
+  options?: { atHome?: boolean },
 ): Promise<LoadEffectiveStaffShiftsResult> {
   const syntheticProviderId = parseSyntheticProviderStaffId(staffId);
   if (staffId?.startsWith(SYNTHETIC_PROVIDER_STAFF_PREFIX) && !syntheticProviderId) {
@@ -1166,7 +1172,7 @@ export async function loadEffectiveStaffShifts(
     }
   }
 
-  if (resolvedProviderId && staffShifts.length > 0) {
+  if (resolvedProviderId && staffShifts.length > 0 && !options?.atHome) {
     const locationWh = await getPrimaryLocationWorkingHours(db, resolvedProviderId, selectedLocationId);
     if (locationWh) {
       staffShifts = constrainShiftsToLocationHours(staffShifts, locationWh, date);
@@ -1209,6 +1215,7 @@ export async function loadAvailabilityConstraints(
     syntheticProviderId ??
     (effectiveStaffId ? await resolveProviderIdFromStaff(db, effectiveStaffId) : undefined);
   const selectedLocationId = options?.publicCalendarParity?.locationId ?? null;
+  const houseCall = options?.publicCalendarParity?.atHome === true;
 
   const excludeBookingId = options?.excludeBookingId;
 
@@ -1221,7 +1228,9 @@ export async function loadAvailabilityConstraints(
     closedPeriodBlocks,
     groupBookingBlocks,
   ] = await Promise.all([
-    loadEffectiveStaffShifts(db, staffId, date, resolvedProviderId, selectedLocationId),
+    loadEffectiveStaffShifts(db, staffId, date, resolvedProviderId, selectedLocationId, {
+      atHome: houseCall,
+    }),
     loadTimeBlocks(db, effectiveStaffId, date, resolvedProviderId),
     syntheticProviderId
       ? loadExistingBookingsForProviderOnDate(
@@ -1268,6 +1277,7 @@ export async function loadAvailabilityConstraints(
         providerId: pc.providerId,
         date: pc.date,
         locationId: pc.locationId,
+        atHome: pc.atHome,
         slotStaffId: pc.slotStaffId,
         staffIdsForTimeOff: pc.staffIdsForTimeOff,
         providerTimeZone: pc.providerTimeZone ?? null,
@@ -1279,7 +1289,7 @@ export async function loadAvailabilityConstraints(
 
   return {
     staffShifts,
-    timeBlocks,
+    timeBlocks: houseCall ? timeBlocks.filter((block) => !block.location_id) : timeBlocks,
     existingBookings: [
       ...existingBookings,
       ...holdBlocks,

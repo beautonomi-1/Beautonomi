@@ -11,6 +11,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 import { recalculateGroupBookingTotal } from "@/lib/bookings/recalculate-group-total";
 import { cancelGroupGuest } from "@/lib/bookings/cancelGroupGuest";
 
@@ -41,6 +42,8 @@ export async function DELETE(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(admin, user.id, providerId, groupId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: gb, error: groupError } = await admin
       .from("group_bookings")

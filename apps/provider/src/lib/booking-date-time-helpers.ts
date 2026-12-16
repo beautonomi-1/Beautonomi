@@ -85,6 +85,12 @@ export function buildAvailableSlotsUrl(params: {
   service_ids?: string;
   mode?: string;
   travel_buffer?: number;
+  latitude?: number;
+  longitude?: number;
+  address_line1?: string;
+  city?: string;
+  country?: string;
+  postal_code?: string;
   exclude_booking_id?: string;
   exclude_group_booking_id?: string;
 }): string {
@@ -95,6 +101,13 @@ export function buildAvailableSlotsUrl(params: {
   if (params.service_ids) q += `&service_ids=${encodeURIComponent(params.service_ids)}`;
   if (params.mode) q += `&mode=${encodeURIComponent(params.mode)}`;
   if (params.travel_buffer != null) q += `&travel_buffer=${encodeURIComponent(String(params.travel_buffer))}`;
+  if (params.latitude != null && params.longitude != null) {
+    q += `&latitude=${encodeURIComponent(String(params.latitude))}&longitude=${encodeURIComponent(String(params.longitude))}`;
+    if (params.address_line1) q += `&address_line1=${encodeURIComponent(params.address_line1)}`;
+    if (params.city) q += `&city=${encodeURIComponent(params.city)}`;
+    if (params.country) q += `&country=${encodeURIComponent(params.country)}`;
+    if (params.postal_code) q += `&postal_code=${encodeURIComponent(params.postal_code)}`;
+  }
   if (params.exclude_booking_id) q += `&exclude_booking_id=${encodeURIComponent(params.exclude_booking_id)}`;
   if (params.exclude_group_booking_id) q += `&exclude_group_booking_id=${encodeURIComponent(params.exclude_group_booking_id)}`;
   return q;

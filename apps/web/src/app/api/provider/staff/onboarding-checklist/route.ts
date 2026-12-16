@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
     const { data: staff } = await supabaseAdmin
       .from("provider_staff")
       .select(
-        "id, user_id, invite_accepted_at, is_service_provider, commission_enabled, service_commission_rate, product_commission_rate, commission_rate, commission_percentage, time_clock_enabled, time_clock_pin",
+        "id, user_id, invite_accepted_at, is_service_provider, commission_enabled, service_commission_rate, product_commission_rate, commission_rate, commission_percentage, time_clock_enabled, time_clock_pin, time_clock_pin_fingerprint",
       )
       .eq("id", staffId)
       .eq("provider_id", providerId)
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
         key: "time_clock_ready",
         done:
           staff.time_clock_enabled !== true ||
-          Boolean(staff.time_clock_pin),
+          Boolean(staff.time_clock_pin_fingerprint || staff.time_clock_pin),
       },
     ];
 

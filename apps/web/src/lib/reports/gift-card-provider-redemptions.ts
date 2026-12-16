@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { subDays } from "date-fns";
 import { dateRangeBoundsUtc, formatDateYmd, nowInTz } from "@/lib/dates/provider-tz";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
+import { bookingMatchesDashboardLocation } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const MAX_GIFT_CARD_REDEMPTION_ROWS = 50_000;
 
@@ -67,6 +68,8 @@ type BookingRow = {
   ref_number?: string | null;
   scheduled_at?: string | null;
   location_id?: string | null;
+  location_type?: string | null;
+  booking_source?: string | null;
 };
 
 export async function fetchProviderGiftCardRedemptions(
@@ -133,7 +136,7 @@ export async function fetchProviderGiftCardRedemptions(
     (slice) =>
       supabase
         .from("bookings")
-        .select("id, gift_card_id, booking_number, ref_number, scheduled_at, location_id")
+        .select("id, gift_card_id, booking_number, ref_number, scheduled_at, location_id, location_type, booking_source")
         .eq("provider_id", opts.providerId)
         .not("gift_card_id", "is", null)
         .in("id", slice),
@@ -142,7 +145,7 @@ export async function fetchProviderGiftCardRedemptions(
 
   const bookingMap = new Map<string, BookingRow>();
   for (const b of bookings) {
-    if (opts.locationId && b.location_id !== opts.locationId) continue;
+    if (!bookingMatchesDashboardLocation(opts.locationId, b)) continue;
     bookingMap.set(b.id, b);
   }
 

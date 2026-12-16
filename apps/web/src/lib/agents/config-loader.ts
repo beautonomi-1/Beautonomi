@@ -11,6 +11,11 @@ function parseEnv(env?: string | null): string {
   return "production";
 }
 
+/** Same environment split the agent crons use. Local and preview run against staging config. */
+export function resolveAgentCronEnvironment(): "production" | "staging" {
+  return process.env.VERCEL_ENV === "production" ? "production" : "staging";
+}
+
 export async function loadAgentModuleConfig(environment?: string): Promise<AgentModuleConfig> {
   const supabase = getSupabaseAdmin();
   const env = parseEnv(environment ?? process.env.VERCEL_ENV ?? "production");

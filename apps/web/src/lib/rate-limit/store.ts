@@ -1,5 +1,6 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { getTrustedClientIp } from "@/lib/http/client-ip";
 
 let redis: Redis | null = null;
 let warnedMissingUpstash = false;
@@ -41,6 +42,25 @@ function pruneInMemory(store: Map<string, { count: number; firstAt: number }>, w
   for (const [key, entry] of store.entries()) {
     if (now - entry.firstAt > windowMs) store.delete(key);
   }
+}
+
+function peekInMemory(config: RateLimitConfig, key: string): RateLimitResult {
+  const windowMs = config.windowSeconds * 1000;
+  const store = getInMemoryStore(config.prefix);
+  pruneInMemory(store, windowMs);
+  const now = Date.now();
+  const entry = store.get(key);
+  if (!entry || now - entry.firstAt > windowMs) {
+    return { allowed: true, remaining: config.limit };
+  }
+  if (entry.count >= config.limit) {
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.ceil((entry.firstAt + windowMs - now) / 1000),
+    };
+  }
+  return { allowed: true, remaining: config.limit - entry.count };
 }
 
 function checkInMemory(
@@ -106,6 +126,30 @@ function shouldFailClosedWithoutUpstash(config: RateLimitConfig): boolean {
   return config.prefix.startsWith("payout-request");
 }
 
+function buildLimiter(config: RateLimitConfig, client: Redis): Ratelimit {
+  return new Ratelimit({
+    redis: client,
+    prefix: `rl:${config.prefix}`,
+    limiter: Ratelimit.slidingWindow(config.limit, `${config.windowSeconds} s`),
+  });
+}
+
+/** Read current rate-limit state without consuming a token (best-effort with Upstash). */
+export async function peekRateLimit(config: RateLimitConfig, key: string): Promise<RateLimitResult> {
+  const client = getRedis();
+  if (!client) {
+    return peekInMemory(config, key);
+  }
+  const limiter = buildLimiter(config, client);
+  const remaining = await limiter.getRemaining(key);
+  const allowed = remaining.remaining > 0;
+  return {
+    allowed,
+    remaining: remaining.remaining,
+    retryAfterSeconds: allowed ? undefined : Math.ceil((remaining.reset - Date.now()) / 1000),
+  };
+}
+
 export async function checkRateLimit(
   config: RateLimitConfig,
   key: string,
@@ -120,12 +164,7 @@ export async function checkRateLimit(
     return checkInMemory(config, key);
   }
 
-  const limiter = new Ratelimit({
-    redis: client,
-    prefix: `rl:${config.prefix}`,
-    limiter: Ratelimit.slidingWindow(config.limit, `${config.windowSeconds} s`),
-  });
-
+  const limiter = buildLimiter(config, client);
   const result = await limiter.limit(key);
 
   return {
@@ -138,10 +177,5 @@ export async function checkRateLimit(
 }
 
 export function getClientIp(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    request.headers.get("cf-connecting-ip") ||
-    "unknown"
-  );
+  return getTrustedClientIp(request.headers) ?? "unknown";
 }

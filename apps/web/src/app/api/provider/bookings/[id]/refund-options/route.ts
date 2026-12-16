@@ -9,6 +9,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { computeRefundCaps } from "@/lib/bookings/booking-refund-limits";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * GET /api/provider/bookings/[id]/refund-options
@@ -35,6 +36,14 @@ export async function GET(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(
+      supabase,
+      permissionCheck.user.id,
+      providerId,
+      bookingId,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error } = await supabase
       .from("bookings")

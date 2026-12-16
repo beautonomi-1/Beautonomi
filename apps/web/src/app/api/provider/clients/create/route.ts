@@ -175,6 +175,7 @@ export async function POST(request: NextRequest) {
         providerId,
         shadowSource: "provider_client_create",
         createdByUserId: user.id,
+        walletCurrency,
       });
 
       if (shadowResult.ok === false) {

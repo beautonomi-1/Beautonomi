@@ -4,6 +4,12 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMoney, multiplyMoney, subtractMoney } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function refundLedgerCurrency(value: unknown): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { reverseMembershipPayment } from "@/lib/memberships/reverse-membership-payment";
 import { reverseGiftCardOrder } from "@/lib/gift-cards/reverse-gift-card-order";
@@ -32,17 +38,19 @@ export function productOrderGatewayRefundUpdate(input: {
   chargeRefunded?: number;
   /** Sum of gateway refund transactions for this charge, including this event once. */
   gatewayRefundsRecorded?: number;
+  currency?: string;
 }): { payment_status: "refunded" | "partially_refunded"; refunded_amount: number } {
+  const currency = input.currency ?? LAST_RESORT_CURRENCY;
   const orderTotal = Math.max(0, Number(input.orderTotal) || 0);
   const alreadyRefunded = Math.max(0, Number(input.alreadyRefunded) || 0);
   const incoming = Math.max(0, Number(input.refundAmount) || 0);
   const chargeRefunded = Math.max(0, Number(input.chargeRefunded) || 0);
   const gatewayRecorded = Math.max(0, Number(input.gatewayRefundsRecorded ?? incoming) || 0);
-  const previouslyRecorded = Math.max(0, subtractMoney(gatewayRecorded, incoming));
-  const nonGateway = Math.max(0, subtractMoney(alreadyRefunded, Math.max(chargeRefunded, previouslyRecorded)));
+  const previouslyRecorded = Math.max(0, subtractMoney(gatewayRecorded, incoming, currency));
+  const nonGateway = Math.max(0, subtractMoney(alreadyRefunded, Math.max(chargeRefunded, previouslyRecorded), currency));
   const gatewayKnown = Math.max(chargeRefunded, gatewayRecorded);
-  const refundedAmount = Math.min(orderTotal, addMoney(nonGateway, gatewayKnown));
-  const stillKept = Math.max(0, subtractMoney(orderTotal, refundedAmount));
+  const refundedAmount = Math.min(orderTotal, addMoney(nonGateway, gatewayKnown, currency));
+  const stillKept = Math.max(0, subtractMoney(orderTotal, refundedAmount, currency));
   const fullyRefunded = stillKept <= 0.009 && (orderTotal > 0.009 || incoming > 0.009 || alreadyRefunded > 0.009);
   return {
     payment_status: fullyRefunded ? "refunded" : "partially_refunded",
@@ -57,7 +65,9 @@ export function productOrderGatewayRefundLedgerShares(input: {
   capturedProviderEarnings: number;
   capturedPlatformFee: number;
   capturedTax: number;
+  currency?: string;
 }): { providerEarnings: number; platformFee: number; tax: number } {
+  const currency = input.currency ?? LAST_RESORT_CURRENCY;
   const applied = Math.max(0, Number(input.applied) || 0);
   const orderTotal = Math.max(0, Number(input.orderTotal) || 0);
   if (applied <= 0) return { providerEarnings: 0, platformFee: 0, tax: 0 };
@@ -69,9 +79,9 @@ export function productOrderGatewayRefundLedgerShares(input: {
   if (!hasCapture) return { providerEarnings: applied, platformFee: 0, tax: 0 };
   const ratio = orderTotal > 0 ? Math.min(1, Math.max(0, applied / orderTotal)) : 1;
   return {
-    providerEarnings: multiplyMoney(capturedEarnings, ratio),
-    platformFee: multiplyMoney(capturedFee, ratio),
-    tax: multiplyMoney(capturedTax, ratio),
+    providerEarnings: multiplyMoney(capturedEarnings, ratio, currency),
+    platformFee: multiplyMoney(capturedFee, ratio, currency),
+    tax: multiplyMoney(capturedTax, ratio, currency),
   };
 }
 
@@ -144,7 +154,7 @@ export async function applyNonBookingRefundFromTransaction(
   } else if (productOrderId) {
     const { data: orderRow } = await supabase
       .from("product_orders")
-      .select("id, provider_id, tenant_id, order_number, payment_status, total_amount, refunded_amount, platform_fee")
+      .select("id, provider_id, tenant_id, order_number, payment_status, total_amount, refunded_amount, platform_fee, currency")
       .eq("id", String(productOrderId))
       .maybeSingle();
 
@@ -154,6 +164,8 @@ export async function applyNonBookingRefundFromTransaction(
         tenant_id: (orderRow as { tenant_id?: string | null }).tenant_id ?? null,
         provider_id: providerId,
       });
+      const orderCurrency = String((orderRow as { currency?: string | null }).currency ?? "").trim().toUpperCase();
+      const refundCurrency = /^[A-Z]{3}$/.test(orderCurrency) ? orderCurrency : LAST_RESORT_CURRENCY;
       const orderTotal = Number((orderRow as { total_amount?: number }).total_amount || 0);
       const alreadyRefunded = Number((orderRow as { refunded_amount?: number | null }).refunded_amount ?? 0);
       const incomingRefund = refundAmountMajor > 0 ? refundAmountMajor : Number(txn.amount ?? 0);
@@ -189,7 +201,7 @@ export async function applyNonBookingRefundFromTransaction(
         .filter("metadata->>original_reference", "eq", String(reference));
       if (Array.isArray(gatewayRows) && gatewayRows.length > 0) {
         gatewayRefundsRecorded = gatewayRows.reduce(
-          (sum, row) => addMoney(sum, Math.max(0, Number((row as { amount?: number | null }).amount ?? 0))),
+          (sum, row) => addMoney(sum, Math.max(0, Number((row as { amount?: number | null }).amount ?? 0)), refundCurrency),
           0,
         );
       }
@@ -200,8 +212,9 @@ export async function applyNonBookingRefundFromTransaction(
         refundAmount: incomingRefund,
         chargeRefunded,
         gatewayRefundsRecorded,
+        currency: refundCurrency,
       });
-      const applied = Math.max(0, subtractMoney(gatewayRefund.refunded_amount, Math.max(0, alreadyRefunded)));
+      const applied = Math.max(0, subtractMoney(gatewayRefund.refunded_amount, Math.max(0, alreadyRefunded), refundCurrency));
       if (applied <= 0.009) {
         return;
       }
@@ -216,12 +229,12 @@ export async function applyNonBookingRefundFromTransaction(
           .filter((row) => String((row as { transaction_type?: string }).transaction_type ?? "") === type)
           .reduce(
             (sum, row) =>
-              addMoney(sum, Number((row as { net?: number | null; amount?: number | null }).net ?? (row as { amount?: number | null }).amount ?? 0)),
+              addMoney(sum, Number((row as { net?: number | null; amount?: number | null }).net ?? (row as { amount?: number | null }).amount ?? 0), refundCurrency),
             0,
           );
       const capturedTax = captures
         .filter((row) => String((row as { transaction_type?: string }).transaction_type ?? "") === "tax")
-        .reduce((sum, row) => addMoney(sum, Number((row as { amount?: number | null }).amount ?? 0)), 0);
+        .reduce((sum, row) => addMoney(sum, Number((row as { amount?: number | null }).amount ?? 0), refundCurrency), 0);
       const taxVatHeld = captures.some((row) => {
         if (String((row as { transaction_type?: string }).transaction_type ?? "") !== "tax") return false;
         const metadata = (row as { metadata?: { vat_held_for_provider?: boolean } | null }).metadata;
@@ -233,6 +246,7 @@ export async function applyNonBookingRefundFromTransaction(
         capturedProviderEarnings: capturedSum("provider_earnings"),
         capturedPlatformFee: capturedSum("platform_fee"),
         capturedTax,
+        currency: refundCurrency,
       });
       const refundDescription = `Product order gateway refund ${refundRef} (${(orderRow as { order_number?: string }).order_number ?? productOrderId})`;
       const refundRows: Record<string, unknown>[] = [];
@@ -242,6 +256,7 @@ export async function applyNonBookingRefundFromTransaction(
           product_order_id: String(productOrderId),
           provider_id: providerId,
           tenant_id: refundLedgerTenantId,
+          currency: refundCurrency,
           transaction_type: "refund",
           refund_component: "provider_earnings",
           amount: shares.providerEarnings,
@@ -258,6 +273,7 @@ export async function applyNonBookingRefundFromTransaction(
           product_order_id: String(productOrderId),
           provider_id: providerId,
           tenant_id: refundLedgerTenantId,
+          currency: refundCurrency,
           transaction_type: "refund",
           refund_component: "platform_fee",
           amount: shares.platformFee,
@@ -274,6 +290,7 @@ export async function applyNonBookingRefundFromTransaction(
           product_order_id: String(productOrderId),
           provider_id: providerId,
           tenant_id: refundLedgerTenantId,
+          currency: refundCurrency,
           transaction_type: "refund",
           refund_component: "tax",
           amount: shares.tax,
@@ -374,6 +391,7 @@ export async function applyNonBookingRefundFromTransaction(
         fees: 0,
         commission: 0,
         net: -refundAmountMajor,
+        currency: refundLedgerCurrency(metadata.currency),
         description: `Refund processed (${reference})`,
         created_at: new Date().toISOString(),
       });

@@ -15,6 +15,11 @@ async function lastResortCurrencyFromTenantId(tenantId: string | null | undefine
   return LAST_RESORT_CURRENCY;
 }
 
+function walletLedgerCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
+
 export type WalletTopupPaystackPayload = {
   reference: string;
   metadata: { wallet_topup_id?: string; tenant_id?: string; [k: string]: unknown };
@@ -34,6 +39,7 @@ async function recordWalletTopupLedger(
     paymentProvider: "paystack" | "stripe" | "flutterwave";
     metadata: WalletTopupPaystackPayload["metadata"];
     tenantId: string | null;
+    currency: string;
   },
 ): Promise<void> {
   const { data: existingReceipt, error: receiptLookupError } = await supabase
@@ -54,6 +60,7 @@ async function recordWalletTopupLedger(
       amount: input.amountInCurrency,
       fees: input.feesInCurrency,
       net_amount: input.amountInCurrency,
+      currency: input.currency,
       status: "success",
       provider: input.paymentProvider,
       transaction_type: "wallet_topup",
@@ -89,7 +96,7 @@ async function recordWalletTopupLedger(
     fees: input.feesInCurrency,
     commission: 0,
     net: input.amountInCurrency,
-    currency: typeof input.metadata.currency === "string" ? input.metadata.currency : undefined,
+    currency: input.currency,
     description,
     metadata: {
       ...input.metadata,
@@ -158,6 +165,7 @@ export async function applyWalletTopupFromSuccessfulPaystackCharge(
       paymentProvider,
       metadata: payload.metadata,
       tenantId: topupWalletTenantId,
+      currency: walletLedgerCurrency(currency),
     });
 
   // The wallet credit is applied once. A later delivery still posts the payment

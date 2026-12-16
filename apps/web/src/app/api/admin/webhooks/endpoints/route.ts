@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireAdminSection, successResponse, handleApiError  } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_INTEGRATIONS_DEV } from "@/lib/admin-sections";
 import crypto from "crypto";
+import { assertSafeOutboundUrl } from "@/lib/http/safe-fetch";
 
 export async function GET(request: NextRequest) {
   try {
@@ -47,6 +48,17 @@ export async function POST(request: NextRequest) {
       return handleApiError(
         new Error("Name and URL are required"),
         "Name and URL are required",
+        "VALIDATION_ERROR",
+        400
+      );
+    }
+
+    try {
+      await assertSafeOutboundUrl(String(url));
+    } catch {
+      return handleApiError(
+        new Error("Webhook URL must be a public https URL"),
+        "Webhook URL must be a public https URL",
         "VALIDATION_ERROR",
         400
       );

@@ -99,6 +99,8 @@ export async function computePublicSlugAvailabilitySlots(args: {
   totalBlockedMinutes: number;
   travelBufferMinutes: number;
   locationId?: string | null;
+  /** A visit at the client ignores a block tied to one salon branch. */
+  atHome?: boolean;
   /** Raw `staff_id` query: "any", "", "provider-{uuid}", or provider_staff id */
   staffIdParam: string | null;
   /** Active provider_staff rows (any-staff mode); empty when solo synthetic */
@@ -124,6 +126,7 @@ export async function computePublicSlugAvailabilitySlots(args: {
     totalBlockedMinutes,
     travelBufferMinutes,
     locationId,
+    atHome,
     staffIdParam,
     activeStaffRows,
     excludeHoldId,
@@ -144,6 +147,7 @@ export async function computePublicSlugAvailabilitySlots(args: {
   const parityBase = {
     providerId,
     locationId: locationId ?? null,
+    atHome: atHome === true,
     date,
   };
 

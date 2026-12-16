@@ -29,49 +29,50 @@ function admin() {
         };
       }
       if (table === "provider_staff") {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                eq: () => ({
-                  is: () => ({
-                    maybeSingle: async () => ({ data: { id: "staff-me" }, error: null }),
-                  }),
-                }),
-              }),
-            }),
-            in: async () => ({
-              data: [{ id: "staff-me", users: { full_name: "Me" } }],
-              error: null,
-            }),
+        const chain: {
+          eq: () => typeof chain;
+          in: () => typeof chain;
+          is: () => typeof chain;
+          order: () => typeof chain;
+          range: () => Promise<{ data: unknown; error: null }>;
+          maybeSingle: () => Promise<{ data: { id: string }; error: null }>;
+        } = {
+          eq: () => chain,
+          in: () => chain,
+          is: () => chain,
+          order: () => chain,
+          range: async () => ({
+            data: [{ id: "staff-me", users: { full_name: "Me" } }],
+            error: null,
           }),
+          maybeSingle: async () => ({ data: { id: "staff-me" }, error: null }),
         };
+        return { select: () => chain };
       }
       if (table === "provider_pay_run_items") {
         const chain: {
           eq: (col: string, val: string) => typeof chain;
           order: () => typeof chain;
-          then: (resolve: (v: unknown) => unknown) => Promise<unknown>;
+          range: () => Promise<{ data: unknown; error: null }>;
         } = {
           eq: (col: string, val: string) => {
             state.itemFilters.push(`${col}=${val}`);
             return chain;
           },
           order: () => chain,
-          then: (resolve) =>
-            Promise.resolve({
-              data: [
-                {
-                  id: "item-1",
-                  staff_id: "staff-me",
-                  gross_pay: 100,
-                  net_pay: 80,
-                  tax_deduction: 10,
-                  uif_contribution: 1,
-                },
-              ],
-              error: null,
-            }).then(resolve),
+          range: async () => ({
+            data: [
+              {
+                id: "item-1",
+                staff_id: "staff-me",
+                gross_pay: 100,
+                net_pay: 80,
+                tax_deduction: 10,
+                uif_contribution: 1,
+              },
+            ],
+            error: null,
+          }),
         };
         return { select: () => chain };
       }

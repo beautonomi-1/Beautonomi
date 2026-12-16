@@ -64,6 +64,7 @@ function createSupabaseForRevalidate(opts: {
       const b: any = {};
       b.select = () => b;
       b.eq = () => b;
+      b.single = () => Promise.resolve({ data: null, error: null });
       return b;
     }),
   } as any;
@@ -135,6 +136,7 @@ function createSupabaseWithCalendarBlock() {
         or: () => b,
         then: (resolve: (value: { data: unknown[]; error: null }) => void) =>
           resolve({ data: rowsByTable[table] ?? [], error: null }),
+        single: () => Promise.resolve({ data: null, error: null }),
       };
       return b;
     }),
@@ -294,5 +296,40 @@ describe("revalidateBookingSlotBeforePayment", () => {
       "booking-1",
     );
     expect(calendarSpy).toHaveBeenCalled();
+  });
+
+  it("saves the payment when the salon allows a second client on a busy stylist", async () => {
+    vi.spyOn(conflictCheck, "canOverrideDoubleBooking").mockResolvedValue(true);
+    const holdSpy = vi.spyOn(conflictCheck, "checkActiveHoldOverlap").mockResolvedValue(true);
+    const segmentSpy = vi
+      .spyOn(conflictCheck, "checkBookingConflict")
+      .mockResolvedValue({ hasConflict: true, conflictingBookings: [] });
+    vi.spyOn(calendarOverlap, "isProviderCalendarWindowBlocked").mockResolvedValue({
+      blocked: false,
+      reason: "",
+    });
+
+    const r = await revalidateBookingSlotBeforePayment(createSupabaseForRevalidate({}), "booking-1");
+
+    expect(r).toEqual({ ok: true });
+    expect(holdSpy).not.toHaveBeenCalled();
+    expect(segmentSpy).not.toHaveBeenCalled();
+  });
+
+  it("still stops payment on a time block when the salon allows a second client", async () => {
+    vi.spyOn(conflictCheck, "canOverrideDoubleBooking").mockResolvedValue(true);
+    vi.spyOn(conflictCheck, "checkActiveHoldOverlap").mockResolvedValue(false);
+    vi.spyOn(conflictCheck, "checkBookingConflict").mockResolvedValue({
+      hasConflict: false,
+      conflictingBookings: [],
+    });
+
+    const r = await revalidateBookingSlotBeforePayment(createSupabaseWithCalendarBlock(), "booking-1");
+
+    expect(r).toEqual({
+      ok: false,
+      code: "SLOT_NO_LONGER_AVAILABLE",
+      message: "This time slot is no longer available. Please choose another time.",
+    });
   });
 });

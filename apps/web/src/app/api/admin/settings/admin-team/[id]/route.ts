@@ -10,7 +10,10 @@ import {
 import { z } from "zod";
 import type { UserRole } from "@/types/beautonomi";
 import { writeAuditLog } from "@/lib/audit/audit";
-import { syncAdminUserTenantRole } from "@/lib/tenant/sync-admin-user-tenant-role";
+import {
+  deactivateAdminTenantRoles,
+  syncAdminUserTenantRole,
+} from "@/lib/tenant/sync-admin-user-tenant-role";
 
 const ADMIN_ROLES: UserRole[] = [
   "superadmin",
@@ -111,7 +114,9 @@ export async function PATCH(
     if (updateErr) throw updateErr;
 
     if (parsed.data.role !== undefined) {
-      await syncAdminUserTenantRole(supabase, id, parsed.data.role, undefined, request);
+      await syncAdminUserTenantRole(supabase, id, parsed.data.role, undefined, request, {
+        throwOnError: true,
+      });
     }
 
     await writeAuditLog({
@@ -166,6 +171,8 @@ export async function DELETE(
       .eq("id", id);
 
     if (updateErr) throw updateErr;
+
+    await deactivateAdminTenantRoles(supabase, id);
 
     await writeAuditLog({
       actor_user_id: actor.id,

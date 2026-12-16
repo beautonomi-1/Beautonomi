@@ -66,6 +66,7 @@ export const SLACK_EVENT_KEYS = {
   OPS_DEPLOY_FAILED: "ops.deploy.failed",
   BRAND_BRIEF_ACCEPTED: "brand.brief.accepted",
   BRAND_CAMPAIGN_LIVE: "brand.campaign.live",
+  SECURITY_POLICY_CHANGED: "security.policy.changed",
 } as const;
 
 /**

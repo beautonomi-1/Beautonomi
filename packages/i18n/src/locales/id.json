@@ -10431,7 +10431,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "Terbitkan pengembalian"
+          "permIssueRefunds": "Terbitkan pengembalian",
+          "groupTill": "Kasir",
+          "groupBooks": "Keuangan",
+          "groupCatalogue": "Layanan dan produk",
+          "groupMarketing": "Pemasaran",
+          "financeLockedHint": "Ubah pengaturan mencakup keuangan salon, jadi ini tetap aktif."
         },
         "onboardingHub": {
           "title": "Set up",
@@ -11332,7 +11337,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Save permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "Keuangan salon",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11349,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "Terbitkan pengembalian"
+          "issueRefunds": "Terbitkan pengembalian",
+          "catTill": "Kasir",
+          "catBooks": "Keuangan",
+          "catMarketing": "Pemasaran",
+          "financeLockedHint": "Ubah pengaturan mencakup keuangan salon, jadi ini tetap aktif."
         },
         "announcements": {
           "loadFailed": "Could not load announcements",
@@ -15849,7 +15858,9 @@
           "providerForms": "Prestataire forms",
           "yes": "Oui",
           "repeatThisBooking": "Repeat this réservation",
-          "turnOnRepeatingVisits": "Activer les visites répétées"
+          "turnOnRepeatingVisits": "Activer les visites répétées",
+          "resourcesTitle": "Ruangan dan peralatan",
+          "resourcesBlocked": "Ruangan atau peralatan yang diperlukan sudah penuh pada waktu ini. Pilih waktu lain."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Réservation introuvable. Please go retour and réessayer.",
@@ -17314,7 +17325,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "En attente",
           "statusNotified": "Notifié",
-          "statusExpired": "Expiré"
+          "statusExpired": "Expiré",
+          "statusBooked": "Dipesan",
+          "viewHeldBooking": "Lihat pemesanan dan bayar"
         },
         "accountMembershipBilling": {
           "loadFailed": "Impossible de load billing history",
@@ -22485,7 +22498,8 @@
         "statusWaiting": "En attente",
         "statusContacted": "Contacté",
         "statusBooked": "Réservé",
-        "statusCancelled": "Annulé"
+        "statusCancelled": "Annulé",
+        "removed": "Dihapus dari daftar tunggu"
       },
       "safety": {
         "emergencyNumber": "Nomor darurat: 112",
@@ -28905,7 +28919,7 @@
             "catClients": "Client Management",
             "catEngagement": "Engagement",
             "viewCalendar": "View Calendar",
-            "viewCalendarDesc": "View all appointments and calendar",
+            "viewCalendarDesc": "Buka kalender. Janji yang terlihat mengikuti visibilitas kalender.",
             "createAppointments": "Create Appointments",
             "createAppointmentsDesc": "Create new appointments",
             "editAppointments": "Edit Appointments",
@@ -28957,8 +28971,8 @@
             "createExplorePosts": "Create Explore Posts",
             "createExplorePostsDesc": "Create and manage provider Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Keuangan salon",
+            "manageFinanceDesc": "Buka keuangan, PPN, dan daftar pembayaran. Ini tidak mengubah rekening bank.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +28986,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Terbitkan pengembalian",
-            "issueRefundsDesc": "Kembalikan ke pelanggan (dompet, tunai, atau mesin kartu)"
+            "issueRefundsDesc": "Kembalikan ke pelanggan (dompet, tunai, atau mesin kartu)",
+            "catTill": "Kasir",
+            "catBooks": "Keuangan",
+            "mixHint": "Aktifkan kombinasi apa pun. Seseorang bisa melayani klien dan juga menjalankan resepsionis atau keuangan.",
+            "calendarScopeHint": "Hanya janji sendiri menyembunyikan janji orang lain di kalender dan layar utama.",
+            "financeLockedHint": "Ubah pengaturan mencakup keuangan salon, jadi ini tetap aktif."
           },
           "team/roles": {
             "roles": "Roles",
@@ -29033,12 +29052,15 @@
               "create_explore_posts": "Create Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Keuangan salon",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Terbitkan pengembalian"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "Kasir",
+            "catBooks": "Keuangan",
+            "financeLockedHint": "Ubah pengaturan mencakup keuangan salon, jadi ini tetap aktif."
           },
           "team/time-off-types": {
             "timeOffTypes": "Time Off Types",
@@ -34886,7 +34908,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Menerima janji",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +34916,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Mereka tidak muncul untuk pemesanan daring.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +34932,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Resepsionis mulai di luar pemesanan publik. Aktifkan Menerima janji jika juga melakukan layanan.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +34945,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Langkah {{current}} dari {{total}}",
+        "jobAccess_stylist": "Mulai dengan kalender sendiri dan penghasilan sendiri. Tidak bisa menerima pembayaran atau membuka keuangan salon.",
+        "jobAccess_senior": "Sama seperti stylist, ditambah bisa membuat janji dan menerima pembayaran. Tetap hanya melihat kalender sendiri.",
+        "jobAccess_front_desk": "Melihat seluruh kalender dan bisa membuat janji serta menerima pembayaran. Tidak melihat keuangan salon. Aktifkan Menerima janji jika juga melakukan layanan.",
+        "jobAccess_manager": "Mengelola salon: seluruh kalender, tim, laporan, dan penggajian. Tidak bisa mengubah rekening bank atau pengaturan bisnis."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

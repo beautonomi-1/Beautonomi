@@ -161,24 +161,25 @@ export function normalizePersistedServiceFeePercentage(
 
 export function calculatePlatformFeeAmount(
   config: PlatformFeeConfig,
-  subtotal: number
+  subtotal: number,
+  currency = "ZAR",
 ): number {
   if (config.minBookingAmount && subtotal < config.minBookingAmount) {
     return 0;
   }
   
   if (config.feeType === "fixed_amount" && config.fixedAmount) {
-    return config.fixedAmount;
+    return roundCurrency(config.fixedAmount, currency);
   }
   
   if (config.feeType === "percentage" && config.percentage > 0) {
-    let amount = percentOf(subtotal, config.percentage);
+    let amount = percentOf(subtotal, config.percentage, currency);
     
     if (config.maxFeeAmount) {
       amount = Math.min(amount, config.maxFeeAmount);
     }
     
-    return roundCurrency(amount);
+    return roundCurrency(amount, currency);
   }
   
   return 0;

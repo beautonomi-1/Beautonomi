@@ -63,6 +63,9 @@ describe("POST /api/me/group-bookings/[id]/reschedule", () => {
     mockGetSupabaseAdmin.mockReturnValue({
       from: vi.fn().mockReturnValue({
         insert: vi.fn().mockResolvedValue({ error: null }),
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
       }),
     });
     mockGetSupabaseServer.mockReturnValue({

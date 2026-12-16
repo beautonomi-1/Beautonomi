@@ -1,13 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calculateStaffCommission } from "./commission-calculator";
-import { getTipsByStaff, posSaleTipsByStaff } from "./tips-helper";
+import { getTipsByStaff, loadPaidPayRunTipWindows, posSaleTipsByStaff } from "./tips-helper";
 import { sumStaffEarningsLines } from "./staff-earnings-from-lines";
 import { resolvePayPeriodBounds, toPayPeriodDateString } from "./period-bounds";
 import { getProviderPayrollCountry, getProviderPayrollTimezone } from "./provider-payroll-context";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { assembleStaffPayRunGross, staffCommissionCalcFromResult } from "./assemble-staff-pay-run-gross";
 import { applyStatutoryToPayRunItems } from "./apply-statutory";
 import { loadStaffPayrollMetaBatch } from "./resolve-staff-payroll-meta";
 import { resolvePayrollV2Enabled } from "./payroll-v2-gate";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 export interface PayRunItem {
   staffId: string;
@@ -42,28 +44,44 @@ async function loadStaffCarryForwardBalances(
   const out = new Map<string, number>();
   if (!staffIds.length) return out;
 
-  const { data: priorRuns } = await admin
+  const { data: priorRuns, error: priorErr } = await admin
     .from("provider_pay_runs")
     .select("id, pay_period_end")
     .eq("provider_id", providerId)
     .in("status", ["approved", "paid"])
     .lt("pay_period_end", periodStart)
     .order("pay_period_end", { ascending: false })
+    .order("id", { ascending: false })
     .limit(20);
+  if (priorErr) throw priorErr;
 
   const runIds = (priorRuns ?? []).map((r: { id: string }) => r.id);
   if (!runIds.length) return out;
 
-  const { data: items } = await admin
-    .from("provider_pay_run_items")
-    .select("staff_id, carry_forward_out, pay_run_id")
-    .in("staff_id", staffIds)
-    .in("pay_run_id", runIds)
-    .neq("carry_forward_out", 0);
+  const items: { staff_id: string; carry_forward_out?: number; pay_run_id: string }[] = [];
+  for (const staffSlice of chunkIds(staffIds, 80)) {
+    for (const runSlice of chunkIds(runIds, 80)) {
+      items.push(
+        ...(await fetchAllPaged<{ staff_id: string; carry_forward_out?: number; pay_run_id: string }>(
+          async (from, to) => {
+            const { data, error } = await admin
+              .from("provider_pay_run_items")
+              .select("id, staff_id, carry_forward_out, pay_run_id")
+              .in("staff_id", staffSlice)
+              .in("pay_run_id", runSlice)
+              .neq("carry_forward_out", 0)
+              .order("id", { ascending: true })
+              .range(from, to);
+            return { data, error };
+          },
+        )),
+      );
+    }
+  }
 
   const runOrder = new Map(runIds.map((id, i) => [id, i]));
   const best = new Map<string, { order: number; out: number }>();
-  for (const row of items ?? []) {
+  for (const row of items) {
     const sid = (row as { staff_id: string }).staff_id;
     const rid = (row as { pay_run_id: string }).pay_run_id;
     const order = runOrder.get(rid) ?? 999;
@@ -80,6 +98,40 @@ async function loadStaffCarryForwardBalances(
   return out;
 }
 
+async function earningsPeriodFullyOnPaycheck(
+  admin: SupabaseClient,
+  providerId: string,
+  staffId: string,
+  from: Date,
+  to: Date,
+): Promise<boolean> {
+  const assigned = admin
+    .from("staff_earnings_lines")
+    .select("id")
+    .eq("provider_id", providerId)
+    .eq("staff_id", staffId)
+    .gte("created_at", from.toISOString())
+    .lte("created_at", to.toISOString());
+  const { data: locked, error: lockedError } = await assigned
+    .not("pay_run_id", "is", null)
+    .limit(1)
+    .maybeSingle();
+  if (lockedError) throw lockedError;
+  if (!locked) return false;
+  const { data: open, error: openError } = await admin
+    .from("staff_earnings_lines")
+    .select("id")
+    .eq("provider_id", providerId)
+    .eq("staff_id", staffId)
+    .gte("created_at", from.toISOString())
+    .lte("created_at", to.toISOString())
+    .is("pay_run_id", null)
+    .limit(1)
+    .maybeSingle();
+  if (openError) throw openError;
+  return !open;
+}
+
 export async function calculatePayRun(
   supabaseAdmin: SupabaseClient,
   providerId: string,
@@ -91,48 +143,91 @@ export async function calculatePayRun(
   const periodStart = toPayPeriodDateString(periodStartInput);
   const periodEnd = toPayPeriodDateString(periodEndInput);
   const timezone = await getProviderPayrollTimezone(supabaseAdmin, providerId);
+  const payCurrency = (await resolveProviderMoneyLocale(supabaseAdmin, providerId)).currency;
   const { from: periodFrom, to: periodTo } = resolvePayPeriodBounds(
     periodStart,
     periodEnd,
     timezone,
   );
 
-  const { data: staffMembers } = await supabaseAdmin
-    .from("provider_staff")
-    .select(
-      "id, user_id, commission_enabled, hourly_rate, salary, tips_enabled, employment_start_date, employment_end_date, is_active, users(full_name)",
-    )
-    .eq("provider_id", providerId)
-    .is("deleted_at", null);
+  const staffMembers = await fetchAllPaged<{
+    id: string;
+    user_id?: string | null;
+    is_active?: boolean | null;
+    commission_enabled?: boolean | null;
+    tips_enabled?: boolean | null;
+    hourly_rate?: number | null;
+    salary?: number | null;
+    employment_start_date?: string | null;
+    employment_end_date?: string | null;
+    users?: { full_name?: string } | null;
+  }>(async (from, to) => {
+    const { data, error } = await supabaseAdmin
+      .from("provider_staff")
+      .select(
+        "id, user_id, commission_enabled, hourly_rate, salary, tips_enabled, employment_start_date, employment_end_date, is_active, users(full_name)",
+      )
+      .eq("provider_id", providerId)
+      .is("deleted_at", null)
+      .order("id", { ascending: true })
+      .range(from, to);
+    return { data: data as never, error };
+  });
 
   if (!staffMembers?.length) return [];
 
   const staffIds = staffMembers.map((s: { id: string }) => s.id);
 
-  const { data: timeCards } = await supabaseAdmin
-    .from("staff_time_cards")
-    .select("staff_id, total_hours")
-    .in("staff_id", staffIds)
-    .gte("date", periodStart)
-    .lte("date", periodEnd)
-    .not("total_hours", "is", null);
+  const paidTipWindows = await loadPaidPayRunTipWindows(
+    supabaseAdmin,
+    providerId,
+    periodStart,
+    periodEnd,
+    timezone,
+  );
+  const timeCards: { staff_id: string; total_hours?: number; date?: string }[] = [];
+  for (const slice of chunkIds(staffIds)) {
+    const page = await fetchAllPaged<{ staff_id: string; total_hours?: number; date?: string }>(async (from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("staff_time_cards")
+        .select("id, staff_id, total_hours, date")
+        .eq("provider_id", providerId)
+        .in("staff_id", slice)
+        .gte("date", periodStart)
+        .lte("date", periodEnd)
+        .not("total_hours", "is", null)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
+    timeCards.push(...page);
+  }
 
   const hoursByStaff = new Map<string, number>();
-  for (const tc of timeCards || []) {
+  for (const tc of timeCards) {
     const s = (tc as { staff_id: string }).staff_id;
+    const day = String(tc.date ?? "");
+    const alreadyPaid = paidTipWindows.some(
+      (window) => window.staffId === s && window.startYmd <= day && window.endYmd >= day,
+    );
+    if (alreadyPaid) continue;
     hoursByStaff.set(s, (hoursByStaff.get(s) || 0) + Number((tc as { total_hours?: number }).total_hours || 0));
   }
 
-  const { data: linesInPeriod } = await supabaseAdmin
-    .from("staff_earnings_lines")
-    .select("staff_id")
-    .eq("provider_id", providerId)
-    .gte("created_at", periodFrom.toISOString())
-    .lte("created_at", periodTo.toISOString());
+  const linesInPeriod = await fetchAllPaged<{ staff_id: string }>(async (from, to) => {
+    const { data, error } = await supabaseAdmin
+      .from("staff_earnings_lines")
+      .select("id, staff_id")
+      .eq("provider_id", providerId)
+      .gte("created_at", periodFrom.toISOString())
+      .lte("created_at", periodTo.toISOString())
+      .is("pay_run_id", null)
+      .order("id", { ascending: true })
+      .range(from, to);
+    return { data, error };
+  });
 
-  const staffWithActivity = new Set<string>(
-    (linesInPeriod ?? []).map((r: { staff_id: string }) => r.staff_id),
-  );
+  const staffWithActivity = new Set<string>(linesInPeriod.map((r) => r.staff_id));
   for (const [sid, h] of hoursByStaff) {
     if (h > 0) staffWithActivity.add(sid);
   }
@@ -143,10 +238,8 @@ export async function calculatePayRun(
   });
 
   const [tipsByStaff, posTipsByStaff] = await Promise.all([
-    getTipsByStaff(supabaseAdmin, providerId, periodFrom, periodTo),
-    posSaleTipsByStaff(supabaseAdmin, providerId, periodFrom, periodTo).catch(
-      () => new Map<string, number>(),
-    ),
+    getTipsByStaff(supabaseAdmin, providerId, periodFrom, periodTo, null, paidTipWindows, payCurrency),
+    posSaleTipsByStaff(supabaseAdmin, providerId, periodFrom, periodTo, null, paidTipWindows, payCurrency),
   ]);
 
   const [payrollV2Resolved, providerCountry] = await Promise.all([
@@ -191,6 +284,11 @@ export async function calculatePayRun(
       staff.id,
       periodFrom,
       periodTo,
+      null,
+      paidTipWindows
+        .filter((window) => window.staffId === staff.id)
+        .map((window) => ({ from: window.from, to: window.to })),
+      payCurrency,
     );
 
     const linesSummary = await sumStaffEarningsLines(
@@ -202,8 +300,33 @@ export async function calculatePayRun(
         omitCommissionClawbackBookingIds: productCalc.refundsNettedBookingIds,
         keepServiceClawbacks: true,
         adjustedBookingIds: productCalc.serviceAdjustedBookingIds,
+        unassignedOnly: true,
+        currency: payCurrency,
       },
-    ).catch(() => null);
+    );
+
+    const unlockedHasPay =
+      (linesSummary.commission ?? 0) !== 0 ||
+      (linesSummary.tips ?? 0) !== 0 ||
+      (linesSummary.adjustments ?? 0) !== 0 ||
+      (linesSummary.cancellationFeeShare ?? 0) !== 0;
+    const periodAlreadyPaid = !unlockedHasPay
+      && await earningsPeriodFullyOnPaycheck(supabaseAdmin, providerId, staff.id, periodFrom, periodTo);
+    const commissionCalc = periodAlreadyPaid
+      ? {
+          ...productCalc,
+          totalCommission: 0,
+          serviceCommission: 0,
+          productCommission: 0,
+          serviceOverrideCommission: 0,
+          productOverrideCommission: 0,
+          posServiceCommission: 0,
+          posServiceOverrideCommission: 0,
+          returnCommission: 0,
+          returnBaseProductCommission: 0,
+          returnBaseServiceCommission: 0,
+        }
+      : productCalc;
 
     const assembled = assembleStaffPayRunGross({
       staffId: staff.id,
@@ -218,11 +341,15 @@ export async function calculatePayRun(
       periodStart,
       periodEnd,
       payPlan: meta?.payPlan ?? null,
-      productCalc: staffCommissionCalcFromResult(productCalc),
+      alreadyPaidSalaryDays: paidTipWindows
+        .filter((window) => window.staffId === staff.id)
+        .map((window) => ({ startYmd: window.startYmd, endYmd: window.endYmd })),
+      productCalc: staffCommissionCalcFromResult(commissionCalc),
       linesSummary,
-      tipsFromPeriod: tipsByStaff.get(staff.id) || 0,
+      tipsFromPeriod: periodAlreadyPaid ? 0 : tipsByStaff.get(staff.id) || 0,
       posSaleTips: posTipsByStaff.get(staff.id) || 0,
       carryForwardBalance: carryForwardByStaff.get(staff.id),
+      currency: payCurrency,
     });
 
     const jurisdictionCode = (meta?.jurisdictionCode ?? providerCountry ?? "").trim();
@@ -261,6 +388,7 @@ export async function calculatePayRun(
       periodType,
       results,
       staffMeta,
+      payCurrency,
     );
   }
 

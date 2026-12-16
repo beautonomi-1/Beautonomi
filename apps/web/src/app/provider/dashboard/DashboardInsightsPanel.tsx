@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { usePermissions } from "@/hooks/usePermissions";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
 import { formatCurrency } from "@/lib/utils";
 import type {
@@ -114,12 +115,17 @@ function GrowthBadge({ pct }: { pct: number }) {
 export function DashboardInsightsPanel({
   stats,
   tenantCurrency,
+  showSalonMoney = true,
 }: {
   stats: ProviderDashboardStats;
   tenantCurrency: string;
+  showSalonMoney?: boolean;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const { hasPermission, hasAnyPermission } = usePermissions();
+  const canCreateAppointments = hasPermission("create_appointments");
+  const canRunTill = hasAnyPermission(["view_sales", "create_sales", "process_payments"]);
   const unifiedPosEnabled = useFeatureFlag(FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS);
   const [periodChip, setPeriodChip] = useState<PeriodChip>("today");
 
@@ -188,18 +194,21 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {showSalonMoney ? (
         <div className="rounded-lg border bg-white p-4" aria-label={t("web.provider.dashboard.insights.revenueA11y", { period: periodTitle })}>
           <p className="text-xs text-gray-500 mb-1">{t("web.provider.dashboard.insights.revenueEarned", { period: periodTitle })}</p>
           <p className="text-2xl font-semibold">{formatCurrency(activePeriod.revenue, tenantCurrency)}</p>
           {activeComparison ? <GrowthBadge pct={activeComparison.revenue_growth_pct} /> : null}
           <p className="text-xs text-gray-400 mt-1">{t("web.provider.dashboard.insights.paymentDateBasis")}</p>
         </div>
+        ) : null}
         <div className="rounded-lg border bg-white p-4" aria-label={t("web.provider.dashboard.insights.appointmentsA11y", { period: periodTitle })}>
           <p className="text-xs text-gray-500 mb-1">{t("web.provider.dashboard.insights.appointments", { period: periodTitle })}</p>
           <p className="text-2xl font-semibold">{activePeriod.appointments}</p>
           {activeComparison ? <GrowthBadge pct={activeComparison.appointments_growth_pct} /> : null}
           <p className="text-xs text-gray-400 mt-1">{t("web.provider.dashboard.insights.scheduledDateBasis")}</p>
         </div>
+        {showSalonMoney ? (
         <div className="rounded-lg border bg-white p-4" aria-label={t("web.provider.dashboard.insights.retailA11y", { period: periodTitle })}>
           <p className="text-xs text-gray-500 mb-1">{t("web.provider.dashboard.insights.retailSales", { period: periodTitle })}</p>
           <p className="text-2xl font-semibold">
@@ -209,6 +218,7 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
 {t("web.provider.dashboard.insights.saleCount", { count: activePeriod.retail_sales_count })}
           </p>
         </div>
+        ) : null}
       </div>
 
       {channelTotal > 0 ? (
@@ -242,6 +252,8 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
       ) : null}
 
       <div className="flex flex-wrap gap-2">
+        {canCreateAppointments ? (
+        <>
         <Button
           size="sm"
           className="bg-gray-900 hover:bg-gray-800"
@@ -260,6 +272,10 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
           <Footprints className="h-4 w-4 me-1.5" />
           {t("web.provider.dashboard.insights.walkInAppt")}
         </Button>
+        </>
+        ) : null}
+        {canRunTill ? (
+        <>
         <Button
           size="sm"
           variant="outline"
@@ -280,9 +296,11 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
           {t("web.provider.dashboard.insights.sellPos")}
         </Button>
         ) : null}
+        </>
+        ) : null}
       </div>
 
-      {insights?.weekly_revenue && insights.weekly_revenue.length > 0 ? (
+      {showSalonMoney && insights?.weekly_revenue && insights.weekly_revenue.length > 0 ? (
         <div className="rounded-lg border bg-white p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-gray-900 mb-4">{t("web.provider.dashboard.insights.earningsTrend")}</h3>
           <div className="flex items-end gap-2 h-32" role="img" aria-label={t("web.provider.dashboard.insights.chartA11y")}>
@@ -352,7 +370,7 @@ t("web.provider.dashboard.insights.onlinePausedDefault")}
           </div>
         )}
 
-        {insights?.top_services && insights.top_services.length > 0 ? (
+        {showSalonMoney && insights?.top_services && insights.top_services.length > 0 ? (
           <div className="rounded-lg border bg-white p-4 sm:p-5">
             <h3 className="text-sm font-semibold text-gray-900 mb-1">{t("web.provider.dashboard.insights.topServices")}</h3>
             <p className="text-xs text-gray-500 mb-3">{t("web.provider.dashboard.insights.fixedWindow")}</p>

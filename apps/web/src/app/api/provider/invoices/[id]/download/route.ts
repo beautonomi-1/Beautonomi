@@ -27,6 +27,7 @@ import {
   exportableInvoiceAmountDue,
   withEffectiveStatus,
 } from "@/lib/invoices/provider-invoices-query";
+import { providerInvoiceTodayYmd } from "@/lib/invoices/provider-money-locale";
 import {
   isNonPayableInvoiceType,
   isProviderInvoicePayable,
@@ -132,7 +133,8 @@ export async function GET(
       tenantForConfig ?? (await resolveTenantIdWithZaFallback(request))
     );
 
-    const buffer = await generateInvoicePDF(invoice, tenantRegionConfig);
+    const today = await providerInvoiceTodayYmd(admin, invPid ?? null);
+    const buffer = await generateInvoicePDF(invoice, tenantRegionConfig, today);
 
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
@@ -147,10 +149,16 @@ export async function GET(
   }
 }
 
-async function generateInvoicePDF(invoice: any, tenantRegionConfig: import("@/lib/regions/config").TenantRegionConfig | null): Promise<Buffer> {
+async function generateInvoicePDF(
+  invoice: any,
+  tenantRegionConfig: import("@/lib/regions/config").TenantRegionConfig | null,
+  today: string,
+): Promise<Buffer> {
+  const issuedCurrency = String(invoice?.currency ?? "").trim().toUpperCase();
   const fallbackCurrency =
-    tenantRegionConfig?.defaultCurrency ||
+    (issuedCurrency.length === 3 ? issuedCurrency : "") ||
     (invoice?.providers as { currency?: string } | undefined)?.currency?.trim() ||
+    tenantRegionConfig?.defaultCurrency ||
     LAST_RESORT_CURRENCY;
   const fallbackLocale = getTenantLocaleTagFromRegionConfig(tenantRegionConfig);
   const currency = fallbackCurrency;
@@ -207,7 +215,7 @@ async function generateInvoicePDF(invoice: any, tenantRegionConfig: import("@/li
     { title: "Invoice details" },
   );
 
-  const withStatus = withEffectiveStatus(invoice as Record<string, unknown>);
+  const withStatus = withEffectiveStatus(invoice as Record<string, unknown>, today);
   const amountDue = exportableInvoiceAmountDue({
     invoice_type: invoice.invoice_type,
     status: invoice.status,

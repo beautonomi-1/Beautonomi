@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdminSection, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_USERS_TRUST } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { assertUuid } from "@/lib/supabase/postgrest-safe";
 
 type BlockRow = {
   id: string;
@@ -40,6 +41,7 @@ export async function GET(request: NextRequest) {
     if (blockerId) query = query.eq("blocker_id", blockerId);
     if (blockedUserId) query = query.eq("blocked_user_id", blockedUserId);
     if (userId && !blockerId && !blockedUserId) {
+      assertUuid(userId, "user_id");
       query = query.or(`blocker_id.eq.${userId},blocked_user_id.eq.${userId}`);
     }
 

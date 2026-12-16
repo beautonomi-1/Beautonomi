@@ -12,6 +12,7 @@ import { Users, Briefcase, ArrowRight, CreditCard, Globe } from "lucide-react";
 import LoginModal from "@/components/global/login-modal";
 import InlineSignupForm from "@/components/global/inline-signup-form";
 import { fetcher } from "@/lib/http/fetcher";
+import { sanitizeCmsPageHtml } from "@/lib/html/cms-page-html";
 import logo from "../../../public/images/logo.svg";
 
 function defaultSignupHeroImage(): string {
@@ -416,7 +417,7 @@ export default function SignupPage() {
             {content.footer_text ? (
               <span
                 dangerouslySetInnerHTML={{
-                  __html: content.footer_text
+                  __html: sanitizeCmsPageHtml(content.footer_text)
                     .replace(
                       /Terms of Service/g,
                       '<a href="/terms-and-condition" class="underline hover:text-[#FF0077]">Terms of Service</a>'

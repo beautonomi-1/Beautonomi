@@ -48,6 +48,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { isCompleteE164, phoneMatchesQuery } from "@/lib/phone";
 import { Separator } from "@/components/ui/separator";
 import { format, formatDistanceToNow, parseISO, isToday, isTomorrow } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 import { RADIX_SELECT_ANY } from "@/lib/ui/select-radix-sentinels";
 import { toast } from "sonner";
 import { useTranslation } from "@beautonomi/i18n";
@@ -144,7 +145,7 @@ function WaitlistCard({
       return t("web.provider.portal.waitlistManager.anyDate");
     }
     return entry.preferred_dates.slice(0, 2).map((date) => {
-      const d = parseISO(date);
+      const d = calendarDayFromYmd(date);
       if (isToday(d)) return t("web.provider.portal.waitlistManager.today");
       if (isTomorrow(d)) return t("web.provider.portal.waitlistManager.tomorrow");
       return format(d, "MMM d");

@@ -94,6 +94,29 @@ describe("provider route permissions (Part F2)", () => {
     expect(offenders, `mutations missing a permission helper:\n${offenders.join("\n")}`).toEqual([]);
   });
 
+  it("booking id routes and bulk appointment actions check calendar scope", () => {
+    const missing: string[] = [];
+    for (const file of walk(join(PROVIDER_API, "bookings"))) {
+      const rel = file.slice(PROVIDER_API.length + 1).replace(/\\/g, "/");
+      if (!rel.includes("[id]/")) continue;
+      if (rel.endsWith("receipt/pdf/route.ts")) continue;
+      const src = readFileSync(file, "utf8");
+      const handlers = src.match(/export async function (GET|POST|PATCH|PUT|DELETE)/g)?.length ?? 0;
+      const gates = src.match(/assertCalendarScopeAllows(?:Booking|GroupBooking)\(/g)?.length ?? 0;
+      if (gates < handlers) missing.push(`${rel} handlers=${handlers} gates=${gates}`);
+    }
+    expect(missing, missing.join("\n")).toEqual([]);
+
+    for (const rel of [
+      "bookings/bulk/route.ts",
+      "bookings/close-out/bulk-complete/route.ts",
+      "group-bookings/from-bookings/route.ts",
+    ]) {
+      const src = readFileSync(join(PROVIDER_API, rel), "utf8");
+      expect(src, rel).toContain("assertCalendarScopeAllowsBooking");
+    }
+  });
+
   it("staff service routes do not reference the phantom staff_service_assignments table", () => {
     for (const rel of ["staff/route.ts", "staff/[id]/route.ts", "staff/[id]/services/route.ts"]) {
       const src = readFileSync(join(PROVIDER_API, rel), "utf8");

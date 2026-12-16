@@ -10450,7 +10450,12 @@
           "calendarScopeLabel": "kalender visibility",
           "calendarScopeOwn": "Own afsprake",
           "calendarScopeAll": "All span kalenders",
-          "permIssueRefunds": "Reik terugbetalings uit"
+          "permIssueRefunds": "Reik terugbetalings uit",
+          "groupTill": "Kas",
+          "groupBooks": "Finansies",
+          "groupCatalogue": "Dienste en produkte",
+          "groupMarketing": "Bemarking",
+          "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
         },
         "onboardingHub": {
           "title": "Stel in",
@@ -11351,7 +11356,7 @@
           "subtitle": "Wissel waartoe hierdie spanlid toegang het",
           "save": "Stoor toestemmings",
           "readOnlyCta": "Toestemmings is lees-alleen",
-          "manageFinance": "Bestuur platform Fakturering",
+          "manageFinance": "Salonfinansies",
           "managePayroll": "Bestuur payroll",
           "viewOwnEarnings": "Sien own earnings",
           "detachRoleTitle": "Detach from Rol?",
@@ -11363,7 +11368,11 @@
           "calendarScopeAll": "All span kalenders",
           "fullAccessMemberHint": "Eienaars en personeel met bestuurdertoegang het altyd volle regte. Hul skakelaars kan hier net gelees word.",
           "manageMarketing": "Bestuur Bemarking",
-          "issueRefunds": "Reik terugbetalings uit"
+          "issueRefunds": "Reik terugbetalings uit",
+          "catTill": "Kas",
+          "catBooks": "Finansies",
+          "catMarketing": "Bemarking",
+          "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
         },
         "announcements": {
           "loadFailed": "Kon nie laai announcements nie",
@@ -15881,7 +15890,9 @@
           "providerForms": "diensverskaffer forms",
           "yes": "Ja",
           "repeatThisBooking": "Repeat this bespreking",
-          "turnOnRepeatingVisits": "Skakel aan repeating visits"
+          "turnOnRepeatingVisits": "Skakel aan repeating visits",
+          "resourcesTitle": "Kamers en toerusting",
+          "resourcesBlocked": "'n Vereiste kamer of toerusting is vol vir hierdie tyd. Kies 'n ander tyd."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Bespreking nie gevind nie. Please Gaan terug and probeer weer.",
@@ -17346,7 +17357,9 @@
           "noEntriesBody": "Wanneer jou voorkeurtyd nie beskikbaar is nie, kan jy by 'n waglys op die verskaffer se besprekingsbladsy aansluit. Ons sal jou in kennis stel wanneer 'n tydslot oopmaak.",
           "statusWaiting": "Wag tans",
           "statusNotified": "In kennis gestel",
-          "statusExpired": "verval"
+          "statusExpired": "verval",
+          "statusBooked": "Bespreek",
+          "viewHeldBooking": "Sien bespreking en betaal"
         },
         "accountMembershipBilling": {
           "loadFailed": "Kon nie laai faktuurgeskiedenis nie",
@@ -22513,7 +22526,8 @@
         "statusWaiting": "Wag tans",
         "statusContacted": "Kontaked",
         "statusBooked": "Bespreek",
-        "statusCancelled": "Gekanselleer"
+        "statusCancelled": "Gekanselleer",
+        "removed": "Van die waglys verwyder"
       },
       "safety": {
         "emergencyNumber": "Emergency nommer: 112",
@@ -28988,7 +29002,7 @@
             "catClients": "kliënt Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Sien Kalender",
-            "viewCalendarDesc": "Sien all afsprake and kalender",
+            "viewCalendarDesc": "Maak die kalender oop. Watter afsprake hulle sien, hang af van kalendersigbaarheid.",
             "createAppointments": "Skep afsprake",
             "createAppointmentsDesc": "Skep nuwe afsprake",
             "editAppointments": "Wysig afsprake",
@@ -29040,8 +29054,8 @@
             "createExplorePosts": "Skep Verken Plasings",
             "createExplorePostsDesc": "Skep and manage diensverskaffer Verken posts",
             "permissionCount": "toestemming Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Salonfinansies",
+            "manageFinanceDesc": "Maak finansies, BTW en die uitbetalingslys oop. Dit verander nie die bankrekening nie.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -29055,7 +29069,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Reik terugbetalings uit",
-            "issueRefundsDesc": "Betaal kliënte terug (beursie, kontant of kaartmasjien)"
+            "issueRefundsDesc": "Betaal kliënte terug (beursie, kontant of kaartmasjien)",
+            "catTill": "Kas",
+            "catBooks": "Finansies",
+            "mixHint": "Skakel enige kombinasie aan. Iemand kan kliënte sien en ook die ontvangs of die finansies hanteer.",
+            "calendarScopeHint": "Net eie afsprake versteek almal anders se besprekings op die kalender en die tuisskerm.",
+            "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
           },
           "team/roles": {
             "roles": "Rols",
@@ -29116,12 +29135,15 @@
               "create_explore_posts": "Skep Verken Plasings",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Salonfinansies",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Reik terugbetalings uit"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "toestemming Count"
+            "permissionCount": "toestemming Count",
+            "catTill": "Kas",
+            "catBooks": "Finansies",
+            "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
           },
           "team/time-off-types": {
             "timeOffTypes": "tyd Off Tipes",
@@ -34977,7 +34999,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Neem afsprake",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34985,7 +35007,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Hulle sal nie vir kliënte verskyn om aanlyn te bespreek nie.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -35001,7 +35023,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Ontvangs begin van die openbare bespreking af. Skakel Neem afsprake aan as hulle ook dienste doen.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -35014,7 +35036,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Stap {{current}} van {{total}}",
+        "jobAccess_stylist": "Begin met hul eie kalender en hul eie verdienste. Hulle kan nie betalings neem of die salon se finansies oopmaak nie.",
+        "jobAccess_senior": "Dieselfde as ’n stilist, plus hulle kan afsprake bespreek en betalings neem. Hulle sien steeds net hul eie kalender.",
+        "jobAccess_front_desk": "Sien die hele kalender en kan bespreek en betalings neem. Hulle sien nie die salon se finansies nie. Skakel Neem afsprake aan as hulle ook dienste doen.",
+        "jobAccess_manager": "Bestuur die vloer: die hele kalender, die span, verslae en betaalstaat. Hulle kan nie die bankrekening of besigheidsinstellings verander nie."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

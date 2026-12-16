@@ -70,6 +70,20 @@ describe("recomputeProviderBookingEditTotals", () => {
     expect(result.taxAmount).toBe(15);
     expect(result.totalAmount).toBe(115);
   });
+
+  it("rounds exclusive tax and the total to the booking currency", () => {
+    const result = recomputeProviderBookingEditTotals({
+      ...base,
+      subtotal: 150.4,
+      serviceFeeAmount: 10.6,
+      registered: true,
+      ratePercent: 15,
+      inclusive: false,
+      currency: "XOF",
+    });
+    expect(result.taxAmount).toBe(23);
+    expect(result.totalAmount).toBe(184);
+  });
 });
 
 describe("sumProviderBookingLineSubtotal", () => {

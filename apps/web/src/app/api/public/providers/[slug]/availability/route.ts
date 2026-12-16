@@ -20,6 +20,8 @@ import {
   isStaffPubliclyBookableForProvider,
   resolveStaffLocationScope,
 } from "@/lib/provider/staff-location-scope";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 
 /**
  * GET /api/public/providers/[slug]/availability
@@ -58,7 +60,9 @@ export async function GET(
     const date = searchParams.get("date");
     const serviceId = searchParams.get("service_id");
     const staffId = searchParams.get("staff_id");
-    const locationId = searchParams.get("location_id");
+    const visitModeRaw = (searchParams.get("location_type") || searchParams.get("mode") || "").toLowerCase();
+    const houseCall = visitModeRaw === "at_home" || visitModeRaw === "mobile";
+    const locationId = houseCall ? null : searchParams.get("location_id");
     const paramDuration = searchParams.get("duration_minutes");
     const paramBuffer = searchParams.get("buffer_minutes");
     const addonDurationParam = parseInt(searchParams.get("addon_duration_minutes") || "0", 10);
@@ -219,9 +223,40 @@ export async function GET(
     }
 
     const totalBlockedMinutes = durationMinutes + bufferMinutes;
-    const travelBufferParam = parseInt(searchParams.get("travel_buffer_minutes") || "0", 10);
-    const travelBufferMinutes =
-      Number.isFinite(travelBufferParam) && travelBufferParam >= 0 ? Math.min(360, travelBufferParam) : 0;
+    const travelBufferParam = parseInt(searchParams.get("travel_buffer_minutes") || "", 10);
+    let travelBufferMinutes =
+      Number.isFinite(travelBufferParam) && travelBufferParam >= 0
+        ? Math.min(360, travelBufferParam)
+        : houseCall
+          ? HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES
+          : 0;
+    if (houseCall) {
+      const lat = Number(searchParams.get("latitude") ?? searchParams.get("lat"));
+      const lng = Number(searchParams.get("longitude") ?? searchParams.get("lng"));
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(supabase, provider.id, {
+          latitude: lat,
+          longitude: lng,
+          line1: searchParams.get("address_line1") ?? undefined,
+          city: searchParams.get("city") ?? undefined,
+          country: searchParams.get("country") ?? undefined,
+          postal_code: searchParams.get("postal_code") ?? undefined,
+        });
+        if (!quote.withinServiceArea) {
+          return NextResponse.json(
+            {
+              data: { slots: [] },
+              error: {
+                message: "This address is outside the provider's service area.",
+                code: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
+              },
+            },
+            { status: quote.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 200 },
+          );
+        }
+        travelBufferMinutes = Number(quote.bufferMinutes ?? travelBufferMinutes);
+      }
+    }
 
     const offeringFilterIds =
       orderedOfferingIds.length > 0
@@ -249,6 +284,7 @@ export async function GET(
       totalBlockedMinutes,
       travelBufferMinutes,
       locationId: locationId || null,
+      atHome: houseCall,
       staffIdParam: staffId,
       activeStaffRows: staffList,
       excludeHoldId,
@@ -260,12 +296,15 @@ export async function GET(
 
     // Filter by resource availability: union required resources across offerings (multi-service).
     // Include at-home travel buffer in the occupancy window so resource checks match staff conflict windows.
-    const resourceCheckOfferingIds =
-      orderedOfferingIds.length > 0
-        ? orderedOfferingIds
-        : serviceId
-          ? [serviceId]
-          : [];
+    const partyOfferingIds = (searchParams.get("participant_services") ?? "")
+      .split(",")
+      .flatMap((person) => person.split("|").map((id) => id.trim()).filter(Boolean));
+    const resourceCheckOfferingIds = [
+      ...new Set([
+        ...(orderedOfferingIds.length > 0 ? orderedOfferingIds : serviceId ? [serviceId] : []),
+        ...partyOfferingIds,
+      ]),
+    ];
 
     if (resourceCheckOfferingIds.length > 0 && slots.length > 0) {
       const { data: ownedOfferings } = await supabase
@@ -275,17 +314,38 @@ export async function GET(
         .in("id", resourceCheckOfferingIds);
       const validOfferingIds = (ownedOfferings || []).map((o: { id: string }) => o.id);
       if (validOfferingIds.length > 0) {
-        const { getActiveOfferingResourceLinks, resolveBookingResourceIds, checkResourceAvailability } =
-          await import("@/lib/resources/assignment");
-        const resourceIds = resolveBookingResourceIds(
+        const {
+          getActiveOfferingResourceLinks,
+          resolveBookingResourceIds,
+          checkResourceAvailability,
+          parseParticipantServicesParam,
+          seatCountsForParticipantOfferings,
+          linksForVisitMode,
+        } = await import("@/lib/resources/assignment");
+        const visitMode = searchParams.get("location_type") || searchParams.get("mode") || "salon";
+        const resourceLinks = linksForVisitMode(
           await getActiveOfferingResourceLinks(supabase, validOfferingIds),
+          visitMode,
+        );
+        const resourceIds = resolveBookingResourceIds(resourceLinks);
+        const partySeats = seatCountsForParticipantOfferings(
+          parseParticipantServicesParam(searchParams.get("participant_services")),
+          resourceLinks,
         );
         if (resourceIds.length > 0) {
           const availableSlots: AvailabilitySlot[] = [];
           for (const slot of slots) {
             const startAt = new Date(slot.start);
             const endAt = new Date(new Date(slot.end).getTime() + travelBufferMinutes * 60000);
-            const check = await checkResourceAvailability(supabase, resourceIds, startAt, endAt);
+            const check = await checkResourceAvailability(
+              supabase,
+              resourceIds,
+              startAt,
+              endAt,
+              undefined,
+              undefined,
+              partySeats,
+            );
             if (check.available) {
               availableSlots.push(slot);
             } else {

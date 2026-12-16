@@ -149,10 +149,19 @@ async function handleAssistedConversion(
       })
       .eq("id", userId);
   } else {
+    const { getTenantRegionConfig } = await import("@/lib/regions/config");
+    const { LAST_RESORT_CURRENCY } = await import("@/lib/regions/last-resort-currency");
+    const { alignEmptyWalletCurrency, normalizeSignupCurrency } = await import(
+      "@/lib/auth/signup-wallet-currency"
+    );
+    const leadCurrency =
+      normalizeSignupCurrency((await getTenantRegionConfig(tenantId))?.defaultCurrency) ??
+      LAST_RESORT_CURRENCY;
     const password = crypto.randomBytes(24).toString("base64url");
     const meta = {
       role: "provider_owner",
       full_name: fullName,
+      currency: leadCurrency,
       ...(phoneE164?.trim() ? { phone: phoneE164.trim() } : {}),
     };
 
@@ -176,6 +185,7 @@ async function handleAssistedConversion(
     if (authErr) throw authErr;
     if (!authData.user) throw new Error("Failed to create auth user");
     userId = authData.user.id;
+    await alignEmptyWalletCurrency(getSupabaseAdmin(), userId, leadCurrency);
 
     let publicUserExists = false;
     for (let attempt = 0; attempt < 5; attempt++) {

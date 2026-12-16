@@ -87,6 +87,19 @@ describe("finance audit migrations (static contract)", () => {
     expect(sql).toMatch(/FROM PUBLIC, anon/);
   });
 
+  it("10305 puts only a rounding penny on provider earnings (F2-06)", () => {
+    const sql = readMigration("10305_refund_component_penny_cap.sql");
+    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\.create_finance_ledger_from_booking_refund/);
+    expect(sql).toMatch(/IF abs\(v_adj\) <= 0\.05 THEN/);
+    expect(sql).toMatch(/v_r_pe := v_r_pe \+ v_adj/);
+    expect(sql).toMatch(/component gap % left off provider_earnings/);
+    expect(sql).not.toMatch(/v_adj := v_target - v_sum_parts;\s*v_r_pe := v_r_pe \+ v_adj;/);
+    expect(sql).toMatch(/transaction_type = 'service_fee'/);
+    expect(sql).toMatch(/'service_fee', 'refund'/);
+    expect(sql).toMatch(/IF v_pf < 0 THEN/);
+    expect(sql).toMatch(/v_sf := v_sf \+ v_pf/);
+  });
+
   it("10141 allow-lists finance_audit_run named queries (F2-32)", () => {
     const sql = readMigration("10141_finance_audit_run_allowlist.sql");
     expect(sql).toMatch(/query is not on the allow-list/);

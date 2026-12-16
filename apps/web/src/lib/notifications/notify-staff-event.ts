@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { insertNotification } from "@/lib/notifications/insert-notification";
+import { fetchAllPagedBestEffort } from "@/lib/provider-ops/postgrest-unbounded";
 
 export type StaffNotificationEvent =
   | "staff_booking_assigned"
@@ -113,10 +114,15 @@ export async function notifyPayRunStaff(
   event: "staff_pay_run_approved" | "staff_pay_run_paid",
   ctx: { periodStart: string; periodEnd: string; paymentReference?: string | null; currency?: string | null },
 ): Promise<number> {
-  const { data: items } = await admin
-    .from("provider_pay_run_items")
-    .select("staff_id, net_pay")
-    .eq("pay_run_id", payRunId);
+  const items = await fetchAllPagedBestEffort<{ staff_id: string; net_pay: number | null }>(async (from, to) => {
+    const { data, error } = await admin
+      .from("provider_pay_run_items")
+      .select("id, staff_id, net_pay")
+      .eq("pay_run_id", payRunId)
+      .order("id", { ascending: true })
+      .range(from, to);
+    return { data, error };
+  });
 
   const { data: run } = await admin
     .from("provider_pay_runs")

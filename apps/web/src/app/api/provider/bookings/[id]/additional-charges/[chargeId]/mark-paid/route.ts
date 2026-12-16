@@ -19,6 +19,7 @@ import {
 } from "@/lib/bookings/settle-additional-charge-without-paystack";
 import { rollbackCollectibleSplitLeg } from "@/lib/bookings/rollback-collectible-split-leg";
 import { assertYocoMarkPaidReference } from "@/lib/payments/assert-yoco-mark-paid-reference";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/additional-charges/[chargeId]/mark-paid
@@ -52,6 +53,9 @@ export async function POST(
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     // Validate input
     const {
       payment_method,
@@ -72,7 +76,7 @@ export async function POST(
       );
     }
 
-    const manualCardGate = await requireManualCardEnabledForProvider(supabase, providerId, {
+    const manualCardGate = await requireManualCardEnabledForProvider(supabaseAdmin, providerId, {
       payment_method,
       payment_provider,
     });
@@ -89,7 +93,7 @@ export async function POST(
     }
 
     // Verify booking exists and belongs to provider
-    const { data: booking, error: bookingError } = await supabase
+    const { data: booking, error: bookingError } = await supabaseAdmin
       .from("bookings")
       .select("id, provider_id, tenant_id, customer_id, booking_number, ref_number, currency, total_amount, total_paid, location_id")
       .eq("id", bookingId)
@@ -125,7 +129,7 @@ export async function POST(
     }
 
     // Get additional charge
-    const { data: charge, error: chargeError } = await supabase
+    const { data: charge, error: chargeError } = await supabaseAdmin
       .from("additional_charges")
       .select("*")
       .eq("id", chargeId)

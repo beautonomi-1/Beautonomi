@@ -116,9 +116,14 @@ export async function resolveGroupParticipantServerPrices(params: {
   return { ok: true, participants: priced, participantTotal };
 }
 
+export type GroupTravelFeeResult =
+  | { ok: true; travelFee: number; bufferMinutes: number }
+  | { ok: false; code: string; message: string };
+
 /**
- * Travel fee for an at-home group session, derived from provider travel settings.
- * Returns 0 when the address has no coordinates or the fee cannot be computed.
+ * Travel fee for an at-home group session. Customer and provider creates fail
+ * closed when the address is outside coverage or the quote cannot be computed.
+ * `serviceAreaOverride` is provider-only and still requires a computed quote.
  */
 export async function resolveGroupTravelFeeServerSide(params: {
   supabaseAdmin: SupabaseClient;
@@ -129,38 +134,124 @@ export async function resolveGroupTravelFeeServerSide(params: {
     longitude?: unknown;
     line1?: unknown;
     city?: unknown;
+    state?: unknown;
     country?: unknown;
     postal_code?: unknown;
   };
   clientTravelFee: unknown;
-}): Promise<number> {
-  if (params.locationType !== "at_home") return 0;
+  serviceAreaOverride?: boolean;
+}): Promise<GroupTravelFeeResult> {
+  if (params.locationType !== "at_home") {
+    return { ok: true, travelFee: 0, bufferMinutes: 0 };
+  }
   const lat = Number(params.address.latitude);
   const lng = Number(params.address.longitude);
-  let serverFee = 0;
-  if (Number.isFinite(lat) && Number.isFinite(lng)) {
-    try {
-      const result = await calculateTravelFeeForHold(params.supabaseAdmin, params.providerId, {
-        latitude: lat,
-        longitude: lng,
-        line1: typeof params.address.line1 === "string" ? params.address.line1 : undefined,
-        city: typeof params.address.city === "string" ? params.address.city : undefined,
-        country: typeof params.address.country === "string" ? params.address.country : undefined,
-        postal_code:
-          typeof params.address.postal_code === "string" ? params.address.postal_code : undefined,
-      });
-      serverFee = Math.max(0, Number(result.travelFee) || 0);
-    } catch (err) {
-      console.warn("[group-bookings] travel fee computation failed; using 0", err);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return {
+      ok: false,
+      code: "VALIDATION_ERROR",
+      message: "House-call group bookings need a validated service address.",
+    };
+  }
+  try {
+    const result = await calculateTravelFeeForHold(params.supabaseAdmin, params.providerId, {
+      latitude: lat,
+      longitude: lng,
+      line1: typeof params.address.line1 === "string" ? params.address.line1 : undefined,
+      city: typeof params.address.city === "string" ? params.address.city : undefined,
+      country: typeof params.address.country === "string" ? params.address.country : undefined,
+      postal_code:
+        typeof params.address.postal_code === "string" ? params.address.postal_code : undefined,
+    });
+    if (!result.withinServiceArea && !params.serviceAreaOverride) {
+      return {
+        ok: false,
+        code: result.errorCode ?? "OUTSIDE_SERVICE_AREA",
+        message: "This address is outside the provider's service area.",
+      };
     }
-  } else {
-    console.warn("[group-bookings] at-home group without coordinates; travel fee set to 0");
+    if (!result.withinServiceArea && result.errorCode === "SERVICE_UNAVAILABLE") {
+      return {
+        ok: false,
+        code: "SERVICE_UNAVAILABLE",
+        message: "Could not verify the travel fee. Please try again.",
+      };
+    }
+    const serverFee = Math.max(0, Number(result.travelFee) || 0);
+    const clientFee = Number(params.clientTravelFee);
+    if (Number.isFinite(clientFee) && Math.abs(clientFee - serverFee) > 0.009) {
+      console.warn(
+        `[group-bookings] client travel_fee ${clientFee} differs from server travel fee ${serverFee}; using server value`,
+      );
+    }
+    return {
+      ok: true,
+      travelFee: serverFee,
+      bufferMinutes: Math.max(0, Number(result.bufferMinutes) || 0),
+    };
+  } catch (err) {
+    console.warn("[group-bookings] travel fee computation failed", err);
+    return {
+      ok: false,
+      code: "SERVICE_UNAVAILABLE",
+      message: "Could not verify the travel fee. Please try again.",
+    };
   }
-  const clientFee = Number(params.clientTravelFee);
-  if (Number.isFinite(clientFee) && Math.abs(clientFee - serverFee) > 0.009) {
-    console.warn(
-      `[group-bookings] client travel_fee ${clientFee} differs from server travel fee ${serverFee}; using server value`,
-    );
+}
+
+/**
+ * A group house call is one trip. The session travel fee stays on a single
+ * child booking. Extra copies (from an earlier sync that wrote the fee onto
+ * every participant) are removed and taken back out of those totals.
+ */
+export async function applySessionTravelFeeToCarrier(
+  supabaseAdmin: SupabaseClient,
+  groupBookingId: string,
+  nextFee: number,
+): Promise<void> {
+  const fee = Math.max(0, Number(nextFee) || 0);
+  const { data: rows, error } = await supabaseAdmin
+    .from("bookings")
+    .select("id, travel_fee, total_amount, status")
+    .eq("group_booking_id", groupBookingId);
+  if (error) throw error;
+
+  const active = (rows ?? []).filter((row) => {
+    const status = String((row as { status?: string }).status ?? "");
+    return status !== "cancelled" && status !== "no_show" && status !== "completed";
+  });
+  const carriers = active.filter(
+    (row) => Number((row as { travel_fee?: unknown }).travel_fee) > 0.009,
+  );
+  const primary = carriers[0] ?? active[0];
+  if (!primary) return;
+
+  const now = new Date().toISOString();
+  for (const row of carriers.slice(1)) {
+    const extra = Math.max(0, Number((row as { travel_fee?: unknown }).travel_fee) || 0);
+    const { error: clearError } = await supabaseAdmin
+      .from("bookings")
+      .update({
+        travel_fee: 0,
+        total_amount: Math.max(0, Number((row as { total_amount?: unknown }).total_amount ?? 0) - extra),
+        updated_at: now,
+      })
+      .eq("id", (row as { id: string }).id);
+    if (clearError) throw clearError;
   }
-  return serverFee;
+
+  const previous = Math.max(0, Number((primary as { travel_fee?: unknown }).travel_fee) || 0);
+  if (Math.abs(previous - fee) <= 0.009 && carriers.length <= 1) return;
+  const { error: carrierError } = await supabaseAdmin
+    .from("bookings")
+    .update({
+      travel_fee: fee,
+      total_amount: Math.max(
+        0,
+        Number((primary as { total_amount?: unknown }).total_amount ?? 0) + (fee - previous),
+      ),
+      updated_at: now,
+    })
+    .eq("id", (primary as { id: string }).id);
+  if (carrierError) throw carrierError;
 }

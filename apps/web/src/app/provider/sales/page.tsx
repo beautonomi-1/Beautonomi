@@ -33,6 +33,33 @@ import { useConfigBundle, useFeatureFlag } from "@/providers/ConfigBundleProvide
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
 import { useReportCurrency } from "@/app/provider/reports/utils/use-report-export-currency";
 import { getDefaultMoneyLocale } from "@beautonomi/utils";
+import {
+  addDaysToYmd,
+  formatDateYmd,
+  getDayInTz,
+  resolveTz,
+} from "@/lib/dates/provider-tz";
+
+function salesDateRange(
+  range: string,
+  timeZone: string | null | undefined,
+): { date_from?: string; date_to?: string } {
+  if (range !== "today" && range !== "week" && range !== "month") return {};
+  const tz = resolveTz(timeZone);
+  const today = formatDateYmd(new Date(), tz);
+  if (range === "today") return { date_from: today, date_to: today };
+  if (range === "week") {
+    const start = addDaysToYmd(today, -getDayInTz(new Date(), tz));
+    return { date_from: start, date_to: addDaysToYmd(start, 6) };
+  }
+  const [year, month] = today.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const prefix = today.slice(0, 7);
+  return {
+    date_from: `${prefix}-01`,
+    date_to: `${prefix}-${String(lastDay).padStart(2, "0")}`,
+  };
+}
 
 function ProviderSalesContent() {
   const { t } = useTranslation();
@@ -40,7 +67,7 @@ function ProviderSalesContent() {
   const { currencyCode } = useReportCurrency();
   const { isLoading: configLoading } = useConfigBundle();
   const unifiedPosEnabled = useFeatureFlag(FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS);
-  const { selectedLocationId } = useProviderPortal();
+  const { selectedLocationId, provider } = useProviderPortal();
   const yocoEnabled = useFeatureFlag("payment_yoco");
   const paycloudEnabled = useFeatureFlag("payment_paycloud");
   const [sales, setSales] = useState<Sale[]>([]);
@@ -61,7 +88,7 @@ function ProviderSalesContent() {
 
   useEffect(() => {
     loadSales();
-  }, [page, dateRange, selectedLocationId]);
+  }, [page, dateRange, selectedLocationId, provider?.timezone]);
 
   // Optimized debounced search
   useEffect(() => {
@@ -84,23 +111,9 @@ function ProviderSalesContent() {
         location_id: selectedLocationId || undefined,
       };
 
-      const now = new Date();
-      if (dateRange === "today") {
-        const today = now.toISOString().split("T")[0];
-        filters.date_from = today;
-        filters.date_to = today;
-      } else if (dateRange === "week") {
-        const day = now.getDay();
-        const weekStart = new Date(now);
-        weekStart.setDate(now.getDate() - day);
-        const weekEnd = new Date(now);
-        weekEnd.setDate(now.getDate() + (6 - day));
-        filters.date_from = weekStart.toISOString().split("T")[0];
-        filters.date_to = weekEnd.toISOString().split("T")[0];
-      } else if (dateRange === "month") {
-        filters.date_from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
-        filters.date_to = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split("T")[0];
-      }
+      const range = salesDateRange(dateRange, provider?.timezone);
+      if (range.date_from) filters.date_from = range.date_from;
+      if (range.date_to) filters.date_to = range.date_to;
       // "all" / "custom" send no date range — API returns all records
 
       const pagination: PaginationParams = { page, limit: 20 };

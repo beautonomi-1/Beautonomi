@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { successResponse, handleApiError, requireAuthInApi, getOffsetPaginationParams } from "@/lib/supabase/api-helpers";
 
 /**
@@ -10,7 +10,7 @@ import { successResponse, handleApiError, requireAuthInApi, getOffsetPaginationP
 export async function GET(request: NextRequest) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
 
     const { searchParams } = new URL(request.url);
     const bookingIdFilter = searchParams.get("booking_id");

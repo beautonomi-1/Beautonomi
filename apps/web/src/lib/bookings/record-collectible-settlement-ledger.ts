@@ -5,7 +5,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { resolveCommissionPercentageForBooking } from "@/lib/finance/resolve-commission-percentage-for-booking";
-import { percentOf, subtractMoney } from "@beautonomi/utils";
+import { percentOf, roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { isFeatureEnabledServer } from "@/lib/server/feature-flags";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
 import { fetchBookingCommissionContext } from "./fetch-booking-commission-context";
@@ -13,6 +14,29 @@ import {
   resolveCommissionBaseForBookingPayment,
   sumPendingBookingLevelCatchUpNet,
 } from "./resolve-commission-base-for-booking-payment";
+
+function collectibleCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function collectibleLedgerCurrency(
+  admin: SupabaseClient,
+  bookingId: string,
+  stated: string | null | undefined,
+): Promise<string> {
+  const fromInput = collectibleCurrencyCode(stated);
+  if (fromInput) return fromInput;
+  try {
+    const { data } = await admin.from("bookings").select("currency").eq("id", bookingId).maybeSingle();
+    return (
+      collectibleCurrencyCode((data as { currency?: string | null } | null)?.currency) ??
+      LAST_RESORT_CURRENCY
+    );
+  } catch {
+    return LAST_RESORT_CURRENCY;
+  }
+}
 
 export async function recordCollectibleSettlementLedger(
   admin: SupabaseClient,
@@ -31,6 +55,7 @@ export async function recordCollectibleSettlementLedger(
     giftCardAmountApplied: number;
     idempotencyReference: string;
     settlementLabel: string;
+    currency?: string | null;
     /** When true, defer tip/tax/travel/platform_fee until full settlement. */
     isDeposit?: boolean;
   },
@@ -51,7 +76,9 @@ export async function recordCollectibleSettlementLedger(
     idempotencyReference,
     settlementLabel,
     isDeposit = false,
+    currency: statedCurrency,
   } = input;
+  const ledgerCurrency = await collectibleLedgerCurrency(admin, bookingId, statedCurrency);
 
   const financeTenantId = await resolveTenantIdForFinanceLedger(admin, {
     tenant_id: tenantId,
@@ -66,7 +93,7 @@ export async function recordCollectibleSettlementLedger(
     .maybeSingle();
   if (existingTx) return;
 
-  const amountCollected = Math.max(0, collectibleAmount);
+  const amountCollected = roundCurrency(Math.max(0, collectibleAmount), ledgerCurrency);
   // Wallet and gift are parts of this settlement, not cash on top of it.
   const totalCollectedForCommission = amountCollected;
   const vatHeldForProviderPayout = await isFeatureEnabledServer(
@@ -113,8 +140,8 @@ export async function recordCollectibleSettlementLedger(
     providerId,
   });
   const platformCommission =
-    commissionRate > 0 ? percentOf(commissionBase, commissionRate) : 0;
-  const providerEarnings = subtractMoney(commissionBase, platformCommission);
+    commissionRate > 0 ? percentOf(commissionBase, commissionRate, ledgerCurrency) : 0;
+  const providerEarnings = subtractMoney(commissionBase, platformCommission, ledgerCurrency);
 
   const now = new Date().toISOString();
 
@@ -124,6 +151,7 @@ export async function recordCollectibleSettlementLedger(
     amount: amountCollected,
     fees: 0,
     net_amount: amountCollected,
+    currency: ledgerCurrency,
     status: "success",
     provider: walletAmountApplied > 0 ? "wallet" : "gift_card",
     transaction_type: "charge",
@@ -223,7 +251,9 @@ export async function recordCollectibleSettlementLedger(
     }
   }
 
-  await admin.from("finance_transactions").insert(financeRows);
+  await admin.from("finance_transactions").insert(
+    financeRows.map((row) => ({ ...row, currency: ledgerCurrency })),
+  );
 
   if (walletAmountApplied > 0) {
     const { data: existingWallet } = await admin
@@ -239,10 +269,11 @@ export async function recordCollectibleSettlementLedger(
         provider_id: providerId,
         tenant_id: financeTenantId,
         transaction_type: "wallet_payment",
-        amount: walletAmountApplied,
+        amount: roundCurrency(walletAmountApplied, ledgerCurrency),
+        currency: ledgerCurrency,
         fees: 0,
         commission: 0,
-        net: walletAmountApplied,
+        net: roundCurrency(walletAmountApplied, ledgerCurrency),
         description: `Wallet payment (${settlementLabel}) ref ${idempotencyReference} booking ${bookingNumber}`,
         created_at: now,
       });
@@ -263,10 +294,11 @@ export async function recordCollectibleSettlementLedger(
         provider_id: providerId,
         tenant_id: financeTenantId,
         transaction_type: "gift_card_payment",
-        amount: giftCardAmountApplied,
+        amount: roundCurrency(giftCardAmountApplied, ledgerCurrency),
+        currency: ledgerCurrency,
         fees: 0,
         commission: 0,
-        net: giftCardAmountApplied,
+        net: roundCurrency(giftCardAmountApplied, ledgerCurrency),
         description: `Gift card payment (${settlementLabel}) ref ${idempotencyReference} booking ${bookingNumber}`,
         created_at: now,
       });
@@ -284,10 +316,11 @@ export async function recordCollectibleSettlementLedger(
         provider_id: providerId,
         tenant_id: financeTenantId,
         transaction_type: "gift_card_liability_reduction",
-        amount: giftCardAmountApplied,
+        amount: roundCurrency(giftCardAmountApplied, ledgerCurrency),
+        currency: ledgerCurrency,
         fees: 0,
         commission: 0,
-        net: -giftCardAmountApplied,
+        net: -roundCurrency(giftCardAmountApplied, ledgerCurrency),
         description: `Gift card liability reduction (${settlementLabel}) ref ${idempotencyReference} booking ${bookingNumber}`,
         created_at: now,
       });
@@ -297,7 +330,7 @@ export async function recordCollectibleSettlementLedger(
   if (tipAmount > 0) {
     void import("@/lib/notifications/notify-staff-event")
       .then(({ notifyStaffTipReceivedForBooking }) =>
-        notifyStaffTipReceivedForBooking(admin, bookingId),
+        notifyStaffTipReceivedForBooking(admin, bookingId, { currency: ledgerCurrency }),
       )
       .catch(() => undefined);
   }

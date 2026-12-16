@@ -5,17 +5,39 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { resolveCommissionPercentageForBooking } from "@/lib/finance/resolve-commission-percentage-for-booking";
 import { addMoney, percentOf, subtractMoney, roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import {
   completeWalletGiftSyntheticPayments,
 } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { additionalChargeAmountStillDue } from "@/lib/bookings/display-invariants";
 import { syncBookingAfterPaystackSuccess } from "@/lib/bookings/sync-booking-after-paystack-success";
 
+function paymentCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function additionalChargeLedgerCurrency(
+  admin: SupabaseClient,
+  bookingId: string,
+  chargeCurrency: string | null | undefined,
+): Promise<string> {
+  const fromCharge = paymentCurrencyCode(chargeCurrency);
+  if (fromCharge) return fromCharge;
+  try {
+    const { data } = await admin.from("bookings").select("currency").eq("id", bookingId).maybeSingle();
+    return paymentCurrencyCode((data as { currency?: string | null } | null)?.currency) ?? LAST_RESORT_CURRENCY;
+  } catch {
+    return LAST_RESORT_CURRENCY;
+  }
+}
+
 /** Ledger split for an extra charge paid partly from wallet or gift card and partly at the till. */
 export function additionalChargeMixedTenderLedger(input: {
   held: number;
   remainder: number;
   commissionRatePercent: number;
+  currency?: string | null;
 }): {
   held: number;
   remainder: number;
@@ -26,11 +48,12 @@ export function additionalChargeMixedTenderLedger(input: {
   walkInAmount: number;
   walkInNet: number;
 } {
-  const held = roundCurrency(Math.max(0, input.held));
-  const remainder = roundCurrency(Math.max(0, input.remainder));
+  const currency = paymentCurrencyCode(input.currency) ?? LAST_RESORT_CURRENCY;
+  const held = roundCurrency(Math.max(0, input.held), currency);
+  const remainder = roundCurrency(Math.max(0, input.remainder), currency);
   const rate = Number(input.commissionRatePercent) || 0;
-  const commission = rate > 0 ? percentOf(held, rate) : 0;
-  const providerEarnings = subtractMoney(held, commission);
+  const commission = rate > 0 ? percentOf(held, rate, currency) : 0;
+  const providerEarnings = subtractMoney(held, commission, currency);
   return {
     held,
     remainder,
@@ -71,17 +94,21 @@ export async function settleAdditionalChargeWithoutPaystack(
 
   const { data: charge } = await admin
     .from("additional_charges")
-    .select("id, status, amount, description")
+    .select("id, status, amount, description, currency")
     .eq("id", chargeId)
     .eq("booking_id", bookingId)
     .maybeSingle();
   if (!charge || (charge as { status?: string }).status === "paid") {
     return { ok: true };
   }
+  const ledgerCurrency = await additionalChargeLedgerCurrency(
+    admin,
+    bookingId,
+    (charge as { currency?: string | null }).currency,
+  );
 
-  const collectible = Math.max(0, Number(chargeAmount) || 0);
-  const tenderTotal =
-    addMoney(walletAmountApplied, giftCardAmountApplied);
+  const collectible = roundCurrency(Math.max(0, Number(chargeAmount) || 0), ledgerCurrency);
+  const tenderTotal = addMoney(walletAmountApplied, giftCardAmountApplied, ledgerCurrency);
   if (tenderTotal + 0.005 < collectible) {
     return { ok: false, error: "Tender amounts do not cover the charge." };
   }
@@ -155,8 +182,8 @@ export async function settleAdditionalChargeWithoutPaystack(
     providerId,
   });
   const platformCommission =
-    commissionRate > 0 ? percentOf(collectible, commissionRate) : 0;
-  const providerEarnings = subtractMoney(collectible, platformCommission);
+    commissionRate > 0 ? percentOf(collectible, commissionRate, ledgerCurrency) : 0;
+  const providerEarnings = subtractMoney(collectible, platformCommission, ledgerCurrency);
 
   await admin.from("finance_transactions").insert({
     booking_id: bookingId,
@@ -165,6 +192,7 @@ export async function settleAdditionalChargeWithoutPaystack(
     source_payment_id: primaryTenderId,
     transaction_type: "additional_charge_payment",
     amount: collectible,
+    currency: ledgerCurrency,
     fees: 0,
     commission: platformCommission,
     net: platformCommission,
@@ -182,6 +210,7 @@ export async function settleAdditionalChargeWithoutPaystack(
     fees: 0,
     commission: 0,
     net: providerEarnings,
+    currency: ledgerCurrency,
     description: `Provider earnings (additional charge, wallet/gift) for booking ${bookingNumber} (${chargeId})`,
     created_at: new Date().toISOString(),
   });
@@ -196,6 +225,7 @@ export async function settleAdditionalChargeWithoutPaystack(
       fees: 0,
       commission: 0,
       net: giftCardAmountApplied,
+      currency: ledgerCurrency,
       description: `Gift card (additional charge) for booking ${bookingNumber} (${chargeId})`,
       created_at: new Date().toISOString(),
     });
@@ -208,6 +238,7 @@ export async function settleAdditionalChargeWithoutPaystack(
       fees: 0,
       commission: 0,
       net: -giftCardAmountApplied,
+      currency: ledgerCurrency,
       description: `Gift card liability reduction (additional charge) for booking ${bookingNumber} (${chargeId})`,
       created_at: new Date().toISOString(),
     });
@@ -306,11 +337,21 @@ export async function settleAdditionalChargeRemainderAfterHold(
     createdBy?: string | null;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { data: chargeCurrencyRow } = await admin
+    .from("additional_charges")
+    .select("currency")
+    .eq("id", input.chargeId)
+    .maybeSingle();
+  const ledgerCurrency = await additionalChargeLedgerCurrency(
+    admin,
+    input.bookingId,
+    (chargeCurrencyRow as { currency?: string | null } | null)?.currency,
+  );
   const stillDue = additionalChargeAmountStillDue(
     input.chargeAmount,
-    addMoney(input.heldWallet, input.heldGift),
+    addMoney(input.heldWallet, input.heldGift, ledgerCurrency),
   );
-  const remainder = roundCurrency(Math.max(0, input.remainderAmount));
+  const remainder = roundCurrency(Math.max(0, input.remainderAmount), ledgerCurrency);
   if (remainder > stillDue + 0.02) {
     return {
       ok: false,
@@ -358,6 +399,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
         booking_id: input.bookingId,
         tenant_id: input.tenantId,
         amount: remainder,
+        currency: ledgerCurrency,
         payment_method: input.paymentMethod,
         payment_provider: input.paymentProvider,
         payment_provider_id: input.reference,
@@ -377,7 +419,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
     bookingPaymentId = String((inserted as { id: string }).id);
   }
 
-  const heldTotal = addMoney(input.heldWallet, input.heldGift);
+  const heldTotal = addMoney(input.heldWallet, input.heldGift, ledgerCurrency);
   const commissionRate = await resolveCommissionPercentageForBooking(admin, {
     bookingId: input.bookingId,
     tenantId: input.tenantId,
@@ -387,6 +429,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
     held: heldTotal,
     remainder,
     commissionRatePercent: commissionRate,
+    currency: ledgerCurrency,
   });
   const now = new Date().toISOString();
   const { data: heldPayment } = await admin
@@ -413,6 +456,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
       source_payment_id: heldPaymentId,
       transaction_type: "payment",
       amount: ledger.paymentAmount,
+      currency: ledgerCurrency,
       fees: 0,
       commission: ledger.commission,
       net: ledger.paymentNet,
@@ -431,6 +475,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
       fees: 0,
       commission: 0,
       net: ledger.providerEarnings,
+      currency: ledgerCurrency,
       description: `Provider earnings (additional charge, wallet/gift) (${input.chargeId})`,
       created_at: now,
     });
@@ -448,6 +493,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
     source_payment_id: bookingPaymentId,
     transaction_type: "walk_in_additional_charge",
     amount: ledger.walkInAmount,
+    currency: ledgerCurrency,
     fees: 0,
     commission: 0,
     net: ledger.walkInNet,
@@ -465,6 +511,7 @@ export async function settleAdditionalChargeRemainderAfterHold(
       amount: remainder,
       fees: 0,
       net_amount: remainder,
+      currency: ledgerCurrency,
       status: "success",
       provider: input.paymentProvider,
       transaction_type: "charge",
@@ -487,11 +534,11 @@ export async function settleAdditionalChargeRemainderAfterHold(
   await admin
     .from("bookings")
     .update({
-      total_amount:
-        addMoney(
-          Number((bookingRow as { total_amount?: number } | null)?.total_amount ?? 0),
-          addMoney(ledger.held, ledger.remainder),
-        ),
+      total_amount: addMoney(
+        Number((bookingRow as { total_amount?: number } | null)?.total_amount ?? 0),
+        addMoney(ledger.held, ledger.remainder, ledgerCurrency),
+        ledgerCurrency,
+      ),
       updated_at: new Date().toISOString(),
     })
     .eq("id", input.bookingId);

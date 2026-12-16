@@ -17,12 +17,15 @@ export function productOrderAmountStillDue(input: {
   wallet: number;
   gift: number;
   priorCardPayments: number;
+  currency?: string | null;
 }): number {
+  const currency = input.currency ?? undefined;
   return Math.max(
     0,
     subtractMoney(
-      subtractMoney(subtractMoney(input.total, input.wallet), input.gift),
+      subtractMoney(subtractMoney(input.total, input.wallet, currency), input.gift, currency),
       input.priorCardPayments,
+      currency,
     ),
   );
 }
@@ -35,6 +38,7 @@ export function productOrderPaystackChargeIsAllowed(input: {
   priorCardPayments: number;
   amountMajor: number;
   referenceAlreadyRecorded: boolean;
+  currency?: string | null;
 }): boolean {
   if (input.referenceAlreadyRecorded) return true;
   const expected = productOrderAmountStillDue(input);
@@ -47,7 +51,7 @@ export async function productOrderCardAmountStillDue(
   reference: string,
 ): Promise<{ ok: true; due: number } | { ok: false; message: string }> {
   const { data: order, error } = await (supabase.from("product_orders") as any)
-    .select("total_amount, wallet_amount, gift_card_amount, payment_status")
+    .select("total_amount, wallet_amount, gift_card_amount, payment_status, currency")
     .eq("id", productOrderId)
     .maybeSingle();
   if (error || !order) return { ok: false, message: "Order not found" };
@@ -57,7 +61,8 @@ export async function productOrderCardAmountStillDue(
   }
   const recorded = await loadSuccessfulProductOrderCardCharges(supabase, productOrderId);
   if (recorded.ok === false) return { ok: false, message: recorded.message };
-  const prior = priorProductOrderCardPayments(recorded.rows, reference);
+  const orderCurrency = (order as { currency?: string | null }).currency ?? undefined;
+  const prior = priorProductOrderCardPayments(recorded.rows, reference, orderCurrency);
   return {
     ok: true,
     due: productOrderAmountStillDue({
@@ -65,6 +70,7 @@ export async function productOrderCardAmountStillDue(
       wallet: Number(order.wallet_amount ?? 0),
       gift: Number(order.gift_card_amount ?? 0),
       priorCardPayments: prior.priorCardPayments,
+      currency: orderCurrency,
     }),
   };
 }
@@ -72,6 +78,7 @@ export async function productOrderCardAmountStillDue(
 export function priorProductOrderCardPayments(
   rows: ProductOrderCardChargeRow[],
   reference: string,
+  currency?: string | null,
 ): { priorCardPayments: number; referenceAlreadyRecorded: boolean } {
   const current = reference.trim();
   let priorCardPayments = 0;
@@ -82,7 +89,7 @@ export function priorProductOrderCardPayments(
       referenceAlreadyRecorded = true;
       continue;
     }
-    priorCardPayments = addMoney(priorCardPayments, Number(row.amount ?? 0));
+    priorCardPayments = addMoney(priorCardPayments, Number(row.amount ?? 0), currency ?? undefined);
   }
   return {
     priorCardPayments,
@@ -155,14 +162,15 @@ export async function resolveProductOrderPaystackAmount(
       message: "Could not confirm what has already been paid on this order",
     };
   }
-  const alreadyCollected = priorProductOrderCardPayments(recorded.rows, "").priorCardPayments;
+  const currency = String((po as { currency?: string }).currency || "ZAR").toUpperCase();
+  const alreadyCollected = priorProductOrderCardPayments(recorded.rows, "", currency).priorCardPayments;
   const dueMajor = productOrderAmountStillDue({
     total,
     wallet,
     gift: giftCard,
     priorCardPayments: alreadyCollected,
+    currency,
   });
-  const currency = String((po as { currency?: string }).currency || "ZAR").toUpperCase();
   const amountSmallestUnit = convertToSmallestUnit(dueMajor, currency);
 
   if (dueMajor > 0 && amountSmallestUnit < toMinorUnits(1, currency)) {
@@ -285,14 +293,18 @@ export async function loadSuccessfulProductOrderCardPaidByOrderIds(
     const chunk = ids.slice(i, i + 50);
     const orFilter = chunk.map((id) => `metadata->>product_order_id.eq.${id}`).join(",");
     const { data, error } = await (supabase.from("payment_transactions") as any)
-      .select("amount, metadata")
+      .select("amount, currency, metadata")
       .eq("status", "success")
       .or(orFilter);
     if (error) return { ok: false, message: error.message ?? "Could not load card payments" };
     for (const row of data ?? []) {
       const orderId = String((row as { metadata?: { product_order_id?: string } }).metadata?.product_order_id ?? "");
       if (!paidByOrderId.has(orderId)) continue;
-      paidByOrderId.set(orderId, addMoney(paidByOrderId.get(orderId) ?? 0, Number((row as { amount?: number }).amount ?? 0)));
+      const rowCurrency = (row as { currency?: string | null }).currency ?? undefined;
+      paidByOrderId.set(
+        orderId,
+        addMoney(paidByOrderId.get(orderId) ?? 0, Number((row as { amount?: number }).amount ?? 0), rowCurrency),
+      );
     }
   }
   for (const [id, sum] of paidByOrderId) {
@@ -307,6 +319,7 @@ export function amountStillDueForProductOrder(
     total_amount?: number | string | null;
     wallet_amount?: number | string | null;
     gift_card_amount?: number | string | null;
+    currency?: string | null;
   },
   cardPaid: number,
 ): number {
@@ -317,6 +330,7 @@ export function amountStillDueForProductOrder(
     wallet: Number(order.wallet_amount ?? 0),
     gift: Number(order.gift_card_amount ?? 0),
     priorCardPayments: cardPaid,
+    currency: order.currency,
   });
 }
 
@@ -326,6 +340,7 @@ export async function withProductOrderAmountStillDue<T extends {
   total_amount?: number | string | null;
   wallet_amount?: number | string | null;
   gift_card_amount?: number | string | null;
+  currency?: string | null;
 }>(
   supabase: SupabaseClient,
   orders: T[],

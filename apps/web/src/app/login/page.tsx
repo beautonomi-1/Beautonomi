@@ -84,7 +84,16 @@ export default function LoginPage() {
   const noteAuthFailure = (err: unknown) => {
     const until = rateLimitUntilFromError(err);
     if (until) setRateLimitUntil(until);
-    if (err instanceof AuthOtpError && err.captchaRequired) setCaptchaRequired(true);
+    const captcha =
+      (err instanceof AuthOtpError && err.captchaRequired) ||
+      (err instanceof Error &&
+        "captchaRequired" in err &&
+        (err as { captchaRequired?: boolean }).captchaRequired === true);
+    if (captcha) {
+      setCaptchaRequired(true);
+      setCaptchaToken(undefined);
+      setCaptchaKey((k) => k + 1);
+    }
     if (err instanceof AuthRateLimitError) setRateLimitUntil(Date.now() + err.retryAfterSeconds * 1000);
   };
 
@@ -123,6 +132,7 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
   const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [offerSetPassword, setOfferSetPassword] = useState(false);
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
   const [emailOtpResendCooldown, setEmailOtpResendCooldown] = useState(0);
@@ -750,7 +760,7 @@ export default function LoginPage() {
                 <p className="mt-1.5 text-xs text-red-600" role="alert">{phoneInputError}</p>
               )}
             </div>
-            {captchaRequired ? <AuthTurnstile onToken={setCaptchaToken} /> : null}
+            {captchaRequired ? <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} /> : null}
             <Button type="submit" disabled={loading || authSubmitBlocked} aria-busy={loading} className={primaryCtaClasses}>
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.global.loginModal.sendingCode")}</span>
@@ -1073,7 +1083,7 @@ export default function LoginPage() {
                 {t("auth.rememberMe")}
               </label>
             </div>
-            {captchaRequired ? <AuthTurnstile onToken={setCaptchaToken} /> : null}
+            {captchaRequired ? <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} /> : null}
             <Button type="submit" disabled={loading || authSubmitBlocked} aria-busy={loading} className={primaryCtaClasses} data-testid="login-submit">
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.login.signingIn")}</span>

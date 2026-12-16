@@ -118,6 +118,15 @@ function buildSupabaseMock(config: BuilderConfig) {
                     }),
                   }),
                 }),
+                order: vi.fn().mockReturnValue({
+                  limit: vi.fn().mockReturnValue({
+                    maybeSingle: vi
+                      .fn()
+                      .mockResolvedValue(
+                        config.existingConversation ?? { data: null, error: null },
+                      ),
+                  }),
+                }),
               }),
               single: vi
                 .fn()
@@ -263,6 +272,7 @@ describe("POST /api/me/custom-requests", () => {
       },
     });
     mockGetSupabaseServer.mockResolvedValue(supa);
+    mockGetSupabaseAdmin.mockReturnValue(supa);
 
     const { POST } = await import("../route");
     const res = await POST(buildPostRequest(VALID_BODY));
@@ -283,6 +293,7 @@ describe("POST /api/me/custom-requests", () => {
       insertAttachments: { error: { message: "row level security blocked insert" } },
     });
     mockGetSupabaseServer.mockResolvedValue(supa);
+    mockGetSupabaseAdmin.mockReturnValue(supa);
 
     const { POST } = await import("../route");
     const res = await POST(buildPostRequest(VALID_BODY));
@@ -296,6 +307,7 @@ describe("POST /api/me/custom-requests", () => {
       providerLookup: { data: { id: VALID_BODY.provider_id, accepts_custom_requests: true } },
     });
     mockGetSupabaseServer.mockResolvedValue(supa);
+    mockGetSupabaseAdmin.mockReturnValue(supa);
 
     const { POST } = await import("../route");
     const res = await POST(
@@ -311,6 +323,7 @@ describe("POST /api/me/custom-requests", () => {
       providerLookup: { data: null },
     });
     mockGetSupabaseServer.mockResolvedValue(supa);
+    mockGetSupabaseAdmin.mockReturnValue(supa);
 
     const { POST } = await import("../route");
     const res = await POST(buildPostRequest(VALID_BODY));
@@ -326,6 +339,7 @@ describe("POST /api/me/custom-requests", () => {
       },
     });
     mockGetSupabaseServer.mockResolvedValue(supa);
+    mockGetSupabaseAdmin.mockReturnValue(supa);
 
     const { POST } = await import("../route");
     const res = await POST(buildPostRequest(VALID_BODY));

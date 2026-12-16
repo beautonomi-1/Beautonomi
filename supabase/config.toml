@@ -152,6 +152,8 @@ site_url = "https://staging.beautonomi.com"
 additional_redirect_urls = [
   "https://staging.beautonomi.com/**",
   "https://staging.beautonomi.co.za/**",
+  "customer://**",
+  "provider://**",
   "http://localhost:3000/**",
   "http://127.0.0.1:3000/**",
   "https://127.0.0.1:3000/**",

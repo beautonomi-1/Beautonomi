@@ -119,6 +119,7 @@ export interface SettleBookingCancellationResult {
 export function computeYocoTerminalRefundDue(
   bookingPayments: Array<{ payment_provider?: string | null; status?: string | null; amount?: number | string | null }>,
   candidateTerminal: number,
+  currency?: string | null,
 ): number {
   const yocoCaptured = roundCurrency2(
     bookingPayments
@@ -127,20 +128,29 @@ export function computeYocoTerminalRefundDue(
           String(p.payment_provider ?? "").toLowerCase() === "yoco" &&
           (p.status === "completed" || p.status === "partially_refunded"),
       )
-      .reduce((sum, p) => addMoney(sum, Math.max(0, Number(p.amount ?? 0))), 0),
+      .reduce((sum, p) => addMoney(sum, Math.max(0, Number(p.amount ?? 0)), currency ?? undefined), 0),
+    currency,
   );
-  return roundCurrency2(Math.max(0, Math.min(candidateTerminal, yocoCaptured)));
+  return roundCurrency2(Math.max(0, Math.min(candidateTerminal, yocoCaptured)), currency);
 }
 
-export function computeEffectiveCollectedAmount(booking: BookingFinancialSnapshot): number {
-  const totalPaid = roundCurrency2(Math.max(0, Number(booking.total_paid ?? 0)));
-  const walletCollected = roundCurrency2(Math.max(0, Number(booking.wallet_amount ?? 0)));
-  const giftCardCollected = roundCurrency2(Math.max(0, Number(booking.gift_card_amount ?? 0)));
+export function computeEffectiveCollectedAmount(
+  booking: BookingFinancialSnapshot,
+  currency?: string | null,
+): number {
+  const totalPaid = roundCurrency2(Math.max(0, Number(booking.total_paid ?? 0)), currency);
+  const walletCollected = roundCurrency2(Math.max(0, Number(booking.wallet_amount ?? 0)), currency);
+  const giftCardCollected = roundCurrency2(Math.max(0, Number(booking.gift_card_amount ?? 0)), currency);
   return roundCurrency2(
     Math.max(
       0,
-      subtractMoney(Math.max(totalPaid, addMoney(walletCollected, giftCardCollected)), Number(booking.total_refunded ?? 0)),
+      subtractMoney(
+        Math.max(totalPaid, addMoney(walletCollected, giftCardCollected, currency ?? undefined)),
+        Number(booking.total_refunded ?? 0),
+        currency ?? undefined,
+      ),
     ),
+    currency,
   );
 }
 
@@ -154,7 +164,7 @@ export function computeReconciledCancellationAmounts(
 } {
   const bookingTotal = Number(params.refundBookingTotal ?? params.booking.total_amount ?? 0);
   const effectiveCollected =
-    params.maxWalletCredit ?? computeEffectiveCollectedAmount(params.booking);
+    params.maxWalletCredit ?? computeEffectiveCollectedAmount(params.booking, params.currency);
   const { cancellationFeeApplied: theoreticalFee, policyRefundAmount, isLate } =
     computeCancellationFeeForSettlement(params);
 
@@ -163,6 +173,7 @@ export function computeReconciledCancellationAmounts(
   // refunded twice for the same money.
   const giftCardCollected = roundCurrency2(
     Math.max(0, Number(params.booking.gift_card_amount ?? 0)),
+    params.currency,
   );
   const intendsToRestoreGiftCard =
     params.voidGiftCardOnFullRefund !== false &&
@@ -170,11 +181,16 @@ export function computeReconciledCancellationAmounts(
     policyRefundAmount + 0.01 >= bookingTotal;
   const willVoidGiftCard = intendsToRestoreGiftCard && params.giftCardRestored !== false;
   const refundableWithoutGift = roundCurrency2(
-    Math.max(0, subtractMoney(effectiveCollected, willVoidGiftCard ? giftCardCollected : 0)),
+    Math.max(
+      0,
+      subtractMoney(effectiveCollected, willVoidGiftCard ? giftCardCollected : 0, params.currency ?? undefined),
+    ),
+    params.currency,
   );
 
   const walletRefundAmount = roundCurrency2(
     Math.min(policyRefundAmount, refundableWithoutGift),
+    params.currency,
   );
 
   const cancellationFeeApplied = roundCurrency2(
@@ -187,6 +203,7 @@ export function computeReconciledCancellationAmounts(
           (willVoidGiftCard ? giftCardCollected : 0),
       ),
     ),
+    params.currency,
   );
   return { cancellationFeeApplied, policyRefundAmount, walletRefundAmount, isLate };
 }
@@ -205,14 +222,22 @@ export function walletStoreCreditAmountWhenVoidingGiftOnFullRefund(params: {
    * hold may still be reserved, so the gift stays out of the wallet.
    */
   giftCardRestored?: boolean | "unknown";
+  currency?: string | null;
 }): number {
-  const projectedTotalRefunded = addMoney(params.totalRefundedBefore, params.refundAmount);
+  const projectedTotalRefunded = addMoney(
+    params.totalRefundedBefore,
+    params.refundAmount,
+    params.currency ?? undefined,
+  );
   const willVoidGiftCardOnFullRefund =
     params.giftCardCollected > 0 &&
     projectedTotalRefunded + 0.01 >= params.totalCollectedAllSources;
-  if (!willVoidGiftCardOnFullRefund) return params.refundAmount;
-  if (params.giftCardRestored === false) return roundCurrency2(params.refundAmount);
-  return Math.max(0, subtractMoney(params.refundAmount, params.giftCardCollected));
+  if (!willVoidGiftCardOnFullRefund) return roundCurrency2(params.refundAmount, params.currency);
+  if (params.giftCardRestored === false) return roundCurrency2(params.refundAmount, params.currency);
+  return Math.max(
+    0,
+    subtractMoney(params.refundAmount, params.giftCardCollected, params.currency ?? undefined),
+  );
 }
 
 /** Customer wording after the gift return has answered. A restored card is not wallet money. */
@@ -280,17 +305,24 @@ export function computeCancellationFeeForSettlement(
     Number(params.refundBookingTotal ?? params.booking.total_amount ?? 0),
   );
   const tip = Math.min(grossTotal, Math.max(0, Number(params.booking.tip_amount ?? 0)));
-  const basis = subtractMoney(grossTotal, tip);
-  const collected = params.maxWalletCredit ?? computeEffectiveCollectedAmount(params.booking);
+  const basis = subtractMoney(grossTotal, tip, params.currency ?? undefined);
+  const collected = params.maxWalletCredit ?? computeEffectiveCollectedAmount(params.booking, params.currency);
   // Tip is treated as paid last and is always returned; fees only apply to the non-tip basis.
-  const tipPaid = roundCurrency2(Math.min(tip, Math.max(0, subtractMoney(collected, basis))));
+  const tipPaid = roundCurrency2(
+    Math.min(tip, Math.max(0, subtractMoney(collected, basis, params.currency ?? undefined))),
+    params.currency,
+  );
   const isLate = params.isLateCancellation === true;
 
   const fromFee = (fee: number, late: boolean) => {
-    const f = roundCurrency2(Math.min(basis, Math.max(0, fee)));
+    const f = roundCurrency2(Math.min(basis, Math.max(0, fee)), params.currency);
     return {
       cancellationFeeApplied: f,
-      policyRefundAmount: addMoney(Math.max(0, subtractMoney(basis, f)), tipPaid),
+      policyRefundAmount: addMoney(
+        Math.max(0, subtractMoney(basis, f, params.currency ?? undefined)),
+        tipPaid,
+        params.currency ?? undefined,
+      ),
       isLate: late,
     };
   };
@@ -311,8 +343,8 @@ export function computeCancellationFeeForSettlement(
     return fromFee(0, isLate);
   }
 
-  const refundOnBasis = computeCancellationRefundAmount(basis, params.policy, isLate);
-  return fromFee(subtractMoney(basis, refundOnBasis), isLate);
+  const refundOnBasis = computeCancellationRefundAmount(basis, params.policy, isLate, params.currency);
+  return fromFee(subtractMoney(basis, refundOnBasis, params.currency ?? undefined), isLate);
 }
 
 export async function insertCancellationFeeLedgerIdempotent(
@@ -346,6 +378,8 @@ export async function insertCancellationFeeLedgerIdempotent(
     currency: params.currency ?? null,
     tenantId: financeTenantId,
   });
+  const roundedAmount = roundCurrency2(params.amount, currency);
+  if (roundedAmount <= 0) return false;
 
   const { data: inserted, error } = await admin
     .from("finance_transactions")
@@ -354,10 +388,10 @@ export async function insertCancellationFeeLedgerIdempotent(
       booking_id: params.bookingId,
       provider_id: params.providerId,
       transaction_type: "cancellation_fee",
-      amount: params.amount,
+      amount: roundedAmount,
       fees: 0,
       commission: 0,
-      net: params.amount,
+      net: roundedAmount,
       currency,
       description: params.description,
       created_at: new Date().toISOString(),
@@ -376,8 +410,9 @@ export async function insertCancellationFeeLedgerIdempotent(
         providerId: params.providerId,
         bookingId: params.bookingId,
         financeTransactionId: inserted.id,
-        providerEarningsAmount: params.amount,
+        providerEarningsAmount: roundedAmount,
         tenantId: financeTenantId,
+        currency,
       });
     } catch (shareErr) {
       console.error("[settleBookingCancellation] cancellation fee share failed:", shareErr);
@@ -730,7 +765,7 @@ export async function settleBookingCancellation(
     console.warn("[settleBookingCancellation] gift still-due lookup failed:", markErr);
   }
   const collectedForSettlement = refundableExcludingGiftStillDue(
-    params.maxWalletCredit ?? computeEffectiveCollectedAmount(booking),
+    params.maxWalletCredit ?? computeEffectiveCollectedAmount(booking, params.currency),
     giftStillDueError,
     {
       giftCardAmount: Number(booking.gift_card_amount ?? 0),
@@ -738,16 +773,28 @@ export async function settleBookingCancellation(
     },
   );
   const effectiveCollected = roundCurrency2(
-    Math.max(0, subtractMoney(collectedForSettlement, guestSharesHeld)),
+    Math.max(0, subtractMoney(collectedForSettlement, guestSharesHeld, params.currency ?? undefined)),
+    params.currency,
   );
   const leadPolicyRefundAmount = roundCurrency2(
-    Math.max(0, subtractMoney(subtractMoney(policyRefundAmount, guestSharesHeld), priorCancellationCredits)),
+    Math.max(
+      0,
+      subtractMoney(
+        subtractMoney(policyRefundAmount, guestSharesHeld, params.currency ?? undefined),
+        priorCancellationCredits,
+        params.currency ?? undefined,
+      ),
+    ),
+    params.currency,
   );
 
   // On a full refund we also void the gift-card redemption (restoring balance
   // on the card). That gift leg must NOT also be credited to the wallet, or
   // the customer is refunded twice for the same money.
-  const giftCardCollected = roundCurrency2(Math.max(0, Number(booking.gift_card_amount ?? 0)));
+  const giftCardCollected = roundCurrency2(
+    Math.max(0, Number(booking.gift_card_amount ?? 0)),
+    params.currency,
+  );
   const intendsToRestoreGiftCard =
     params.voidGiftCardOnFullRefund !== false &&
     giftCardCollected > 0 &&
@@ -760,11 +807,16 @@ export async function settleBookingCancellation(
   const excludeGiftFromWallet = giftCardVoid === "restored" || giftCardVoid === "unknown";
   const giftCardRestored = giftCardVoid === "restored";
   const refundableWithoutGift = roundCurrency2(
-    Math.max(0, subtractMoney(effectiveCollected, excludeGiftFromWallet ? giftCardCollected : 0)),
+    Math.max(
+      0,
+      subtractMoney(effectiveCollected, excludeGiftFromWallet ? giftCardCollected : 0, params.currency ?? undefined),
+    ),
+    params.currency,
   );
 
   const walletRefundTarget = roundCurrency2(
     Math.min(leadPolicyRefundAmount, refundableWithoutGift),
+    params.currency,
   );
 
   let terminalRefundDue = 0;
@@ -787,7 +839,7 @@ export async function settleBookingCancellation(
     const bookingPayments = bookingPaymentsForCap;
     const completedInPersonRefunds = await fetchCompletedInPersonRefundsTotal(admin, bookingId);
     const inPersonCap = computeInPersonRefundableCap(bookingPayments, completedInPersonRefunds);
-    const candidateTerminal = roundCurrency2(Math.min(walletRefundTarget, inPersonCap));
+    const candidateTerminal = roundCurrency2(Math.min(walletRefundTarget, inPersonCap), params.currency);
 
     // Split wallet vs terminal when a PayCloud capture exists. The caller must
     // initiate the terminal reverse (or credit the terminal portion to wallet on failure).
@@ -804,13 +856,19 @@ export async function settleBookingCancellation(
       if (pcSale?.id) {
         terminalRefundDue = candidateTerminal;
         terminalRefundProvider = "paycloud";
-        walletCreditTarget = Math.max(0, subtractMoney(walletRefundTarget, terminalRefundDue));
+        walletCreditTarget = Math.max(
+          0,
+          subtractMoney(walletRefundTarget, terminalRefundDue, params.currency ?? undefined),
+        );
       } else {
-        const yocoDue = computeYocoTerminalRefundDue(bookingPayments, candidateTerminal);
+        const yocoDue = computeYocoTerminalRefundDue(bookingPayments, candidateTerminal, params.currency);
         if (yocoDue > 0.01) {
           terminalRefundDue = yocoDue;
           terminalRefundProvider = "yoco";
-          walletCreditTarget = Math.max(0, subtractMoney(walletRefundTarget, terminalRefundDue));
+          walletCreditTarget = Math.max(
+          0,
+          subtractMoney(walletRefundTarget, terminalRefundDue, params.currency ?? undefined),
+        );
         }
       }
     }
@@ -827,7 +885,8 @@ export async function settleBookingCancellation(
     const nonTerminalInPerson = sumNonTerminalInPersonCollected(bookingPaymentsForCap);
     if (nonTerminalInPerson > 0.01) {
       walletCreditTarget = roundCurrency2(
-        Math.max(0, subtractMoney(walletCreditTarget, nonTerminalInPerson)),
+        Math.max(0, subtractMoney(walletCreditTarget, nonTerminalInPerson, params.currency ?? undefined)),
+        params.currency,
       );
     }
   }
@@ -836,7 +895,18 @@ export async function settleBookingCancellation(
   // Use the pre-gift-void collected amount so the retained fee still covers the
   // full non-refunded portion of what was actually taken.
   const cancellationFeeApplied = roundCurrency2(
-    Math.max(0, Math.min(theoreticalFee, subtractMoney(subtractMoney(effectiveCollected, walletRefundTarget), giftCardRestored ? giftCardCollected : 0))),
+    Math.max(
+      0,
+      Math.min(
+        theoreticalFee,
+        subtractMoney(
+          subtractMoney(effectiveCollected, walletRefundTarget, params.currency ?? undefined),
+          giftCardRestored ? giftCardCollected : 0,
+          params.currency ?? undefined,
+        ),
+      ),
+    ),
+    params.currency,
   );
 
   let refundResult: RefundResult = { success: true, amount: 0 };
@@ -933,6 +1003,7 @@ export async function settleBookingCancellation(
           financeTransactionId: source.id,
           providerEarningsAmount: cancellationFeeApplied,
           tenantId: booking.tenant_id,
+          currency: params.currency,
         });
       }
     } catch (shareErr) {
@@ -1088,11 +1159,14 @@ export async function settleBookingNoShow(params: {
   policy: CancellationPolicy | null;
 }): Promise<SettleBookingCancellationResult> {
   const bookingTotal = Number(params.booking.total_amount ?? 0);
-  const collected = computeEffectiveCollectedAmount(params.booking);
+  const collected = computeEffectiveCollectedAmount(params.booking, params.currency);
   const noShowFee = params.noShowFeeEnabled
-    ? roundCurrency2(Math.min(Math.max(0, params.noShowFeeAmount), bookingTotal, collected))
+    ? roundCurrency2(
+        Math.min(Math.max(0, params.noShowFeeAmount), bookingTotal, collected),
+        params.currency,
+      )
     : 0;
-  const refundTotal = Math.max(0, subtractMoney(bookingTotal, noShowFee));
+  const refundTotal = Math.max(0, subtractMoney(bookingTotal, noShowFee, params.currency));
 
   return settleBookingCancellation({
     booking: params.booking,

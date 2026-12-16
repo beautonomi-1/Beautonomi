@@ -1,6 +1,8 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { recordAgentRuntimeOutcome } from "./agent-eval-outcomes";
 
-const STUCK_RUN_THRESHOLD_MINUTES = 45;
+/** Aligned with docs/AGENT_ENABLEMENT_RUNBOOK.md stuck-run guidance. */
+const STUCK_RUN_THRESHOLD_MINUTES = 15;
 
 /**
  * Mark agent_runs stuck in `running` beyond the threshold as retryable_failure.
@@ -53,4 +55,27 @@ export async function finalizeAgentRun(
       error_class: params.errorClass ?? null,
     })
     .eq("id", runId);
+
+  try {
+    const { data: run } = await supabase
+      .from("agent_runs")
+      .select("workflow_type, agent_definitions(key, active_version)")
+      .eq("id", runId)
+      .maybeSingle();
+    const embedded = (run as { agent_definitions?: { key?: string; active_version?: string } | { key?: string; active_version?: string }[] | null } | null)
+      ?.agent_definitions;
+    const def = Array.isArray(embedded) ? embedded[0] : embedded;
+    if (def?.key) {
+      await recordAgentRuntimeOutcome({
+        agentKey: def.key,
+        agentVersion: def.active_version ?? "unknown",
+        metric: "run_terminal_status",
+        value: params.status === "completed" ? 1 : 0,
+        passed: params.status === "completed",
+        promptVersion: (run as { workflow_type?: string } | null)?.workflow_type ?? null,
+      });
+    }
+  } catch (err) {
+    console.warn("[finalizeAgentRun] outcome record failed:", err);
+  }
 }

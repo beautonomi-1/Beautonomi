@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UserRole } from "@beautonomi/types";
 import type { AdminSection } from "@beautonomi/admin-access";
-import { ADMIN_SECTION_OVERVIEW, ADMIN_SECTION_SECURITY_COMPLIANCE, canAccessSection } from "@beautonomi/admin-access";
+import { ADMIN_SECTION_OVERVIEW, canAccessAdminPortalSection } from "@beautonomi/admin-access";
 import { AdminApiError, isForbiddenStatus, isUnauthorizedStatus } from "@beautonomi/admin-api-client";
 import { adminApi } from "@/lib/adminClient";
 import { adminQueryKeys } from "@/lib/adminQueryKeys";
@@ -87,12 +87,18 @@ export function AdminSessionProvider({ children }: { children: React.ReactNode }
   const value = useMemo<AdminSessionContextValue>(() => {
     const role = (bootstrap?.role as UserRole) ?? ("customer" as UserRole);
     const grcPermissions = bootstrap?.grc_permissions ?? [];
-    const canAccess = (section: AdminSection) => {
-      if (section === ADMIN_SECTION_SECURITY_COMPLIANCE) {
-        return bootstrap?.feature_flags?.grc_hub_enabled === true && bootstrap?.can_access_security_compliance === true;
-      }
-      return canAccessSection(role, section, sectionRoles ?? undefined);
-    };
+    const withholdUntilMatrix = Boolean(
+      bootstrap && !bootstrap.is_superadmin && !sectionRoles && (sectionPermQuery.isLoading || sectionPermQuery.isError),
+    );
+    const canAccess = (section: AdminSection) =>
+      canAccessAdminPortalSection({
+        role,
+        section,
+        sectionRoles,
+        withholdUntilMatrix,
+        grcHubEnabled: bootstrap?.feature_flags?.grc_hub_enabled === true,
+        canAccessSecurityCompliance: bootstrap?.can_access_security_compliance === true,
+      });
     const canUseGlobalSearch = canAccess(ADMIN_SECTION_OVERVIEW);
     const isSectionPermissionsPending = Boolean(
       bootstrap &&

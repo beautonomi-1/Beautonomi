@@ -3,11 +3,14 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { getTenantLocaleTagFromRegionConfig } from "@/lib/locale/tenant-locale";
 import { dateRangeBoundsUtc, formatDateYmd, formatInTz } from "@/lib/dates/provider-tz";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { endOfMonth } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
@@ -24,7 +27,7 @@ export const maxDuration = 60;
  */
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requireAnyPermission(["view_sales", "view_reports", "process_payments"], request);
+    const permissionCheck = await requireAnyPermission([...BOOKS_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }
@@ -48,10 +51,27 @@ export async function GET(request: NextRequest) {
     if (providerError) throw providerError;
     if (!provider) return successResponse({ reports: [] });
 
-    const providerTimezoneEarly =
-      (provider as { timezone?: string | null }).timezone || "Africa/Johannesburg";
+    const storedTimezone = (provider as { timezone?: string | null }).timezone;
+    const providerTenantId = (provider as { tenant_id?: string | null }).tenant_id;
+    let tenantClock: { default_timezone?: string | null; default_currency?: string | null } | null =
+      null;
+    if (providerTenantId && !normalizeProviderTimezone(storedTimezone)) {
+      const { data: tenant } = await admin
+        .from("tenants")
+        .select("default_timezone, default_currency")
+        .eq("id", providerTenantId)
+        .maybeSingle();
+      tenantClock = tenant as {
+        default_timezone?: string | null;
+        default_currency?: string | null;
+      } | null;
+    }
+    const providerTimezone = providerMoneyLocaleFromParts(
+      { timezone: storedTimezone },
+      tenantClock,
+    ).timezone;
     const defaultCalendarYear = parseInt(
-      formatDateYmd(new Date(), providerTimezoneEarly).slice(0, 4),
+      formatDateYmd(new Date(), providerTimezone).slice(0, 4),
       10,
     );
 
@@ -73,8 +93,6 @@ export async function GET(request: NextRequest) {
     const tenantRegion = await getTenantRegionConfig(effectiveTenantId);
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
     const intlLocale = getTenantLocaleTagFromRegionConfig(tenantRegion);
-    const providerTimezone = (provider as { timezone?: string | null }).timezone || "Africa/Johannesburg";
-
     // Get year filter (default: calendar year in provider timezone)
     const year = parseInt(searchParams.get("year") || String(defaultCalendarYear));
 

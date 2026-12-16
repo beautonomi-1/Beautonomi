@@ -23,7 +23,7 @@ import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type WaitlistStatus = "waiting" | "notified" | "expired";
+type WaitlistStatus = "waiting" | "notified" | "booked" | "expired";
 
 interface WaitlistEntry {
   id: string;
@@ -37,6 +37,7 @@ interface WaitlistEntry {
   preferred_time_start?: string | null;
   preferred_time_end?: string | null;
   slot_passed?: boolean;
+  booking_id?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -59,9 +60,20 @@ function formatDate(iso: string): string {
   });
 }
 
+function formatCalendarDay(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return formatDate(value);
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.toLocaleDateString(getTenantLocaleTag(), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 function formatPreferredSlot(entry: WaitlistEntry): string | null {
   if (!entry.preferred_date) return null;
-  const dateStr = formatDate(entry.preferred_date);
+  const dateStr = formatCalendarDay(entry.preferred_date);
   const start = entry.preferred_time_start;
   const end = entry.preferred_time_end;
   if (start && end) return `${dateStr}, ${start}–${end}`;
@@ -75,6 +87,8 @@ function statusConfig(status: WaitlistStatus, wl: (key: string) => string): { bg
       return { bg: "#DBEAFE", text: "#1E40AF", label: wl("statusWaiting") };
     case "notified":
       return { bg: "#DCFCE7", text: "#166534", label: wl("statusNotified") };
+    case "booked":
+      return { bg: "#DCFCE7", text: "#166534", label: wl("statusBooked") };
     case "expired":
       return { bg: Colors.gray[100], text: Colors.gray[600], label: wl("statusExpired") };
     default:
@@ -207,6 +221,7 @@ export default function WaitlistScreen() {
       const badge = statusConfig(item.status, wl);
       const isRemoving = removingId === item.id;
       const preferredSlotStr = formatPreferredSlot(item);
+      const canViewHeld = item.status === "booked";
       const canBookNow = item.status === "notified" && !item.slot_passed && item.provider_slug;
       const canBookAgain = item.status === "expired" && item.provider_slug;
 
@@ -243,6 +258,21 @@ export default function WaitlistScreen() {
             </View>
           </View>
           <View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: Colors.gray[100], gap: 10 }}>
+            {canViewHeld && (
+              <TouchableOpacity
+                onPress={() => {
+                  if (item.booking_id) {
+                    router.push({ pathname: "/(app)/booking-detail", params: { id: item.booking_id } } as never);
+                    return;
+                  }
+                  router.push("/(app)/account-settings/bookings" as never);
+                }}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 12, borderRadius: 10, backgroundColor: Colors.primary }}
+              >
+                <Ionicons name="card-outline" size={18} color="#fff" style={{ marginEnd: 8 }} />
+                <Text style={{ fontSize: 15, fontWeight: "600", color: "#fff" }}>{wl("viewHeldBooking")}</Text>
+              </TouchableOpacity>
+            )}
             {canBookNow && (
               <TouchableOpacity
                 onPress={() => openBookWithProvider(item.provider_slug)}
@@ -261,6 +291,7 @@ export default function WaitlistScreen() {
                 <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.primary }}>{wl("bookAgain")}</Text>
               </TouchableOpacity>
             )}
+            {!canViewHeld && (
             <TouchableOpacity
               onPress={() => leaveWaitlist(item)}
               disabled={isRemoving}
@@ -277,6 +308,7 @@ export default function WaitlistScreen() {
                 </>
               )}
             </TouchableOpacity>
+            )}
           </View>
         </View>
       );

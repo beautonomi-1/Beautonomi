@@ -71,6 +71,7 @@ export type BookingEditSheetBooking = {
   tip_amount?: number;
   service_fee_amount?: number;
   location_id?: string | null;
+  location_type?: string | null;
   version?: number;
   total_amount?: number;
   total_paid?: number;
@@ -113,9 +114,10 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
   const locationId = booking.location_id ?? null;
   const servicesUrl =
     "/api/provider/services?include_inactive=true&include_variants=true&include_offering_resources=false&include_addons=true";
-  const staffUrl = locationId
-    ? `/api/provider/team?location_id=${encodeURIComponent(locationId)}`
-    : "/api/provider/staff";
+  const staffUrl =
+    booking.location_type === "at_home" || !locationId
+      ? "/api/provider/staff"
+      : `/api/provider/team?location_id=${encodeURIComponent(locationId)}`;
   const productsUrl = "/api/provider/products?limit=200&status=active";
   const paymentSettingsUrl = "/api/provider/settings/payments";
 

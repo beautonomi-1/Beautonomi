@@ -13,6 +13,7 @@ import { filterProductOrdersForLocation, getProviderReportContext } from "@/lib/
 import { dateRangeBoundsUtc } from "@/lib/dates/provider-tz";
 import { addMoney, multiplyMoney } from "@beautonomi/utils";
 import { saleLineKeptAmounts } from "@/lib/payroll/commission-calculator";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 type CatalogRow = {
   id: string;
@@ -103,7 +104,7 @@ export async function GET(request: NextRequest) {
       .in("status", ["completed", "confirmed", "in_progress", "checked_in"]);
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
     if (from && ymdParam.test(from.slice(0, 10))) {
       const d0 = from.slice(0, 10);

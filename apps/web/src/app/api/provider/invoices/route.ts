@@ -14,9 +14,13 @@ import { insertWithInvoiceNumber } from "@/lib/invoices/insert-with-invoice-numb
 import {
   applyInvoiceStatusFilter,
   computeInvoiceSummary,
-  todayUtcYmd,
   withEffectiveStatus,
 } from "@/lib/invoices/provider-invoices-query";
+import {
+  providerInvoiceTodayYmd,
+  resolveProviderMoneyLocale,
+} from "@/lib/invoices/provider-money-locale";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 import { isNonPayableInvoiceType } from "@/lib/invoices/provider-invoice-status";
 import { buildProviderBillingObligations } from "@/lib/invoices/provider-billing-obligations";
 import { addMoney, computeVat, multiplyMoney } from "@beautonomi/utils";
@@ -74,9 +78,6 @@ function calculateInvoiceTotals(
   return { normalizedItems, subtotal, taxAmount, totalAmount: grossAmount };
 }
 
-function currentYear() {
-  return new Date().getUTCFullYear();
-}
 /**
  * GET /api/provider/invoices
  * Get list of invoices for the provider
@@ -105,7 +106,7 @@ export async function GET(request: NextRequest) {
     const dateFrom = searchParams.get("date_from");
     const dateTo = searchParams.get("date_to");
     const q = searchParams.get("q")?.trim();
-    const today = todayUtcYmd();
+    const today = await providerInvoiceTodayYmd(getSupabaseAdmin(), providerId);
 
     let query = supabase
       .from("provider_invoices")
@@ -211,20 +212,18 @@ export async function POST(request: NextRequest) {
       );
     }
     const admin = getSupabaseAdmin();
-    const { data: providerRow } = await admin
-      .from("providers")
-      .select("currency")
-      .eq("id", providerId)
-      .maybeSingle();
-    const currency =
-      (providerRow as { currency?: string | null } | null)?.currency ?? "ZAR";
+    const moneyLocale = await resolveProviderMoneyLocale(admin, providerId);
+    const currency = moneyLocale.currency;
 
     const { normalizedItems, subtotal, taxAmount, totalAmount } = calculateInvoiceTotals(
       validated.line_items,
       validated.tax_rate,
       currency,
     );
-    const year = currentYear();
+    const year = parseInt(
+      formatDateYmd(new Date(), resolveTz(moneyLocale.timezone)).slice(0, 4),
+      10,
+    );
 
     const invoice = await insertWithInvoiceNumber(admin, year, {
       provider_id: providerId,

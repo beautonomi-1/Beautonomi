@@ -50,14 +50,28 @@ export async function refundUnusedAdsBudget(params: {
     return { refunded: false, amountMajor: 0, tender: null, skippedReason: "time_based_non_refundable" };
   }
 
+  const orderId = String(campaign.paid_order_id);
+  const { data: orderData } = await supabase
+    .from("ads_budget_orders")
+    .select("id, amount, payment_method, paystack_reference, currency")
+    .eq("id", orderId)
+    .maybeSingle();
+  const order = orderData as {
+    payment_method?: string | null;
+    paystack_reference?: string | null;
+    currency?: string | null;
+  } | null;
+  const refundCurrencyCode = String(order?.currency ?? "").trim().toUpperCase();
+  const refundCurrency = /^[A-Z]{3}$/.test(refundCurrencyCode)
+    ? refundCurrencyCode
+    : LAST_RESORT_CURRENCY;
   const budget = Number(campaign.budget ?? 0);
   const spent = Number(campaign.spent ?? 0);
-  const unspent = Math.max(0, subtractMoney(budget, spent, LAST_RESORT_CURRENCY));
+  const unspent = Math.max(0, subtractMoney(budget, spent, refundCurrency));
   if (unspent < 0.01) {
     return { refunded: false, amountMajor: 0, tender: null, skippedReason: "nothing_unspent" };
   }
 
-  const orderId = String(campaign.paid_order_id);
   const idempotencyKey = `ads_unused_refund:${campaignId}:${orderId}`;
 
   const { data: existing } = await supabase
@@ -71,18 +85,6 @@ export async function refundUnusedAdsBudget(params: {
   if (existing) {
     return { refunded: false, amountMajor: unspent, tender: null, skippedReason: "already_refunded" };
   }
-
-  const { data: orderData } = await supabase
-    .from("ads_budget_orders")
-    .select("id, amount, payment_method, paystack_reference, currency")
-    .eq("id", orderId)
-    .maybeSingle();
-
-  const order = orderData as {
-    payment_method?: string | null;
-    paystack_reference?: string | null;
-    currency?: string | null;
-  } | null;
 
   const tender = String(order?.payment_method ?? "paystack");
   const financeTenantId = await resolveTenantIdForFinanceLedger(supabase, {
@@ -100,6 +102,7 @@ export async function refundUnusedAdsBudget(params: {
     fees: 0,
     commission: 0,
     net: -unspent,
+    currency: refundCurrency,
     description: `Unused ad budget refund (${reason})`,
     metadata: {
       kind: "ads_unused_budget_refund",

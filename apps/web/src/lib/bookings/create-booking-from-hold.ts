@@ -5,9 +5,9 @@
 
 import { SupabaseClient } from "@supabase/supabase-js";
 import { determineAppointmentStatusFromDB } from "@/lib/provider-portal/appointment-settings";
-import { lockBookingServices } from "./conflict-check";
-import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+import { canOverrideDoubleBooking, lockBookingServices } from "./conflict-check";
 import { addMoney, computeVat, percentOf, sumMoney } from "@beautonomi/utils";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
 import { providerVatSnapshotColumns, resolveProviderVat } from "@/lib/tax/resolve-provider-vat";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -42,6 +42,7 @@ export async function createBookingFromHold(
     location_type: string;
     location_id: string | null;
     address_snapshot: any;
+    metadata?: unknown;
   },
   input: HoldConsumeInput
 ): Promise<CreateBookingFromHoldResult> {
@@ -64,7 +65,7 @@ export async function createBookingFromHold(
     throw new Error("Staff ID required for booking");
   }
 
-  const currency = services[0]?.currency || LAST_RESORT_CURRENCY;
+  const serviceCurrency = services[0]?.currency;
   const subtotal = services.reduce((sum, s) => addMoney(sum, Number(s.price || 0)), 0);
 
   // Load provider for tax/fee defaults
@@ -77,6 +78,26 @@ export async function createBookingFromHold(
   if (provErr || !provider) {
     throw new Error("Provider not found");
   }
+
+  const providerCurrency = (provider as { currency?: string | null }).currency;
+  const providerTenantId = (provider as { tenant_id?: string | null }).tenant_id ?? null;
+  let tenantMoney: { default_currency?: string | null; default_timezone?: string | null } | null = null;
+  if (
+    providerTenantId &&
+    !(serviceCurrency ?? "").trim() &&
+    !(providerCurrency ?? "").trim()
+  ) {
+    const { data: tenant } = await getSupabaseAdmin()
+      .from("tenants")
+      .select("default_currency, default_timezone")
+      .eq("id", providerTenantId)
+      .maybeSingle();
+    tenantMoney = tenant as { default_currency?: string | null; default_timezone?: string | null } | null;
+  }
+  const currency = providerMoneyLocaleFromParts(
+    { currency: (serviceCurrency ?? "").trim() || providerCurrency },
+    tenantMoney,
+  ).currency;
 
   const providerVat = await resolveProviderVat(supabase, {
     ...(provider as object),
@@ -139,9 +160,15 @@ export async function createBookingFromHold(
     }
   }
 
+  const holdMeta = (hold.metadata ?? {}) as { travel_fee?: unknown };
+  const holdTravelFee = holdMeta.travel_fee == null ? NaN : Number(holdMeta.travel_fee);
+  if (hold.location_type === "at_home" && !(Number.isFinite(holdTravelFee) && holdTravelFee >= 0)) {
+    throw new Error("This house call booking is missing a valid travel quote. Please re-select your address.");
+  }
+  const quotedTravelFee = hold.location_type === "at_home" ? holdTravelFee : 0;
   const totalAmount = providerVat.inclusive
-    ? sumMoney(subtotal, serviceFeeAmount)
-    : sumMoney(subtotal, taxAmount, serviceFeeAmount);
+    ? sumMoney(subtotal, serviceFeeAmount, quotedTravelFee)
+    : sumMoney(subtotal, taxAmount, serviceFeeAmount, quotedTravelFee);
   const appointmentStatus = await determineAppointmentStatusFromDB(adminSupabase, hold.provider_id, undefined, {
     bookingSource: "online",
   });
@@ -151,9 +178,12 @@ export async function createBookingFromHold(
 
   // Re-check conflict before creating (slot may have been taken).
   // hold.end_at is the full reserved window (incl. trailing buffer from hold creation); do not add buffer again.
-  const conflictResult = await lockBookingServices(supabase as any, staffId, startAt, endAt, 0);
-  if (conflictResult.hasConflict) {
-    throw new Error("This time slot is no longer available. Please select another time.");
+  const allowStaffOverlap = await canOverrideDoubleBooking(adminSupabase, hold.provider_id);
+  if (!allowStaffOverlap) {
+    const conflictResult = await lockBookingServices(supabase as any, staffId, startAt, endAt, 0);
+    if (conflictResult.hasConflict) {
+      throw new Error("This time slot is no longer available. Please select another time.");
+    }
   }
 
   const bookingData: Record<string, any> = {
@@ -164,7 +194,7 @@ export async function createBookingFromHold(
     location_id: hold.location_id || null,
     scheduled_at: hold.start_at,
     subtotal,
-    travel_fee: 0,
+    travel_fee: quotedTravelFee,
     service_fee_percentage: serviceFeePercentage,
     service_fee_amount: serviceFeeAmount,
     service_fee_paid_by: "customer",
@@ -178,6 +208,7 @@ export async function createBookingFromHold(
     total_amount: totalAmount,
     currency: currency,
     payment_status: input.paymentMethod === "cash" ? "pending" : "pending",
+    allow_double_booking: allowStaffOverlap,
     special_requests: input.clientInfo.specialRequests || null,
     loyalty_points_earned: 0,
   };
@@ -198,9 +229,9 @@ export async function createBookingFromHold(
   const { data: bookingId, error: rpcError } = await adminSupabase.rpc("create_booking_with_locking", {
     p_booking_data: bookingData,
     p_booking_services: services,
-    p_staff_id: staffId,
-    p_start_at: hold.start_at,
-    p_end_at: hold.end_at,
+    p_staff_id: allowStaffOverlap ? null : staffId,
+    p_start_at: allowStaffOverlap ? null : hold.start_at,
+    p_end_at: allowStaffOverlap ? null : hold.end_at,
     p_entitlement_id: null,
     p_entitlement_customer_id: null,
   });

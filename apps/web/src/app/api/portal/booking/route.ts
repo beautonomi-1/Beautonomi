@@ -100,7 +100,8 @@ export async function GET(request: NextRequest) {
         qr_code_verified,
         providers (
           id,
-          business_name
+          business_name,
+          timezone
         ),
         customers:users!bookings_customer_id_fkey (
           id,
@@ -153,7 +154,7 @@ export async function GET(request: NextRequest) {
       if (bs.staff_id && !staffId) staffId = bs.staff_id as string;
     }
 
-    const providers = booking.providers as { business_name?: string } | { business_name?: string }[] | null;
+    const providers = booking.providers as { business_name?: string; timezone?: string | null } | { business_name?: string; timezone?: string | null }[] | null;
     const providerRow = Array.isArray(providers) ? providers[0] : providers;
     const customers = booking.customers as {
       full_name?: string;
@@ -201,6 +202,7 @@ export async function GET(request: NextRequest) {
       provider: {
         name: providerRow?.business_name || "Provider",
       },
+      timezone: providerRow?.timezone ?? null,
       customer: {
         name: customerRow?.full_name || "Guest",
         email: customerEmail,

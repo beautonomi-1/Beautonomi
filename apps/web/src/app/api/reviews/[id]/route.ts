@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getSupabaseServer } from '@/lib/supabase/server';
+import { getSupabaseAdmin } from '@/lib/supabase/admin';
 import {
   requireRoleInApi,
   successResponse,
@@ -25,7 +25,7 @@ export async function PATCH(
 ) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id: reviewId } = await params;
     const body = await request.json();
 
@@ -66,7 +66,6 @@ export async function PATCH(
     }
 
     // Check if user is a provider and owns this review
-    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
     const { data: provider } = await getSupabaseAdmin()
       .from("providers")
       .select("id, user_id")
@@ -117,6 +116,7 @@ export async function PATCH(
       .from('reviews')
       .update(updateData)
       .eq('id', reviewId)
+      .eq('provider_id', review.provider_id)
       .select()
       .single();
 
@@ -141,7 +141,7 @@ export async function DELETE(
 ) {
   try {
     await requireRoleInApi(['superadmin'], request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id: reviewId } = await params;
 
     // Verify review exists

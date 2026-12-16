@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getProviderIdForUser, successResponse, errorResponse, handleApiError, notFoundResponse } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission } from "@/lib/auth/requirePermission";
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
@@ -24,7 +24,7 @@ export async function PATCH(
 ) {
   try {
     // Check permission to edit settings
-    const permissionCheck = await requirePermission('edit_settings', request);
+    const permissionCheck = await requireAnyPermission(["edit_services", "edit_settings"], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }
@@ -91,7 +91,7 @@ export async function DELETE(
 ) {
   try {
     // Check permission to edit settings
-    const permissionCheck = await requirePermission('edit_settings', request);
+    const permissionCheck = await requireAnyPermission(["edit_services", "edit_settings"], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

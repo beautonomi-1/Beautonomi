@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { successResponse, handleApiError, getProviderIdForUser } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { requireSocialAccess } from "@/lib/safety/require-social-access";
@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     }
     const { user } = permissionCheck;
     await requireSocialAccess(user.id, "ugc_create", request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
 
     const body = await request.json();
@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
         provider_response: response,
         provider_response_at: new Date().toISOString(),
       })
-      .eq("id", review_id);
+      .eq("id", review_id)
+      .eq("provider_id", providerId);
 
     if (updateError) throw updateError;
 

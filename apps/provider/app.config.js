@@ -65,11 +65,57 @@ if (process.env.EAS_BUILD === "true" || easBuildProfile) {
   });
 }
 
-const APP_MARKETING_VERSION = "1.0.120";
+// Preview is the staging app (develop → staging.beautonomi.com). Fail the build
+// instead of shipping a binary that still talks to production.
+const previewRelease =
+  easBuildProfile === "preview" ||
+  (appEnv === "preview" && (process.env.EAS_BUILD === "true" || process.env.CI === "1"));
+if (previewRelease) {
+  const appUrl = (envFromFile.EXPO_PUBLIC_APP_URL ?? process.env.EXPO_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  const tenantHost =
+    envFromFile.EXPO_PUBLIC_WEB_API_TENANT_HOST ?? process.env.EXPO_PUBLIC_WEB_API_TENANT_HOST ?? "";
+  const supabaseUrl =
+    envFromFile.EXPO_PUBLIC_SUPABASE_URL ?? process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
+  const supabaseAnon =
+    envFromFile.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  const problems = [];
+  if (appUrl !== "https://staging.beautonomi.com") {
+    problems.push(`EXPO_PUBLIC_APP_URL must be https://staging.beautonomi.com (got ${appUrl || "unset"})`);
+  }
+  if (tenantHost !== "staging.beautonomi.co.za") {
+    problems.push(
+      `EXPO_PUBLIC_WEB_API_TENANT_HOST must be staging.beautonomi.co.za (got ${tenantHost || "unset"})`,
+    );
+  }
+  const onEasWorker = process.env.EAS_BUILD === "true";
+  if (!supabaseUrl.includes("byfzhyqvtbasxptxdupf") && (supabaseUrl || onEasWorker)) {
+    problems.push(
+      "EXPO_PUBLIC_SUPABASE_URL must be staging project byfzhyqvtbasxptxdupf on the EAS preview environment (plain text or sensitive, not secret).",
+    );
+  }
+  if (supabaseUrl.includes("ifybcfafrwcpptckznpm")) {
+    problems.push("EXPO_PUBLIC_SUPABASE_URL is the production project. Preview must not use it.");
+  }
+  if ((!supabaseAnon || supabaseAnon === "YOUR_SUPABASE_ANON_KEY") && (supabaseAnon || onEasWorker)) {
+    problems.push(
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY must be set on the EAS preview environment (plain text or sensitive, not secret).",
+    );
+  }
+  if (problems.length) {
+    throw new Error(
+      `[Beautonomi provider] Preview build is not pointed at staging:\n- ${problems.join("\n- ")}`,
+    );
+  }
+}
+
+const stagingHttpsHosts =
+  appEnv === "preview" ? ["staging.beautonomi.com", "staging.beautonomi.co.za"] : [];
+
+const APP_MARKETING_VERSION = "1.0.121";
 
 /** Base Expo config. Single source of truth (previously duplicated in app.json). */
 const BASE_EXPO_CONFIG = {
-  name: "Beautonomi Provider",
+  name: appEnv === "preview" ? "Beautonomi Provider Staging" : "Beautonomi Provider",
   slug: "provider",
   scheme: "provider",
   updates: {
@@ -210,7 +256,7 @@ const BASE_EXPO_CONFIG = {
     bundleIdentifier: "com.beautonomi.partner",
     appleTeamId: "QW33CYPQX5",
     usesAppleSignIn: true,
-    buildNumber: "314",
+    buildNumber: "315",
     infoPlist: {
       UIBackgroundModes: ["remote-notification"],
       ITSAppUsesNonExemptEncryption: false,
@@ -272,6 +318,7 @@ const BASE_EXPO_CONFIG = {
       "applinks:www.beautonomi.com",
       "applinks:beautonomi.co.za",
       "applinks:www.beautonomi.co.za",
+      ...stagingHttpsHosts.map((host) => `applinks:${host}`),
     ],
   },
   android: {
@@ -285,7 +332,7 @@ const BASE_EXPO_CONFIG = {
       "android.permission.RECORD_AUDIO",
       "com.google.android.gms.permission.AD_ID",
     ],
-    versionCode: 314,
+    versionCode: 315,
     predictiveBackGestureEnabled: false,
     softwareKeyboardLayoutMode: "resize",
     intentFilters: [
@@ -297,6 +344,11 @@ const BASE_EXPO_CONFIG = {
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/provider" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/provider" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/provider" },
+          ...stagingHttpsHosts.map((host) => ({
+            scheme: "https",
+            host,
+            pathPrefix: "/provider",
+          })),
         ],
         category: ["BROWSABLE", "DEFAULT"],
       },
@@ -317,7 +369,9 @@ const BASE_EXPO_CONFIG = {
   },
   extra: {
     eas: { projectId: "dc17e4b9-e7c6-4ab4-b52d-3d807e5d9ad7" },
-    router: { origin: "https://beautonomi.com" },
+    router: {
+      origin: appEnv === "preview" ? "https://staging.beautonomi.com" : "https://beautonomi.com",
+    },
   },
 };
 

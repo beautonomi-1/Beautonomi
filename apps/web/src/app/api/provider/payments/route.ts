@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireRoleInApi, getProviderIdForUser, notFoundResponse, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { dateRangeBoundsUtc } from "@/lib/dates/provider-tz";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
     }
 
     const { user } = await requireRoleInApi(['provider_owner', 'provider_staff', 'superadmin'], request);
-    const permissionCheck = await requirePermission("view_sales", request);
+    const permissionCheck = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

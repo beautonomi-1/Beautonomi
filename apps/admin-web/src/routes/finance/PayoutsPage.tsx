@@ -21,6 +21,7 @@ import { AdminRetryBlock } from "@/components/admin/AdminRetryBlock";
 import { AdminMutationAlert } from "@/components/admin/AdminMutationAlert";
 import { AdminModal } from "@/components/admin/AdminModal";
 import { adminToast } from "@/lib/adminToast";
+import { bulkApproveSkipMessage } from "./bulk-approve-skip-message";
 import { formatAdminCurrency } from "@/lib/adminFormatCurrency";
 import { AgentAssistEntitySection } from "@/components/agent-assist/AgentAssistEntitySection";
 import { AdminAuditTrailLink } from "@/components/admin/AdminAuditTrailLink";
@@ -216,9 +217,8 @@ export function PayoutsPage() {
       invalidate();
       setSelectedIds(new Set());
       adminToast.success(`Approved ${result.approved_count} payout${result.approved_count === 1 ? "" : "s"}`);
-      if (result.skipped_count > 0) {
-        adminToast.warning(`${result.skipped_count} payout${result.skipped_count === 1 ? "" : "s"} skipped. Review readiness/errors.`);
-      }
+      const skipMessage = bulkApproveSkipMessage(result);
+      if (skipMessage) adminToast.warning(skipMessage);
     },
     onError: handlePayoutMutationError,
   });

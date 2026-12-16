@@ -9,10 +9,11 @@ import {
 } from "@/lib/invoices/provider-invoice-status";
 
 /** PostgREST filter: exclude legacy customer-paid fee invoice types from payable lists. */
-export function excludeNonPayableInvoiceTypes<T extends { not: (...args: unknown[]) => T }>(
-  query: T,
-): T {
-  return query.not(
+export function excludeNonPayableInvoiceTypes<T>(query: T): T {
+  const filtered = query as {
+    not: (column: string, operator: string, value: string) => T;
+  };
+  return filtered.not(
     "invoice_type",
     "in",
     `(${[...NON_PAYABLE_INVOICE_TYPES].map((t) => `"${t}"`).join(",")})`,

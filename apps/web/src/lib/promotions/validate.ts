@@ -69,23 +69,29 @@ export async function validatePromoCode(
   // Prefer provider-scoped promo, then platform (provider_id null) — same as validate-booking
   let promo: any = null;
   if (providerId) {
-    const { data: providerPromo } = await supabase
+    const { data: providerPromo, error: providerPromoError } = await supabase
       .from("promotions")
       .select("*")
       .eq("code", normalizedCode)
       .eq("is_active", true)
       .eq("provider_id", providerId)
       .maybeSingle();
+    if (providerPromoError) {
+      throw new Error(providerPromoError.message || "Failed to look up promo code");
+    }
     promo = providerPromo;
   }
   if (!promo) {
-    const { data: platformPromo } = await supabase
+    const { data: platformPromo, error: platformPromoError } = await supabase
       .from("promotions")
       .select("*")
       .eq("code", normalizedCode)
       .eq("is_active", true)
       .is("provider_id", null)
       .maybeSingle();
+    if (platformPromoError) {
+      throw new Error(platformPromoError.message || "Failed to look up promo code");
+    }
     promo = platformPromo;
   }
 

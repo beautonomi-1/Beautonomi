@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { format } from "date-fns";
 import {
   boundsForPayPeriodPreset,
+  payPeriodYmdInTimezone,
   type PayPeriodTypePreset,
 } from "@/lib/pay-period-presets";
 import { useApi, useApiMutation } from "@/hooks/useApi";
@@ -42,7 +43,8 @@ interface PayRun {
 
 function formatDateSafe(value: unknown, empty = "—"): string {
   if (typeof value !== "string" || !value) return empty;
-  const parsed = new Date(value);
+  const ymd = /^(\d{4}-\d{2}-\d{2})/.exec(value)?.[1];
+  const parsed = ymd ? new Date(`${ymd}T12:00:00`) : new Date(value);
   if (!Number.isFinite(parsed.getTime())) return empty;
   return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
@@ -61,7 +63,9 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
           : status;
   const router = useRouter();
   const { screenPadding } = useResponsive();
-  const { role } = useProvider();
+  const { role, provider } = useProvider();
+  const salonTimezone = provider?.timezone?.trim() || "Africa/Johannesburg";
+  const seededPeriod = useRef(false);
   const { data: teamAccess } = useApi<{ can_manage_payroll?: boolean }>(
     "/api/provider/team-access",
     { staleTimeMs: 60_000 },
@@ -80,6 +84,13 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
   const [periodEnd, setPeriodEnd] = useState("");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [customEndPicker, setCustomEndPicker] = useState(false);
+
+  useEffect(() => {
+    if (seededPeriod.current || !provider) return;
+    seededPeriod.current = true;
+    const ymd = payPeriodYmdInTimezone(new Date(), salonTimezone, 0);
+    setPeriodDate(new Date(`${ymd}T12:00:00`));
+  }, [provider, salonTimezone]);
 
   useEffect(() => {
     if (periodType === "custom") return;

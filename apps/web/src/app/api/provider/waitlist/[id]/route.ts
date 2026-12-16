@@ -9,6 +9,7 @@ import {
   WAITLIST_COLUMNS_WITHOUT_CONTACT,
 } from "@/lib/waitlist/waitlist-columns";
 import { z } from "zod";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
 
 const updateWaitlistSchema = z.object({
   customer_name: z.string().min(1).optional(),
@@ -56,7 +57,7 @@ export async function GET(
       .select(`
         ${WAITLIST_COLUMNS_WITHOUT_CONTACT},
         offerings:service_id(id, title),
-        provider_staff:staff_id(id, name:users(full_name))
+        provider_staff:staff_id(id, name)
       `)
       .eq("id", id)
       .eq("provider_id", providerId)
@@ -99,7 +100,7 @@ export async function GET(
       service_id: source.service_id,
       service_name: (source as any).offerings?.title || "",
       staff_id: source.staff_id,
-      staff_name: (source as any).provider_staff?.name?.full_name || "",
+      staff_name: staffRecordName((source as any).provider_staff, ""),
       preferred_date: source.preferred_date,
       preferred_time: source.preferred_time_start || undefined,
       preferred_time_start: source.preferred_time_start,
@@ -168,6 +169,14 @@ export async function PATCH(
     }
 
     // Map preferred_time to preferred_time_start if provided
+    if (validationResult.data.status === "booked") {
+      return errorResponse(
+        "Create the appointment to mark this row booked. Changing the status does not book the client.",
+        "WAITLIST_STATUS_REQUIRES_BOOKING",
+        400,
+      );
+    }
+
     const updateData: any = { ...validationResult.data };
     if (updateData.preferred_time && !updateData.preferred_time_start) {
       updateData.preferred_time_start = updateData.preferred_time;
@@ -182,7 +191,7 @@ export async function PATCH(
       .select(`
         ${WAITLIST_COLUMNS_WITHOUT_CONTACT},
         offerings:service_id(id, title),
-        provider_staff:staff_id(id, name:users(full_name))
+        provider_staff:staff_id(id, name)
       `)
       .single();
 
@@ -203,7 +212,7 @@ export async function PATCH(
       service_id: updated.service_id,
       service_name: (updated as any).offerings?.title || "",
       staff_id: updated.staff_id,
-      staff_name: (updated as any).provider_staff?.name?.full_name || "",
+      staff_name: staffRecordName((updated as any).provider_staff, ""),
       preferred_date: updated.preferred_date,
       preferred_time: updated.preferred_time_start || undefined,
       preferred_time_start: updated.preferred_time_start,

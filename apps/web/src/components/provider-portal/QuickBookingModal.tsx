@@ -20,7 +20,8 @@ import {
 import { Calendar, Loader2 } from "lucide-react";
 import { fetcher } from "@/lib/http/fetcher";
 import { toast } from "sonner";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 import { useTranslation } from "@beautonomi/i18n";
 
 interface AvailableSlot {
@@ -86,7 +87,7 @@ export default function QuickBookingModal({
   const slotOptions = availableSlots.map((slot) => ({
     value: `${slot.date}|${slot.time}|${slot.staff_id}`,
     label: t("web.provider.portal.quickBookingModal.slotLabel", {
-      date: format(parseISO(slot.date), "MMM d, yyyy"),
+      date: format(calendarDayFromYmd(slot.date), "MMM d, yyyy"),
       time: slot.time,
       staff: slot.staff_name,
     }),

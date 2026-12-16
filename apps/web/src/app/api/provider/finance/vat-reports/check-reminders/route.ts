@@ -4,7 +4,9 @@ import { toZonedTime } from "date-fns-tz";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getProviderIdForUser, successResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { dateRangeBoundsUtc, formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 type BiPeriod = { period_start: string; period_end: string; deadline_date: string };
 
@@ -39,7 +41,7 @@ function buildBiMonthlyPeriods(year: number, tz: string): BiPeriod[] {
 export async function GET(request: NextRequest) {
   try {
     const permissionCheck = await requireAnyPermission(
-      ["view_sales", "view_reports", "process_payments"],
+      [...BOOKS_PERMISSIONS],
       request,
     );
     if (!permissionCheck.authorized) return permissionCheck.response!;
@@ -62,7 +64,7 @@ export async function GET(request: NextRequest) {
       return successResponse({ hasReminders: false });
     }
 
-    const tz = resolveTz((provider as { timezone?: string | null }).timezone);
+    const tz = resolveTz((await resolveProviderMoneyLocale(getSupabaseAdmin(), providerId)).timezone);
     const now = new Date();
     const todayYmd = formatDateYmd(now, tz);
     const year = parseInt(todayYmd.slice(0, 4), 10);

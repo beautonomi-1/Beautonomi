@@ -487,7 +487,6 @@ export async function PATCH(
           invoiceId: body.entity_id,
           amount: allocationAmount,
           paymentReference: payment.paystack_reference,
-          paymentDate: new Date().toISOString().slice(0, 10),
           createdBy: user.id,
           metadata: { source: "paystack_terminal_admin_resolve" },
         });

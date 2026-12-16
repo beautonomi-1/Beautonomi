@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireAdminSection, successResponse, handleApiError  } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_INTEGRATIONS_DEV } from "@/lib/admin-sections";
+import { assertSafeOutboundUrl } from "@/lib/http/safe-fetch";
 
 export async function GET(
   request: NextRequest,
@@ -67,7 +68,17 @@ export async function PATCH(
 
     const updateData: Record<string, unknown> = {};
     if (name !== undefined) updateData.name = name;
-    if (url !== undefined) updateData.url = url;
+    if (url !== undefined) {
+      try {
+        await assertSafeOutboundUrl(String(url));
+      } catch {
+        return NextResponse.json(
+          { error: "Webhook URL must be a public https URL" },
+          { status: 400 },
+        );
+      }
+      updateData.url = url;
+    }
     if (events !== undefined) updateData.events = events;
     if (is_active !== undefined) updateData.is_active = is_active;
     if (retry_count !== undefined) updateData.retry_count = retry_count;

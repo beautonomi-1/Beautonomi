@@ -15,6 +15,8 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { isProviderOwner } from "@/lib/auth/permissions";
 import { canViewStaffPay, redactStaffPayFields } from "@/lib/auth/provider-team-roster-access";
 import { z } from "zod";
+import { isValidKioskPin, pinStorageFieldsForUpdate } from "@/lib/time-clock/pin";
+import { isStaffTimeTrackingEnabledForProvider } from "@/lib/time-clock/feature-gate";
 
 /**
  * GET /api/provider/staff/[id]/settings
@@ -64,6 +66,7 @@ export async function GET(
         tips_enabled,
         time_clock_enabled,
         time_clock_pin,
+        time_clock_pin_fingerprint,
         phone_call_availability_enabled,
         mobile_ready,
         bookable_from,
@@ -117,7 +120,11 @@ export async function GET(
       salary: staff.salary ?? 0,
       tips_enabled: staff.tips_enabled ?? true,
       time_clock_enabled: staff.time_clock_enabled ?? false,
-      time_clock_pin: staff.time_clock_pin ?? "",
+      time_clock_pin: "",
+      time_clock_pin_configured: Boolean(
+        (staff as { time_clock_pin_fingerprint?: string | null }).time_clock_pin_fingerprint ||
+          staff.time_clock_pin,
+      ),
       phone_call_availability_enabled: staff.phone_call_availability_enabled ?? false,
       mobileReady: staff.mobile_ready ?? false,
       bookable_from: (staff as { bookable_from?: string | null }).bookable_from ?? null,
@@ -282,6 +289,34 @@ export async function PATCH(
       delete mapped.mobileReady;
     }
 
+    const timeTrackingOn = await isStaffTimeTrackingEnabledForProvider(supabase, providerId);
+    const incomingPin =
+      mapped.time_clock_pin !== undefined ? String(mapped.time_clock_pin ?? "").trim() : undefined;
+    if (mapped.time_clock_enabled === true && !timeTrackingOn) {
+      return errorResponse(
+        "Staff time tracking is disabled for this workspace",
+        "FEATURE_DISABLED",
+        403,
+      );
+    }
+    if (incomingPin && !timeTrackingOn) {
+      return errorResponse(
+        "Staff time tracking is disabled for this workspace",
+        "FEATURE_DISABLED",
+        403,
+      );
+    }
+
+    if (incomingPin !== undefined) {
+      if (incomingPin === "") {
+        delete mapped.time_clock_pin;
+      } else if (!isValidKioskPin(incomingPin)) {
+        return errorResponse("PIN must be exactly 4 digits", "VALIDATION_ERROR", 400);
+      } else {
+        Object.assign(mapped, pinStorageFieldsForUpdate(providerId, incomingPin));
+      }
+    }
+
     const planAllowsSms = await checkStaffSmsNotificationsFeatureAccess(providerId, supabase);
     if (mapped.sms_notifications_enabled === true && !planAllowsSms) {
       return errorResponse(
@@ -357,6 +392,7 @@ export async function PATCH(
         tips_enabled,
         time_clock_enabled,
         time_clock_pin,
+        time_clock_pin_fingerprint,
         phone_call_availability_enabled,
         mobile_ready,
         bookable_from,
@@ -370,7 +406,18 @@ export async function PATCH(
 
     if (reloadError) throw reloadError;
 
-    return successResponse(updatedStaff);
+    const row = updatedStaff as {
+      time_clock_pin?: string | null;
+      time_clock_pin_fingerprint?: string | null;
+    };
+    const configured = Boolean(row.time_clock_pin_fingerprint || row.time_clock_pin);
+    const rest = { ...(row as Record<string, unknown>) };
+    delete rest.time_clock_pin_fingerprint;
+    return successResponse({
+      ...rest,
+      time_clock_pin: "",
+      time_clock_pin_configured: configured,
+    });
   } catch (error) {
     return handleApiError(error, "Failed to update staff settings");
   }

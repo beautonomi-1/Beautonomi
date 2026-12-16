@@ -162,10 +162,60 @@ describe("settleAdditionalChargePlatformHeld", () => {
 
     // Exactly one booking_payments row
     expect(bpInsertCalls.length).toBe(1);
+    expect(bpInsertCalls[0]).toMatchObject({ currency: "ZAR" });
     const commissionRow = (ftInsertCalls as Array<{ transaction_type: string; commission?: number }>).find(
       (r) => r.transaction_type === "additional_charge_payment",
     );
     expect(commissionRow?.commission).toBe(15);
+  });
+
+  it("rounds a zero-decimal extra charge before the commission split", async () => {
+    const ftInsertCalls: unknown[] = [];
+    const { from } = buildAdminMock({
+      ftInsertCalls,
+      booking: {
+        id: "booking-1",
+        provider_id: "provider-1",
+        tenant_id: "tenant-1",
+        booking_number: "B001",
+        ref_number: null,
+        total_amount: 500,
+        currency: "XOF",
+      },
+      charge: {
+        id: "charge-1",
+        status: "approved",
+        amount: 150.4,
+        description: "Extra service",
+        currency: "XOF",
+      },
+    });
+
+    await settleAdditionalChargePlatformHeld(
+      { from } as any,
+      {
+        reference: "ref-xof",
+        amountSmallestUnit: 150,
+        feesSmallestUnit: 0,
+        bookingId: "booking-1",
+        chargeId: "charge-1",
+        customerId: "customer-1",
+      },
+    );
+
+    const commissionRow = (ftInsertCalls as Array<{
+      transaction_type: string;
+      amount?: number;
+      commission?: number;
+      currency?: string;
+    }>).find((row) => row.transaction_type === "additional_charge_payment");
+    const earningsRow = (ftInsertCalls as Array<{
+      transaction_type: string;
+      amount?: number;
+      currency?: string;
+    }>).find((row) => row.transaction_type === "provider_earnings");
+    expect(commissionRow).toMatchObject({ amount: 150, commission: 23, currency: "XOF" });
+    expect(earningsRow).toMatchObject({ amount: 127, currency: "XOF" });
   });
 
   it("F2-60: provider_collected takes 0 platform commission", async () => {

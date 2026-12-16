@@ -98,6 +98,7 @@ const EVENT_LABELS: Record<string, string> = {
   "subscription.apple_refund_failed": "Subscriptions: Apple refund failed",
   "brand.brief.accepted": "Brand: brief accepted → campaign created",
   "brand.campaign.live": "Brand: campaign went live",
+  "security.policy.changed": "Security: platform security policy changed",
 };
 
 /** Mirrors apps/web default-routing.ts defaultDedupeWindowSeconds for consistent DB/API/UI saves. */

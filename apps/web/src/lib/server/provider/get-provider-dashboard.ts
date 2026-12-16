@@ -5,6 +5,11 @@ import { NextRequest } from 'next/server';
 import { requireRoleInApi, getProviderIdForUser, notFoundResponse, successResponse, handleApiError } from '@/lib/supabase/api-helpers';
 import { hasPermission, isProviderOwner } from "@/lib/auth/permissions";
 import {
+  getCalendarScopeForUser,
+  visibleBookingIdsForStaff,
+  visibleGroupBookingIdsForStaff,
+} from "@/lib/auth/calendar-scope";
+import {
   redactDashboardCustomerContact,
   redactDashboardSalonMoney,
 } from "@/lib/server/provider/redact-dashboard-salon-money";
@@ -23,6 +28,7 @@ import {
   resolveTz,
 } from "@/lib/dates/provider-tz";
 import { buildProviderActivityFeed } from "@/lib/provider/build-provider-activity-feed";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { filterLedgerRowsForLocation } from "@/lib/reports/provider-report-utils";
 import { buildServiceLedgerPerformance } from "@/lib/reports/service-ledger-performance";
 import { isProviderEarningsRefundComponent } from "@/lib/ledger/refund-components";
@@ -32,6 +38,7 @@ import {
   recognizedRevenueInRange,
 } from "@/lib/reports/provider-revenue-semantics";
 import {
+  bookingMatchesDashboardLocation,
   dashboardBookingLocationOrFilterFallbacks,
   normalizeDashboardLocationId,
 } from "@/lib/server/provider/dashboard-booking-location-filter";
@@ -42,7 +49,7 @@ import {
 } from "@/lib/server/provider/fetch-upcoming-bookings-for-dashboard";
 import { MAX_FINANCE_TRANSACTIONS } from "@/lib/reports/constants";
 import { fetchAllLedgerPages } from "@/lib/reports/fetch-all-ledger-pages";
-import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import {
   PROVIDER_POINTS_SELECT,
   fetchProviderGamificationHealSignals,
@@ -78,12 +85,11 @@ async function viewerCanSeeSalonMoney(
 ): Promise<boolean> {
   if (user.role === "superadmin") return true;
   if (await isProviderOwner(user.id, request)) return true;
-  const [reports, sales, payments] = await Promise.all([
+  const [finance, reports] = await Promise.all([
+    hasPermission(user.id, "manage_finance", undefined, request),
     hasPermission(user.id, "view_reports", undefined, request),
-    hasPermission(user.id, "view_sales", undefined, request),
-    hasPermission(user.id, "process_payments", undefined, request),
   ]);
-  return reports || sales || payments;
+  return finance || reports;
 }
 
 function dashboardResponse(
@@ -92,7 +98,8 @@ function dashboardResponse(
   canViewClients: boolean,
 ) {
   const visible = canViewClients ? data : redactDashboardCustomerContact(data);
-  const response = successResponse(canSeeMoney ? visible : redactDashboardSalonMoney(visible));
+  const money = canSeeMoney ? visible : redactDashboardSalonMoney(visible);
+  const response = successResponse({ ...money, salon_money_visible: canSeeMoney });
   response.headers.set("Cache-Control", "private, max-age=5, stale-while-revalidate=10");
   return response;
 }
@@ -189,11 +196,15 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     const providerId = await getProviderIdForUser(user.id, supabaseAdmin, { request });
     if (!providerId) return notFoundResponse("Provider not found");
 
+    const calendarViewer = await getCalendarScopeForUser(user.id, request);
+    const ownStaffId =
+      calendarViewer.scope === "own" && calendarViewer.staffId ? calendarViewer.staffId : null;
+
     const canSeeMoney = await viewerCanSeeSalonMoney(user, request);
     const canViewClients =
       user.role === "superadmin" ||
       (await hasPermission(user.id, "view_clients", undefined, request));
-    const cacheKey = `${providerId}:${locationId || "all"}:${includeInsights ? "insights" : "base"}`;
+    const cacheKey = `${providerId}:${locationId || "all"}:${includeInsights ? "insights" : "base"}:${ownStaffId ?? "salon"}`;
     const cached = dashboardResponseCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return dashboardResponse(cached.data, canSeeMoney, canViewClients);
@@ -224,7 +235,8 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     const maxServiceDistanceKm = providerData.max_service_distance_km ?? null;
     const isDistanceFilterEnabled = providerData.is_distance_filter_enabled === true;
 
-    const providerTz = resolveTz((providerData as { timezone?: string | null }).timezone);
+    const moneyLocale = await resolveProviderMoneyLocale(supabaseAdmin, providerId);
+    const providerTz = resolveTz(moneyLocale.timezone);
     const now = new Date();
     const businessNow = nowInTz(providerTz);
     const startOfTodayLocal = new Date(businessNow);
@@ -340,7 +352,108 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     // The ledger is fully paginated (not capped) so lifetime totals never undercount.
     const [{ snapshot, allBookings }, ledgerRows] = await Promise.all([
       snapshotPromise.then(async (snapshot) => {
-        const periodOnly = snapshot !== null;
+        if (ownStaffId) {
+          const dashboardBookingColumns =
+            "id, status, created_at, scheduled_at, location_id, location_type, booking_source";
+          const missingColumn = (error: unknown) =>
+            typeof error === "object" && error != null && (error as { code?: string }).code === "42703";
+          const loadOwnHeaders = async (orFilter: string | null) => {
+            try {
+              return await fetchAllPaged<Record<string, unknown>>(async (from, to) => {
+                let q = supabaseAdmin
+                  .from("bookings")
+                  .select(dashboardBookingColumns)
+                  .eq("provider_id", providerId)
+                  .eq("staff_id", ownStaffId)
+                  .order("scheduled_at", { ascending: false })
+                  .order("id", { ascending: false })
+                  .range(from, to);
+                if (orFilter) q = q.or(orFilter);
+                const result = await q;
+                return { data: result.data as Record<string, unknown>[] | null, error: result.error };
+              }, MAX_DASHBOARD_BOOKINGS);
+            } catch (err) {
+              if (missingColumn(err)) return [];
+              throw err;
+            }
+          };
+          let headers: Record<string, unknown>[] = [];
+          if (!locationId) {
+            headers = await loadOwnHeaders(null);
+          } else {
+            let loaded = false;
+            for (const orFilter of locationFilters) {
+              try {
+                headers = await loadOwnHeaders(orFilter);
+                loaded = true;
+                break;
+              } catch (err) {
+                console.warn("[dashboard] own-calendar location filter failed, retrying simpler filter:", err);
+              }
+            }
+            if (!loaded) headers = await loadOwnHeaders(null);
+          }
+          const seen = new Set(headers.map((row) => String(row.id ?? "")).filter(Boolean));
+          const loadOwnLineIds = (excludeHost: boolean) =>
+            fetchAllPaged<{
+              booking_id?: string | null;
+              booking?: {
+                location_id?: string | null;
+                location_type?: string | null;
+                booking_source?: string | null;
+              } | Array<{
+                location_id?: string | null;
+                location_type?: string | null;
+                booking_source?: string | null;
+              }>;
+            }>(async (from, to) => {
+              let lineQuery = supabaseAdmin
+                .from("booking_services")
+                .select("booking_id, booking:bookings!inner(location_id, location_type, booking_source)")
+                .eq("staff_id", ownStaffId)
+                .eq("booking.provider_id", providerId)
+                .order("id", { ascending: true });
+              if (excludeHost) lineQuery = lineQuery.neq("booking.staff_id", ownStaffId);
+              const { data, error } = await lineQuery.range(from, to);
+              return { data, error };
+            });
+          let lineRows: Awaited<ReturnType<typeof loadOwnLineIds>>;
+          try {
+            lineRows = await loadOwnLineIds(true);
+          } catch (err) {
+            if (!missingColumn(err)) throw err;
+            lineRows = await loadOwnLineIds(false);
+          }
+          const extraIds: string[] = [];
+          for (const row of lineRows) {
+            const id = row.booking_id ?? "";
+            if (!id || seen.has(id)) continue;
+            const booking = Array.isArray(row.booking) ? row.booking[0] : row.booking;
+            if (locationId && !bookingMatchesDashboardLocation(locationId, booking ?? {})) continue;
+            seen.add(id);
+            extraIds.push(id);
+          }
+          const extras = extraIds.length
+            ? await fetchInIdChunks<Record<string, unknown>>(
+                extraIds,
+                (slice) =>
+                  supabaseAdmin.from("bookings").select(dashboardBookingColumns).in("id", slice),
+                { throwOnError: true },
+              )
+            : [];
+          const merged = [...headers, ...extras];
+          merged.sort((a, b) => {
+            const left = new Date(String(a.scheduled_at ?? a.created_at ?? 0)).getTime();
+            const right = new Date(String(b.scheduled_at ?? b.created_at ?? 0)).getTime();
+            if (right !== left) return right - left;
+            return String(b.id ?? "").localeCompare(String(a.id ?? ""));
+          });
+          return {
+            snapshot,
+            allBookings: merged.slice(0, MAX_DASHBOARD_BOOKINGS),
+          };
+        }
+        const periodOnly = snapshot !== null && !ownStaffId;
         const rows = await fetchAllPaged(async (from, to) => {
           const { data, error } = await fetchDashboardBookingsPage(from, to, periodOnly);
           return { data, error };
@@ -352,8 +465,19 @@ export async function getProviderDashboardResponse(request: NextRequest) {
       ),
     ]);
 
-    const totalBookings = snapshot ? snapshot.bookings.total_bookings : allBookings.length;
-    const bookingsTruncated = snapshot ? false : allBookings.length >= MAX_DASHBOARD_BOOKINGS;
+    const ownBookingIdSet = ownStaffId
+      ? new Set(
+          allBookings
+            .map((booking: { id?: string }) => booking.id)
+            .filter((id): id is string => Boolean(id)),
+        )
+      : null;
+    const scopedBookings = ownBookingIdSet
+      ? allBookings.filter((booking: { id?: string }) => Boolean(booking.id && ownBookingIdSet.has(booking.id)))
+      : allBookings;
+    const useSalonSnapshot = Boolean(snapshot) && !ownStaffId;
+    const totalBookings = useSalonSnapshot ? snapshot!.bookings.total_bookings : scopedBookings.length;
+    const bookingsTruncated = useSalonSnapshot ? false : scopedBookings.length >= MAX_DASHBOARD_BOOKINGS;
     
     // Debug: Log booking statuses to help diagnose issues
     if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_DEBUG_DASHBOARD === "1") {
@@ -390,7 +514,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     let atHomeNoShow = 0;
     let atSalonNoShow = 0;
 
-    if (snapshot) {
+    if (useSalonSnapshot && snapshot) {
       const c = snapshot.bookings;
       activeBookings = c.active_bookings;
       confirmedBookings = c.confirmed_bookings;
@@ -413,7 +537,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     }
 
     // Node path (snapshot === null): allBookings holds the full lifetime set.
-    for (const booking of snapshot ? [] : allBookings) {
+    for (const booking of useSalonSnapshot ? [] : scopedBookings) {
       const status = String(booking.status || "");
       const isAtHome = booking.location_type === "at_home";
       const isAtSalon = booking.location_type === "at_salon";
@@ -487,7 +611,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     const startOfPriorMonthMtd = priorMonthMtdComparison.start;
     const endOfPriorMonthMtd = priorMonthMtdComparison.end;
 
-    if (snapshot) {
+    if (useSalonSnapshot && snapshot) {
       upcomingBookingsToday = snapshot.schedule.today;
       bookingsScheduledThisWeek = snapshot.schedule.this_week;
       bookingsScheduledThisMonth = snapshot.schedule.this_month;
@@ -496,7 +620,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
       appointmentsPriorMonth = snapshot.schedule.prior_month;
     }
 
-    for (const booking of snapshot ? [] : allBookings) {
+    for (const booking of useSalonSnapshot ? [] : scopedBookings) {
       const scheduledDate = booking.scheduled_at ? new Date(booking.scheduled_at) : null;
       const status = String(booking.status || "");
 
@@ -710,7 +834,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
 
     const { period_breakdown, period_comparison } = buildDashboardPeriodBreakdown({
       parsedRows,
-      bookings: allBookings,
+      bookings: scopedBookings,
       windows: {
         today: { start: startOfToday, end: revenuePeriodEnds.endOfToday },
         this_week: { start: startOfWeek, end: revenuePeriodEnds.endOfWeek },
@@ -774,7 +898,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     const buildUnpaidQuery = (orFilter: string | null) => {
       let q = supabaseAdmin
         .from("bookings")
-        .select("total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status")
+        .select("id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status")
         .eq("provider_id", providerId)
         .in("payment_status", ["pending", "partially_paid"])
         .not("status", "in", "(cancelled,no_show)");
@@ -783,6 +907,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     };
 
     type UnpaidBookingRow = {
+      id?: string | null;
       total_amount?: number | null;
       total_paid?: number | null;
       total_refunded?: number | null;
@@ -792,6 +917,89 @@ export async function getProviderDashboardResponse(request: NextRequest) {
     };
 
     const unpaidBookings = await withDashboardFallback("unpaid_bookings", [] as UnpaidBookingRow[], async () => {
+      if (ownStaffId) {
+        const missingColumn = (error: unknown) =>
+          typeof error === "object" && error != null && (error as { code?: string }).code === "42703";
+        const loadOwnUnpaid = async (orFilter: string | null) => {
+          try {
+            return await fetchAllPaged<UnpaidBookingRow>(async (from, to) => {
+              const { data, error } = await buildUnpaidQuery(orFilter)
+                .eq("staff_id", ownStaffId)
+                .order("id", { ascending: true })
+                .range(from, to);
+              return { data, error };
+            }, 20_000);
+          } catch (err) {
+            if (missingColumn(err)) return [];
+            throw err;
+          }
+        };
+        let headerUnpaid: UnpaidBookingRow[] = [];
+        if (!locationId) headerUnpaid = await loadOwnUnpaid(null);
+        else {
+          let loaded = false;
+          for (const orFilter of locationFilters) {
+            try {
+              headerUnpaid = await loadOwnUnpaid(orFilter);
+              loaded = true;
+              break;
+            } catch (err) {
+              console.warn("[dashboard] own unpaid location filter failed, retrying simpler filter:", err);
+            }
+          }
+          if (!loaded) headerUnpaid = await loadOwnUnpaid(null);
+        }
+        const seen = new Set(headerUnpaid.map((row) => row.id).filter((id): id is string => Boolean(id)));
+        const lineRows = await fetchAllPaged<{
+          booking_id?: string | null;
+          booking?: {
+            status?: string | null;
+            location_id?: string | null;
+            location_type?: string | null;
+            booking_source?: string | null;
+          } | Array<{
+            status?: string | null;
+            location_id?: string | null;
+            location_type?: string | null;
+            booking_source?: string | null;
+          }>;
+        }>(async (from, to) => {
+          const run = (excludeHost: boolean) => {
+            let lineQuery = supabaseAdmin
+              .from("booking_services")
+              .select("booking_id, booking:bookings!inner(status, location_id, location_type, booking_source)")
+              .eq("staff_id", ownStaffId)
+              .eq("booking.provider_id", providerId)
+              .in("booking.payment_status", ["pending", "partially_paid"])
+              .order("id", { ascending: true });
+            if (excludeHost) lineQuery = lineQuery.neq("booking.staff_id", ownStaffId);
+            return lineQuery.range(from, to);
+          };
+          const first = await run(true);
+          if (!missingColumn(first.error)) return { data: first.data, error: first.error };
+          const second = await run(false);
+          return { data: second.data, error: second.error };
+        });
+        const extraIds: string[] = [];
+        for (const row of lineRows) {
+          const id = row.booking_id ?? "";
+          if (!id || seen.has(id)) continue;
+          const booking = Array.isArray(row.booking) ? row.booking[0] : row.booking;
+          const status = booking?.status ?? "";
+          if (status === "cancelled" || status === "no_show") continue;
+          if (locationId && !bookingMatchesDashboardLocation(locationId, booking ?? {})) continue;
+          seen.add(id);
+          extraIds.push(id);
+        }
+        const extras = extraIds.length
+          ? await fetchInIdChunks<UnpaidBookingRow>(
+              extraIds,
+              (slice) => buildUnpaidQuery(null).in("id", slice),
+              { throwOnError: true },
+            )
+          : [];
+        return [...headerUnpaid, ...extras];
+      }
       const loadUnpaid = async (orFilter: string | null) =>
         fetchAllPaged<UnpaidBookingRow>(async (from, to) => {
           const { data, error } = await buildUnpaidQuery(orFilter)
@@ -811,8 +1019,11 @@ export async function getProviderDashboardResponse(request: NextRequest) {
       return loadUnpaid(null);
     });
 
+    const unpaidForViewer = ownBookingIdSet
+      ? (unpaidBookings ?? []).filter((b) => Boolean(b.id && ownBookingIdSet.has(b.id)))
+      : unpaidBookings;
     const pendingPaymentsAmount =
-      unpaidBookings?.reduce((sum, b) => {
+      unpaidForViewer?.reduce((sum, b) => {
         const total = Number((b as { total_amount?: number }).total_amount ?? 0);
         const paid = Number((b as { total_paid?: number }).total_paid ?? 0);
         const refunded = Number((b as { total_refunded?: number }).total_refunded ?? 0);
@@ -822,7 +1033,7 @@ export async function getProviderDashboardResponse(request: NextRequest) {
         const outstanding = Math.max(0, subtractMoney(subtractMoney(subtractMoney(total, effectivePaid), wallet), gift));
         return addMoney(sum, outstanding);
       }, 0) || 0;
-    const pendingPaymentsCount = unpaidBookings?.length || 0;
+    const pendingPaymentsCount = unpaidForViewer?.length || 0;
 
     let insights:
       | {
@@ -957,12 +1168,38 @@ export async function getProviderDashboardResponse(request: NextRequest) {
         }))
         .slice(0, 5);
 
+      const upcomingWindow = ownStaffId
+        ? (() => {
+            const zNow = nowInTz(providerTz);
+            const todayYmdForUpcoming = formatDateYmd(zNow, providerTz);
+            const bounds = dateRangeBoundsUtc(
+              todayYmdForUpcoming,
+              addDaysToYmd(todayYmdForUpcoming, 6),
+              providerTz,
+            );
+            const nowIso = new Date().toISOString();
+            return {
+              fromIso: bounds.fromIso > nowIso ? bounds.fromIso : nowIso,
+              toIso: bounds.toIso,
+            };
+          })()
+        : null;
+      const [upcomingOwnBookingIds, upcomingOwnGroupIds] = upcomingWindow
+        ? await Promise.all([
+            visibleBookingIdsForStaff(supabaseAdmin, providerId, ownStaffId!, upcomingWindow),
+            visibleGroupBookingIdsForStaff(supabaseAdmin, providerId, ownStaffId!, upcomingWindow),
+          ])
+        : [null, null];
+
       const { bookings: upcomingBookings, basis: upcomingBasis } =
         await fetchUpcomingBookingsForDashboard(supabaseAdmin, {
           providerId,
           timezone: providerTz,
+          currency: moneyLocale.currency,
           locationId,
           limit: 12,
+          onlyBookingIds: upcomingOwnBookingIds,
+          onlyGroupIds: upcomingOwnGroupIds,
         });
 
       const todayBounds = dateRangeBoundsUtc(todayYmd, todayYmd, providerTz);
@@ -975,14 +1212,20 @@ export async function getProviderDashboardResponse(request: NextRequest) {
         })
         .slice(0, 8);
 
-      const activityPayload = await buildProviderActivityFeed(supabaseAdmin, providerId, {
-        timezone: providerTz,
-        locationId,
-        limit: 10,
-      });
-      const recentActivity = activityPayload.activities;
-      const activityBasis = activityPayload.basis;
-      const activityWindow = activityPayload.window;
+      let activityPayload: Awaited<ReturnType<typeof buildProviderActivityFeed>> | null = null;
+      try {
+        activityPayload = await buildProviderActivityFeed(supabaseAdmin, providerId, {
+          timezone: providerTz,
+          locationId,
+          limit: 10,
+          staffId: ownStaffId,
+        });
+      } catch (activityErr) {
+        console.warn("[dashboard] activity feed failed:", activityErr);
+      }
+      const recentActivity = activityPayload?.activities ?? [];
+      const activityBasis = activityPayload?.basis;
+      const activityWindow = activityPayload?.window;
 
       const bookingLimit = await checkBookingLimit(providerId, supabaseAdmin);
       const eligibility = providerBookingEligibilityFromLimit(bookingLimit);

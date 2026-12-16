@@ -298,6 +298,7 @@ export default function StepVenueChoice({
           };
           reason?: string;
           breakdown?: Array<{ label: string; amount: number }>;
+          quoteToken?: string | null;
         };
       }>("/api/location/validate", {
         address: addressString,
@@ -326,6 +327,7 @@ export default function StepVenueChoice({
           travelFee: response.data.travelFee,
           distanceKm: response.data.distanceKm,
           travelTimeMinutes: response.data.travelTimeMinutes,
+          travelQuoteToken: response.data.quoteToken ?? null,
           breakdown: response.data.breakdown,
           coordinates: response.data.coordinates 
             ? { lat: response.data.coordinates.latitude, lng: response.data.coordinates.longitude }
@@ -393,6 +395,7 @@ export default function StepVenueChoice({
           };
           reason?: string;
           breakdown?: Array<{ label: string; amount: number }>;
+          quoteToken?: string | null;
         };
       }>("/api/location/validate", {
         address: addressString,
@@ -415,6 +418,7 @@ export default function StepVenueChoice({
           travelFee: response.data.travelFee,
           distanceKm: response.data.distanceKm,
           travelTimeMinutes: response.data.travelTimeMinutes,
+          travelQuoteToken: response.data.quoteToken ?? null,
           breakdown: response.data.breakdown,
           coordinates: response.data.coordinates 
             ? { lat: response.data.coordinates.latitude, lng: response.data.coordinates.longitude }

@@ -64,7 +64,15 @@ describe("POST /api/me/bookings/[id]/reschedule", () => {
         }),
       }),
     });
-    mockGetSupabaseAdmin.mockReturnValue({});
+    mockGetSupabaseAdmin.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            single: vi.fn().mockResolvedValue({ data: null, error: { message: "none" } }),
+          }),
+        }),
+      }),
+    });
   });
 
   it("returns 403 when executeReschedule is blocked", async () => {

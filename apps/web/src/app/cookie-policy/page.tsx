@@ -1,4 +1,5 @@
 import { getPublicPageContent } from "@/lib/content/getPublicPageContent";
+import { sanitizeLegalIntroHtml, sanitizeLegalSections } from "@/lib/html/legal-page-sanitize";
 import CookiePolicyClient from "./cookie-policy-client";
 import type { CookiePolicyData } from "./cookie-policy-client";
 
@@ -30,8 +31,8 @@ export default async function CookiePolicyPage() {
   const data: CookiePolicyData = {
     pageTitle: get("hero_title") || get("page_title") || "Cookie Policy",
     introHeading: get("intro_heading") || "Cookies and similar technologies",
-    introHtml: get("intro") || get("hero_description") || get("hero_content") || "",
-    sections: safeJsonParse(get("sections"), DEFAULT_SECTIONS),
+    introHtml: sanitizeLegalIntroHtml(get("intro") || get("hero_description") || get("hero_content") || ""),
+    sections: sanitizeLegalSections(safeJsonParse(get("sections"), DEFAULT_SECTIONS)),
     sidebarHeading: get("sidebar_heading") || "Need to get in touch?",
     sidebarDescription:
       get("sidebar_description") ||

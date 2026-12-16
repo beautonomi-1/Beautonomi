@@ -10434,7 +10434,12 @@
           "calendarScopeLabel": "ikhalenda visibility",
           "calendarScopeOwn": "Own izikhathi",
           "calendarScopeAll": "All ithimba ikhalendas",
-          "permIssueRefunds": "Khipha izimbuyiselo"
+          "permIssueRefunds": "Khipha izimbuyiselo",
+          "groupTill": "Ikhishi",
+          "groupBooks": "Izimali",
+          "groupCatalogue": "Izinsiza nemikhiqizo",
+          "groupMarketing": "Ukumaketha",
+          "financeLockedHint": "Ukuhlela izilungiselelo kufaka izimali zesaloni, ngakho lokhu kuhlala kuvuliwe."
         },
         "onboardingHub": {
           "title": "Setha",
@@ -11335,7 +11340,7 @@
           "subtitle": "Shintsha lokho leli lungu leqembu elingalifinyelela",
           "save": "Londoloza imvumes",
           "readOnlyCta": "Izimvume zokufunda kuphela",
-          "manageFinance": "Phatha platform Ukukhokhisa",
+          "manageFinance": "Izimali zesaloni",
           "managePayroll": "Phatha payroll",
           "viewOwnEarnings": "Buka own earnings",
           "detachRoleTitle": "Detach from Indima?",
@@ -11347,7 +11352,11 @@
           "calendarScopeAll": "All ithimba ikhalendas",
           "fullAccessMemberHint": "Abanikazi nabasebenzi abanokufinyelela kokuphatha bahlala benawo wonke amalungelo. Izinkinobho zabo zifundeka kuphela lapha.",
           "manageMarketing": "Phatha Ukumaketha",
-          "issueRefunds": "Khipha izimbuyiselo"
+          "issueRefunds": "Khipha izimbuyiselo",
+          "catTill": "Ikhishi",
+          "catBooks": "Izimali",
+          "catMarketing": "Ukumaketha",
+          "financeLockedHint": "Ukuhlela izilungiselelo kufaka izimali zesaloni, ngakho lokhu kuhlala kuvuliwe."
         },
         "announcements": {
           "loadFailed": "Ayikwazanga uku-ulayisha announcements",
@@ -15858,7 +15867,9 @@
           "providerForms": "umhlinzeki forms",
           "yes": "Yebo",
           "repeatThisBooking": "Repeat this ukubhuka",
-          "turnOnRepeatingVisits": "Vula repeating visits"
+          "turnOnRepeatingVisits": "Vula repeating visits",
+          "resourcesTitle": "Amakamelo nemishini",
+          "resourcesBlocked": "Igumbi noma umshini odingekayo ugcwele ngalesi sikhathi. Khetha esinye isikhathi."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Ukubhuka akutholakali. Please Buyela emuva and zama futhi.",
@@ -17323,7 +17334,9 @@
           "noEntriesBody": "Uma isikhathi osikhethayo singatholakali, ungajoyina uluhlu lokulinda ekhasini lokubhuka lomhlinzeki. Sizokwazisa lapho isikhala sivuleka.",
           "statusWaiting": "Kulindile",
           "statusNotified": "Kwazisiwe",
-          "statusExpired": "kuphelelwe"
+          "statusExpired": "kuphelelwe",
+          "statusBooked": "Kubhukiwe",
+          "viewHeldBooking": "Buka ukubhuka bese ukhokha"
         },
         "accountMembershipBilling": {
           "loadFailed": "Kwehlulekile uku-ulayisha umlando wezinkokhelo",
@@ -22490,7 +22503,8 @@
         "statusWaiting": "Kulindile",
         "statusContacted": "Xhumanaed",
         "statusBooked": "Kubhukiwe",
-        "statusCancelled": "Kukhanseliwe"
+        "statusCancelled": "Kukhanseliwe",
+        "removed": "Kususiwe ohlwini lokulinda"
       },
       "safety": {
         "emergencyNumber": "Emergency inombolo: 112",
@@ -28939,7 +28953,7 @@
             "catClients": "iklayenti Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Buka Ikhalenda",
-            "viewCalendarDesc": "Buka all izikhathi and ikhalenda",
+            "viewCalendarDesc": "Vula ikhalenda. Ukuthi yiziphi izihlanganiso ezibonakalayo kuncike ekubonakaleni kwekhalenda.",
             "createAppointments": "Dala izikhathi",
             "createAppointmentsDesc": "Dala okusha izikhathi",
             "editAppointments": "Hlela izikhathi",
@@ -28991,8 +29005,8 @@
             "createExplorePosts": "Dala Hlola Okushicilelwes",
             "createExplorePostsDesc": "Dala and manage umhlinzeki Hlola posts",
             "permissionCount": "imvume Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Izimali zesaloni",
+            "manageFinanceDesc": "Vula izimali, i-VAT kanye nohlu lokukhokha. Lokhu akushintshi i-akhawunti yasebhange.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -29006,7 +29020,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Khipha izimbuyiselo",
-            "issueRefundsDesc": "Buyisela amakhasimende (isikhwama, ukheshi noma umshini wekhadi)"
+            "issueRefundsDesc": "Buyisela amakhasimende (isikhwama, ukheshi noma umshini wekhadi)",
+            "catTill": "Ikhishi",
+            "catBooks": "Izimali",
+            "mixHint": "Vula noma yimuphi umxube. Umuntu angabamba amakhasimende futhi aphinde aqhubeke nendawo yokwamukela noma izimali.",
+            "calendarScopeHint": "Izihlanganiso zakhe kuphela zifihla ezabanye ekhalendeni nasesikrinini sasekhaya.",
+            "financeLockedHint": "Ukuhlela izilungiselelo kufaka izimali zesaloni, ngakho lokhu kuhlala kuvuliwe."
           },
           "team/roles": {
             "roles": "Indimas",
@@ -29067,12 +29086,15 @@
               "create_explore_posts": "Dala Hlola Okushicilelwes",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Izimali zesaloni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Khipha izimbuyiselo"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "imvume Count"
+            "permissionCount": "imvume Count",
+            "catTill": "Ikhishi",
+            "catBooks": "Izimali",
+            "financeLockedHint": "Ukuhlela izilungiselelo kufaka izimali zesaloni, ngakho lokhu kuhlala kuvuliwe."
           },
           "team/time-off-types": {
             "timeOffTypes": "isikhathi Off Uhlobos",
@@ -34928,7 +34950,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Uthatha izihlanganiso",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34936,7 +34958,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Ngeke babonakale ukuze amakhasimende abhuke ku-inthanethi.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34952,7 +34974,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Indawo yokwamukela iqala ngaphandle kokubhuka komphakathi. Vula Uthatha izihlanganiso uma futhi enza izinsiza.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34965,7 +34987,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Isinyathelo {{current}} kwangu-{{total}}",
+        "jobAccess_stylist": "Uqala ngekhalenda yakhe nemali ayizuzayo. Akakwazi ukwamukela izinkokhelo noma ukuvula izimali zesaloni.",
+        "jobAccess_senior": "Njengomstylist, futhi angabhuka izihlanganiso futhi amukele izinkokhelo. Usabona ikhalenda yakhe kuphela.",
+        "jobAccess_front_desk": "Ubona yonke ikhalenda futhi angabhuka futhi amukele izinkokhelo. Akaboni izimali zesaloni. Vula Uthatha izihlanganiso uma futhi enza izinsiza.",
+        "jobAccess_manager": "Uphethe isaloni: yonke ikhalenda, ithimba, imibiko kanye neholo. Akakwazi ukushintsha i-akhawunti yasebhange noma izilungiselelo zebhizinisi."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

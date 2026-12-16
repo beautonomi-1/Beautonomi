@@ -383,7 +383,7 @@ export async function postCustomOfferAccept(
       tipAmount: body.tip_amount,
       promotionCode: body.promotion_code ?? null,
       locationType: req?.location_type === "at_home" ? "at_home" : "at_salon",
-      locationId: offer.location_id ?? null,
+      locationId: req?.location_type === "at_home" ? null : offer.location_id ?? null,
       loyaltyPointsRequested: fullCheckoutEnabled ? (body.loyalty_points_to_redeem ?? 0) : 0,
     });
 

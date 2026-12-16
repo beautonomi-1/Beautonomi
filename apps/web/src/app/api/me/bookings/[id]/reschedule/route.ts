@@ -16,6 +16,7 @@ import { EVENT_BOOKING_RESCHEDULED } from "@/lib/analytics/amplitude/types";
 
 const rescheduleSchema = z.object({
   new_datetime: z.string().datetime("Invalid datetime format"),
+  accept_travel_fee_change: z.boolean().optional(),
 });
 
 /**
@@ -78,14 +79,14 @@ export async function POST(
     // If the booking is part of a group, only the primary contact can
     // reschedule it (same rule as before — enforced here so the core
     // engine can stay single-booking).
-    const { data: participant } = await supabase
+    const { data: participant } = await adminSupabase
       .from("booking_participants")
       .select("group_booking_id, is_primary_contact")
       .eq("booking_id", bookingId)
       .single();
 
     if (participant?.group_booking_id && !participant.is_primary_contact) {
-      const { data: groupBooking } = await supabase
+      const { data: groupBooking } = await adminSupabase
         .from("group_bookings")
         .select(
           "primary_contact_booking_id, bookings!primary_contact_booking_id(customer_id, users!inner(email))",
@@ -105,7 +106,6 @@ export async function POST(
       );
     }
 
-    // ── Core flow.
     const result = await executeReschedule({
       supabase,
       adminSupabase,
@@ -113,6 +113,7 @@ export async function POST(
       newDatetime,
       actor: "customer",
       actorUserId: user.id,
+      acceptTravelFeeChange: validated.accept_travel_fee_change === true,
     });
 
     if (result.ok === false) {

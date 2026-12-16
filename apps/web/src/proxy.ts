@@ -5,7 +5,8 @@ import { csrfCheck, requestHasAuthSessionCookie, setCsrfCookie } from '@/lib/csr
 import { maybeMarketGeoRedirect } from '@/lib/seo/maybe-market-geo-redirect';
 import { isProviderOnboardingRouteAllowed } from '@/lib/provider/onboarding-route-allowlist';
 import {
-  buildAdminSpaReportOnlyCsp,
+  buildAdminSpaStrictCsp,
+  buildEnforcedNonceCsp,
   buildReportOnlyCsp,
   CSP_NONCE_HEADER,
   generateCspNonce,
@@ -14,7 +15,7 @@ import { enforceAdminIpAllowlist, isAdminScopedPath } from '@/lib/security/admin
 import { getServerUserSafe } from '@/lib/supabase/auth-errors';
 import { ALL_ADMIN_ROLES } from '@beautonomi/admin-access';
 
-const ALLOWED_ORIGINS = [
+const DEV_ALLOWED_ORIGINS: Array<string | RegExp> = [
   'http://localhost:8081',
   'http://localhost:8082',
   'http://localhost:8083',
@@ -105,7 +106,8 @@ function isAdminHostAuthSupportPath(pathname: string): boolean {
 
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
-  return ALLOWED_ORIGINS.some((allowed) =>
+  if (process.env.VERCEL_ENV === 'production') return false;
+  return DEV_ALLOWED_ORIGINS.some((allowed) =>
     typeof allowed === 'string' ? allowed === origin : allowed.test(origin),
   );
 }
@@ -172,10 +174,22 @@ function withCspReportOnly(request: NextRequest, response: NextResponse): NextRe
       out.headers.set(key, value);
     }
   });
-  const reportOnly = isAdminSpaDocument(request.nextUrl.pathname)
-    ? buildAdminSpaReportOnlyCsp()
-    : buildReportOnlyCsp(nonce);
-  out.headers.set('Content-Security-Policy-Report-Only', reportOnly);
+  const adminSpa = isAdminSpaDocument(request.nextUrl.pathname);
+  if (adminSpa) {
+    const strictAdmin = buildAdminSpaStrictCsp();
+    out.headers.set('Content-Security-Policy-Report-Only', strictAdmin);
+    if (process.env.ADMIN_CSP_ENFORCE === 'true') {
+      out.headers.set('Content-Security-Policy', strictAdmin);
+    }
+  } else {
+    const reportOnly = buildReportOnlyCsp(nonce);
+    out.headers.set('Content-Security-Policy-Report-Only', reportOnly);
+    const enforceNonce =
+      process.env.CSP_ENFORCE_NONCE === 'true' && !request.nextUrl.pathname.startsWith('/book/');
+    if (enforceNonce) {
+      out.headers.set('Content-Security-Policy', buildEnforcedNonceCsp(nonce));
+    }
+  }
   return out;
 }
 
@@ -344,7 +358,8 @@ export async function proxy(request: NextRequest) {
         !pathname.startsWith("/api/auth/") &&
         !pathname.startsWith("/api/webhooks/") &&
         pathname !== "/api/public/metrics" &&
-        pathname !== "/api/me/retention/sync-on-login"
+        pathname !== "/api/me/retention/sync-on-login" &&
+        pathname !== "/api/security/csp-report"
       ) {
         const csrfError = csrfCheck(request);
         if (csrfError) {

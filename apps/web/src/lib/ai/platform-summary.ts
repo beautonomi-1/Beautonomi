@@ -6,6 +6,7 @@ import {
   loadAgentEmergencyControls,
   loadAgentModuleConfig,
 } from "@/lib/agents/config-loader";
+import { AGENT_WORKFORCE_KEYS } from "@/lib/agents/agent-workforce-contracts";
 import { assertAgentMutationAllowed, describeAgentGates } from "@/lib/agents/safety-gate";
 import { canEnableCatalogModel } from "@/lib/ai/eval-gate";
 import type { DbCatalogRow } from "@/lib/ai/merge-catalog";
@@ -32,20 +33,7 @@ const CRON_LABELS_BY_AGENT: Record<string, string[]> = {
   "support-assistant": ["On-demand (ticket thread)", "support-assistant-stale (every 5m)"],
 };
 
-const EXPECTED_AGENT_KEYS = [
-  "ops-sentinel",
-  "support-triage",
-  "support-lead",
-  "payout-review",
-  "reconciliation-investigator",
-  "refund-specialist",
-  "provider-success",
-  "membership-shepherd",
-  "trust-monitor",
-  "content-moderator",
-  "admin-copilot",
-  "support-assistant",
-] as const;
+const EXPECTED_AGENT_KEYS = AGENT_WORKFORCE_KEYS;
 
 function catalogModelValid(params: {
   environment: string;

@@ -29,6 +29,7 @@ interface ResourceAssignSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   bookingId: string;
+  locationType?: string | null;
   onSuccess?: () => void;
 }
 
@@ -36,6 +37,7 @@ export function ResourceAssignSheet({
   open,
   onOpenChange,
   bookingId,
+  locationType,
   onSuccess,
 }: ResourceAssignSheetProps) {
   const { t } = useTranslation();
@@ -103,6 +105,9 @@ export function ResourceAssignSheet({
         ) : (
           <>
             <BookingSectionLabel className="mb-2">{t("web.provider.bookings.resourceAssign.resource")}</BookingSectionLabel>
+            {locationType === "at_home" ? (
+              <p className="mb-2 text-xs text-gray-500">{t("web.provider.bookings.detail.resources.assignHintAtHome")}</p>
+            ) : null}
             <Select value={resourceId} onValueChange={setResourceId}>
               <SelectTrigger className="rounded-xl min-h-[44px]">
                 <SelectValue placeholder={t("web.provider.bookings.resourceAssign.selectResource")} />

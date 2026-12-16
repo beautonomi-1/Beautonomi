@@ -33,6 +33,29 @@ describe("applyPublicBookingHoldSnapshotToDraft", () => {
     expect(draft.location_id).toBe("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
   });
 
+  it("drops a salon branch when the hold is a house call", () => {
+    const draft = {
+      provider_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      services: [{ offering_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", staff_id: null }],
+      selected_datetime: "2026-01-01T10:00:00.000Z",
+      location_type: "at_salon",
+      location_id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+    } as unknown as BookingDraft;
+
+    applyPublicBookingHoldSnapshotToDraft(draft, {
+      start_at: "2026-06-15T14:30:00.000Z",
+      booking_services_snapshot: [
+        { offering_id: "cccccccc-cccc-cccc-cccc-cccccccccccc", staff_id: null },
+      ],
+      location_type: "at_home",
+      location_id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      metadata: {},
+    });
+
+    expect(draft.location_type).toBe("at_home");
+    expect(draft.location_id).toBeUndefined();
+  });
+
   it("returns preferred_staff_ids from metadata", () => {
     const draft = {
       provider_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",

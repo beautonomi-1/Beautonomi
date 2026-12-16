@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Colors } from "@/constants/colors";
+import { useProvider } from "@/providers/ProviderContext";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 
 type Form = {
@@ -30,6 +31,9 @@ export default function ResourcesFormsHubScreen() {
     [t],
   );
   const router = useRouter();
+  const { provider } = useProvider();
+  const businessType = provider?.business_type as string | undefined;
+  const houseCallOnly = businessType === "freelancer" || businessType === "mobile";
   const [refreshing, setRefreshing] = useState(false);
   const { data, loading, error, refresh } = useApi<Form[]>("/api/provider/forms");
 
@@ -147,7 +151,7 @@ export default function ResourcesFormsHubScreen() {
           <View style={{ marginStart: 12, flex: 1 }}>
             <Text style={{ fontWeight: "600", color: Colors.gray[900] }}>{rf("roomsTitle")}</Text>
             <Text style={{ fontSize: 14, color: Colors.gray[500] }}>
-              {rf("roomsHint")}
+              {houseCallOnly ? rf("roomsHintFreelancer") : rf("roomsHint")}
             </Text>
           </View>
           <DirectionalIcon name="chevron-forward" size={20} color="#9ca3af" />

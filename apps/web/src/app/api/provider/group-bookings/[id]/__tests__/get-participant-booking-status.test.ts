@@ -19,6 +19,18 @@ const mockGetSupabaseServer = vi.fn();
 const mockGetProviderIdForUser = vi.fn();
 const mockRequirePermission = vi.fn();
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsGroupBooking: vi.fn(async () => ({
+      allowed: true,
+      scope: "all" as const,
+      staffId: null,
+    })),
+  };
+});
+
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: () => mockGetSupabaseAdmin(),
 }));

@@ -107,7 +107,19 @@ describe("resolveProviderBookingDeposit", () => {
     });
 
     expect(result.depositAmount).toBe(75.26);
-    expect(result.depositPercentage).toBeNull();
+  });
+
+  it("rounds a percentage deposit in the booking currency", () => {
+    const result = resolveProviderBookingDeposit({
+      paymentOption: "deposit",
+      depositRequired: true,
+      depositPercentage: 15,
+      depositAmount: null,
+      totalAmount: 150.4,
+      currency: "XOF",
+    });
+    expect(result.depositAmount).toBe(23);
+    expect(result.depositPercentage).toBe(15);
     expect(result.warnings).toEqual([]);
   });
 

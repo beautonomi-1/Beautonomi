@@ -8,28 +8,9 @@ import {
 import { runAdminCopilot } from "@/lib/agents/copilot/run-copilot";
 import { canAccessSection } from "@beautonomi/admin-access";
 import type { AdminSection } from "@beautonomi/admin-access";
-import {
-  ADMIN_SECTION_FINANCE,
-  ADMIN_SECTION_OPERATIONS,
-  ADMIN_SECTION_OVERVIEW,
-  ADMIN_SECTION_PROVIDER_OPS,
-  ADMIN_SECTION_PROVIDERS_OPERATIONS,
-  ADMIN_SECTION_SUPPORT,
-  ADMIN_SECTION_USERS_TRUST,
-  ALL_ADMIN_ROLES,
-} from "@/lib/admin-sections";
+import { ALL_ADMIN_ROLES, ALL_SECTIONS } from "@/lib/admin-sections";
 import type { UserRole } from "@/types/beautonomi";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
-
-const ALL_SECTIONS: AdminSection[] = [
-  ADMIN_SECTION_OVERVIEW,
-  ADMIN_SECTION_SUPPORT,
-  ADMIN_SECTION_FINANCE,
-  ADMIN_SECTION_USERS_TRUST,
-  ADMIN_SECTION_PROVIDERS_OPERATIONS,
-  ADMIN_SECTION_OPERATIONS,
-  ADMIN_SECTION_PROVIDER_OPS,
-];
 
 function effectiveAllowedSections(
   role: UserRole,

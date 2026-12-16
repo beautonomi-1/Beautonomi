@@ -38,7 +38,8 @@ export async function handleRefundEvent(
 
 async function handleRefundProcessed(data: Record<string, unknown>, supabase: SupabaseClient) {
   const reference = data?.transaction_reference || data?.reference;
-  const refundAmount = data?.amount != null ? convertFromSmallestUnit(Number(data.amount), String(data?.currency ?? "ZAR")) : 0;
+  const refundCurrency = String(data?.currency ?? "ZAR").trim().toUpperCase();
+  const refundAmount = data?.amount != null ? convertFromSmallestUnit(Number(data.amount), refundCurrency) : 0;
   const refundReference = data?.refund_reference || data?.id;
 
   if (!reference) {
@@ -73,6 +74,7 @@ async function handleRefundProcessed(data: Record<string, unknown>, supabase: Su
     amount: refundAmount,
     fees: 0,
     net_amount: refundAmount,
+    currency: refundCurrency,
     status: "refunded",
     provider: "paystack",
     transaction_type: "refund",
@@ -213,6 +215,7 @@ async function handleRefundFailed(data: Record<string, unknown>, supabase: Supab
     amount: 0,
     fees: 0,
     net_amount: 0,
+    currency: String(data?.currency ?? "ZAR").trim().toUpperCase(),
     status: "failed",
     provider: "paystack",
     transaction_type: "refund",

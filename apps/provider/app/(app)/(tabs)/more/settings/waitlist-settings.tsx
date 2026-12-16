@@ -27,6 +27,7 @@ interface WaitlistSettings {
   autoRemoveAfterDays: number;
   enableVirtualWaitingRoom: boolean;
   showEstimatedWaitTime: boolean;
+  waitlistAutoBookingEnabled: boolean;
 }
 
 const DEFAULT_SETTINGS: WaitlistSettings = {
@@ -40,6 +41,7 @@ const DEFAULT_SETTINGS: WaitlistSettings = {
   autoRemoveAfterDays: 30,
   enableVirtualWaitingRoom: true,
   showEstimatedWaitTime: true,
+  waitlistAutoBookingEnabled: false,
 };
 
 export default function WaitlistSettingsScreen() {
@@ -53,7 +55,7 @@ export default function WaitlistSettingsScreen() {
 
   useEffect(() => {
     if (apiData && typeof apiData.enableIntelligentWaitlist === "boolean") {
-      setLocal(apiData);
+      setLocal({ ...DEFAULT_SETTINGS, ...apiData });
     }
   }, [apiData]);
 
@@ -83,6 +85,7 @@ export default function WaitlistSettingsScreen() {
       auto_remove_after_days: local.autoRemoveAfterDays,
       enable_virtual_waiting_room: local.enableVirtualWaitingRoom,
       show_estimated_wait_time: local.showEstimatedWaitTime,
+      waitlist_auto_booking_enabled: local.waitlistAutoBookingEnabled,
     });
     if (err) {
       Alert.alert(ws("errorTitle"), err);
@@ -160,6 +163,12 @@ export default function WaitlistSettingsScreen() {
                   ws("notifyPriorityDesc"),
                   <Switch value={local.notifyPriorityFirst} onValueChange={(v) => set("notifyPriorityFirst", v)} trackColor={{ false: "#d1d5db", true: "#6366f1" }} />
                 )}
+                {row(
+                  ws("autoBooking"),
+                  ws("autoBookingDesc"),
+                  <Switch value={local.waitlistAutoBookingEnabled} onValueChange={(v) => set("waitlistAutoBookingEnabled", v)} trackColor={{ false: "#d1d5db", true: "#6366f1" }} />
+                )}
+                <Text style={twStyle("pb-3 text-xs text-orange-600")}>{ws("autoBookingNote")}</Text>
                 <View style={twStyle("border-b border-gray-100 py-3.5")}>
                   <Text style={twStyle("text-sm font-medium text-gray-900")}>{ws("notificationDelay")}</Text>
                   <Text style={twStyle("mt-0.5 text-xs text-gray-500")}>{ws("notificationDelayDesc")}</Text>

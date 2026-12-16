@@ -99,7 +99,7 @@ export async function GET(
     const { data: bookingRowForClear } = await admin
       .from("bookings")
       .select(
-        "id, booking_source, total_amount, total_paid, payment_status, payment_reference, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount",
+        "id, booking_source, provider_id, currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, tip_amount, payment_status, payment_reference, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount",
       )
       .eq("id", bookingId)
       .eq("customer_id", user.id)
@@ -120,7 +120,8 @@ export async function GET(
       }
     }
 
-    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId);
+    const tipCurrency = booking.currency || LAST_RESORT_CURRENCY;
+    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId, tipCurrency);
     const remaining = computeBookingOutstandingDisplay({
       totalAmount,
       totalPaid: Number(booking.total_paid ?? 0),
@@ -130,10 +131,15 @@ export async function GET(
       unpaidAdditionalCharges: 0,
       paymentStatus: booking.payment_status,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency: tipCurrency,
     });
     const serviceTipBase = Math.max(
       0,
-      subtractMoney(subtractMoney(totalAmount, Number((booking as { tip_amount?: number }).tip_amount ?? 0)), fee),
+      subtractMoney(
+        subtractMoney(totalAmount, Number((booking as { tip_amount?: number }).tip_amount ?? 0), tipCurrency),
+        fee,
+        tipCurrency,
+      ),
     );
     const { tipsEnabled, tipPresets } = await loadProviderTipSettings(
       (booking as { provider_id?: string | null }).provider_id,
@@ -184,7 +190,7 @@ export async function POST(
     const giftCardCode =
       typeof body.gift_card_code === "string" ? body.gift_card_code.trim() : "";
 
-    const { data: booking, error: bookingError } = await supabase
+    const { data: booking, error: bookingError } = await admin
       .from("bookings")
       .select(
         "id, customer_id, provider_id, booking_source, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_reference, currency, booking_number, ref_number, status, tenant_id, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, additional_charges:additional_charges(id, amount, status)",
@@ -244,7 +250,8 @@ export async function POST(
     const totalRefunded = Number((booking as Record<string, unknown>).total_refunded ?? 0);
     const walletAmount = Number((booking as Record<string, unknown>).wallet_amount ?? 0);
     const giftCardAmount = Number((booking as Record<string, unknown>).gift_card_amount ?? 0);
-    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId);
+    const currency = booking.currency || tenantRegion?.defaultCurrency || LAST_RESORT_CURRENCY;
+    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId, currency);
     const remaining = computeBookingOutstandingDisplay({
       totalAmount,
       totalPaid,
@@ -254,14 +261,17 @@ export async function POST(
       unpaidAdditionalCharges: 0,
       paymentStatus: booking.payment_status,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency,
     });
-
-    const currency = booking.currency || tenantRegion?.defaultCurrency || LAST_RESORT_CURRENCY;
     const requestedTip = roundMoney(Number(body.tip_amount ?? 0), currency);
     const feeForTip = storedPlatformFeeAmount(booking as BookingFeeClearRow);
     const serviceTipBase = Math.max(
       0,
-      subtractMoney(subtractMoney(totalAmount, Number((booking as { tip_amount?: number }).tip_amount ?? 0)), feeForTip),
+      subtractMoney(
+        subtractMoney(totalAmount, Number((booking as { tip_amount?: number }).tip_amount ?? 0), currency),
+        feeForTip,
+        currency,
+      ),
     );
     const tipsEnabled =
       requestedTip > 0
@@ -373,6 +383,7 @@ export async function POST(
             giftCardAmountApplied,
             idempotencyReference: reference,
             settlementLabel: "Remaining balance (wallet/gift)",
+            currency,
           });
           await completeWalletGiftSyntheticPayments(admin, bookingId, { paymentLegSuffix });
           await syncBookingAfterPaystackSuccess(admin, bookingId, {

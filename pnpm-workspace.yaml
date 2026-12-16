@@ -2,3 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
   - "tooling/*"
+
+# Delay freshly published npm versions (supply-chain hardening).
+minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - "@supabase/*"
+  - "supabase"

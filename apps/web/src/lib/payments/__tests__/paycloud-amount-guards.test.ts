@@ -86,6 +86,9 @@ describe("computeAmountMatchStatus", () => {
     expect(computeAmountMatchStatus(100, 135, { tipAmount: 15, cashbackAmount: 20 })).toBe("exact");
     // Base-only report (order_amount without tip) is still exact.
     expect(computeAmountMatchStatus(100, 100, { tipAmount: 15 })).toBe("exact");
+    expect(
+      computeAmountMatchStatus(150.4, 150, { tipAmount: 0.4, currency: "XOF" }),
+    ).toBe("exact");
   });
 
   it("flags captures beyond expected + authorized extras as over", () => {

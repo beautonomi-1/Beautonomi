@@ -403,6 +403,7 @@ async function runJob(request: NextRequest) {
 
         let chargeSucceeded = false;
         let chargePending = false;
+        let chargeResult: Awaited<ReturnType<typeof chargeAuthorization>> | null = null;
         let paymentProvider: "paystack" | "stripe" | "flutterwave" = "paystack";
         let settledReference = renewalReference;
         let grossAmountSuccess = priceMonthly;
@@ -541,7 +542,7 @@ async function runJob(request: NextRequest) {
           // treated as a synchronous failure so the row still enters dunning —
           // if the charge actually settled, the charge.success webhook repairs
           // the membership and the failed order idempotently.
-          let chargeResult: Awaited<ReturnType<typeof chargeAuthorization>> | null = null;
+          chargeResult = null;
           try {
             chargeStarted = true;
             chargeResult = await chargeAuthorization(
@@ -603,6 +604,7 @@ async function runJob(request: NextRequest) {
             kind: "membership_renewal",
             tenantIdHint: tenantId,
             paymentProvider,
+            currency: String(chargeResult?.data?.currency || plan.currency || ""),
           });
           if (!membershipPayment.recorded && !membershipPayment.alreadyRecorded) {
             throw new Error("membership payment was not recorded");

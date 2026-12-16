@@ -20,6 +20,19 @@ vi.mock("@/lib/auth/auth-risk", () => ({
   authCaptchaConfigured: () => false,
 }));
 
+vi.mock("@/lib/rate-limit/sign-in-account", () => ({
+  checkAccountSignInGate: vi.fn().mockResolvedValue({
+    requireCaptcha: false,
+    locked: false,
+    signal: { allowed: true, remaining: 5 },
+  }),
+  noteAccountSignInFailure: vi.fn().mockResolvedValue({ allowed: true, remaining: 4 }),
+}));
+
+vi.mock("@/lib/seo/admin-host", () => ({
+  isAdminHostRequest: vi.fn().mockResolvedValue(false),
+}));
+
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     set: vi.fn(),

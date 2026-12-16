@@ -621,6 +621,7 @@ async function handleRefundSuccess(
         yocoRefundId: id,
         paymentId: null,
         mode: "full",
+        currency,
       });
       if (alreadyRecorded) return;
     }
@@ -668,6 +669,7 @@ async function handleRefundSuccess(
       yocoRefundId: id,
       paymentId: (bookingPayment as { id?: string } | null)?.id ?? null,
       mode: "partial",
+      currency,
     });
     if (alreadyRecorded) {
       try {

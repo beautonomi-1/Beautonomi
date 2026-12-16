@@ -7,29 +7,9 @@ import {
   notFoundResponse,
 } from "@/lib/supabase/api-helpers";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
-
-/** Map DB status to app status; consider slot passed (preferred_date in the past) as expired. */
-function toAppStatus(
-  dbStatus: string | null,
-  preferredDate: string | null
-): "waiting" | "notified" | "expired" {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD UTC
-  const slotPassed = preferredDate && preferredDate < today;
-  if (slotPassed && (dbStatus === "notified" || dbStatus === "contacted" || dbStatus === "waiting")) {
-    return "expired";
-  }
-  switch (dbStatus) {
-    case "waiting":
-      return "waiting";
-    case "contacted":
-    case "notified":
-      return "notified";
-    case "booked":
-    case "cancelled":
-    default:
-      return "expired";
-  }
-}
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import { heldBookingIdsForCustomer } from "@/lib/waitlist/waitlist-held-bookings";
+import { toWaitlistAppStatus, type WaitlistAppStatus } from "@/lib/waitlist/waitlist-app-status";
 
 /** Enriched entry shape for app (provider_name, service_name, position, slot_passed). */
 export type WaitlistEntryEnriched = {
@@ -40,17 +20,18 @@ export type WaitlistEntryEnriched = {
   service_name: string;
   date_added: string;
   position: number;
-  status: "waiting" | "notified" | "expired";
+  status: WaitlistAppStatus;
   preferred_date: string | null;
   preferred_time_start: string | null;
   preferred_time_end: string | null;
   slot_passed: boolean;
+  booking_id: string | null;
 };
 
 /**
  * GET /api/me/waitlist
  * Return the current customer's waitlist entries, enriched with provider/service names and app-friendly status.
- * When the preferred slot date has passed, status is returned as "expired" and slot_passed is true.
+ * A held row stays "booked". A waiting or notified row whose preferred day has passed is "expired".
  */
 export async function GET(request: NextRequest) {
   try {
@@ -85,29 +66,37 @@ export async function GET(request: NextRequest) {
       providerIds.length > 0
         ? supabase
             .from("providers")
-            .select("id, business_name, slug")
+            .select("id, business_name, slug, timezone")
             .in("id", providerIds)
             .eq("tenant_id", tenantId)
-        : { data: [] as { id: string; business_name: string | null; slug: string | null }[] },
+        : { data: [] as { id: string; business_name: string | null; slug: string | null; timezone: string | null }[] },
       serviceIds.length > 0
         ? supabase.from("offerings").select("id, title").in("id", serviceIds)
         : { data: [] as { id: string; title: string | null }[] },
     ]);
 
     const providersById = new Map(
-      (providersRes.data || []).map((p) => [p.id, { name: p.business_name || "Provider", slug: p.slug || null }])
+      (providersRes.data || []).map((p) => [
+        p.id,
+        { name: p.business_name || "Provider", slug: p.slug || null, timezone: p.timezone ?? null },
+      ])
     );
     const offeringsById = new Map(
       (offeringsRes.data || []).map((o) => [o.id, o.title || "Service"])
     );
 
-    const today = new Date().toISOString().slice(0, 10);
     const tenantEntries = entries.filter((row: any) => providersById.has(row.provider_id));
+    const heldBookings = await heldBookingIdsForCustomer(
+      supabase,
+      user.id,
+      tenantEntries.filter((row: { status?: string }) => row.status === "booked").map((row: { id: string }) => row.id),
+    );
     const enriched: WaitlistEntryEnriched[] = tenantEntries.map((row: any, index: number) => {
+      const provider = providersById.get(row.provider_id);
+      const today = formatDateYmd(new Date(), resolveTz(provider?.timezone));
       const preferredDate = row.preferred_date ?? null;
       const slotPassed = !!preferredDate && preferredDate < today;
-      const appStatus = toAppStatus(row.status, preferredDate);
-      const provider = providersById.get(row.provider_id);
+      const appStatus = toWaitlistAppStatus(row.status, preferredDate, today);
       const serviceName = row.service_id ? offeringsById.get(row.service_id) ?? "Service" : "Service";
 
       return {
@@ -123,6 +112,7 @@ export async function GET(request: NextRequest) {
         preferred_time_start: row.preferred_time_start ?? null,
         preferred_time_end: row.preferred_time_end ?? null,
         slot_passed: slotPassed,
+        booking_id: heldBookings.get(row.id) ?? null,
       };
     });
 

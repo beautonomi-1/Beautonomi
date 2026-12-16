@@ -14,6 +14,52 @@ export interface ConflictCheckResult {
   }>;
 }
 
+export type StylistBlockedMinutes = {
+  bufferMinutes?: number;
+  processingMinutes?: number;
+  finishingMinutes?: number;
+};
+
+/**
+ * Busy ranges for one service, matching the availability calendar:
+ * hands-on time plus buffer are busy, processing time is free, finishing is busy again.
+ * A processing gap is how a stylist takes another client while color or braids sit.
+ */
+export function stylistBusyRanges(
+  serviceStart: Date,
+  serviceEnd: Date,
+  parts: StylistBlockedMinutes = {},
+): Array<{ start: Date; end: Date }> {
+  const buffer = Math.max(0, Number(parts.bufferMinutes) || 0);
+  const processing = Math.max(0, Number(parts.processingMinutes) || 0);
+  const finishing = Math.max(0, Number(parts.finishingMinutes) || 0);
+  const afterHandsOn = serviceEnd.getTime() + buffer * 60000;
+  const ranges = [{ start: serviceStart, end: new Date(afterHandsOn) }];
+  if (finishing > 0) {
+    const finishingStart = afterHandsOn + processing * 60000;
+    ranges.push({
+      start: new Date(finishingStart),
+      end: new Date(finishingStart + finishing * 60000),
+    });
+  }
+  return ranges;
+}
+
+export function stylistBusyRangesOverlap(
+  leftStart: Date,
+  leftEnd: Date,
+  left: StylistBlockedMinutes,
+  rightStart: Date,
+  rightEnd: Date,
+  right: StylistBlockedMinutes,
+): boolean {
+  const leftRanges = stylistBusyRanges(leftStart, leftEnd, left);
+  const rightRanges = stylistBusyRanges(rightStart, rightEnd, right);
+  return leftRanges.some((a) =>
+    rightRanges.some((b) => a.start < b.end && a.end > b.start),
+  );
+}
+
 /**
  * Check if a booking time slot conflicts with existing bookings (staff-scoped).
  *
@@ -34,13 +80,16 @@ export async function checkBookingConflict(
   startAt: Date,
   endAt: Date,
   bufferMinutes: number = 15,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  newServiceMinutes: StylistBlockedMinutes = {},
 ): Promise<ConflictCheckResult> {
-  const effectiveEndAt = new Date(endAt.getTime() + bufferMinutes * 60000);
+  const processingMinutes = Math.max(0, Number(newServiceMinutes.processingMinutes) || 0);
+  const finishingMinutes = Math.max(0, Number(newServiceMinutes.finishingMinutes) || 0);
+  const handsOnEndMs = endAt.getTime() + bufferMinutes * 60000;
+  const searchEnd = new Date(handsOnEndMs + (processingMinutes + finishingMinutes) * 60000);
+  const searchStart = new Date(startAt.getTime() - 24 * 60 * 60000);
 
-  // Query for overlapping bookings
-  // We check if the new booking overlaps with any existing booking
-  // Overlap occurs if: new_start < existing_end AND new_end > existing_start
+  // Candidates include a service that already ended but is still in finishing time.
   let query = supabase
     .from('booking_services')
     .select(`
@@ -53,13 +102,15 @@ export async function checkBookingConflict(
         status
       ),
       offerings!inner (
-        buffer_minutes
+        buffer_minutes,
+        processing_minutes,
+        finishing_minutes
       )
     `)
     .eq('staff_id', staffId)
     .not('bookings.status', 'in', '("cancelled","no_show")')
-    .lt('scheduled_start_at', effectiveEndAt.toISOString())
-    .gt('scheduled_end_at', startAt.toISOString());
+    .lt('scheduled_start_at', searchEnd.toISOString())
+    .gt('scheduled_end_at', searchStart.toISOString());
 
   if (excludeBookingId) {
     query = query.neq('booking_id', excludeBookingId);
@@ -86,30 +137,45 @@ export async function checkBookingConflict(
     return { hasConflict: false };
   }
 
-  // Resolve staff buffer override once (if any) so existing booking buffers
-  // match what the availability engine uses for this staff member.
+  // Staff overrides match the availability calendar. Missing overrides use the service.
   let staffBufferOverride: number | null = null;
+  let staffProcessingOverride: number | null = null;
+  let staffFinishingOverride: number | null = null;
   try {
     const { data: staffRow } = await supabase
       .from('provider_staff')
-      .select('buffer_minutes_override')
+      .select('buffer_minutes_override, processing_minutes_override, finishing_minutes_override')
       .eq('id', staffId)
       .maybeSingle();
     if (staffRow?.buffer_minutes_override != null) {
       staffBufferOverride = Number(staffRow.buffer_minutes_override);
     }
+    if (staffRow?.processing_minutes_override != null) {
+      staffProcessingOverride = Number(staffRow.processing_minutes_override);
+    }
+    if (staffRow?.finishing_minutes_override != null) {
+      staffFinishingOverride = Number(staffRow.finishing_minutes_override);
+    }
   } catch {
-    // Non-fatal; fall through to offering-level buffer
+    // Non-fatal; fall through to offering-level times
   }
 
-  const actualConflicts = conflictingServices.filter((cs: any) => {
-    const conflictStart = new Date(cs.scheduled_start_at);
-    const conflictEnd = new Date(cs.scheduled_end_at);
-    const conflictBuffer = staffBufferOverride ?? cs.offerings?.buffer_minutes ?? 0;
-    const conflictEffectiveEnd = new Date(conflictEnd.getTime() + conflictBuffer * 60000);
-
-    return startAt < conflictEffectiveEnd && effectiveEndAt > conflictStart;
-  });
+const actualConflicts = conflictingServices.filter((cs: any) => {
+  const conflictStart = new Date(cs.scheduled_start_at);
+  const conflictEnd = new Date(cs.scheduled_end_at);
+  return stylistBusyRangesOverlap(
+    startAt,
+    endAt,
+    { bufferMinutes, processingMinutes, finishingMinutes },
+    conflictStart,
+    conflictEnd,
+    {
+      bufferMinutes: staffBufferOverride ?? cs.offerings?.buffer_minutes ?? 0,
+      processingMinutes: staffProcessingOverride ?? cs.offerings?.processing_minutes ?? 0,
+      finishingMinutes: staffFinishingOverride ?? cs.offerings?.finishing_minutes ?? 0,
+    },
+  );
+});
 
   if (actualConflicts.length === 0) {
     return { hasConflict: false };
@@ -141,12 +207,20 @@ export async function checkBookingSnapshotSegmentConflicts(
   providerId: string,
   snapshot: SnapshotLineForConflict[],
   offeringBufferMinutesById: Map<string, number>,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  offeringExtraMinutesById?: {
+    processing?: Map<string, number>;
+    finishing?: Map<string, number>;
+  },
 ): Promise<ConflictCheckResult> {
   for (const line of snapshot) {
     const segStart = new Date(line.scheduled_start_at);
     const segEnd = new Date(line.scheduled_end_at);
     const buf = offeringBufferMinutesById.get(line.offering_id) ?? 0;
+    const segmentMinutes: StylistBlockedMinutes = {
+      processingMinutes: offeringExtraMinutesById?.processing?.get(line.offering_id) ?? 0,
+      finishingMinutes: offeringExtraMinutesById?.finishing?.get(line.offering_id) ?? 0,
+    };
     if (line.staff_id) {
       const r = await checkBookingConflict(
         supabase,
@@ -154,7 +228,8 @@ export async function checkBookingSnapshotSegmentConflicts(
         segStart,
         segEnd,
         buf,
-        excludeBookingId
+        excludeBookingId,
+        segmentMinutes,
       );
       if (r.hasConflict) return r;
     } else {
@@ -164,7 +239,8 @@ export async function checkBookingSnapshotSegmentConflicts(
         segStart,
         segEnd,
         buf,
-        excludeBookingId
+        excludeBookingId,
+        segmentMinutes,
       );
       if (r.hasConflict) return r;
     }
@@ -181,9 +257,14 @@ export async function checkBookingConflictForProvider(
   startAt: Date,
   endAt: Date,
   bufferMinutes: number = 15,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  newServiceMinutes: StylistBlockedMinutes = {},
 ): Promise<ConflictCheckResult> {
-  const effectiveEndAt = new Date(endAt.getTime() + bufferMinutes * 60000);
+  const processingMinutes = Math.max(0, Number(newServiceMinutes.processingMinutes) || 0);
+  const finishingMinutes = Math.max(0, Number(newServiceMinutes.finishingMinutes) || 0);
+  const handsOnEndMs = endAt.getTime() + bufferMinutes * 60000;
+  const searchEnd = new Date(handsOnEndMs + (processingMinutes + finishingMinutes) * 60000);
+  const searchStart = new Date(startAt.getTime() - 24 * 60 * 60000);
 
   let query = supabase
     .from('booking_services')
@@ -197,13 +278,15 @@ export async function checkBookingConflictForProvider(
         provider_id
       ),
       offerings!inner (
-        buffer_minutes
+        buffer_minutes,
+        processing_minutes,
+        finishing_minutes
       )
     `)
     .eq('bookings.provider_id', providerId)
     .not('bookings.status', 'in', '("cancelled","no_show")')
-    .lt('scheduled_start_at', effectiveEndAt.toISOString())
-    .gt('scheduled_end_at', startAt.toISOString());
+    .lt('scheduled_start_at', searchEnd.toISOString())
+    .gt('scheduled_end_at', searchStart.toISOString());
 
   if (excludeBookingId) {
     query = query.neq('booking_id', excludeBookingId);
@@ -227,12 +310,18 @@ export async function checkBookingConflictForProvider(
   }
 
   const actualConflicts = conflictingServices.filter((cs: any) => {
-    const conflictStart = new Date(cs.scheduled_start_at);
-    const conflictEnd = new Date(cs.scheduled_end_at);
-    const conflictBuffer = cs.offerings?.buffer_minutes ?? 0;
-    const conflictEffectiveEnd = new Date(conflictEnd.getTime() + conflictBuffer * 60000);
-
-    return startAt < conflictEffectiveEnd && effectiveEndAt > conflictStart;
+    return stylistBusyRangesOverlap(
+      startAt,
+      endAt,
+      { bufferMinutes, processingMinutes, finishingMinutes },
+      new Date(cs.scheduled_start_at),
+      new Date(cs.scheduled_end_at),
+      {
+        bufferMinutes: cs.offerings?.buffer_minutes ?? 0,
+        processingMinutes: cs.offerings?.processing_minutes ?? 0,
+        finishingMinutes: cs.offerings?.finishing_minutes ?? 0,
+      },
+    );
   });
 
   if (actualConflicts.length === 0) {

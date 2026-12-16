@@ -28,6 +28,9 @@ vi.mock("@/lib/auth/permissions", async (importOriginal) => {
     hasPermission: (...a: unknown[]) => mockHasPermission(...a),
   };
 });
+vi.mock("@/lib/time-clock/feature-gate", () => ({
+  isStaffTimeTrackingEnabledForProvider: vi.fn(async () => true),
+}));
 vi.mock("@/lib/supabase/server", () => ({ getSupabaseServer: vi.fn(async () => buildSupabase()) }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: () => buildSupabase() }));
 

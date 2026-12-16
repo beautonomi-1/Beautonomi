@@ -1,16 +1,19 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { isTrustedOnboardingImageUrl } from "@/lib/provider/onboarding-image-url";
 import {
   requireRoleInApi,
   successResponse,
   handleApiError,
   getProviderIdForUser,
   notFoundResponse,
+  errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { inferProviderTimezoneFromLocation } from "@/lib/regions/infer-provider-timezone";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 /**
  * GET /api/provider/settings/business
@@ -91,7 +94,7 @@ export async function GET(request: NextRequest) {
       tiktok_url: socialMediaLinks.tiktok ?? null,
       twitter_url: socialMediaLinks.x ?? socialMediaLinks.twitter ?? null,
       // Keep camelCase for any consumer that still uses business-details shape
-      timezone: provider.timezone ?? "Africa/Johannesburg",
+      timezone: (await resolveProviderMoneyLocale(admin, providerId)).timezone,
       timeFormat: provider.time_format ?? "24h",
       weekStart: provider.week_start ?? "monday",
       appointmentColorSource: provider.appointment_color_source ?? "service",
@@ -233,6 +236,13 @@ export async function PATCH(request: NextRequest) {
     if (body.logo_base64 !== undefined && body.logo_base64 !== "") {
       const logo = body.logo_base64 as string;
       if (logo.startsWith("http")) {
+        if (!isTrustedOnboardingImageUrl(logo)) {
+          return errorResponse(
+            "Logo must be uploaded to your gallery or storage",
+            "VALIDATION_ERROR",
+            400,
+          );
+        }
         updates.thumbnail_url = logo;
       } else if (logo.startsWith("data:")) {
         try {

@@ -1,7 +1,7 @@
 "use client";
 
 import type { OsType } from "@/lib/utils/os-type";
-import type { RequestLanguageContext } from "@/lib/locale/resolve-request-language";
+import type { RequestLanguageContext } from "@/lib/locale/request-language-context";
 import ClientAppShell from "@/app/ClientAppShell";
 
 interface ClientAppShellLoaderProps {

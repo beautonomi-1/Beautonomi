@@ -92,6 +92,7 @@ describe("recordMarketingCreditTopupPayment", () => {
     expect(db.inserts.payment_transactions).toHaveLength(1);
     expect(db.inserts.payment_transactions[0].status).toBe("success");
     expect(db.inserts.payment_transactions[0].net_amount).toBe(96);
+    expect(db.inserts.payment_transactions[0].currency).toBe("ZAR");
     expect(db.inserts.finance_transactions).toHaveLength(0);
   });
 

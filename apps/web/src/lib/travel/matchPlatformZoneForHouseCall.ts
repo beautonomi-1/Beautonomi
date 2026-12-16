@@ -1,6 +1,6 @@
 /**
  * Shared house-call platform zone matching for /api/location/validate and
- * calculateTravelFeeForHold. Prefer the ZA national seed zone, then other zones;
+ * quoteAtHomeTravel. Specific zones before the ZA national seed;
  * only consider status=active platform zones; require provider_zone_selections.
  *
  * PostGIS check_point_in_platform_zones omits radius-only zones (no geometry);
@@ -8,6 +8,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { comparePlatformZonePrecedence } from "@/lib/travel/zone-precedence";
 
 export const NATIONAL_ZA_ZONE_ID = "36400000-0000-4000-8000-000000000001";
 
@@ -128,15 +129,16 @@ export async function matchPlatformZoneForHouseCall(
   const { serviceAddress } = params;
   const clientCoordinates = serviceAddress.coordinates;
 
-  const prioritizedZones = [...platformZones].sort((a: PlatformZoneRow, b: PlatformZoneRow) => {
-    const aIsNational =
-      a.id === NATIONAL_ZA_ZONE_ID || (a.country_code === "ZA" && a.zone_type === "radius");
-    const bIsNational =
-      b.id === NATIONAL_ZA_ZONE_ID || (b.country_code === "ZA" && b.zone_type === "radius");
-    if (aIsNational && !bIsNational) return -1;
-    if (!aIsNational && bIsNational) return 1;
-    return 0;
-  });
+  const prioritizedZones = [...platformZones].sort((a: PlatformZoneRow, b: PlatformZoneRow) =>
+    comparePlatformZonePrecedence(
+      String(a.id ?? ""),
+      String(b.id ?? ""),
+      a.country_code,
+      a.zone_type,
+      b.country_code,
+      b.zone_type,
+    ),
+  );
 
   let anyZoneMatchedAddress = false;
   let matchedPlatformZone: PlatformZoneRow | null = null;

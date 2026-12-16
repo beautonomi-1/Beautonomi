@@ -10446,7 +10446,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "ተመላሽ ገንዘብ ያውጡ"
+          "permIssueRefunds": "ተመላሽ ገንዘብ ያውጡ",
+          "groupTill": "የገንዘብ ሣጥን",
+          "groupBooks": "ሂሳብ",
+          "groupCatalogue": "አገልግሎቶች እና ምርቶች",
+          "groupMarketing": "ግብይት",
+          "financeLockedHint": "ቅንብሮችን ማረም የሳሎን ፋይናንስን ያካትታል፣ ስለዚህ ይህ በርቶ ይቆያል።"
         },
         "onboardingHub": {
           "title": "Set up",
@@ -11347,7 +11352,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Save permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "የሳሎን ፋይናንስ",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11359,7 +11364,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "ተመላሽ ገንዘብ ያውጡ"
+          "issueRefunds": "ተመላሽ ገንዘብ ያውጡ",
+          "catTill": "የገንዘብ ሣጥን",
+          "catBooks": "ሂሳብ",
+          "catMarketing": "ግብይት",
+          "financeLockedHint": "ቅንብሮችን ማረም የሳሎን ፋይናንስን ያካትታል፣ ስለዚህ ይህ በርቶ ይቆያል።"
         },
         "announcements": {
           "loadFailed": "Could not load announcements",
@@ -15871,7 +15880,9 @@
           "providerForms": "Prestataire forms",
           "yes": "Oui",
           "repeatThisBooking": "Repeat this réservation",
-          "turnOnRepeatingVisits": "Activer les visites répétées"
+          "turnOnRepeatingVisits": "Activer les visites répétées",
+          "resourcesTitle": "ክፍሎች እና መሣሪያዎች",
+          "resourcesBlocked": "በዚህ ሰዓት የሚያስፈልገው ክፍል ወይም መሣሪያ ሞልቷል። ሌላ ሰዓት ይምረጡ።"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Réservation introuvable. Please go retour and réessayer.",
@@ -17336,7 +17347,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "En attente",
           "statusNotified": "Notifié",
-          "statusExpired": "Expiré"
+          "statusExpired": "Expiré",
+          "statusBooked": "ተይዟል",
+          "viewHeldBooking": "ቦታ ማስያዝን ይመልከቱ እና ይክፈሉ"
         },
         "accountMembershipBilling": {
           "loadFailed": "Impossible de load billing history",
@@ -22507,7 +22520,8 @@
         "statusWaiting": "En attente",
         "statusContacted": "Contacté",
         "statusBooked": "Réservé",
-        "statusCancelled": "Annulé"
+        "statusCancelled": "Annulé",
+        "removed": "ከመጠባበቂያ ዝርዝር ተወግዷል"
       },
       "safety": {
         "emergencyNumber": "የአደጋ ጊዜ ቁጥር: 112",
@@ -28952,7 +28966,7 @@
             "catClients": "Client Management",
             "catEngagement": "Engagement",
             "viewCalendar": "View Calendar",
-            "viewCalendarDesc": "View all appointments and calendar",
+            "viewCalendarDesc": "ቀን መቁጠሪያውን ይክፈቱ። የሚታዩት ቀጠሮዎች በቀን መቁጠሪያ ታይነት ይወሰናሉ።",
             "createAppointments": "Create Appointments",
             "createAppointmentsDesc": "Create new appointments",
             "editAppointments": "Edit Appointments",
@@ -29004,8 +29018,8 @@
             "createExplorePosts": "Create Explore Posts",
             "createExplorePostsDesc": "Create and manage provider Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "የሳሎን ፋይናንስ",
+            "manageFinanceDesc": "ፋይናንስ፣ ተ.እ.ታ እና የክፍያ ዝርዝር ይክፈቱ። ይህ የባንክ ሂሳቡን አይቀይርም።",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -29019,7 +29033,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "ተመላሽ ገንዘብ ያውጡ",
-            "issueRefundsDesc": "ለደንበኞች ተመላሽ (ዋሌት፣ ጥሬ ገንዘብ ወይም የካርድ ማሽን)"
+            "issueRefundsDesc": "ለደንበኞች ተመላሽ (ዋሌት፣ ጥሬ ገንዘብ ወይም የካርድ ማሽን)",
+            "catTill": "የገንዘብ ሣጥን",
+            "catBooks": "ሂሳብ",
+            "mixHint": "ማንኛውንም ውህድ ያብሩ። አንድ ሰው ደንበኞችን ሊቀበል እና መቀበያ ወይም ሂሳብንም ሊመራ ይችላል።",
+            "calendarScopeHint": "የራሱ ቀጠሮዎች ብቻ የሌሎችን ቀጠሮዎች በቀን መቁጠሪያ እና በመነሻ ገጽ ይደብቃል።",
+            "financeLockedHint": "ቅንብሮችን ማረም የሳሎን ፋይናንስን ያካትታል፣ ስለዚህ ይህ በርቶ ይቆያል።"
           },
           "team/roles": {
             "roles": "Roles",
@@ -29080,12 +29099,15 @@
               "create_explore_posts": "Create Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "የሳሎን ፋይናንስ",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "ተመላሽ ገንዘብ ያውጡ"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "የገንዘብ ሣጥን",
+            "catBooks": "ሂሳብ",
+            "financeLockedHint": "ቅንብሮችን ማረም የሳሎን ፋይናንስን ያካትታል፣ ስለዚህ ይህ በርቶ ይቆያል።"
           },
           "team/time-off-types": {
             "timeOffTypes": "Time Off Types",
@@ -34933,7 +34955,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "ቀጠሮ ይቀበላል",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34941,7 +34963,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "ደንበኞች በመስመር ላይ እንዲያስይዙ አይታዩም።",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34957,7 +34979,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "መቀበያ ከይፋዊ ቀጠሮ ውጭ ይጀምራል። አገልግሎትም የሚሰጥ ከሆነ ቀጠሮ ይቀበላልን ያብሩ።",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34970,7 +34992,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "ደረጃ {{current}} ከ {{total}}",
+        "jobAccess_stylist": "በራሱ ቀን መቁጠሪያ እና በራሱ ገቢ ይጀምራል። ክፍያ መቀበል ወይም የሳሎኑን ሂሳብ መክፈት አይችልም።",
+        "jobAccess_senior": "እንደ ስታይሊስት፣ በተጨማሪም ቀጠሮ መያዝ እና ክፍያ መቀበል ይችላል። አሁንም የራሱን ቀን መቁጠሪያ ብቻ ያያል።",
+        "jobAccess_front_desk": "ሙሉ ቀን መቁጠሪያውን ያያል፣ ቀጠሮ መያዝ እና ክፍያ መቀበል ይችላል። የሳሎኑን ሂሳብ አያይም። አገልግሎትም የሚሰጥ ከሆነ ቀጠሮ ይቀበላልን ያብሩ።",
+        "jobAccess_manager": "ሳሎኑን ያስተዳድራል፦ ሙሉ ቀን መቁጠሪያ፣ ቡድን፣ ሪፖርቶች እና ደመወዝ። የባንክ ሂሳብ ወይም የንግድ ቅንብሮችን መቀየር አይችልም።"
       },
       "teamReassign": {
         "title": "Upcoming bookings",

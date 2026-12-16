@@ -5,7 +5,7 @@
  * code (getSupabaseServer, next/headers). Use this in Client Components.
  */
 
-import type { UserProperties } from "./identify";
+import type { UserProperties } from "./identify-types";
 import { getCsrfHeaders } from "@/lib/csrf";
 import { getFirstTouchForIdentify } from "./marketing-attribution";
 

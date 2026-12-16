@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { subtractMoney, addMoney, manualCardReportLabel, sumMoney, multiplyMoney } from "@beautonomi/utils";
 import { normalizeRecordedPaymentMethod } from "@/lib/reports/recorded-takings";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { bookingMatchesDashboardLocation, dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 const ID_CHUNK = 150;
 
@@ -60,7 +61,12 @@ export function humanizePaymentMethodKey(key: string): string {
   return key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ");
 }
 
-type BookingScopeRow = { id: string; location_id?: string | null };
+type BookingScopeRow = {
+  id: string;
+  location_id?: string | null;
+  location_type?: string | null;
+  booking_source?: string | null;
+};
 
 async function fetchBookingsForProvider(
   supabase: SupabaseClient,
@@ -72,11 +78,14 @@ async function fetchBookingsForProvider(
   const ids = [...new Set(bookingIds)].filter(Boolean);
   for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const slice = ids.slice(i, i + ID_CHUNK);
-    let q = supabase.from("bookings").select("id, location_id").eq("provider_id", providerId).in("id", slice);
-    const { data, error } = await q;
+    const { data, error } = await supabase
+      .from("bookings")
+      .select("id, location_id, location_type, booking_source")
+      .eq("provider_id", providerId)
+      .in("id", slice);
     if (error) throw error;
     for (const row of (data ?? []) as BookingScopeRow[]) {
-      if (locationId && row.location_id !== locationId) continue;
+      if (!bookingMatchesDashboardLocation(locationId, row)) continue;
       map.set(row.id, row);
     }
   }
@@ -314,7 +323,7 @@ export async function buildProviderPaymentMethodsReport(
         .in("id", slice)
         .gt("wallet_amount", 0);
       if (locationId) {
-        bq = bq.eq("location_id", locationId);
+        bq = bq.or(dashboardBookingLocationOrFilter(locationId));
       }
       const { data: wb, error: wbErr } = await bq;
       if (wbErr) throw wbErr;

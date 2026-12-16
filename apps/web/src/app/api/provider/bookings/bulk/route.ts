@@ -15,6 +15,8 @@ import {
   type BookingRetailStockLine,
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-session-after-cancel";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /** Booking row shape from bulk select (id, status, version, customer_id, loyalty_points_earned, booking_number; subtotal/currency optional if expanded) */
 type BulkBookingRow = {
@@ -51,6 +53,17 @@ export async function POST(request: NextRequest) {
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return errorResponse("Provider not found", "NOT_FOUND", 404);
+    }
+
+    for (const bookingId of booking_ids) {
+      const scopeGate = await assertCalendarScopeAllowsBooking(
+        supabase,
+        user.id,
+        providerId,
+        String(bookingId),
+        request,
+      );
+      if (scopeGate.allowed === false) return scopeGate.response;
     }
 
     const { data: provRow } = await supabase
@@ -179,7 +192,7 @@ export async function POST(request: NextRequest) {
             const { data: fullRow } = await supabaseAdmin
               .from("bookings")
               .select(
-                "id, status, payment_status, group_booking_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, additional_charges(amount, status)",
+                "id, status, payment_status, group_booking_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, currency, additional_charges(amount, status)",
               )
               .eq("id", booking.id)
               .maybeSingle();
@@ -246,6 +259,9 @@ export async function POST(request: NextRequest) {
           }
           if (newStatus === "cancelled") {
             await returnPackageSessionAfterCancel(supabaseAdmin, booking.id);
+          }
+          if (newStatus === "completed" && row.status !== "completed") {
+            await releaseFinishedVisitTail(supabaseAdmin, booking.id, new Date());
           }
 
           const customerId = row.customer_id;

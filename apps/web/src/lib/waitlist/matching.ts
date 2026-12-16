@@ -25,6 +25,10 @@ export interface WaitlistMatch {
   matchReason?: string;
 }
 import { sendTemplateNotification } from "@/lib/notifications/onesignal";
+import { resolveTz, wallClockPartsInTz } from "@/lib/dates/provider-tz";
+import { createAutoBookingAtInstant, isAutoBookingEnabled } from "@/lib/waitlist/auto-booking";
+import { waitlistWindowAllowsTime } from "@/lib/waitlist/waitlist-time-window";
+import { nullableEqOr } from "@/lib/waitlist/waitlist-match-filter";
 
 /**
  * Match waitlist entries when a booking is cancelled
@@ -40,7 +44,16 @@ export async function matchWaitlistOnCancellation(supabase: any, cancelledBookin
         id,
         provider_id,
         scheduled_at,
-        providers!inner(slug),
+        location_type,
+        location_id,
+        address_line1,
+        address_city,
+        address_state,
+        address_postal_code,
+        address_country,
+        address_latitude,
+        address_longitude,
+        providers!inner(slug, timezone, business_name),
         booking_services(
           id,
           offering_id,
@@ -65,12 +78,15 @@ export async function matchWaitlistOnCancellation(supabase: any, cancelledBookin
     const staffId = firstService.staff_id;
     const serviceId = firstService.offering_id;
     const scheduledDate = new Date(booking.scheduled_at);
-    const dateStr = scheduledDate.toISOString().split("T")[0];
-    const timeStr = scheduledDate.toTimeString().substring(0, 5);
-    const providerRow = booking.providers as { slug?: string } | { slug?: string }[] | null;
-    const providerSlug = Array.isArray(providerRow)
-      ? providerRow[0]?.slug
-      : providerRow?.slug;
+    const providerRow = booking.providers as
+      | { slug?: string; timezone?: string | null; business_name?: string | null }
+      | { slug?: string; timezone?: string | null; business_name?: string | null }[]
+      | null;
+    const providerRecord = Array.isArray(providerRow) ? providerRow[0] : providerRow;
+    const wall = wallClockPartsInTz(scheduledDate, resolveTz(providerRecord?.timezone));
+    const dateStr = wall.scheduled_date;
+    const timeStr = wall.scheduled_time;
+    const providerSlug = providerRecord?.slug;
     const bookingActionQuery = providerSlug
       ? `/booking?slug=${encodeURIComponent(providerSlug)}${serviceId ? `&service=${encodeURIComponent(serviceId)}` : ""}&date=${encodeURIComponent(dateStr)}`
       : "/account-settings/bookings";
@@ -88,9 +104,9 @@ export async function matchWaitlistOnCancellation(supabase: any, cancelledBookin
       `)
       .eq("provider_id", booking.provider_id)
       .eq("status", "waiting")
-      .or(`staff_id.is.null,staff_id.eq.${staffId}`)
-      .or(`service_id.is.null,service_id.eq.${serviceId}`)
-      .or(`preferred_date.is.null,preferred_date.eq.${dateStr}`)
+      .or(nullableEqOr("staff_id", staffId))
+      .or(nullableEqOr("service_id", serviceId))
+      .or(nullableEqOr("preferred_date", dateStr))
       .order("priority", { ascending: false })
       .order("created_at", { ascending: true })
       .limit(10); // Notify top 10 matches
@@ -99,34 +115,154 @@ export async function matchWaitlistOnCancellation(supabase: any, cancelledBookin
       return;
     }
 
+    let bookedEntryId: string | null = null;
+    let bookedBookingId: string | null = null;
+    if (Number.isFinite(scheduledDate.getTime()) && scheduledDate.getTime() > Date.now() && staffId && serviceId) {
+      const autoBookingEnabled = await isAutoBookingEnabled(supabaseAdmin, booking.provider_id);
+      if (autoBookingEnabled) {
+        const candidates = waitlistEntries.filter((row) => {
+          const customer = row.customer as { id?: string } | null;
+          const email = typeof row.customer_email === "string" ? row.customer_email.trim() : "";
+          const phone = typeof row.customer_phone === "string" ? row.customer_phone.trim() : "";
+          if (!customer?.id && !row.customer_id && !email && !phone) return false;
+          return waitlistWindowAllowsTime(row.preferred_time_start, row.preferred_time_end, timeStr);
+        });
+        for (const candidate of candidates) {
+          const customer = candidate.customer as { id?: string; full_name?: string; email?: string } | null;
+          const result = await createAutoBookingAtInstant(
+            supabaseAdmin,
+            {
+              id: candidate.id,
+              provider_id: booking.provider_id,
+              service_id: candidate.service_id || serviceId,
+              staff_id: candidate.staff_id || staffId,
+              customer_id: candidate.customer_id || customer?.id,
+              customer_name: candidate.customer_name || customer?.full_name,
+              customer_email: candidate.customer_email || customer?.email,
+              customer_phone: candidate.customer_phone,
+            },
+            scheduledDate,
+            candidate.staff_id || staffId,
+            candidate.service_id || serviceId,
+            {
+              location_type: booking.location_type,
+              location_id: booking.location_id,
+              address_line1: booking.address_line1,
+              address_city: booking.address_city,
+              address_state: booking.address_state,
+              address_postal_code: booking.address_postal_code,
+              address_country: booking.address_country,
+              address_latitude: booking.address_latitude,
+              address_longitude: booking.address_longitude,
+            },
+          );
+          if (result.success && result.bookingId) {
+            bookedEntryId = candidate.id;
+            bookedBookingId = result.bookingId;
+            break;
+          }
+        }
+      }
+    }
+
+    if (bookedBookingId) {
+      try {
+        const { notifyProviderNewBooking } = await import("@/lib/notifications/notification-service");
+        await notifyProviderNewBooking(bookedBookingId);
+      } catch (providerNotifyError) {
+        console.error("Waitlist auto-book provider notice failed:", providerNotifyError);
+      }
+    }
+
     // Notify matching waitlist entries
+    const providerName = providerRecord?.business_name || "the salon";
     for (const entry of waitlistEntries) {
       const customer = entry.customer as any;
-      if (!customer?.id) continue;
+      const heldForThisClient = entry.id === bookedEntryId;
+      if (!customer?.id) {
+        const email = typeof entry.customer_email === "string" ? entry.customer_email : null;
+        const phone = typeof entry.customer_phone === "string" ? entry.customer_phone : null;
+        if (!email && !phone) continue;
+        try {
+          if (heldForThisClient && bookedBookingId) {
+            const { queueGuestBookingConfirmation } = await import("@/lib/waitlist/notify-guest");
+            const { data: heldBooking } = await supabaseAdmin
+              .from("bookings")
+              .select("booking_number, total_amount, currency")
+              .eq("id", bookedBookingId)
+              .maybeSingle();
+            const heldRow = heldBooking as {
+              booking_number?: string | null;
+              total_amount?: number | null;
+              currency?: string | null;
+            } | null;
+            await queueGuestBookingConfirmation({
+              bookingId: bookedBookingId,
+              email,
+              phone,
+              tenantId: null,
+              variables: {
+                provider_name: providerName,
+                booking_date: dateStr,
+                booking_time: timeStr,
+                services: "your requested service",
+                total_amount: `${heldRow?.currency || ""} ${heldRow?.total_amount ?? ""}`.trim(),
+                booking_number: String(heldRow?.booking_number || ""),
+                booking_id: bookedBookingId,
+              },
+            });
+          } else if (!heldForThisClient) {
+            const { queueWaitlistGuestNotice } = await import("@/lib/waitlist/notify-guest");
+            await queueWaitlistGuestNotice({
+              entryId: entry.id,
+              email,
+              phone,
+              tenantId: null,
+              variables: {
+                provider_name: providerName,
+                available_date: dateStr,
+                available_time: timeStr,
+                services: "your requested service",
+                provider_id: booking.provider_id,
+              },
+            });
+          }
+        } catch (guestNoticeError) {
+          console.error("Waitlist guest notice failed", { waitlist_entry_id: entry.id, guestNoticeError });
+        }
+        continue;
+      }
 
       try {
         // Create notification
         const { insertNotification: insertWaitlistNotif } = await import("@/lib/notifications/insert-notification");
         await insertWaitlistNotif({
           user_id: customer.id,
-          type: "waitlist_available",
-          title: "Booking Slot Available!",
-          message: `A booking slot has become available! Date: ${dateStr}, Time: ${timeStr}`,
+          type: heldForThisClient ? "booking_confirmation" : "waitlist_available",
+          title: heldForThisClient ? "Appointment held from the waitlist" : "Booking Slot Available!",
+          message: heldForThisClient
+            ? `We held ${dateStr} at ${timeStr} for you. It stays pending until payment is confirmed.`
+            : `A booking slot has become available! Date: ${dateStr}, Time: ${timeStr}`,
           data: {
             waitlist_id: entry.id,
-            booking_id: cancelledBookingId,
+            booking_id: heldForThisClient && bookedBookingId ? bookedBookingId : cancelledBookingId,
             available_date: dateStr,
             available_time: timeStr,
           },
-          action_url: bookingActionQuery,
+          action_url:
+            heldForThisClient && bookedBookingId
+              ? `/account-settings/bookings/${bookedBookingId}`
+              : bookingActionQuery,
         });
 
-        // Send push/email notification
-        await sendTemplateNotification(
+        if (heldForThisClient && bookedBookingId) {
+          const { notifyPaymentPending } = await import("@/lib/notifications/notification-service");
+          await notifyPaymentPending(bookedBookingId, 0, "Online", ["push", "email"], { skipInApp: true });
+        } else await sendTemplateNotification(
           "booking_waitlist_available",
           [customer.id],
           {
-            provider_name: "Provider", // Could fetch provider name
+            provider_name: providerName,
             available_date: dateStr,
             available_time: timeStr,
             services: serviceId ? "Service" : "Services",
@@ -213,9 +349,9 @@ export async function checkWaitlistForAvailability(
       `)
       .eq("provider_id", providerId)
       .eq("status", "waiting")
-      .or(`preferred_date.is.null,preferred_date.eq.${date}`)
-      .or(`staff_id.is.null,staff_id.eq.${staffId || "null"}`)
-      .or(`service_id.is.null,service_id.eq.${serviceId || "null"}`)
+      .or(nullableEqOr("preferred_date", date))
+      .or(nullableEqOr("staff_id", staffId))
+      .or(nullableEqOr("service_id", serviceId))
       .order("priority", { ascending: false })
       .order("created_at", { ascending: true })
       .limit(10);

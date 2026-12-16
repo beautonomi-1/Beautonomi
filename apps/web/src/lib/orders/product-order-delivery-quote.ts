@@ -1,4 +1,5 @@
 import { multiplyMoney, addMoney } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getMapboxService } from "@/lib/mapbox/mapbox";
 import { calculateProductDeliveryFee, distanceKmBetween } from "@/lib/orders/delivery-fee";
@@ -116,6 +117,7 @@ export async function computeProductOrderDeliveryQuote(params: {
   providerId: string;
   deliveryAddressId: string;
   cartItems: ProductOrderCartLine[];
+  currency?: string | null;
 }): Promise<
   | { ok: true; quote: DeliveryQuoteResult }
   | { ok: false; code: "ADDRESS_NOT_FOUND" | "DELIVERY_RADIUS_EXCEEDED" | "DELIVERY_ADDRESS_UNVERIFIED" }
@@ -165,17 +167,20 @@ export async function computeProductOrderDeliveryQuote(params: {
     return { ok: false, code: "DELIVERY_RADIUS_EXCEEDED" };
   }
 
+  const quoteCurrency =
+    params.currency ?? (await resolveProviderMoneyLocale(supabase, providerId)).currency;
   const subtotalCalc = cartItems.reduce((sum, ci) => {
     const price = ci.product_variant
       ? parseFloat(String(ci.product_variant.retail_price))
       : parseFloat(String(ci.product?.retail_price ?? 0));
-    return addMoney(sum, multiplyMoney(Number.isFinite(price) ? price : 0, ci.quantity));
+    return addMoney(sum, multiplyMoney(Number.isFinite(price) ? price : 0, ci.quantity, quoteCurrency), quoteCurrency);
   }, 0);
 
   const delivery = calculateProductDeliveryFee({
     subtotal: subtotalCalc,
     config: shipConfig,
     distanceKm,
+    currency: quoteCurrency,
     items: cartItems.map((ci) => ({
       quantity: ci.quantity,
       weight_grams: ci.product?.weight_grams,

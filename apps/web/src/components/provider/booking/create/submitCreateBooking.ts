@@ -58,6 +58,7 @@ export type SubmitCreateBookingInput = {
   taxAmount: number;
   totalAmount: number;
   duration: number;
+  waitlistEntryId?: string;
 };
 
 export type SubmitCreateBookingResult = {
@@ -109,6 +110,9 @@ export async function submitCreateBooking(
   }) as Partial<Appointment>;
 
   const raw = appointmentData as Record<string, unknown>;
+  if (input.waitlistEntryId && isLikelyUuid(input.waitlistEntryId)) {
+    raw.waitlist_entry_id = input.waitlistEntryId.trim();
+  }
 
   const cardChargeTotal = resolveCreateBookingCardChargeTotal(
     input.paymentMethod,

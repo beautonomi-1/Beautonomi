@@ -51,5 +51,26 @@ const payload = {
   synced_at: new Date().toISOString(),
 };
 
-writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-console.log(`[sync-native-app-versions] wrote ${outPath}`, payload);
+function writeWithRetry(path, contents) {
+  let lastError;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      writeFileSync(path, contents, "utf8");
+      return;
+    } catch (error) {
+      lastError = error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150 * (attempt + 1));
+    }
+  }
+  throw lastError;
+}
+
+if (existing.customer === payload.customer && existing.provider === payload.provider) {
+  console.log(`[sync-native-app-versions] versions unchanged`, {
+    customer: payload.customer,
+    provider: payload.provider,
+  });
+} else {
+  writeWithRetry(outPath, `${JSON.stringify(payload, null, 2)}\n`);
+  console.log(`[sync-native-app-versions] wrote ${outPath}`, payload);
+}

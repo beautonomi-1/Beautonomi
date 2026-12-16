@@ -224,18 +224,22 @@ export async function recordBookingOnlineChargeLedger(
     }
   }
 
+  const bookingCurrency = bookingData.currency?.trim() || "ZAR";
   const amountInCurrency = Math.max(0, Number(input.amountMajor || 0));
   const feesInCurrency = Math.max(0, Number(input.feesMajor ?? 0));
-  const netAmount = subtractMoney(amountInCurrency, feesInCurrency);
+  const netAmount = subtractMoney(amountInCurrency, feesInCurrency, bookingCurrency);
   const walletAmountFromMeta = Math.max(0, Number(input.walletAmountApplied ?? 0));
   const giftCardAmountFromMeta = Math.max(0, Number(input.giftCardAmountApplied ?? 0));
-  const totalCollectedForCommission =
-    addMoney(addMoney(amountInCurrency, walletAmountFromMeta), giftCardAmountFromMeta);
+  const totalCollectedForCommission = addMoney(
+    addMoney(amountInCurrency, walletAmountFromMeta, bookingCurrency),
+    giftCardAmountFromMeta,
+    bookingCurrency,
+  );
 
   const resolvedLevels = resolveBookingLevelAmounts(bookingData, input.bookingLevelAmountOverrides);
   const incrementalTip = Math.max(0, Number(input.incrementalTipAmount ?? 0));
   const baseTip = Math.max(0, resolvedLevels.tip);
-  const tipAmount = addMoney(baseTip, incrementalTip);
+  const tipAmount = addMoney(baseTip, incrementalTip, bookingCurrency);
   const taxAmount = resolvedLevels.tax;
   const travelFee = resolvedLevels.travel;
   const serviceFeeAmount = resolvedLevels.platformFee;
@@ -283,14 +287,14 @@ export async function recordBookingOnlineChargeLedger(
           tenantId: financeTenantId,
           providerId: bookingData.provider_id ?? null,
         });
-  const platformCommission = commissionRate > 0 ? percentOf(commissionBase, commissionRate) : 0;
+  const platformCommission =
+    commissionRate > 0 ? percentOf(commissionBase, commissionRate, bookingCurrency) : 0;
   const providerEarnings =
     commissionMode === "provider_collected"
       ? commissionBase
-      : subtractMoney(commissionBase, platformCommission);
+      : subtractMoney(commissionBase, platformCommission, bookingCurrency);
   const paymentNet =
     commissionMode === "provider_collected" ? 0 : platformCommission;
-  const bookingCurrency = bookingData.currency?.trim() || "ZAR";
 
   const webhookNow = new Date().toISOString();
   const bookingNumber = bookingData.booking_number ?? input.bookingId;
@@ -584,7 +588,7 @@ export async function recordBookingOnlineChargeLedger(
         ),
       );
     }
-    const tipToPost = addMoney(existingTypes.has("tip") ? 0 : baseTip, incrementalTip);
+    const tipToPost = addMoney(existingTypes.has("tip") ? 0 : baseTip, incrementalTip, bookingCurrency);
     if (tipToPost > 0) {
       deferred.push(
         withSourcePaymentId(
@@ -666,6 +670,7 @@ export async function recordBookingOnlineChargeLedger(
     promotionDiscount: Number(bookingData.promotion_discount_amount ?? 0),
     membershipDiscount: Number(bookingData.membership_discount_amount ?? 0),
     loyaltyDiscount: Number(bookingData.loyalty_discount_amount ?? 0),
+    currency: bookingCurrency,
     createdAt: webhookNow,
     descriptionStyle: auditLegStyle,
     attachSourcePaymentId: attachSourceForAudit,

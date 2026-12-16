@@ -27,6 +27,7 @@
  *   - /api/permissions/**         role-permission introspection
  *   - /api/retention/**           token-validated retention links
  *   - /api/location/validate      public location sanity check
+ *   - /api/security/csp-report    browser CSP report-uri (no session; rate limited)
  *   - /api/services               public service catalog read
  *   - /api/availability           public availability read
  *   - /api/search/**              public search endpoints
@@ -139,6 +140,7 @@ const ALLOW_LIST_PREFIXES = [
   "src/app/api/permissions/",
   "src/app/api/retention/",
   "src/app/api/location/validate",
+  "src/app/api/security/csp-report",
   "src/app/api/services/route",
   "src/app/api/availability/route",
   "src/app/api/search/",

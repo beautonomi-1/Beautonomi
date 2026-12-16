@@ -10,6 +10,26 @@ import { bookingGiftVoidOutcome, giftCardCaptureSucceeded } from "@/lib/bookings
 import { buildSyntheticWalletGiftProviderId, COLLECTIBLE_ROLLBACK_STILL_DUE } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { subtractMoney } from "@beautonomi/utils";
 
+function reversalMarkerCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
+
+async function bookingMarkerCurrency(
+  admin: SupabaseClient,
+  bookingId: string,
+  hint?: string | null,
+): Promise<string> {
+  const hinted = String(hint ?? "").trim().toUpperCase();
+  if (/^[A-Z]{3}$/.test(hinted)) return hinted;
+  try {
+    const { data } = await admin.from("bookings").select("currency").eq("id", bookingId).maybeSingle();
+    return reversalMarkerCurrency((data as { currency?: string | null } | null)?.currency);
+  } catch {
+    return LAST_RESORT_CURRENCY;
+  }
+}
+
 export { COLLECTIBLE_ROLLBACK_STILL_DUE };
 
 export async function rollbackCollectibleSplitLeg(
@@ -125,6 +145,7 @@ export async function rollbackCollectibleSplitLeg(
       amount: walletAmountToReverse,
       paymentProviderId: walletProviderId,
       idempotencyKey,
+      currency,
     });
   }
   if (giftCardAmountToReverse > 0 && !giftRestoredOrCompensated) {
@@ -135,6 +156,7 @@ export async function rollbackCollectibleSplitLeg(
       amount: giftCardAmountToReverse,
       paymentProviderId: giftProviderId,
       idempotencyKey,
+      currency,
     });
   }
 
@@ -150,10 +172,10 @@ export async function rollbackCollectibleSplitLeg(
       .from("bookings")
       .update({
         wallet_amount: walletReturned
-          ? Math.max(0, subtractMoney(prevWallet, walletAmountToReverse))
+          ? Math.max(0, subtractMoney(prevWallet, walletAmountToReverse, currency))
           : prevWallet,
         gift_card_amount: giftRestoredOrCompensated
-          ? Math.max(0, subtractMoney(prevGift, giftCardAmountToReverse))
+          ? Math.max(0, subtractMoney(prevGift, giftCardAmountToReverse, currency))
           : prevGift,
       })
       .eq("id", bookingId);
@@ -171,6 +193,7 @@ async function rememberCollectibleRollback(
     amount: number;
     paymentProviderId: string;
     idempotencyKey: string;
+    currency?: string | null;
   },
 ): Promise<void> {
   const marker = {
@@ -192,6 +215,7 @@ async function rememberCollectibleRollback(
     await admin.from("booking_payments").update(marker).eq("id", (existing as { id: string }).id);
     return;
   }
+  const markerCurrency = await bookingMarkerCurrency(admin, input.bookingId, input.currency);
   await admin.from("booking_payments").insert({
     booking_id: input.bookingId,
     amount: input.amount,
@@ -199,6 +223,7 @@ async function rememberCollectibleRollback(
     payment_provider: input.kind,
     payment_provider_id: input.paymentProviderId,
     status: "pending",
+    currency: markerCurrency,
     ...(input.tenantId ? { tenant_id: input.tenantId } : {}),
     ...marker,
   });
@@ -259,6 +284,7 @@ export async function rememberGiftCaptureStillDue(
     await admin.from("booking_payments").update(marker).eq("id", (existing as { id: string }).id);
     return;
   }
+  const captureCurrency = await bookingMarkerCurrency(admin, bookingId);
   await admin.from("booking_payments").insert({
     booking_id: bookingId,
     amount: 0,
@@ -266,6 +292,7 @@ export async function rememberGiftCaptureStillDue(
     payment_provider: "gift_card",
     payment_provider_id: paymentProviderId,
     status: "pending",
+    currency: captureCurrency,
     ...(tenantId ? { tenant_id: tenantId } : {}),
     ...marker,
   });

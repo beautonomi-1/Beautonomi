@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAdminSection  } from "@/lib/supabase/api-helpers";
+import { requireAdminSection, handleApiError } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_FINANCE } from "@/lib/admin-sections";
 import { writeAuditLog } from "@/lib/audit/audit";
 import { recordPayoutLedger } from "@/lib/provider/record-payout-ledger";
@@ -358,16 +358,6 @@ export async function POST(
       error: null,
     });
   } catch (error) {
-    console.error("Unexpected error in /api/admin/payouts/[id]/mark-paid:", error);
-    return NextResponse.json(
-      {
-        data: null,
-        error: {
-          message: "Failed to update payout",
-          code: "INTERNAL_ERROR",
-        },
-      },
-      { status: 500 }
-    );
+    return handleApiError(error, "Failed to update payout");
   }
 }

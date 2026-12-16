@@ -337,7 +337,7 @@ export async function GET(request: NextRequest) {
             500,
           );
         }
-        const priorCharges = priorProductOrderCardPayments(recordedCharges.rows, reference);
+        const priorCharges = priorProductOrderCardPayments(recordedCharges.rows, reference, poCurrency);
         if (
           !productOrderPaystackChargeIsAllowed({
             total: Number(poBeforeRow.total_amount ?? 0),
@@ -346,6 +346,7 @@ export async function GET(request: NextRequest) {
             priorCardPayments: priorCharges.priorCardPayments,
             amountMajor,
             referenceAlreadyRecorded: priorCharges.referenceAlreadyRecorded,
+            currency: poCurrency,
           }) &&
           existingReference !== reference
         ) {

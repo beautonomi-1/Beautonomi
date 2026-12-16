@@ -8,6 +8,7 @@ import { bookShippingForOrder } from "@/lib/orders/shipping";
 import { logger } from "@/lib/utils/logger";
 import { isFeatureEnabledServer } from "@/lib/server/feature-flags";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 const PLATFORM_HELD_LEG_TYPES = ["payment", "provider_earnings", "platform_fee", "tax"] as const;
 const FINANCE_INSERT_MAX_ATTEMPTS = 3;
@@ -210,9 +211,13 @@ async function recordProductOrderPaymentInner(
     .maybeSingle();
   const alreadyRecorded = Boolean(existingTx.data);
 
-  const platformFee = Number((order as any).platform_fee || 0);
-  const orderTotal = Number((order as any).total_amount || amountMajor);
-  const grossForProvider = Math.max(0, subtractMoney(orderTotal, platformFee));
+  const rawCurrency = String((order as any).currency ?? "").trim().toUpperCase();
+  const ledgerCurrency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : LAST_RESORT_CURRENCY;
+  const chargedAmount = roundCurrency(Number(amountMajor) || 0, ledgerCurrency);
+  const chargedFees = roundCurrency(Number(feesMajor) || 0, ledgerCurrency);
+  const platformFee = roundCurrency(Number((order as any).platform_fee || 0), ledgerCurrency);
+  const orderTotal = roundCurrency(Number((order as any).total_amount || chargedAmount), ledgerCurrency);
+  const grossForProvider = Math.max(0, subtractMoney(orderTotal, platformFee, ledgerCurrency));
   const providerEarnings = grossForProvider;
   const isPlatformHeld =
     input.platformHeld ??
@@ -221,15 +226,18 @@ async function recordProductOrderPaymentInner(
       provider === "flutterwave" ||
       provider === "wallet" ||
       provider === "gift_card");
-  const giftCardAmount = Math.max(0, Number((order as any).gift_card_amount ?? 0));
-  const walletHeld = Math.max(0, Number((order as any).wallet_amount ?? 0));
+  const giftCardAmount = roundCurrency(Math.max(0, Number((order as any).gift_card_amount ?? 0)), ledgerCurrency);
+  const walletHeld = roundCurrency(Math.max(0, Number((order as any).wallet_amount ?? 0)), ledgerCurrency);
   // In-person collection still leaves wallet/gift money with the platform.
   // Those legs are payoutable; the cash/terminal remainder is not.
   let supplementalHeld = !isPlatformHeld
-    ? roundCurrency(Math.min(orderTotal, addMoney(walletHeld, giftCardAmount)))
+    ? roundCurrency(Math.min(orderTotal, addMoney(walletHeld, giftCardAmount, ledgerCurrency)), ledgerCurrency)
     : 0;
   let postsHeldLedger = isPlatformHeld || supplementalHeld > 0.009;
-  const promotionDiscount = Math.max(0, Number((order as any).promotion_discount_amount ?? 0));
+  const promotionDiscount = roundCurrency(
+    Math.max(0, Number((order as any).promotion_discount_amount ?? 0)),
+    ledgerCurrency,
+  );
   const orderReferenceForLedger = orderNumber;
 
   const hasLedger = await hasProviderEarningsLedger(supabase, productOrderId, providerId, orderNumber);
@@ -263,7 +271,10 @@ async function recordProductOrderPaymentInner(
   }
 
   if (!isPlatformHeld) {
-    supplementalHeld = roundCurrency(Math.min(orderTotal, addMoney(walletHeld, effectiveGift)));
+    supplementalHeld = roundCurrency(
+      Math.min(orderTotal, addMoney(walletHeld, effectiveGift, ledgerCurrency)),
+      ledgerCurrency,
+    );
     postsHeldLedger = supplementalHeld > 0.009;
   }
 
@@ -276,29 +287,31 @@ async function recordProductOrderPaymentInner(
       return { ok: false, duplicate: false, transitionedToPaid: false };
     }
     const alreadyCollected = (recordedPayments ?? []).reduce(
-      (sum: number, row: { amount?: number | string | null }) => addMoney(sum, Number(row.amount ?? 0)),
+      (sum: number, row: { amount?: number | string | null }) =>
+        addMoney(sum, Number(row.amount ?? 0), ledgerCurrency),
       0,
     );
     const checkoutTender = provider === "wallet" || provider === "gift_card";
-    const droppedGift = Math.max(0, subtractMoney(giftCardAmount, effectiveGift));
-    const incoming = checkoutTender || alreadyRecorded ? 0 : Math.max(0, Number(amountMajor) || 0);
+    const droppedGift = Math.max(0, subtractMoney(giftCardAmount, effectiveGift, ledgerCurrency));
+    const incoming = checkoutTender || alreadyRecorded ? 0 : chargedAmount;
     // Wallet checkout stores the whole order total on amountMajor, including the gift.
     // After a failed capture that total is not money collected.
     const checkoutCover = Math.max(
-      addMoney(walletHeld, effectiveGift),
-      Math.max(0, subtractMoney(Number(amountMajor) || 0, droppedGift)),
+      addMoney(walletHeld, effectiveGift, ledgerCurrency),
+      Math.max(0, subtractMoney(chargedAmount, droppedGift, ledgerCurrency)),
     );
     const collected = checkoutTender
       ? checkoutCover
-      : sumMoney(walletHeld, effectiveGift, alreadyCollected, incoming);
+      : sumMoney(ledgerCurrency, walletHeld, effectiveGift, alreadyCollected, incoming);
     if (giftReleaseFailed || collected + 0.009 < orderTotal) {
       if (!checkoutTender && incoming > 0.009) {
         const { error: partialTxError } = await (supabase.from("payment_transactions") as any).insert({
           booking_id: null,
           reference,
-          amount: amountMajor,
-          fees: feesMajor,
-          net_amount: subtractMoney(amountMajor, feesMajor),
+          amount: chargedAmount,
+          fees: chargedFees,
+          net_amount: subtractMoney(chargedAmount, chargedFees, ledgerCurrency),
+          currency: ledgerCurrency,
           status: "success",
           provider,
           transaction_type: "charge",
@@ -375,7 +388,7 @@ async function recordProductOrderPaymentInner(
             trackProductOrderPaidServer({
               reference,
               orderId: productOrderId,
-              amount: orderTotal > 0 ? orderTotal : amountMajor,
+              amount: orderTotal > 0 ? orderTotal : chargedAmount,
               currency: (order as any).currency ?? null,
               customerId: (order as any).customer_id ?? null,
               providerId: providerId ?? null,
@@ -415,9 +428,10 @@ async function recordProductOrderPaymentInner(
     const { error: paymentTxError } = await (supabase.from("payment_transactions") as any).insert({
       booking_id: null,
       reference,
-      amount: amountMajor,
-      fees: feesMajor,
-      net_amount: subtractMoney(amountMajor, feesMajor),
+      amount: chargedAmount,
+      fees: chargedFees,
+      net_amount: subtractMoney(chargedAmount, chargedFees, ledgerCurrency),
+      currency: ledgerCurrency,
       status: "success",
       provider,
       transaction_type: "charge",
@@ -497,10 +511,10 @@ async function recordProductOrderPaymentInner(
   const feeForLedger = isPlatformHeld ? platformFee : Math.min(platformFee, supplementalHeld);
   let earningsForLedger = isPlatformHeld
     ? providerEarnings
-    : Math.max(0, subtractMoney(supplementalHeld, feeForLedger));
+    : Math.max(0, subtractMoney(supplementalHeld, feeForLedger, ledgerCurrency));
   const paymentGrossForLedger = isPlatformHeld ? grossForProvider : earningsForLedger;
 
-  const orderTaxAmount = Math.max(0, Number((order as any).tax_amount ?? 0));
+  const orderTaxAmount = roundCurrency(Math.max(0, Number((order as any).tax_amount ?? 0)), ledgerCurrency);
   const vatHeldForProviderPayout =
     isPlatformHeld &&
     (await isFeatureEnabledServer(FEATURE_FLAG_KEYS.FINANCE_PROVIDER_VAT_PAYOUT, financeTenantId));
@@ -517,7 +531,7 @@ async function recordProductOrderPaymentInner(
     if (vatHeldForProviderPayout) {
       earningsForLedger = Math.max(
         0,
-        subtractMoney(earningsForLedger, taxForLedger),
+        subtractMoney(earningsForLedger, taxForLedger, ledgerCurrency),
       );
     }
   }
@@ -540,9 +554,10 @@ async function recordProductOrderPaymentInner(
       tenant_id: financeTenantId,
       transaction_type: "payment",
       amount: paymentGrossForLedger,
-      fees: feesMajor,
+      fees: chargedFees,
       commission: feeForLedger,
       net: feeForLedger,
+      currency: ledgerCurrency,
       description: `Product order payment ${orderNumber}`,
       created_at: ledgerCreatedAt,
     });
@@ -559,6 +574,7 @@ async function recordProductOrderPaymentInner(
       fees: 0,
       commission: 0,
       net: earningsForLedger,
+      currency: ledgerCurrency,
       description: `Provider earnings from product order ${orderNumber}`,
       created_at: ledgerCreatedAt,
     });
@@ -575,6 +591,7 @@ async function recordProductOrderPaymentInner(
       fees: 0,
       commission: 0,
       net: feeForLedger,
+      currency: ledgerCurrency,
       description: `Platform fee from product order ${orderNumber}`,
       created_at: ledgerCreatedAt,
     });
@@ -593,6 +610,7 @@ async function recordProductOrderPaymentInner(
       fees: 0,
       commission: 0,
       net: 0,
+      currency: ledgerCurrency,
       description: `Tax from product order ${orderNumber}`,
       metadata: taxMetadata,
       created_at: ledgerCreatedAt,

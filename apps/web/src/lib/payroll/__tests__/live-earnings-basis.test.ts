@@ -261,6 +261,20 @@ describe("withoutCommissionRefundClawbacks", () => {
 });
 
 describe("cancellation fee share", () => {
+  it("adds zero-decimal commission lines in whole units", () => {
+    const summary = summarizeStaffEarningsLines(
+      [
+        { kind: "commission", amount: 150.6 },
+        { kind: "commission", amount: 0.6 },
+        { kind: "tip", amount: 10.6 },
+      ],
+      "XOF",
+    );
+    expect(summary.commission).toBe(152);
+    expect(summary.tips).toBe(11);
+    expect(summary.total).toBe(163);
+  });
+
   it("keeps the fee out of sales commission and in the total", () => {
     const summary = summarizeStaffEarningsLines([
       { kind: "commission", amount: 100 },

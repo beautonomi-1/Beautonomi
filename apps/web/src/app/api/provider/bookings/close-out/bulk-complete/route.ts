@@ -16,9 +16,11 @@ import {
   isAtHomeCloseOutBlocked,
 } from "@/lib/bookings/close-out-bulk-complete";
 import { countOpenProductOrdersForBooking } from "@/lib/orders/count-open-product-orders-for-booking";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
+import { isUuid } from "@/lib/validation/uuid";
 
 const BULK_COMPLETE_SELECT =
-  "id, status, payment_status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, group_booking_id, location_type, current_stage, additional_charges(amount, status)";
+  "id, status, payment_status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, currency, group_booking_id, location_type, current_stage, additional_charges(amount, status)";
 
 async function parseApiError(res: Response): Promise<{ message?: string; code?: string }> {
   const raw = await res.text();
@@ -83,11 +85,22 @@ export async function POST(request: NextRequest) {
 
     const body = (await request.json()) as { booking_ids?: string[] };
     const bookingIds = Array.isArray(body.booking_ids)
-      ? body.booking_ids.filter((id) => typeof id === "string" && id.length > 0)
+      ? body.booking_ids.filter((id) => typeof id === "string" && isUuid(id))
       : [];
 
     if (bookingIds.length === 0) {
       return errorResponse("booking_ids is required", "VALIDATION_ERROR", 400);
+    }
+
+    for (const bookingId of bookingIds) {
+      const scopeGate = await assertCalendarScopeAllowsBooking(
+        supabase,
+        user.id,
+        providerId,
+        bookingId,
+        request,
+      );
+      if (scopeGate.allowed === false) return scopeGate.response;
     }
 
     const { data: bookings, error } = await supabase

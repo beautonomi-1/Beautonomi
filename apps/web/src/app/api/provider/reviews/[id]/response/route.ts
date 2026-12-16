@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import {
@@ -25,7 +25,7 @@ export async function POST(
     }
     const _auth = { user: permissionCheck.user };
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
     const body = await request.json();
     const { response } = body;
@@ -124,6 +124,7 @@ export async function POST(
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
+      .eq("provider_id", providerId)
       .select()
       .single();
 
@@ -199,7 +200,7 @@ export async function PATCH(
     }
     const _auth = { user: permissionCheck.user };
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
     const body = await request.json();
     const { response } = body;
@@ -308,6 +309,7 @@ export async function PATCH(
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
+      .eq("provider_id", providerId)
       .select()
       .single();
 

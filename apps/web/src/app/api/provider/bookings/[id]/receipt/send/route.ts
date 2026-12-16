@@ -10,6 +10,7 @@ import {
   userHasProviderAccessAdmin,
 } from "@/lib/supabase/api-helpers";
 import { notifyReceiptSent } from "@/lib/notifications/notification-service";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/receipt/send
@@ -44,6 +45,8 @@ export async function POST(
     if (!allowed) {
       return forbiddenResponse("You do not have access to this booking");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(admin, user.id, bookingPid, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     type ReceiptBookingRow = { customer_id?: string; total_amount?: number; completed_at?: string; created_at?: string };
     const b = booking as ReceiptBookingRow;

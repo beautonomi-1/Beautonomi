@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAdminSection, errorResponse, successResponse } from "@/lib/supabase/api-helpers";
+import { requireAdminSection, errorResponse, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
+import { evaluatePayoutApproval, readRequestedBy } from "@/lib/finance/payout-dual-control";
 import { ADMIN_SECTION_FINANCE } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
 import { fetchProviderInAdminTenant } from "@/lib/tenant/admin-booking-tenant";
@@ -78,6 +79,32 @@ export async function POST(request: NextRequest) {
       });
       if (readiness.ok === false) {
         skipped.push({ id, reason: readiness.message, code: readiness.code });
+        continue;
+      }
+
+      const dualControl = evaluatePayoutApproval({
+        actorId: user.id,
+        requestedBy: readRequestedBy(payout.payout_account_details),
+      });
+      if (dualControl.ok === false) {
+        try {
+          await writeAuditLog({
+            actor_user_id: user.id,
+            actor_role: user.role ?? "superadmin",
+            action: "admin.payout.bulk_approve.item",
+            entity_type: "payout",
+            entity_id: id,
+            module: "finance",
+            risk_level: "high",
+            retention_tier: "financial",
+            status: "failed",
+            reason: dualControl.code,
+            metadata: { provider_id: payout.provider_id, amount: payout.amount },
+          });
+        } catch (auditErr) {
+          console.error("bulk approve dual-control audit failed", auditErr);
+        }
+        skipped.push({ id, reason: dualControl.message, code: dualControl.code });
         continue;
       }
 
@@ -204,11 +231,6 @@ export async function POST(request: NextRequest) {
       skipped,
     });
   } catch (error) {
-    console.error("Error bulk approving payouts:", error);
-    return errorResponse(
-      error instanceof Error ? error.message : "Failed to bulk approve payouts",
-      "INTERNAL_ERROR",
-      500,
-    );
+    return handleApiError(error, "Failed to bulk approve payouts");
   }
 }

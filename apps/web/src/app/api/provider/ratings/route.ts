@@ -1,5 +1,5 @@
 import { NextRequest, after } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { requireSocialAccess } from "@/lib/safety/require-social-access";
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     }
     const { user } = permissionCheck;
     await requireSocialAccess(user.id, "review", request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
 
     if (!providerId) {
@@ -151,7 +151,7 @@ export async function GET(request: NextRequest) {
       return permissionCheck.response!;
     }
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
 
     if (!providerId) {

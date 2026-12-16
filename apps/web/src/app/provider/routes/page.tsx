@@ -68,7 +68,7 @@ export default function RoutesPage() {
   const fetchRoute = async () => {
     setLoading(true);
     try {
-      const dateStr = selectedDate.toISOString().split('T')[0];
+      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
       const response = await fetcher.get<{ data: RouteData }>(`/api/provider/routes?date=${dateStr}`);
       const data = response.data;
       if (data?.route) {
@@ -86,7 +86,7 @@ export default function RoutesPage() {
   const handleOptimize = async () => {
     setOptimizing(true);
     try {
-      const dateStr = selectedDate.toISOString().split('T')[0];
+      const dateStr = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}-${String(selectedDate.getDate()).padStart(2, "0")}`;
       const res = await fetcher.post<{ data: { savings: { amount_saved: number; percentage_saved: number } } }>(
         '/api/provider/routes/optimize',
         { date: dateStr }

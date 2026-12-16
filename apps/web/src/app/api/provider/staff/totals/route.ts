@@ -8,6 +8,7 @@ import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import { subDays } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { isProviderOwner, hasPermission } from "@/lib/auth/permissions";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 export interface StaffTotalsItem {
   team_member_id: string;
@@ -80,31 +81,44 @@ export async function GET(request: NextRequest) {
 
     let fromDate: Date;
     let toDate: Date;
+    let fromYmd: string;
+    let toYmd: string;
 
     if (period === "daily" && dateStr) {
-      const ymd = dateStr.slice(0, 10);
-      const bounds = dateRangeBoundsUtc(ymd, ymd, tz);
+      fromYmd = dateStr.slice(0, 10);
+      toYmd = fromYmd;
+      const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     } else if (period === "weekly" && startDateStr && endDateStr) {
-      const fromYmd = startDateStr.slice(0, 10);
-      const toYmd = endDateStr.slice(0, 10);
+      fromYmd = startDateStr.slice(0, 10);
+      toYmd = endDateStr.slice(0, 10);
       const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     } else {
-      const todayYmd = formatDateYmd(new Date(), tz);
-      const fromYmd = formatDateYmd(subDays(toZonedTime(new Date(), tz), 7), tz);
-      const bounds = dateRangeBoundsUtc(fromYmd, todayYmd, tz);
+      toYmd = formatDateYmd(new Date(), tz);
+      fromYmd = formatDateYmd(subDays(toZonedTime(new Date(), tz), 7), tz);
+      const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     }
 
-    const { data: staffMembersRaw } = await supabaseAdmin
-      .from("provider_staff")
-      .select("id, user_id, tips_enabled, commission_enabled, users(full_name)")
-      .eq("provider_id", providerId)
-      .eq("is_active", true);
+    const staffMembersRaw = await fetchAllPaged<{
+      id: string;
+      tips_enabled?: boolean | null;
+      commission_enabled?: boolean | null;
+      users?: { full_name?: string } | null;
+    }>(async (from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("provider_staff")
+        .select("id, user_id, tips_enabled, commission_enabled, users(full_name)")
+        .eq("provider_id", providerId)
+        .eq("is_active", true)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data: data as never, error };
+    });
 
     const staffMembers = callerStaffId
       ? (staffMembersRaw ?? []).filter((s: { id: string }) => s.id === callerStaffId)
@@ -114,13 +128,22 @@ export async function GET(request: NextRequest) {
       return successResponse([]);
     }
 
-    const { data: timeCards } = await supabaseAdmin
-      .from("staff_time_cards")
-      .select("staff_id, total_hours")
-      .in("staff_id", staffMembers.map((s: { id: string }) => s.id))
-      .gte("date", fromDate.toISOString().split("T")[0])
-      .lte("date", toDate.toISOString().split("T")[0])
-      .not("total_hours", "is", null);
+    const timeCards: { staff_id?: string; total_hours?: number }[] = [];
+    for (const slice of chunkIds(staffMembers.map((s: { id: string }) => s.id))) {
+      const page = await fetchAllPaged<{ staff_id?: string; total_hours?: number }>(async (from, to) => {
+        const { data, error } = await supabaseAdmin
+          .from("staff_time_cards")
+          .select("id, staff_id, total_hours")
+          .in("staff_id", slice)
+          .gte("date", fromYmd)
+          .lte("date", toYmd)
+          .not("total_hours", "is", null)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      });
+      timeCards.push(...page);
+    }
 
     const hoursByStaff = new Map<string, number>();
     type TimeCardRow = { staff_id?: string; total_hours?: number };

@@ -40,6 +40,10 @@ vi.mock("@/lib/subscriptions/feature-access", () => ({
   checkStaffSmsNotificationsFeatureAccess: vi.fn(async () => true),
 }));
 
+vi.mock("@/lib/time-clock/feature-gate", () => ({
+  isStaffTimeTrackingEnabledForProvider: vi.fn(async () => true),
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   getSupabaseServer: vi.fn(async () => buildSupabase()),
 }));

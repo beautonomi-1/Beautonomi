@@ -325,7 +325,8 @@ export async function GET(request: NextRequest) {
           500,
         );
       }
-      const priorCharges = priorProductOrderCardPayments(recordedCharges.rows, chargeReference);
+      const orderCurrency = (order as { currency?: string | null }).currency || paystackCurrency;
+      const priorCharges = priorProductOrderCardPayments(recordedCharges.rows, chargeReference, orderCurrency);
       if (
         !productOrderPaystackChargeIsAllowed({
           total: Number(order.total_amount ?? 0),
@@ -334,6 +335,7 @@ export async function GET(request: NextRequest) {
           priorCardPayments: priorCharges.priorCardPayments,
           amountMajor: amountInCurrency,
           referenceAlreadyRecorded: priorCharges.referenceAlreadyRecorded,
+          currency: orderCurrency,
         }) &&
         existingReference !== chargeReference
       ) {
@@ -562,9 +564,9 @@ export async function GET(request: NextRequest) {
       const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
         ? (booking as any).additional_charges
             .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
-            .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
+            .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0), paystackCurrency), 0)
         : 0;
-      const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingIdParam);
+      const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingIdParam, paystackCurrency);
       const remaining = computeBookingOutstandingDisplay({
         totalAmount: Number(booking.total_amount ?? 0),
         totalPaid: Number(booking.total_paid ?? 0),
@@ -574,11 +576,12 @@ export async function GET(request: NextRequest) {
         unpaidAdditionalCharges,
         paymentStatus: (booking as any).payment_status ?? null,
         pendingWalletGiftAmount: pendingWalletGift,
+        currency: paystackCurrency,
       });
 
       const remainingTip = Math.max(0, Number(metadata.tip_amount ?? 0) || 0);
       if (remaining > 0.02) {
-        if (Math.abs(amountInCurrency - (remaining + remainingTip)) > 0.02) {
+        if (Math.abs(amountInCurrency - addMoney(remaining, remainingTip, paystackCurrency)) > 0.02) {
           return successResponse({
             verified: false,
             paystackStatus: txStatus,

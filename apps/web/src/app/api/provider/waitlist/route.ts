@@ -9,12 +9,14 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact, redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
 import {
   mergeWaitlistContact,
   WAITLIST_COLUMNS_WITHOUT_CONTACT,
 } from "@/lib/waitlist/waitlist-columns";
+import { heldBookingIdsForProvider } from "@/lib/waitlist/waitlist-held-bookings";
 import { z } from "zod";
 
 const createWaitlistEntrySchema = z.object({
@@ -135,6 +137,11 @@ export async function GET(request: NextRequest) {
 
     const servicesMap = new Map((servicesResult.data || []).map((s: any) => [s.id, s]));
     const staffMap = new Map((staffResult.data || []).map((s: any) => [s.id, s]));
+    const heldBookings = await heldBookingIdsForProvider(
+      supabaseAdmin,
+      providerId,
+      entries.filter((entry: { status?: string }) => entry.status === "booked").map((entry: { id: string }) => entry.id),
+    );
 
     // Transform the data to match expected format
     const transformedEntries = entries.map((entry: any) => ({
@@ -152,6 +159,7 @@ export async function GET(request: NextRequest) {
       priority: entry.priority,
       created_at: entry.created_at,
       location_id: entry.location_id ?? null,
+      booking_id: heldBookings.get(entry.id) ?? null,
       service: entry.service_id && servicesMap.has(entry.service_id)
         ? {
             id: servicesMap.get(entry.service_id)!.id,
@@ -230,7 +238,7 @@ export async function POST(request: NextRequest) {
         `
         ${WAITLIST_COLUMNS_WITHOUT_CONTACT},
         offerings:service_id(id, title),
-        provider_staff:staff_id(id, name:users(full_name))
+        provider_staff:staff_id(id, name)
       `
       )
       .single();
@@ -253,7 +261,7 @@ export async function POST(request: NextRequest) {
       service_id: e.service_id,
       service_name: e.offerings?.title || "",
       staff_id: e.staff_id,
-      staff_name: e.provider_staff?.name?.full_name || "",
+      staff_name: staffRecordName(e.provider_staff, ""),
       preferred_date: e.preferred_date,
       preferred_time: e.preferred_time_start || undefined,
       preferred_time_start: e.preferred_time_start,

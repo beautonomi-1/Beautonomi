@@ -10,6 +10,7 @@ import { requireProviderReportsAccess } from "@/lib/reports/require-provider-rep
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
 import { MAX_REPORT_DAYS } from "@/lib/reports/constants";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export type YocoLinkKind = "booking" | "sale" | "none";
 
@@ -142,7 +143,7 @@ export async function GET(request: NextRequest) {
           .from("bookings")
           .select("id")
           .in("id", slice)
-          .eq("location_id", locationId);
+          .or(dashboardBookingLocationOrFilter(locationId));
         for (const row of bookingRows ?? []) {
           matchingBookingIds.add((row as { id: string }).id);
         }

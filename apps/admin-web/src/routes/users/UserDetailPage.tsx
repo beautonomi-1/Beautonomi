@@ -1308,7 +1308,7 @@ export function UserDetailPage() {
         </p>
         <div className="mt-4 grid max-w-md gap-3">
           <label className="block text-sm">
-            <span className="text-gray-600">New password (min 8 characters)</span>
+            <span className="text-gray-600">New password (must meet the platform password policy)</span>
             <input
               type="password"
               autoComplete="new-password"
@@ -1330,7 +1330,7 @@ export function UserDetailPage() {
           <button
             type="button"
             className={`self-start ${adminToolbarButtonClass(passwordPut.isPending || patch.isPending)}`}
-            disabled={passwordPut.isPending || newPassword.length < 8 || newPassword !== confirmPassword}
+            disabled={passwordPut.isPending || newPassword.length < 6 || newPassword !== confirmPassword}
             onClick={() => {
               void passwordPut.mutateAsync(newPassword);
             }}

@@ -10433,7 +10433,12 @@
           "calendarScopeLabel": "khalendara visibility",
           "calendarScopeOwn": "Own minkarhi",
           "calendarScopeAll": "All ntlawa khalendaras",
-          "permIssueRefunds": "Humesa swi tlheriso"
+          "permIssueRefunds": "Humesa swi tlheriso",
+          "groupTill": "Khexe",
+          "groupBooks": "Mali",
+          "groupCatalogue": "Vukorhokeri ni swikumi",
+          "groupMarketing": "Ku hangalasa",
+          "financeLockedHint": "Ku cinca swiletelo swi katsa mali ya saloni, hikokwalaho leswi swi tshama swi pfulekile."
         },
         "onboardingHub": {
           "title": "Veka",
@@ -11334,7 +11339,7 @@
           "subtitle": "Cinca leswi xirho xa ntlawa xi nga swi fikelela",
           "save": "Hlayisa mptumelelos",
           "readOnlyCta": "Swilaveko swi hlayisiwile ku hlaya ntsena",
-          "manageFinance": "Lawula platform Xihakelo",
+          "manageFinance": "Mali ya saloni",
           "managePayroll": "Lawula payroll",
           "viewOwnEarnings": "Vona own earnings",
           "detachRoleTitle": "Detach from Xiyimo?",
@@ -11346,7 +11351,11 @@
           "calendarScopeAll": "All ntlawa khalendaras",
           "fullAccessMemberHint": "Vativi na vatirhi lava nga na mfikelelo wa vulawuri va tshama va ri na mpfumelelo hinkwawo. Swikhiya swa vona swi hlayiwa ntsena laha.",
           "manageMarketing": "Lawula Makete",
-          "issueRefunds": "Humesa swi tlheriso"
+          "issueRefunds": "Humesa swi tlheriso",
+          "catTill": "Khexe",
+          "catBooks": "Mali",
+          "catMarketing": "Ku hangalasa",
+          "financeLockedHint": "Ku cinca swiletelo swi katsa mali ya saloni, hikokwalaho leswi swi tshama swi pfulekile."
         },
         "announcements": {
           "loadFailed": "A swi koteki ku loyida announcements",
@@ -15852,7 +15861,9 @@
           "providerForms": "mupfuneti forms",
           "yes": "Ina",
           "repeatThisBooking": "Repeat this ku buka",
-          "turnOnRepeatingVisits": "Pfula repeating visits"
+          "turnOnRepeatingVisits": "Pfula repeating visits",
+          "resourcesTitle": "Tikamara ni switirhisiwa",
+          "resourcesBlocked": "Kamara kumbe xitirhisiwa lexi lavekaka xi tale hi nkarhi lowu. Hlawula nkarhi wun'wana."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Ku buka a ku kumiwi. Please Tlhelela endzhaku and ringa nakambe.",
@@ -17317,7 +17328,9 @@
           "noEntriesBody": "Loko nkarhi lowu u wu rhandaka wu nga kumeki, u nga joyina nxaxamelo wa ku yima eka pheji ya mu nyiki ya ku endla odara. Hi ta ku tivisa loko xivindxi xi pfula.",
           "statusWaiting": "Yi yimile",
           "statusNotified": "Yi tivisiwile",
-          "statusExpired": "yi herile nkarhi"
+          "statusExpired": "yi herile nkarhi",
+          "statusBooked": "Yi bukiwile",
+          "viewHeldBooking": "Vona ku buka u tlhela u hakela"
         },
         "accountMembershipBilling": {
           "loadFailed": "Swi tsandzile ku loyida matimu ya swihakelo",
@@ -22488,7 +22501,8 @@
         "statusWaiting": "Yi yimile",
         "statusContacted": "Hlanganaed",
         "statusBooked": "Yi bukiwile",
-        "statusCancelled": "Yi khanseriwile"
+        "statusCancelled": "Yi khanseriwile",
+        "removed": "Yi susiwile eka nxaxameleni wo yima"
       },
       "safety": {
         "emergencyNumber": "Emergency nomboro: 112",
@@ -28909,7 +28923,7 @@
             "catClients": "muxavi Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Vona Khalendara",
-            "viewCalendarDesc": "Vona all minkarhi and khalendara",
+            "viewCalendarDesc": "Pfula khalendara. Leswaku i swikhokhelo swihi leswi vonakaka swi ya hi ku vonakala ka khalendara.",
             "createAppointments": "Tumbuluxa minkarhi",
             "createAppointmentsDesc": "Tumbuluxa lexintshwa minkarhi",
             "editAppointments": "Hlela minkarhi",
@@ -28961,8 +28975,8 @@
             "createExplorePosts": "Tumbuluxa Lavisisa Posos",
             "createExplorePostsDesc": "Tumbuluxa and manage mupfuneti Lavisisa posts",
             "permissionCount": "mptumelelo Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Mali ya saloni",
+            "manageFinanceDesc": "Pfula mali, VAT ni nongonoko wa tihakelo. Leswi a swi cinci akhawunti ya bangi.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28976,7 +28990,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Humesa swi tlheriso",
-            "issueRefundsDesc": "Tlherisela vaxavi (xikhwama, mali kumbe muchini wa khadi)"
+            "issueRefundsDesc": "Tlherisela vaxavi (xikhwama, mali kumbe muchini wa khadi)",
+            "catTill": "Khexe",
+            "catBooks": "Mali",
+            "mixHint": "Pfulela nkwama wihi na wihi. Munhu a nga amukela vaxavi a tlhela a fambisa risiphi kumbe mali.",
+            "calendarScopeHint": "Swikhokhelo swa yena ntsena swi fihla swa van'wana eka khalendara ni eka xikirini xa le kaya.",
+            "financeLockedHint": "Ku cinca swiletelo swi katsa mali ya saloni, hikokwalaho leswi swi tshama swi pfulekile."
           },
           "team/roles": {
             "roles": "Xiyimos",
@@ -29037,12 +29056,15 @@
               "create_explore_posts": "Tumbuluxa Lavisisa Posos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Mali ya saloni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Humesa swi tlheriso"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "mptumelelo Count"
+            "permissionCount": "mptumelelo Count",
+            "catTill": "Khexe",
+            "catBooks": "Mali",
+            "financeLockedHint": "Ku cinca swiletelo swi katsa mali ya saloni, hikokwalaho leswi swi tshama swi pfulekile."
           },
           "team/time-off-types": {
             "timeOffTypes": "nkarhi Off Muxakas",
@@ -34892,7 +34914,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "U teka swikhokhelo",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34900,7 +34922,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "A va nge vonaki leswaku vaxavi va endla swikhokhelo eka inthanete.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34916,7 +34938,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Risiphi ri sungula ehandle ka ku buka ka mani na mani. Pfulela U teka swikhokhelo loko a endla ni vukorhokeri.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34929,7 +34951,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Goza {{current}} ra {{total}}",
+        "jobAccess_stylist": "U sungula hi khalendara ya yena ni mali ya yena. A nga swi koti ku amukela tihakelo kumbe ku pfula mali ya saloni.",
+        "jobAccess_senior": "Kufana na stylist, naswona a nga endla swikhokhelo ni ku amukela tihakelo. U ha vona khalendara ya yena ntsena.",
+        "jobAccess_front_desk": "U vona khalendara hinkwayo naswona a nga endla swikhokhelo ni ku amukela tihakelo. A nga yi voni mali ya saloni. Pfulela U teka swikhokhelo loko a endla ni vukorhokeri.",
+        "jobAccess_manager": "U fambisa saloni: khalendara hinkwayo, ntlawa, swiviko ni miholo. A nga swi koti ku cinca akhawunti ya bangi kumbe swiletelo swa bindzu."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

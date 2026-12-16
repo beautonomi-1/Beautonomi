@@ -46,7 +46,28 @@ type BookingActionInput = {
   qr_code_verified?: boolean | null;
   arrival_otp_pending?: boolean | null;
   qr_arrival_pending?: boolean | null;
+  display_time_zone?: string | null;
 };
+
+function calendarDay(instant: Date, timeZone?: string | null): string {
+  const tz = timeZone?.trim();
+  if (tz) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(instant);
+    } catch {
+      // Invalid zone falls through to the device calendar.
+    }
+  }
+  const y = instant.getFullYear();
+  const m = String(instant.getMonth() + 1).padStart(2, "0");
+  const d = String(instant.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
@@ -82,12 +103,11 @@ function actionForTarget(target: string, recovery = false): ProviderBookingActio
   return { id: "confirm", label: STATUS_LABELS[target] || target, dbTarget: target };
 }
 
-function isToday(value: string | null | undefined): boolean {
+function isToday(value: string | null | undefined, timeZone?: string | null): boolean {
   if (!value) return false;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return false;
-  const now = new Date();
-  return date.toDateString() === now.toDateString();
+  return calendarDay(date, timeZone) === calendarDay(new Date(), timeZone);
 }
 
 export function buildProviderBookingActionModel(booking: BookingActionInput): ProviderBookingActionModel {
@@ -145,7 +165,7 @@ export function buildProviderBookingActionModel(booking: BookingActionInput): Pr
         return actions.find((action) => action.id === "start_service") ?? null;
       }
       if (stageNorm === "" || stageNorm === "confirmed") {
-        if (isToday(booking.scheduled_at)) {
+        if (isToday(booking.scheduled_at, booking.display_time_zone)) {
           return actions.find((action) => action.id === "start_journey") ?? null;
         }
         return actions.find((action) => action.id === "confirm") ?? null;

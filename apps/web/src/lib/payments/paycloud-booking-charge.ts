@@ -8,11 +8,13 @@ export function computePaycloudBookingChargeAmount(params: {
   unpaidAdditionalCharges?: number;
   /** Wallet and gift already reserved but not yet included in totalPaid. */
   pendingWalletGiftAmount?: number;
+  currency?: string | null;
 }): { chargeAmount: number; depositAmount: number | null; fullOutstanding: number } {
-  const fullOutstanding = Math.max(0, Number(params.outstanding) || 0);
+  const currency = params.currency ?? undefined;
+  const fullOutstanding = roundCurrency(Math.max(0, Number(params.outstanding) || 0), currency);
   const totalPaid = Math.max(0, Number(params.totalPaid) || 0);
   const pendingWalletGift = Math.max(0, Number(params.pendingWalletGiftAmount) || 0);
-  const depositCovered = addMoney(totalPaid, pendingWalletGift);
+  const depositCovered = addMoney(totalPaid, pendingWalletGift, currency);
   const configuredDeposit = Math.max(0, Number(params.depositAmount) || 0);
   const unpaidAdditional = Math.max(0, Number(params.unpaidAdditionalCharges) || 0);
 
@@ -21,12 +23,12 @@ export function computePaycloudBookingChargeAmount(params: {
     configuredDeposit > 0 &&
     depositCovered + 0.01 < configuredDeposit &&
     unpaidAdditional <= 0.01
-      ? Math.min(subtractMoney(configuredDeposit, depositCovered), fullOutstanding)
+      ? Math.min(subtractMoney(configuredDeposit, depositCovered, currency), fullOutstanding)
       : null;
 
   const depositAmount =
     depositStillDue != null && depositStillDue > 0.01
-      ? roundCurrency(depositStillDue)
+      ? roundCurrency(depositStillDue, currency)
       : null;
 
   const chargeAmount =

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { successResponse, errorResponse, handleApiError, getProviderIdForUser } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { isGiftCardsEnabledForTenant } from "@/lib/subscriptions/entitlements";
 import { createClient } from "@supabase/supabase-js";
 import { getTenantRegionConfig } from "@/lib/regions/config";
@@ -21,7 +22,7 @@ import { checkGiftCardValidateRateLimit } from "@/lib/rate-limit/gift-card-valid
 export async function GET(request: NextRequest) {
   try {
     // Check permission to view sales (needed to validate gift cards for sales)
-    const permissionCheck = await requirePermission('view_sales', request);
+    const permissionCheck = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

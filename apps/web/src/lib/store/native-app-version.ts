@@ -12,11 +12,11 @@ const VERSION_PATTERN = /(?:APP_MARKETING_VERSION|version)\s*[:=]\s*["']([^"']+)
 /** Resolve apps/{customer,provider} whether cwd is apps/web or the monorepo root. */
 function nativeAppsRoot(): string {
   const candidates = [
-    join(process.cwd(), ".."),
-    join(process.cwd(), "apps"),
+    join(/* turbopackIgnore: true */ process.cwd(), ".."),
+    join(/* turbopackIgnore: true */ process.cwd(), "apps"),
   ];
   for (const root of candidates) {
-    if (existsSync(join(root, "customer", "app.config.js"))) {
+    if (existsSync(join(/* turbopackIgnore: true */ root, "customer", "app.config.js"))) {
       return root;
     }
   }
@@ -24,7 +24,7 @@ function nativeAppsRoot(): string {
 }
 
 function readVersionFromAppConfig(app: NativeAppKey): string | null {
-  const configPath = join(nativeAppsRoot(), app, "app.config.js");
+  const configPath = join(/* turbopackIgnore: true */ nativeAppsRoot(), app, "app.config.js");
   if (!existsSync(configPath)) return null;
   const content = readFileSync(configPath, "utf8");
   const match = content.match(VERSION_PATTERN);

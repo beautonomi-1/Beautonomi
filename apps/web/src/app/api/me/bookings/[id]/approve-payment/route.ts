@@ -1,4 +1,5 @@
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   requireRoleInApi,
   handleApiError,
@@ -57,7 +58,7 @@ export async function POST(
     }
 
     // Update additional charge row
-    const { data: chargeRow, error: chargeError } = await (supabase
+    const { data: chargeRow, error: chargeError } = await (getSupabaseAdmin()
       .from("additional_charges") as any)
       .update({
         status: approved ? "approved" : "rejected",
@@ -84,7 +85,6 @@ export async function POST(
 
       const providerId = (bookingRow as any)?.provider_id;
       if (providerId) {
-        const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
         const { data: providerRow } = await getSupabaseAdmin()
           .from("providers")
           .select("user_id")

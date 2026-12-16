@@ -1,8 +1,13 @@
+import { messageFromSupabasePasswordError } from "@/lib/auth/supabase-password-errors";
+
 export function friendlyAuthErrorMessage(
   raw: string,
   channel: "phone" | "email",
   t: (key: string, params?: Record<string, string | number>) => string,
 ): string {
+  const weakMapped = messageFromSupabasePasswordError(raw, t);
+  if (weakMapped !== raw) return weakMapped;
+
   const lower = raw.toLowerCase();
   if (
     lower.includes("for security purposes") ||

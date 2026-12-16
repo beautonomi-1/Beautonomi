@@ -13,6 +13,7 @@ import { bookingLineShares, averageOfLedgerNets } from "@/lib/reports/staff-ledg
 import { RECOGNIZED_REVENUE_TYPES } from "@/lib/reports/provider-revenue-semantics";
 import { getProviderReportContext, reportDateRangeFromParams, reportDateKey } from "@/lib/reports/provider-report-utils";
 import { emptyRecordedTakings, getRecordedTakingsForRange } from "@/lib/reports/recorded-takings";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const maxDuration = 60;
 
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     
     // Filter by location if provided
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
     
     let exactCountQuery = supabaseAdmin
@@ -76,7 +77,7 @@ export async function GET(request: NextRequest) {
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString());
     if (locationId) {
-      exactCountQuery = exactCountQuery.eq("location_id", locationId);
+      exactCountQuery = exactCountQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const netOpts = { timezone: reportContext.timezone };
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", prevToDate.toISOString());
 
     if (locationId) {
-      prevBookingsCountQuery = prevBookingsCountQuery.eq("location_id", locationId);
+      prevBookingsCountQuery = prevBookingsCountQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const [

@@ -36,8 +36,7 @@ export async function notifyWaitlistMatch(
   const slotsText = safeSlots
     .slice(0, 5)
     .map(slot => {
-      const date = new Date(slot.date);
-      return `${format(date, 'MMM d')} at ${formatTime(slot.time)}`;
+      return `${formatSlotDay(slot.date, "MMM d")} at ${formatTime(slot.time)}`;
     })
     .join(', ');
 
@@ -106,8 +105,7 @@ async function sendWaitlistEmailNotification(
   const slotsList = availableSlots
     .slice(0, 10)
     .map(slot => {
-      const date = new Date(slot.date);
-      return `  • ${format(date, 'EEEE, MMMM d, yyyy')} at ${formatTime(slot.time)}`;
+      return `  • ${formatSlotDay(slot.date, "EEEE, MMMM d, yyyy")} at ${formatTime(slot.time)}`;
     })
     .join('\n');
 
@@ -251,6 +249,16 @@ async function sendWaitlistSMSNotification(
 /**
  * Format time from HH:MM to readable format
  */
+function formatSlotDay(date: string, pattern: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const [year, month, day] = date.split("-").map((part) => parseInt(part, 10));
+    return format(new Date(year, month - 1, day), pattern);
+  }
+  const parsed = new Date(date);
+  if (!Number.isFinite(parsed.getTime())) return date;
+  return format(parsed, pattern);
+}
+
 function formatTime(time: string): string {
   const [hours, minutes] = time.split(':').map(Number);
   const period = hours >= 12 ? 'PM' : 'AM';

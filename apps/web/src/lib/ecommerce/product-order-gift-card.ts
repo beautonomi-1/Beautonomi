@@ -13,12 +13,14 @@ export function plannedProductOrderGiftAmount(input: {
   requested: number | null;
   orderTotal: number;
   cardBalance: number;
+  currency?: string | null;
 }): number {
-  const total = Math.max(0, Number(input.orderTotal) || 0);
+  const currency = input.currency ?? undefined;
+  const total = roundCurrency(Math.max(0, Number(input.orderTotal) || 0), currency);
   const requested =
-    input.requested == null ? total : Math.max(0, Number(input.requested) || 0);
-  const balance = Math.max(0, Number(input.cardBalance) || 0);
-  return roundCurrency(Math.min(requested, total, balance));
+    input.requested == null ? total : roundCurrency(Math.max(0, Number(input.requested) || 0), currency);
+  const balance = roundCurrency(Math.max(0, Number(input.cardBalance) || 0), currency);
+  return roundCurrency(Math.min(requested, total, balance), currency);
 }
 
 export type ReserveProductOrderGiftCardResult =
@@ -30,7 +32,7 @@ export async function reserveProductOrderGiftCard(
   params: { code: string; amount: number; productOrderId: string; currency: string },
 ): Promise<ReserveProductOrderGiftCardResult> {
   const code = params.code.trim().toUpperCase();
-  const amount = roundCurrency(Number(params.amount));
+  const amount = roundCurrency(Number(params.amount), params.currency);
   if (!code) return { ok: false, message: "Gift card code is required" };
   if (!(amount > 0)) return { ok: false, message: "Gift card amount must be greater than zero" };
 

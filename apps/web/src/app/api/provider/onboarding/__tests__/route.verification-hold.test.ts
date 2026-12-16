@@ -6,6 +6,24 @@ const mockGetSupabaseServer = vi.fn();
 const mockResolveTenantIdWithZaFallback = vi.fn();
 const mockFetchScopedSingle = vi.fn();
 const mockCreateClient = vi.fn();
+
+function withProviderSettingsTable(client: { from?: (table: string) => unknown } | null | undefined) {
+  if (!client || typeof client.from !== "function") return client;
+  const marked = client as { from: (table: string) => unknown; __settingsPatched?: boolean };
+  if (marked.__settingsPatched) return client;
+  const originalFrom = marked.from.bind(marked);
+  marked.from = (table: string) => {
+    if (table === "provider_settings") {
+      return {
+        upsert: vi.fn(async () => ({ data: null, error: null })),
+        insert: vi.fn(async () => ({ data: null, error: null })),
+      };
+    }
+    return originalFrom(table);
+  };
+  marked.__settingsPatched = true;
+  return client;
+}
 const mockMarkLifecycle = vi.fn();
 const mockResolveVerificationPolicy = vi.fn();
 const mockIsProviderVerificationApproved = vi.fn();
@@ -36,7 +54,7 @@ vi.mock("@/lib/mapbox/geocodeProviderLocation", () => ({
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: (...args: unknown[]) => mockCreateClient(...args),
+  createClient: (...args: unknown[]) => withProviderSettingsTable(mockCreateClient(...args)),
 }));
 
 vi.mock("@/lib/auth/effective-provider-role", () => ({

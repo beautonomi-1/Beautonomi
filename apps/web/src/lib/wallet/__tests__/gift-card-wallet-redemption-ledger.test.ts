@@ -107,6 +107,8 @@ describe("gift card wallet redemption ledger", () => {
       "wallet_topup",
     ]);
     expect(db.inserts.finance_transactions[0].net).toBe(-150);
+    expect(db.inserts.finance_transactions[0].currency).toBe("ZAR");
+    expect(db.inserts.finance_transactions[1].currency).toBe("ZAR");
     expect(db.inserts.finance_transactions[1].net).toBe(150);
     expect(db.inserts.finance_transactions[0].description).toBe("Gift card GIFT1 redeemed to wallet");
   });

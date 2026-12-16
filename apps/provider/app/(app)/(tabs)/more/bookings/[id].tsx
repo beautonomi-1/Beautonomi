@@ -20,7 +20,8 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import * as Location from "expo-location";
 import { useApi, useApiMutation, useApiPost } from "@/hooks/useApi";
 import { invalidateApiCacheForPath } from "@/lib/api-response-cache";
@@ -149,17 +150,23 @@ import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { getTenantLocaleTag } from "@/lib/locale";
 
-function extractIsoDatePart(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const [datePart] = value.split("T");
-  if (!datePart || !/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
-  return datePart;
-}
-
-function extractIsoTimePart(value: unknown): string {
-  if (typeof value !== "string" || value.length < 16) return "";
-  const timePart = value.slice(11, 16);
-  return /^\d{2}:\d{2}$/.test(timePart) ? timePart : "";
+/** Salon wall clock for a saved instant. Noon keeps that calendar day on the phone. */
+function rescheduleSeed(
+  value: string,
+  timeZone: string | null | undefined,
+): { date: Date; time: string } | null {
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  const zone = timeZone?.trim() || DEFAULT_TZ;
+  try {
+    const date = formatInTimeZone(parsed, zone, "yyyy-MM-dd");
+    const time = formatInTimeZone(parsed, zone, "HH:mm");
+    return { date: new Date(`${date}T12:00:00`), time };
+  } catch {
+    const date = formatInTimeZone(parsed, DEFAULT_TZ, "yyyy-MM-dd");
+    const time = formatInTimeZone(parsed, DEFAULT_TZ, "HH:mm");
+    return { date: new Date(`${date}T12:00:00`), time };
+  }
 }
 
 const DEFAULT_TZ = "Africa/Johannesburg";
@@ -800,7 +807,7 @@ export default function BookingDetailScreen() {
   const { execute: patchMutation, loading: patchLoading } = useApiMutation<{ booking?: BookingDetail }>("patch");
   const [resourceAssignLoading, setResourceAssignLoading] = useState(false);
   const [selectedResourceId, setSelectedResourceId] = useState<string>("");
-  const [availableResources, setAvailableResources] = useState<{ id: string; name: string; resource_group_name?: string | null }[]>([]);
+  const [availableResources, setAvailableResources] = useState<{ id: string; name: string; resource_group_name?: string | null; resource_type?: string | null }[]>([]);
   const [showResourcePicker, setShowResourcePicker] = useState(false);
   const [collectingProductOrderId, setCollectingProductOrderId] = useState<string | null>(null);
   const [preparingFulfillment, setPreparingFulfillment] = useState(false);
@@ -1116,6 +1123,16 @@ export default function BookingDetailScreen() {
       location_id: locId || undefined,
       mode: isHome ? "mobile" : "salon",
       travel_buffer: isHome ? rescheduleTravelBufferMinutes : 0,
+      ...(isHome && data?.address?.latitude != null && data.address.longitude != null
+        ? {
+            latitude: data.address.latitude,
+            longitude: data.address.longitude,
+            address_line1: data.address.line1 ?? undefined,
+            city: data.address.city ?? undefined,
+            country: data.address.country ?? undefined,
+            postal_code: data.address.postal_code ?? undefined,
+          }
+        : {}),
       exclude_booking_id: bookingIdStr,
     };
   }, [showReschedule, rescheduleDateStr, bookingIdStr, durationMinutes, data, rescheduleTravelBufferMinutes]);
@@ -1262,7 +1279,7 @@ export default function BookingDetailScreen() {
     const list = (res as any)?.data ?? [];
     setAvailableResources(
       Array.isArray(list)
-        ? list.map((r: any) => ({ id: r.id, name: r.name, resource_group_name: r.group_name ?? null }))
+        ? list.map((r: any) => ({ id: r.id, name: r.name, resource_group_name: r.group_name ?? null, resource_type: r.resource_type ?? "room" }))
         : [],
     );
   }, []);
@@ -1599,11 +1616,14 @@ export default function BookingDetailScreen() {
   useEffect(() => {
     if (data?.scheduled_at && showReschedule) {
       try {
-        const datePart = extractIsoDatePart(data.scheduled_at);
-        if (datePart) {
-          setRescheduleDate(parseISO(datePart));
+        const seed = rescheduleSeed(
+          data.scheduled_at,
+          data.display_time_zone ?? providerTimezone,
+        );
+        if (seed) {
+          setRescheduleDate(seed.date);
+          setRescheduleTime(seed.time);
         }
-        setRescheduleTime(extractIsoTimePart(data.scheduled_at));
       } catch {
         // keep current
       }
@@ -1663,9 +1683,14 @@ export default function BookingDetailScreen() {
         return;
       }
       if (data.scheduled_at) {
-        const datePart = extractIsoDatePart(data.scheduled_at);
-        if (datePart) setRescheduleDate(parseISO(datePart));
-        setRescheduleTime(extractIsoTimePart(data.scheduled_at));
+        const seed = rescheduleSeed(
+          data.scheduled_at,
+          data.display_time_zone ?? providerTimezone,
+        );
+        if (seed) {
+          setRescheduleDate(seed.date);
+          setRescheduleTime(seed.time);
+        }
       }
       setShowReschedule(true);
       return;
@@ -2877,6 +2902,14 @@ export default function BookingDetailScreen() {
         "travel_buffer",
         rescheduleIsHome ? String(rescheduleTravelBufferMinutes) : "0",
       );
+      if (rescheduleIsHome && b.address?.latitude != null && b.address.longitude != null) {
+        checkParams.set("latitude", String(b.address.latitude));
+        checkParams.set("longitude", String(b.address.longitude));
+        if (b.address.line1) checkParams.set("address_line1", b.address.line1);
+        if (b.address.city) checkParams.set("city", b.address.city);
+        if (b.address.country) checkParams.set("country", b.address.country);
+        if (b.address.postal_code) checkParams.set("postal_code", b.address.postal_code);
+      }
       const checkRes = await api.get<{ available?: boolean; conflicts?: string[] }>(
         `/api/provider/bookings/check-availability?${checkParams}`
       );
@@ -3638,11 +3671,11 @@ export default function BookingDetailScreen() {
   const openRescheduleEditor = () => {
     if (!b.scheduled_at) return;
     try {
-      const datePart = extractIsoDatePart(b.scheduled_at);
-      if (datePart) {
-        setRescheduleDate(parseISO(datePart));
+      const seed = rescheduleSeed(b.scheduled_at, b.display_time_zone ?? providerTimezone);
+      if (seed) {
+        setRescheduleDate(seed.date);
+        setRescheduleTime(seed.time);
       }
-      setRescheduleTime(extractIsoTimePart(b.scheduled_at));
     } catch {
       setRescheduleDate(new Date());
       setRescheduleTime("");
@@ -5665,7 +5698,12 @@ export default function BookingDetailScreen() {
         {(bookingResources.length > 0 || canEditAppointments) && (
           <View style={twStyle("mb-3")}>
             <View style={twStyle("flex-row items-center justify-between mb-2")}>
-              <Text style={twStyle("text-sm font-medium text-gray-700")}>{bk("resources")}</Text>
+              <View>
+                <Text style={twStyle("text-sm font-medium text-gray-700")}>{bk("resources")}</Text>
+                {isAtHome ? (
+                  <Text style={twStyle("text-xs text-gray-500 mt-1")}>{bk("resourcesHintAtHome")}</Text>
+                ) : null}
+              </View>
               {!bookingResourcesLocked && canEditAppointments && (
                 <TouchableOpacity
                   onPress={() => {
@@ -5834,6 +5872,7 @@ export default function BookingDetailScreen() {
           tip_amount: b.tip_amount,
           service_fee_amount: b.service_fee_amount,
           location_id: b.location_id,
+          location_type: b.location_type,
           version: b.version,
           services: b.services,
           products: b.products?.map((p) => ({

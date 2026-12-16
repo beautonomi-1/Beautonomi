@@ -9,6 +9,7 @@ import { formatInTz } from "@/lib/dates/provider-tz";
 import { MAX_BOOKINGS_FOR_REPORT, MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
 import { CLIENT_METRICS_BASIS_NOTE } from "@/lib/reports/client-ledger-metrics";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 type ClientSummary = {
   id: string;
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
       .order("scheduled_at", { ascending: true });
 
     if (locationId) {
-      allBookingsQuery = allBookingsQuery.eq("location_id", locationId);
+      allBookingsQuery = allBookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: allBookings, error: allBookingsError } = await allBookingsQuery.limit(MAX_BOOKINGS_FOR_REPORT);

@@ -103,6 +103,30 @@ export function AppointmentEditSheet({
   const [addonsByServiceId, setAddonsByServiceId] = useState<
     Record<string, Array<{ id: string; name: string; price: number; duration_minutes: number }>>
   >({});
+  const houseCallEdit = selectedAppointment?.location_type === "at_home";
+  const [houseCallStaff, setHouseCallStaff] = useState<TeamMember[] | null>(null);
+
+  useEffect(() => {
+    if (!open || !houseCallEdit) {
+      setHouseCallStaff(null);
+      return;
+    }
+    let cancelled = false;
+    void providerApi
+      .listTeamMembers()
+      .then((members) => {
+        if (!cancelled) setHouseCallStaff(members);
+      })
+      .catch(() => {
+        if (!cancelled) setHouseCallStaff(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, houseCallEdit, selectedAppointment?.id]);
+
+  const staffOptions =
+    houseCallEdit && houseCallStaff && houseCallStaff.length > 0 ? houseCallStaff : teamMembers;
 
   useEffect(() => {
     setCatalogServices(
@@ -456,7 +480,7 @@ export function AppointmentEditSheet({
                   ))}
                 </SelectContent>
               </Select>
-              {teamMembers.length > 0 ? (
+              {staffOptions.length > 0 ? (
                 <div className="mt-2">
                   <label className="text-xs font-medium text-gray-600 mb-1.5 block">{t("web.provider.appointmentEditSheet.staff")}</label>
                   <Select
@@ -467,7 +491,7 @@ export function AppointmentEditSheet({
                       <SelectValue placeholder={t("web.provider.appointmentEditSheet.assignStaff")} />
                     </SelectTrigger>
                     <SelectContent>
-                      {teamMembers.map((member) => (
+                      {staffOptions.map((member) => (
                         <SelectItem key={member.id} value={member.id}>
                           {member.name}
                         </SelectItem>

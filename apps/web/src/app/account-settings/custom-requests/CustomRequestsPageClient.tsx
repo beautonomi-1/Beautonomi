@@ -515,7 +515,7 @@ export default function CustomRequestsPageClient({
         preferred_start_at: formData.preferred_start_at || null,
         service_category_id: formData.service_category_id || null,
         staff_id: formData.staff_id || null,
-        location_id: formData.location_id || null,
+        location_id: formData.location_type === "at_home" ? null : formData.location_id || null,
       };
 
       await fetcher.post("/api/provider/custom-offers/create", payload);
@@ -591,6 +591,7 @@ export default function CustomRequestsPageClient({
       const expirationDate = new Date();
       expirationDate.setDate(expirationDate.getDate() + parseInt(offerFormData.expiration_days));
 
+      const selectedReq = items.find((r) => r.id === selectedRequestId);
       const payload: Record<string, unknown> = {
         price: parseFloat(offerFormData.price),
         currency: offerFormData.currency,
@@ -598,10 +599,9 @@ export default function CustomRequestsPageClient({
         expiration_at: expirationDate.toISOString(),
         notes: offerFormData.notes || null,
         staff_id: offerFormData.staff_id || null,
-        location_id: offerFormData.location_id || null,
+        location_id: selectedReq?.location_type === "at_home" ? null : offerFormData.location_id || null,
         scheduled_at: offerFormData.scheduled_at ? new Date(offerFormData.scheduled_at).toISOString() : null,
       };
-      const selectedReq = items.find((r) => r.id === selectedRequestId);
       if (selectedReq?.location_type === "at_home" && offerFormData.travel_fee.trim() !== "") {
         const fee = parseFloat(offerFormData.travel_fee);
         if (!Number.isNaN(fee) && fee >= 0) payload.travel_fee = fee;
@@ -802,10 +802,10 @@ export default function CustomRequestsPageClient({
                               <div className="text-sm text-gray-500 mt-0.5">
                                 {t("web.accountSettings.customRequests.expires", { date: new Date(o.expiration_at).toLocaleDateString() })}
                               </div>
-                              {(o.location?.name || o.staff?.name) && (
+                              {((r.location_type !== "at_home" && o.location?.name) || o.staff?.name) && (
                                 <div className="text-xs text-gray-500 mt-1">
-                                  {o.location?.name && <span>{t("web.accountSettings.customRequests.venueName", { name: o.location.name })}</span>}
-                                  {o.location?.name && o.staff?.name && " · "}
+                                  {r.location_type !== "at_home" && o.location?.name && <span>{t("web.accountSettings.customRequests.venueName", { name: o.location.name })}</span>}
+                                  {r.location_type !== "at_home" && o.location?.name && o.staff?.name && " · "}
                                   {o.staff?.name && <span>{t("web.accountSettings.customRequests.staffName", { name: o.staff.name })}</span>}
                                 </div>
                               )}
@@ -1142,7 +1142,8 @@ export default function CustomRequestsPageClient({
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 mt-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className={`grid gap-4 ${items.find((row) => row.id === selectedRequestId)?.location_type === "at_home" ? "grid-cols-1" : "grid-cols-2"}`}>
+                {items.find((row) => row.id === selectedRequestId)?.location_type === "at_home" ? null : (
                 <div>
                   <Label htmlFor="offer_venue">{t("web.accountSettings.customRequests.venueForSalon")}</Label>
                   <Select
@@ -1160,6 +1161,7 @@ export default function CustomRequestsPageClient({
                     </SelectContent>
                   </Select>
                 </div>
+                )}
                 <div>
                   <Label htmlFor="offer_staff">{t("web.accountSettings.customRequests.assignedStaff")}</Label>
                   <Select
@@ -1540,7 +1542,9 @@ export default function CustomRequestsPageClient({
                   <div>
                     <div className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-1">{t("web.accountSettings.customRequests.location")}</div>
                     <div className="text-sm text-gray-800 capitalize">
-                      {d.location?.name || (req.location_type === "at_home" ? t("web.accountSettings.customRequests.atYourHome") : req.location_type === "at_salon" ? t("web.accountSettings.customRequests.atTheSalon") : req.location_type || "–")}
+                      {req.location_type === "at_home"
+                        ? t("web.accountSettings.customRequests.atYourHome")
+                        : d.location?.name || (req.location_type === "at_salon" ? t("web.accountSettings.customRequests.atTheSalon") : req.location_type || "–")}
                     </div>
                     {req.location_type === "at_home" && req.address_line1 && (
                       <div className="text-xs text-gray-500 mt-0.5">

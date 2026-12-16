@@ -106,6 +106,18 @@ function makeBillingHistoryAdminClient(rows: unknown[] = BANTU_BILLING_TXNS) {
         return actChain;
       }
       if (table === "finance_transactions") return chain;
+      if (table === "tenants") {
+        const t: Record<string, unknown> = {};
+        t.select = vi.fn(() => t);
+        t.eq = vi.fn(() => t);
+        t.maybeSingle = vi.fn(() =>
+          Promise.resolve({
+            data: { default_timezone: "Africa/Johannesburg", default_currency: "ZAR" },
+            error: null,
+          }),
+        );
+        return t;
+      }
       throw new Error(`Unexpected admin table ${table}`);
     }),
   };

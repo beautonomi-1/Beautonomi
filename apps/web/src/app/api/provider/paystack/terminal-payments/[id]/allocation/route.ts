@@ -502,7 +502,6 @@ export async function POST(
         invoiceId: entityId,
         amount: requestedAmount,
         paymentReference: payment.paystack_reference,
-        paymentDate: now.slice(0, 10),
         createdBy: user.id,
         metadata: { source: "paystack_terminal_allocation" },
       });

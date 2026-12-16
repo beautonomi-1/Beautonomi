@@ -95,6 +95,24 @@ describe("decideCompletionBlockers (group)", () => {
     expect(r.blockers[0]).toMatchObject({ code: "TERMINAL_IN_FLIGHT", amount: 50 });
   });
 
+  it("treats a fraction of a zero-decimal unit as nothing owed", () => {
+    const r = decideCompletionBlockers({
+      children: [{ ...paidChild("a", 0.4), payment_status: "pending", total_paid: 0, currency: "XOF" }],
+      openTerminalCount: 0,
+    });
+    expect(r.allowed).toBe(true);
+    expect(r.balanceDue).toBe(0);
+  });
+
+  it("keeps a whole zero-decimal balance that is still owed", () => {
+    const r = decideCompletionBlockers({
+      children: [{ ...paidChild("a", 150.4), payment_status: "pending", total_paid: 0, currency: "XOF" }],
+      openTerminalCount: 0,
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.balanceDue).toBe(150);
+  });
+
   it("counts unpaid additional charges and pending wallet/gift rows", () => {
     const child = {
       ...paidChild("a"),

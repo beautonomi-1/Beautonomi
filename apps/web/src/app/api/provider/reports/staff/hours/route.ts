@@ -14,6 +14,7 @@ import {
   computeStaffScheduledHoursReport,
   type StaffHoursBooking,
 } from "@/lib/reports/staff-scheduled-hours";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -95,7 +96,7 @@ export async function GET(request: NextRequest) {
           .order("scheduled_at", { ascending: true });
 
         if (locationId) {
-          bookingsQuery = bookingsQuery.eq("location_id", locationId);
+          bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
         }
 
         const { data, error } = await bookingsQuery.range(from, to);

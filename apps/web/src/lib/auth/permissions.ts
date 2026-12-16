@@ -260,21 +260,21 @@ const LEGACY_PERMISSION_ALIASES: Record<keyof StaffPermissions, string[]> = {
   delete_appointments: [],
   view_sales: ["process_sales", "view_finances"],
   create_sales: ["process_sales"],
-  process_payments: ["process_sales", "view_finances"],
+  process_payments: ["process_sales", "view_finances", "manage_payments"],
   issue_refunds: [],
   view_reports: ["view_finances"],
   manage_finance: ["view_finances", "edit_settings"],
   manage_marketing: [],
-  view_services: [],
-  edit_services: [],
+  view_services: ["manage_services"],
+  edit_services: ["manage_services"],
   view_products: ["manage_products"],
   edit_products: ["manage_products"],
   view_team: ["manage_staff"],
   manage_team: ["manage_staff"],
-  view_settings: [],
-  edit_settings: [],
-  view_clients: [],
-  edit_clients: [],
+  view_settings: ["manage_settings"],
+  edit_settings: ["manage_settings"],
+  view_clients: ["manage_clients"],
+  edit_clients: ["manage_clients"],
   view_reviews: [],
   edit_reviews: [],
   view_messages: [],
@@ -360,7 +360,11 @@ export async function isProviderOwner(
   return !!provider;
 }
 
-/** Owner (linked provider account) or staff row with role manager. */
+/**
+ * Owner, titled manager, or anyone whose permission mix includes running the
+ * team or the books. A stylist who also covers the floor stays role "employee"
+ * and still needs this when those duties were granted.
+ */
 export async function isProviderOwnerOrManager(
   userId: string,
   request?: PermissionRequestContext,
@@ -376,7 +380,9 @@ export async function isProviderOwnerOrManager(
     .maybeSingle();
   if (!staff) return false;
   if (staff.is_admin) return true;
-  return String(staff.role ?? "").toLowerCase() === "manager";
+  if (String(staff.role ?? "").toLowerCase() === "manager") return true;
+  const permissions = await getStaffPermissions(userId, undefined, request);
+  return permissions.manage_team === true || permissions.manage_finance === true;
 }
 
 /**

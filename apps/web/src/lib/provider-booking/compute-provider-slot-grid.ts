@@ -35,6 +35,8 @@ export type ProviderBookingSlotGridArgs = {
   maxAdvanceDays: number;
   /** Offering UUIDs for required-resource marking (same as available-slots) */
   resourceOfferingIds: string[];
+  /** Seats each room must hold. Absent means one seat, which is a single client. */
+  resourceSeatCounts?: Record<string, number>;
 };
 
 export type ProviderBookingSlotGridResult = {
@@ -115,6 +117,7 @@ export async function computeProviderBookingSlotGrid(
     minNoticeMinutes,
     maxAdvanceDays,
     resourceOfferingIds,
+    resourceSeatCounts,
   } = args;
 
   const effectiveMinNotice =
@@ -162,6 +165,7 @@ export async function computeProviderBookingSlotGrid(
   }
 
   const travelBufferMinutes = resolveTravelBufferMinutes(mode, travelBufferRaw);
+  const visitLocationId = mode === "mobile" ? null : locationId;
 
   const rawStaff = staffIdsParam ? staffIdsParam.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const uniqueStaffIds = [...new Set(rawStaff)].filter((id) => isUuidString(id));
@@ -174,7 +178,7 @@ export async function computeProviderBookingSlotGrid(
     const ids = await listActiveServiceProviderStaffIdsForLocation(
       supabase,
       providerId,
-      locationId,
+      visitLocationId,
     );
     activeStaffRows = ids.map((id) => ({ id }));
   }
@@ -193,7 +197,8 @@ export async function computeProviderBookingSlotGrid(
           date: dateStr,
           totalBlockedMinutes,
           travelBufferMinutes,
-          locationId,
+          locationId: visitLocationId,
+          atHome: mode === "mobile",
           staffIdParam: staffId,
           activeStaffRows: [],
           excludeHoldId,
@@ -213,7 +218,8 @@ export async function computeProviderBookingSlotGrid(
       date: dateStr,
       totalBlockedMinutes,
       travelBufferMinutes,
-      locationId,
+      locationId: visitLocationId,
+      atHome: mode === "mobile",
       staffIdParam: uniqueStaffIds[0],
       activeStaffRows: [],
       excludeHoldId,
@@ -228,7 +234,8 @@ export async function computeProviderBookingSlotGrid(
       date: dateStr,
       totalBlockedMinutes,
       travelBufferMinutes,
-      locationId,
+      locationId: visitLocationId,
+      atHome: mode === "mobile",
       staffIdParam: "any",
       activeStaffRows,
       excludeHoldId,
@@ -255,10 +262,13 @@ export async function computeProviderBookingSlotGrid(
       .in("id", resourceCheckOfferingIds);
     const validOfferingIds = (ownedOfferings || []).map((o: { id: string }) => o.id);
     if (validOfferingIds.length > 0) {
-      const { getActiveOfferingResourceLinks, resolveBookingResourceIds, checkResourceAvailability } =
+      const { getActiveOfferingResourceLinks, resolveBookingResourceIds, checkResourceAvailability, linksForVisitMode } =
         await import("@/lib/resources/assignment");
       const resourceIds = resolveBookingResourceIds(
-        await getActiveOfferingResourceLinks(supabase, validOfferingIds),
+        linksForVisitMode(
+          await getActiveOfferingResourceLinks(supabase, validOfferingIds),
+          mode,
+        ),
       );
       if (resourceIds.length > 0) {
         const resourceReasonByTime = new Map<string, string>();
@@ -273,6 +283,7 @@ export async function computeProviderBookingSlotGrid(
               endAt,
               excludeBookingId,
               excludeGroupBookingId,
+              resourceSeatCounts,
             );
             return { slot, check };
           }),
@@ -371,6 +382,7 @@ export type EvaluateProviderSlotAgainstGridInput = {
   minNoticeMinutes: number;
   maxAdvanceDays: number;
   resourceOfferingIds: string[];
+  resourceSeatCounts?: Record<string, number>;
 };
 
 /**
@@ -412,6 +424,7 @@ export async function evaluateProviderSlotAgainstGrid(
     minNoticeMinutes: input.minNoticeMinutes,
     maxAdvanceDays: input.maxAdvanceDays,
     resourceOfferingIds: input.resourceOfferingIds,
+    resourceSeatCounts: input.resourceSeatCounts,
   });
 
   const conflicts: string[] = [];

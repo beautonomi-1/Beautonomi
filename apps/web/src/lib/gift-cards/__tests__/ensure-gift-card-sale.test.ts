@@ -111,6 +111,7 @@ describe("ensureGiftCardSaleLedger", () => {
     expect(db.inserts).toHaveLength(1);
     expect(db.inserts[0].transaction_type).toBe("gift_card_sale");
     expect(db.inserts[0].net).toBe(200);
+    expect(db.inserts[0].currency).toBe("ZAR");
     expect(db.inserts[0].metadata).toEqual({ gift_card_order_id: "order-1", quantity: 1 });
   });
 

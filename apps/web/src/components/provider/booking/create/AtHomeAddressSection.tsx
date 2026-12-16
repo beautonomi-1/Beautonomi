@@ -6,7 +6,6 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { Loader2, MapPin, Navigation } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { mapGeocodeFeatureToAddressParts } from "@beautonomi/utils";
 import { fetcher } from "@/lib/http/fetcher";
 import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
@@ -37,9 +36,6 @@ interface AtHomeAddressSectionProps {
 }
 
 export function effectiveAtHomeTravelFee(value: AtHomeAddressValue): number {
-  if (value.useTravelOverride && value.travelFeeOverride != null) {
-    return Math.max(0, value.travelFeeOverride);
-  }
   return Math.max(0, value.travelFee);
 }
 
@@ -420,12 +416,11 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
             <span className="text-amber-800">{validationError}</span>
           ) : needsGeocodeHint ? (
             <span className="text-blue-700">{t("web.provider.atHomeAddress.chooseSuggestionOrPin")}</span>
-          ) : displayFee > 0 ? (
+          ) : hasValidCoordinates(value) ? (
             <>
               <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
               <span>
                 {t("web.provider.atHomeAddress.travelFee", { amount: formatMoney(displayFee) })}
-                {value.useTravelOverride ? t("web.provider.atHomeAddress.overrideSuffix") : null}
               </span>
             </>
           ) : (
@@ -450,37 +445,6 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
           </p>
         ) : null}
       </div>
-
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-gray-900">{t("web.provider.atHomeAddress.overrideTitle")}</p>
-          <p className="text-xs text-gray-500">{t("web.provider.atHomeAddress.overrideHint")}</p>
-        </div>
-        <Switch
-          checked={value.useTravelOverride}
-          onCheckedChange={(checked) =>
-            patch({
-              useTravelOverride: checked,
-              travelFeeOverride: checked ? value.travelFeeOverride ?? value.travelFee : null,
-            })
-          }
-        />
-      </div>
-      {value.useTravelOverride ? (
-        <Input
-          type="number"
-          min={0}
-          step="0.01"
-          value={value.travelFeeOverride ?? ""}
-          onChange={(e) =>
-            patch({
-              travelFeeOverride: e.target.value ? Math.max(0, Number(e.target.value)) : null,
-            })
-          }
-          placeholder={t("web.provider.atHomeAddress.customFeePlaceholder")}
-          className="rounded-xl min-h-[44px] mt-2"
-        />
-      ) : null}
 
       <LocationMapPickerDialog
         open={mapOpen}

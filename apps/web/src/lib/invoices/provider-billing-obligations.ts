@@ -10,7 +10,8 @@ import {
   isOpenInvoiceStatus,
   isProviderInvoicePayable,
 } from "@/lib/invoices/provider-invoice-status";
-import { todayUtcYmd } from "@/lib/invoices/provider-invoices-query";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { getAvailablePayoutBalance } from "@/lib/provider/available-payout-balance";
 import { addMoney, roundCurrency } from "@beautonomi/utils";
 
@@ -79,8 +80,9 @@ type OrderRow = {
 function resolveSubscriptionDue(
   sub: SubscriptionRow,
   order: OrderRow | null,
+  fallbackCurrency: string,
 ): ProviderBillingObligation | null {
-  const currency = String(sub.plan?.currency ?? order?.currency ?? "ZAR");
+  const currency = String(sub.plan?.currency ?? order?.currency ?? fallbackCurrency);
   const planName = String(sub.plan?.name ?? "Subscription");
   const currentPlanIsFree = sub.plan?.is_free === true;
 
@@ -155,16 +157,11 @@ export async function buildProviderBillingObligations(
   providerId: string,
   options?: { today?: string; includeReceipts?: boolean },
 ): Promise<ProviderBillingObligationsResult> {
-  const today = options?.today ?? todayUtcYmd();
+  const moneyLocale = await resolveProviderMoneyLocale(supabase, providerId);
+  const today = options?.today ?? formatDateYmd(new Date(), resolveTz(moneyLocale.timezone));
   const includeReceipts = options?.includeReceipts !== false;
   const obligations: ProviderBillingObligation[] = [];
-
-  const { data: providerRow } = await supabase
-    .from("providers")
-    .select("currency")
-    .eq("id", providerId)
-    .maybeSingle();
-  const defaultCurrency = String((providerRow as { currency?: string } | null)?.currency ?? "ZAR");
+  const defaultCurrency = moneyLocale.currency;
 
   const { data: subscription } = await supabase
     .from("provider_subscriptions")
@@ -187,6 +184,7 @@ export async function buildProviderBillingObligations(
     const subDue = resolveSubscriptionDue(
       subscription as SubscriptionRow,
       (latestOrder as OrderRow | null) ?? null,
+      defaultCurrency,
     );
     if (subDue) obligations.push(subDue);
   }

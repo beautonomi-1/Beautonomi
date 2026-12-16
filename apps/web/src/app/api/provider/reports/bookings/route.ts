@@ -11,6 +11,7 @@ import {
   CHANNEL_BASIS_NOTE,
   computeBookingChannelBreakdown,
 } from "@/lib/reports/booking-channel-breakdown";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
       .eq("provider_id", providerId)
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString());
-    if (locationId) bookingsQuery = bookingsQuery.eq("location_id", locationId);
+    if (locationId) bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
 
     let exactCountQuery = supabaseAdmin
       .from("bookings")
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest) {
       .eq("provider_id", providerId)
       .gte("scheduled_at", fromDate.toISOString())
       .lte("scheduled_at", toDate.toISOString());
-    if (locationId) exactCountQuery = exactCountQuery.eq("location_id", locationId);
+    if (locationId) exactCountQuery = exactCountQuery.or(dashboardBookingLocationOrFilter(locationId));
 
     const [{ data: bookings, error: bookingsError }, { count: exactBookingCount }] = await Promise.all([
       bookingsQuery.order("scheduled_at", { ascending: false }).limit(MAX_BOOKINGS_FOR_REPORT),

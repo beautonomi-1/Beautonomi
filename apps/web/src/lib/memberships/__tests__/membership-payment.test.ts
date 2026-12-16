@@ -83,6 +83,7 @@ describe("recordMembershipPayment", () => {
     expect(result.alreadyRecorded).toBe(false);
     expect(result.netAmount).toBe(194.5);
     expect(supabase._insertMock).toHaveBeenCalledTimes(1);
+    expect(supabase.financeInserts.every((row) => row.currency === "ZAR")).toBe(true);
     expect(supabase.financeInserts.map((row) => row.transaction_type)).toEqual([
       "membership_sale",
       "membership_provider_earnings",
@@ -147,5 +148,18 @@ describe("recordMembershipPayment", () => {
     });
     expect(result.recorded).toBe(false);
     expect(result.alreadyRecorded).toBe(false);
+  });
+
+  it("rounds a zero-decimal membership charge before it is stored", async () => {
+    const supabase = makeSupabase();
+    const result = await recordMembershipPayment({
+      supabase: supabase as any,
+      ...baseParams,
+      grossAmount: 150.4,
+      feeAmount: 0,
+      currency: "xof",
+    });
+    expect(result.netAmount).toBe(150);
+    expect(supabase.financeInserts.every((row) => row.currency === "XOF")).toBe(true);
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const deliveryQuote = vi.fn();
 const applyPromo = vi.fn();
+const adminCurrency = vi.hoisted(() => ({ value: "ZAR" as string | null }));
 
 vi.mock("@/lib/orders/product-order-delivery-quote", () => ({
   computeProductOrderDeliveryQuote: (...args: unknown[]) => deliveryQuote(...args),
@@ -20,20 +21,29 @@ vi.mock("@/lib/tenant/scoped-overrides", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: () => ({
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({
-            data: {
-              tenant_id: "tenant-1",
-              customer_fee_config_id: null,
-              currency: "ZAR",
-              is_vat_registered: true,
-              tax_rate_percent: 15,
-              tax_inclusive: false,
-              vat_number: "4123456789",
-            },
-          }),
+          maybeSingle: async () => {
+            if (table === "tenants") {
+              return {
+                data: { default_currency: "USD", default_timezone: "America/Los_Angeles" },
+                error: null,
+              };
+            }
+            return {
+              data: {
+                tenant_id: "tenant-1",
+                customer_fee_config_id: null,
+                currency: adminCurrency.value,
+                is_vat_registered: true,
+                tax_rate_percent: 15,
+                tax_inclusive: false,
+                vat_number: "4123456789",
+              },
+              error: null,
+            };
+          },
         }),
       }),
     }),
@@ -95,6 +105,15 @@ describe("computeProductOrderTotals", () => {
   beforeEach(() => {
     deliveryQuote.mockReset();
     applyPromo.mockReset();
+    adminCurrency.value = "ZAR";
+  });
+
+  it("stores the tenant currency when the salon currency is blank", async () => {
+    adminCurrency.value = null;
+    const res = await computeProductOrderTotals(supabaseStub(), baseInput);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.totals.currency).toBe("USD");
   });
 
   it("sums subtotal, tax and online platform fee", async () => {

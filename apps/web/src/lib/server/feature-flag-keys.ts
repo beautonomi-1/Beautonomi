@@ -3,6 +3,8 @@
  * Use these instead of string literals so routes and admin seeds stay aligned.
  */
 export const FEATURE_FLAG_KEYS = {
+  /** Tenant killswitch for staff kiosk time clock (default on in seeds). */
+  STAFF_TIME_TRACKING: "staff_time_tracking",
   PAYMENT_PAYSTACK: "payment_paystack",
   /** Master switch for provider-side Paystack Virtual Terminal collection and management. */
   PAYMENT_PAYSTACK_VIRTUAL_TERMINAL: "payment_paystack_virtual_terminal",

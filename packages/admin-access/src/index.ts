@@ -119,6 +119,7 @@ export const SECTION_LABELS: Record<AdminSection, string> = {
 
 /** Admin roles that can be assigned to sections (excludes superadmin; superadmin always has access). */
 export const ADMIN_ROLES_FOR_SECTIONS: UserRole[] = [
+  "support_agent",
   "admin_support",
   "admin_finance",
   "admin_trust",
@@ -128,6 +129,10 @@ export const ADMIN_ROLES_FOR_SECTIONS: UserRole[] = [
   "admin_integrations",
   "admin_operations",
   "admin_platform_config",
+  "admin_sales",
+  "admin_onboarding",
+  "admin_retention",
+  "admin_grc",
 ];
 
 /** Display labels for admin roles (for UI). */
@@ -163,6 +168,32 @@ export function canAccessSection(
   const roles = sectionRoles ?? ADMIN_SECTION_ROLES;
   const allowed = roles[section];
   return Array.isArray(allowed) && allowed.includes(role);
+}
+
+/**
+ * Portal section gate used by the admin shell.
+ * Security & Compliance stays on the section matrix and also requires the GRC hub
+ * plus grc.overview.view. Other roles see no sections until the matrix has loaded.
+ */
+export function canAccessAdminPortalSection(args: {
+  role: UserRole;
+  section: AdminSection;
+  sectionRoles?: Record<AdminSection, UserRole[]> | StoredSectionRoles | null;
+  /** Non-superadmin, matrix not loaded yet or failed with nothing cached. */
+  withholdUntilMatrix?: boolean;
+  grcHubEnabled?: boolean;
+  canAccessSecurityCompliance?: boolean;
+}): boolean {
+  if (args.withholdUntilMatrix && args.role !== "superadmin") return false;
+  const roles = args.sectionRoles ?? undefined;
+  if (args.section === ADMIN_SECTION_SECURITY_COMPLIANCE) {
+    return (
+      canAccessSection(args.role, args.section, roles) &&
+      args.grcHubEnabled === true &&
+      args.canAccessSecurityCompliance === true
+    );
+  }
+  return canAccessSection(args.role, args.section, roles);
 }
 
 export * from "./grc";

@@ -11,8 +11,12 @@ import {
 } from "@beautonomi/utils";
 import { maskPhoneForDisplay } from "@beautonomi/utils";
 import { formatInTz, addDaysToYmd } from "@/lib/dates/provider-tz";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { computePublicSlugAvailabilitySlots } from "@/lib/availability/public-slug-availability-engine";
-import { checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
+import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { canOverrideDoubleBooking, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
 import { assertPublicSlotBookable } from "@/lib/provider-booking/assert-public-slot-bookable";
 import { holdGridDurationMinutesFromSnapshot } from "@/lib/booking-slot-math/blocked-window-minutes";
 import { getAppBaseUrl } from "@/lib/env/app-url";
@@ -24,6 +28,44 @@ import {
 } from "@/lib/bookings/rebook-offer-permissions";
 
 const REBOOK_HOLD_MS = 24 * 60 * 60 * 1000;
+
+type RebookHouseCallQuote = {
+  travelFee: number;
+  distanceKm: number;
+  bufferMinutes: number | null;
+  travelTimeMinutes: number | null;
+  zoneId: string | null;
+  address: {
+    line1: string | null;
+    city: string | null;
+    state: string | null;
+    country: string | null;
+    postal_code: string | null;
+    latitude: number;
+    longitude: number;
+  };
+};
+
+/** A rebook hold for a house call keeps the server quote. Checkout reads these fields. */
+export function rebookHouseCallHoldFields(
+  quote: RebookHouseCallQuote | null,
+  metadata: Record<string, unknown>,
+): { address_snapshot: RebookHouseCallQuote["address"] | null; metadata: Record<string, unknown> } {
+  if (!quote) return { address_snapshot: null, metadata };
+  return {
+    address_snapshot: quote.address,
+    metadata: {
+      ...metadata,
+      travel_fee: quote.travelFee,
+      travel_distance_km: quote.distanceKm,
+      travel_time_minutes: quote.travelTimeMinutes,
+      travel_buffer_minutes: quote.bufferMinutes,
+      availability_travel_buffer_minutes: quote.bufferMinutes,
+      travel_zone_id: quote.zoneId,
+      travel_quote_computed_at: new Date().toISOString(),
+    },
+  };
+}
 
 export type RebookOfferPreview = {
   customerUserId: string;
@@ -71,6 +113,8 @@ type BookingContext = {
   rebookLines: RebookServiceLine[];
   locationType: "at_home" | "at_salon";
   locationId: string | null;
+  travelBufferMinutes: number;
+  houseCallQuote: RebookHouseCallQuote | null;
   totalBlockedMinutes: number;
   primary: {
     offering_id: string;
@@ -93,7 +137,7 @@ async function loadBookingContext(
   const { data: booking } = await supabase
     .from("bookings")
     .select(
-      "id, provider_id, customer_id, tenant_id, completed_at, location_id, location_type, is_group_booking, booking_services(id, offering_id, staff_id, offering:offerings(id, title, duration_minutes, buffer_minutes, reminder_to_rebook_enabled, reminder_to_rebook_weeks), staff:provider_staff(id, name))",
+      "id, provider_id, customer_id, tenant_id, completed_at, location_id, location_type, is_group_booking, address_line1, address_city, address_state, address_country, address_postal_code, address_latitude, address_longitude, booking_services(id, offering_id, staff_id, offering:offerings(id, title, duration_minutes, buffer_minutes, reminder_to_rebook_enabled, reminder_to_rebook_weeks), staff:provider_staff(id, name))",
     )
     .eq("id", bookingId)
     .eq("provider_id", providerId)
@@ -102,10 +146,24 @@ async function loadBookingContext(
 
   const { data: provider } = await supabase
     .from("providers")
-    .select("id, slug, business_name, business_type, timezone")
+    .select("id, slug, business_name, business_type, timezone, tenant_id")
     .eq("id", providerId)
     .maybeSingle();
   if (!provider?.slug) return null;
+  let tenantClock: { default_timezone?: string | null } | null = null;
+  const providerTenantId = (provider as { tenant_id?: string | null }).tenant_id;
+  if (providerTenantId && !normalizeProviderTimezone(provider.timezone)) {
+    const { data: tenant } = await supabase
+      .from("tenants")
+      .select("default_timezone")
+      .eq("id", providerTenantId)
+      .maybeSingle();
+    tenantClock = tenant as { default_timezone?: string | null } | null;
+  }
+  const salonTimezone = providerMoneyLocaleFromParts(
+    { timezone: provider.timezone },
+    tenantClock,
+  ).timezone;
 
   const { data: customer } = await supabase
     .from("users")
@@ -154,6 +212,51 @@ async function loadBookingContext(
 
   const locType = String((booking as { location_type?: string }).location_type ?? "at_salon");
   const locationType = locType === "at_home" ? "at_home" : "at_salon";
+  let travelBufferMinutes = 0;
+  let houseCallQuote: RebookHouseCallQuote | null = null;
+  if (locationType === "at_home") {
+    travelBufferMinutes = HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES;
+    const row = booking as {
+      address_line1?: string | null;
+      address_city?: string | null;
+      address_state?: string | null;
+      address_country?: string | null;
+      address_postal_code?: string | null;
+      address_latitude?: number | null;
+      address_longitude?: number | null;
+    };
+    const lat = Number(row.address_latitude);
+    const lng = Number(row.address_longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const quote = await calculateTravelFeeForHold(supabase, providerId, {
+        latitude: lat,
+        longitude: lng,
+        line1: row.address_line1 ?? undefined,
+        city: row.address_city ?? undefined,
+        country: row.address_country ?? undefined,
+        postal_code: row.address_postal_code ?? undefined,
+      });
+      if (quote.withinServiceArea) {
+        if (quote.bufferMinutes != null) travelBufferMinutes = quote.bufferMinutes;
+        houseCallQuote = {
+          travelFee: Math.max(0, quote.travelFee),
+          distanceKm: quote.distanceKm,
+          bufferMinutes: quote.bufferMinutes ?? null,
+          travelTimeMinutes: quote.travelTimeMinutes ?? null,
+          zoneId: quote.zoneId ?? null,
+          address: {
+            line1: row.address_line1 ?? null,
+            city: row.address_city ?? null,
+            state: row.address_state ?? null,
+            country: row.address_country ?? null,
+            postal_code: row.address_postal_code ?? null,
+            latitude: lat,
+            longitude: lng,
+          },
+        };
+      }
+    }
+  }
 
   return {
     booking: booking as Record<string, unknown>,
@@ -162,7 +265,7 @@ async function loadBookingContext(
       slug: provider.slug,
       business_name: String(provider.business_name ?? ""),
       business_type: String(provider.business_type ?? "salon"),
-      timezone: String(provider.timezone ?? "Africa/Johannesburg"),
+      timezone: salonTimezone,
     },
     customer: {
       id: customer.id as string,
@@ -175,6 +278,8 @@ async function loadBookingContext(
     rebookLines: services.map((s) => ({ offering_id: s.offering_id, staff_id: s.staff_id })),
     locationType,
     locationId: (booking as { location_id?: string | null }).location_id ?? null,
+    travelBufferMinutes,
+    houseCallQuote,
     totalBlockedMinutes: totalBlocked,
     primary,
     isGroup: Boolean((booking as { is_group_booking?: boolean }).is_group_booking),
@@ -212,8 +317,9 @@ async function pickSuggestedSlot(
       providerId: ctx.provider.id,
       date: dateYmd,
       totalBlockedMinutes: ctx.totalBlockedMinutes,
-      travelBufferMinutes: 0,
+      travelBufferMinutes: ctx.travelBufferMinutes,
       locationId: ctx.locationType === "at_salon" ? ctx.locationId : null,
+      atHome: ctx.locationType === "at_home",
       staffIdParam,
       activeStaffRows: (staffRows ?? []).map((r) => ({ id: (r as { id: string }).id })),
       providerTimeZone: tz,
@@ -342,7 +448,12 @@ export async function previewRebookOffer(
   });
 
   let suggested: Awaited<ReturnType<typeof pickSuggestedSlot>> = null;
-  if (rebookEnabled && rebookWeeks && uniqueStaffIds.length <= 1) {
+  if (
+    rebookEnabled &&
+    rebookWeeks &&
+    uniqueStaffIds.length <= 1 &&
+    (ctx.locationType !== "at_home" || ctx.houseCallQuote)
+  ) {
     suggested = await pickSuggestedSlot(supabase, ctx, rebookWeeks);
   }
 
@@ -479,7 +590,10 @@ export async function confirmRebookOffer(
 
   let holdId: string | null = null;
   let suggested = preview.suggestedSlot;
-  if (preview.rebookEnabled && suggested && !ctx.isGroup) {
+  if (ctx.locationType === "at_home" && !ctx.houseCallQuote) {
+    suggested = null;
+  } else if (preview.rebookEnabled && suggested && !ctx.isGroup) {
+    const allowStaffOverlap = await canOverrideDoubleBooking(supabase, ctx.provider.id);
     const hasOverlap = await checkActiveHoldOverlap(
       supabase,
       ctx.provider.id,
@@ -487,7 +601,7 @@ export async function confirmRebookOffer(
       new Date(suggested.endAt),
       { dbStaffId: suggested.staffId ?? ctx.services[0]?.staff_id ?? null },
     );
-    if (!hasOverlap) {
+    if (!hasOverlap || allowStaffOverlap) {
       const expiresAt = new Date(Date.now() + REBOOK_HOLD_MS).toISOString();
       const gridDur = holdGridDurationMinutesFromSnapshot({
         startAt: new Date(suggested.startAt),
@@ -503,10 +617,15 @@ export async function confirmRebookOffer(
         staffIdsCsv: ctx.services.map((s) => s.staff_id).filter(Boolean).join(",") || null,
         locationId: ctx.locationType === "at_salon" ? ctx.locationId : null,
         mode: ctx.locationType === "at_home" ? "mobile" : "salon",
-        travelBufferRaw: "0",
+        travelBufferRaw: ctx.locationType === "at_home" ? String(ctx.travelBufferMinutes) : "0",
         resourceOfferingIds: ctx.services.map((s) => s.offering_id),
       });
       if (slotOk.ok) {
+        const holdFields = rebookHouseCallHoldFields(ctx.houseCallQuote, {
+          kind: "rebook_offer",
+          source_booking_id: bookingId,
+          client_first_name: preview.clientFirstName,
+        });
         const { data: hold, error } = await supabase
           .from("booking_holds")
           .insert({
@@ -516,14 +635,11 @@ export async function confirmRebookOffer(
             start_at: suggested.startAt,
             end_at: suggested.endAt,
             location_type: ctx.locationType,
-            location_id: ctx.locationId,
+            location_id: ctx.locationType === "at_home" ? null : ctx.locationId,
+            address_snapshot: holdFields.address_snapshot,
             hold_status: "active",
             expires_at: expiresAt,
-            metadata: {
-              kind: "rebook_offer",
-              source_booking_id: bookingId,
-              client_first_name: preview.clientFirstName,
-            },
+            metadata: holdFields.metadata,
           })
           .select("id")
           .single();
@@ -620,16 +736,15 @@ export async function confirmRebookOffer(
   await supabase.from("rebook_offers").update({ message_body: messageBody, link }).eq("id", offerId);
 
   if (holdId) {
+    const holdFields = rebookHouseCallHoldFields(ctx.houseCallQuote, {
+      kind: "rebook_offer",
+      rebook_offer_id: offerId,
+      source_booking_id: bookingId,
+      client_first_name: preview.clientFirstName,
+    });
     await supabase
       .from("booking_holds")
-      .update({
-        metadata: {
-          kind: "rebook_offer",
-          rebook_offer_id: offerId,
-          source_booking_id: bookingId,
-          client_first_name: preview.clientFirstName,
-        },
-      })
+      .update({ metadata: holdFields.metadata })
       .eq("id", holdId);
   }
 

@@ -10431,7 +10431,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "Toa marejesho"
+          "permIssueRefunds": "Toa marejesho",
+          "groupTill": "Kaunta",
+          "groupBooks": "Hesabu",
+          "groupCatalogue": "Huduma na bidhaa",
+          "groupMarketing": "Masoko",
+          "financeLockedHint": "Kuhariri mipangilio kunajumuisha fedha za saluni, kwa hiyo hii inabaki wazi."
         },
         "onboardingHub": {
           "title": "Sanidi",
@@ -11332,7 +11337,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Hifadhi permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "Fedha za saluni",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11349,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "Toa marejesho"
+          "issueRefunds": "Toa marejesho",
+          "catTill": "Kaunta",
+          "catBooks": "Hesabu",
+          "catMarketing": "Masoko",
+          "financeLockedHint": "Kuhariri mipangilio kunajumuisha fedha za saluni, kwa hiyo hii inabaki wazi."
         },
         "announcements": {
           "loadFailed": "Imeshindwa load announcements",
@@ -15849,7 +15858,9 @@
           "providerForms": "Mtoa huduma forms",
           "yes": "Ndiyo",
           "repeatThisBooking": "Repeat this uhifadhi",
-          "turnOnRepeatingVisits": "Washa ziara zinazorudiwa"
+          "turnOnRepeatingVisits": "Washa ziara zinazorudiwa",
+          "resourcesTitle": "Vyumba na vifaa",
+          "resourcesBlocked": "Chumba au kifaa kinachohitajika kimejaa kwa wakati huu. Chagua wakati mwingine."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Nafasi haijapatikana. Tafadhali rudi nyuma na ujaribu tena.",
@@ -17314,7 +17325,9 @@
           "noEntriesBody": "Muda unaopendelea usipopatikana, unaweza kujiunga na orodha ya kusubiri kwenye ukurasa wa uhifadhi wa mtoa huduma. Tutakujulisha nafasi ikifunguka.",
           "statusWaiting": "Inasubiri",
           "statusNotified": "Amearifiwa",
-          "statusExpired": "Muda umeisha"
+          "statusExpired": "Muda umeisha",
+          "statusBooked": "Imewekwa",
+          "viewHeldBooking": "Angalia uhifadhi na ulipe"
         },
         "accountMembershipBilling": {
           "loadFailed": "Imeshindwa load billing history",
@@ -22485,7 +22498,8 @@
         "statusWaiting": "Inasubiri",
         "statusContacted": "Imewasiliana",
         "statusBooked": "Imewekwa",
-        "statusCancelled": "Imeghairiwa"
+        "statusCancelled": "Imeghairiwa",
+        "removed": "Imeondolewa kwenye orodha ya kusubiri"
       },
       "safety": {
         "emergencyNumber": "Nambari ya dharura: 112",
@@ -28905,7 +28919,7 @@
             "catClients": "Client Management",
             "catEngagement": "Ushiriki",
             "viewCalendar": "Angalia Kalenda",
-            "viewCalendarDesc": "Angalia all miadi and calendar",
+            "viewCalendarDesc": "Fungua kalenda. Miadi inayoonekana inategemea uonekano wa kalenda.",
             "createAppointments": "Unda Miadi",
             "createAppointmentsDesc": "Unda new miadi",
             "editAppointments": "Hariri Miadi",
@@ -28957,8 +28971,8 @@
             "createExplorePosts": "Unda Explore Posts",
             "createExplorePostsDesc": "Unda and simamia mtoa huduma Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Fedha za saluni",
+            "manageFinanceDesc": "Fungua fedha, VAT na orodha ya malipo. Hii haibadilishi akaunti ya benki.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +28986,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Toa marejesho",
-            "issueRefundsDesc": "Rejesha wateja (mkoba, taslimu au mashine ya kadi)"
+            "issueRefundsDesc": "Rejesha wateja (mkoba, taslimu au mashine ya kadi)",
+            "catTill": "Kaunta",
+            "catBooks": "Hesabu",
+            "mixHint": "Washa mchanganyiko wowote. Mtu anaweza kuhudumia wateja na pia kuendesha mapokezi au hesabu.",
+            "calendarScopeHint": "Miadi yake pekee huficha miadi ya wengine kwenye kalenda na skrini ya nyumbani.",
+            "financeLockedHint": "Kuhariri mipangilio kunajumuisha fedha za saluni, kwa hiyo hii inabaki wazi."
           },
           "team/roles": {
             "roles": "Majukumu",
@@ -29033,12 +29052,15 @@
               "create_explore_posts": "Unda Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Fedha za saluni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Toa marejesho"
             },
             "catEngagement": "Ushiriki",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "Kaunta",
+            "catBooks": "Hesabu",
+            "financeLockedHint": "Kuhariri mipangilio kunajumuisha fedha za saluni, kwa hiyo hii inabaki wazi."
           },
           "team/time-off-types": {
             "timeOffTypes": "Muda Off Types",
@@ -34886,7 +34908,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Hupokea miadi",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +34916,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Hataonekana ili wateja waweze kuweka miadi mtandaoni.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +34932,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Mapokezi huanza nje ya uhifadhi wa umma. Washa Hupokea miadi ikiwa pia hufanya huduma.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +34945,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Hatua {{current}} kati ya {{total}}",
+        "jobAccess_stylist": "Huanza na kalenda yake na mapato yake. Hawezi kupokea malipo wala kufungua hesabu za saluni.",
+        "jobAccess_senior": "Kama mtunzi, na pia anaweza kuweka miadi na kupokea malipo. Bado anaona kalenda yake pekee.",
+        "jobAccess_front_desk": "Anaona kalenda yote na anaweza kuweka miadi na kupokea malipo. Haoni hesabu za saluni. Washa Hupokea miadi ikiwa pia hufanya huduma.",
+        "jobAccess_manager": "Huendesha saluni: kalenda yote, timu, ripoti na mishahara. Hawezi kubadilisha akaunti ya benki au mipangilio ya biashara."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

@@ -76,7 +76,8 @@ export function parseBookingDeepLink(
     serviceIds,
     staffId,
     anyone,
-    locationId: trimOrNull(searchParams.get("location")),
+    locationId:
+      locationType === "at_home" ? null : trimOrNull(searchParams.get("location")),
     locationType,
     date: trimOrNull(searchParams.get("date")),
     addonIds: parseCommaList(searchParams.get("addons")),

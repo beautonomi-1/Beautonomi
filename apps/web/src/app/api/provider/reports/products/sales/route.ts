@@ -18,6 +18,7 @@ import {
   reportDateRangeFromParams,
   type LocationLinkedProductOrderRow,
 } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 /** Full row from product_orders select — passed through location filter without stripping nested items */
 type ProductOrderSalesRow = LocationLinkedProductOrderRow & {
@@ -98,7 +99,7 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", toDate.toISOString());
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     let salesQuery = supabaseAdmin

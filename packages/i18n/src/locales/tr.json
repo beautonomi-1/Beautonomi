@@ -10431,7 +10431,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "İade yap"
+          "permIssueRefunds": "İade yap",
+          "groupTill": "Kasa",
+          "groupBooks": "Hesaplar",
+          "groupCatalogue": "Hizmetler ve ürünler",
+          "groupMarketing": "Pazarlama",
+          "financeLockedHint": "Ayarları düzenlemek salon finansını da kapsar, bu yüzden bu açık kalır."
         },
         "onboardingHub": {
           "title": "Set up",
@@ -11332,7 +11337,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Save permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "Salon finansı",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11349,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "İade yap"
+          "issueRefunds": "İade yap",
+          "catTill": "Kasa",
+          "catBooks": "Hesaplar",
+          "catMarketing": "Pazarlama",
+          "financeLockedHint": "Ayarları düzenlemek salon finansını da kapsar, bu yüzden bu açık kalır."
         },
         "announcements": {
           "loadFailed": "Could not load announcements",
@@ -15849,7 +15858,9 @@
           "providerForms": "Prestataire forms",
           "yes": "Oui",
           "repeatThisBooking": "Repeat this réservation",
-          "turnOnRepeatingVisits": "Activer les visites répétées"
+          "turnOnRepeatingVisits": "Activer les visites répétées",
+          "resourcesTitle": "Odalar ve ekipman",
+          "resourcesBlocked": "Bu saat için gereken oda veya ekipman dolu. Başka bir saat seçin."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Réservation introuvable. Please go retour and réessayer.",
@@ -17314,7 +17325,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "En attente",
           "statusNotified": "Notifié",
-          "statusExpired": "Expiré"
+          "statusExpired": "Expiré",
+          "statusBooked": "Rezerve",
+          "viewHeldBooking": "Rezervasyonu görüntüle ve öde"
         },
         "accountMembershipBilling": {
           "loadFailed": "Impossible de load billing history",
@@ -22485,7 +22498,8 @@
         "statusWaiting": "En attente",
         "statusContacted": "Contacté",
         "statusBooked": "Réservé",
-        "statusCancelled": "Annulé"
+        "statusCancelled": "Annulé",
+        "removed": "Bekleme listesinden çıkarıldı"
       },
       "safety": {
         "emergencyNumber": "Acil numara: 112",
@@ -28905,7 +28919,7 @@
             "catClients": "Client Management",
             "catEngagement": "Engagement",
             "viewCalendar": "View Calendar",
-            "viewCalendarDesc": "View all appointments and calendar",
+            "viewCalendarDesc": "Takvimi açın. Hangi randevuların görüneceği takvim görünürlüğüne bağlıdır.",
             "createAppointments": "Create Appointments",
             "createAppointmentsDesc": "Create new appointments",
             "editAppointments": "Edit Appointments",
@@ -28957,8 +28971,8 @@
             "createExplorePosts": "Create Explore Posts",
             "createExplorePostsDesc": "Create and manage provider Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Salon finansı",
+            "manageFinanceDesc": "Finansı, KDV’yi ve ödeme listesini açın. Bu, banka hesabını değiştirmez.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +28986,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "İade yap",
-            "issueRefundsDesc": "Müşterilere iade (cüzdan, nakit veya kart cihazı)"
+            "issueRefundsDesc": "Müşterilere iade (cüzdan, nakit veya kart cihazı)",
+            "catTill": "Kasa",
+            "catBooks": "Hesaplar",
+            "mixHint": "Herhangi bir kombinasyonu açın. Bir kişi müşteri alabilir ve ayrıca danışmayı veya hesapları yönetebilir.",
+            "calendarScopeHint": "Yalnızca kendi randevuları, takvimde ve ana ekranda başkalarının randevularını gizler.",
+            "financeLockedHint": "Ayarları düzenlemek salon finansını da kapsar, bu yüzden bu açık kalır."
           },
           "team/roles": {
             "roles": "Roles",
@@ -29033,12 +29052,15 @@
               "create_explore_posts": "Create Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Salon finansı",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "İade yap"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "Kasa",
+            "catBooks": "Hesaplar",
+            "financeLockedHint": "Ayarları düzenlemek salon finansını da kapsar, bu yüzden bu açık kalır."
           },
           "team/time-off-types": {
             "timeOffTypes": "Time Off Types",
@@ -34886,7 +34908,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Randevu alır",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +34916,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Müşterilerin çevrimiçi rezervasyonunda görünmezler.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +34932,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Resepsiyon herkese açık rezervasyonun dışında başlar. Hizmet de yapıyorsa Randevu alır seçeneğini açın.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +34945,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Adım {{current}} / {{total}}",
+        "jobAccess_stylist": "Kendi takvimi ve kendi kazancı ile başlar. Ödeme alamaz ve salon hesaplarını açamaz.",
+        "jobAccess_senior": "Stilist ile aynı, ayrıca randevu oluşturabilir ve ödeme alabilir. Yine yalnızca kendi takvimini görür.",
+        "jobAccess_front_desk": "Tüm takvimi görür, randevu oluşturabilir ve ödeme alabilir. Salon hesaplarını görmez. Hizmet de yapıyorsa Randevu alır seçeneğini açın.",
+        "jobAccess_manager": "Salonu yönetir: tüm takvim, ekip, raporlar ve bordro. Banka hesabını veya işletme ayarlarını değiştiremez."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

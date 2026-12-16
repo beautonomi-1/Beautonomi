@@ -26,6 +26,9 @@ import {
   updateConversationAfterMessage,
 } from "@/lib/chat/resolve-conversation";
 import { insertNotifications } from "@/lib/notifications/insert-notification";
+import { resolveProviderAtHomeTravel } from "@/lib/travel/resolve-provider-at-home-travel";
+import { geocodeStoredHouseCallAddress } from "@/lib/travel/geocode-stored-house-call-address";
+import { hasPermission } from "@/lib/auth/permissions";
 
 const createCustomOfferSchema = z.object({
   customer_id: z.string().uuid(),
@@ -51,7 +54,11 @@ const createCustomOfferSchema = z.object({
   address_state: z.string().max(200).optional().nullable(),
   address_country: z.string().max(100).optional().nullable(),
   address_postal_code: z.string().max(20).optional().nullable(),
+  address_latitude: z.number().finite().optional().nullable(),
+  address_longitude: z.number().finite().optional().nullable(),
   travel_fee: z.number().min(0).optional().nullable(),
+  service_area_override: z.boolean().optional(),
+  service_area_override_reason: z.string().max(500).optional().nullable(),
 });
 
 /**
@@ -173,7 +180,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify location_id belongs to this provider (if provided, for at_salon)
-    if (body.location_id) {
+    if (body.location_id && body.location_type !== "at_home") {
       const { data: locRow } = await supabase
         .from("provider_locations")
         .select("id")
@@ -183,6 +190,55 @@ export async function POST(request: NextRequest) {
       if (!locRow) {
         return handleApiError(new Error("Location not found or does not belong to this provider"), "Invalid location", 400);
       }
+    }
+
+    // Quote before inserting the request so a refused address leaves no orphan request.
+    let travelFeeAmount = 0;
+    if (body.location_type === "at_home") {
+      if (body.service_area_override === true) {
+        const canOverride = await hasPermission(user.id, "edit_appointments", undefined, request);
+        if (!canOverride) {
+          return errorResponse("You do not have permission to override the service area.", "FORBIDDEN", 403);
+        }
+        if (!body.service_area_override_reason?.trim()) {
+          return errorResponse("A reason is required to override the service area.", "VALIDATION_ERROR", 400);
+        }
+      }
+      let latitude = body.address_latitude ?? null;
+      let longitude = body.address_longitude ?? null;
+      if (latitude == null || longitude == null) {
+        const located = await geocodeStoredHouseCallAddress(body);
+        if (located.ok === false) {
+          return errorResponse(located.reason, located.errorCode, located.status);
+        }
+        latitude = located.latitude;
+        longitude = located.longitude;
+      }
+      const travelResolved = await resolveProviderAtHomeTravel(
+        supabase,
+        providerId,
+        {
+          line1: body.address_line1 ?? "",
+          city: body.address_city ?? "",
+          state: body.address_state ?? "",
+          country: body.address_country ?? "",
+          postal_code: body.address_postal_code ?? "",
+          latitude,
+          longitude,
+        },
+        {
+          serviceAreaOverride: body.service_area_override === true,
+          overrideReason: body.service_area_override_reason,
+        },
+      );
+      if (travelResolved.ok === false) {
+        return errorResponse(
+          travelResolved.reason,
+          travelResolved.errorCode,
+          travelResolved.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+        );
+      }
+      travelFeeAmount = travelResolved.quote.travelFee;
     }
 
     // Create custom request (provider-initiated)
@@ -231,10 +287,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const travelFeeAmount = body.location_type === "at_home" && body.travel_fee != null && body.travel_fee >= 0
-      ? Number(body.travel_fee)
-      : 0;
-
     // Create the offer immediately
     const expIso = offerExpiresAt.toISOString();
     const { data: offer, error: createOfferError } = await supabase
@@ -248,7 +300,7 @@ export async function POST(request: NextRequest) {
         expiration_at: expIso,
         notes: body.notes ?? null,
         staff_id: body.staff_id || null,
-        location_id: body.location_id ?? null,
+        location_id: body.location_type === "at_home" ? null : body.location_id ?? null,
         scheduled_at: preferredIso,
         travel_fee: travelFeeAmount,
         status: "pending",

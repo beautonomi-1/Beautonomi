@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockRequireRoleInApi = vi.fn();
-const mockGetSupabaseServer = vi.fn();
 const mockGetSupabaseAdmin = vi.fn();
 const mockResolveTenantIdWithZaFallback = vi.fn();
 const mockNotifyProviderMembershipCancelled = vi.fn();
@@ -14,10 +13,6 @@ vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
     requireRoleInApi: (...args: unknown[]) => mockRequireRoleInApi(...args),
   };
 });
-
-vi.mock("@/lib/supabase/server", () => ({
-  getSupabaseServer: (...args: unknown[]) => mockGetSupabaseServer(...args),
-}));
 
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: (...args: unknown[]) => mockGetSupabaseAdmin(...args),
@@ -39,63 +34,64 @@ describe("POST /api/me/membership/cancel", () => {
     mockRequireRoleInApi.mockResolvedValue({ user: { id: "customer-1", role: "customer" } });
     mockResolveTenantIdWithZaFallback.mockResolvedValue("tenant-za");
     mockNotifyProviderMembershipCancelled.mockResolvedValue({ success: true });
-    mockGetSupabaseAdmin.mockReturnValue({
-      from: vi.fn((table: string) => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({
-              data:
-                table === "providers"
-                  ? { user_id: "owner-1" }
-                  : { full_name: "Jane Customer" },
-              error: null,
-            })),
-          })),
-        })),
-      })),
-    });
   });
 
-  it("cancels an active salon membership owned by the customer in the active tenant", async () => {
+  function adminClient(membership: unknown) {
     const updates: Record<string, unknown>[] = [];
-    mockGetSupabaseServer.mockResolvedValue({
+    mockGetSupabaseAdmin.mockReturnValue({
       from: vi.fn((table: string) => {
-        if (table !== "user_memberships") throw new Error(`Unexpected table ${table}`);
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
+        if (table === "user_memberships") {
+          return {
+            select: vi.fn(() => ({
               eq: vi.fn(() => ({
-                in: vi.fn(() => ({
-                  maybeSingle: vi.fn(async () => ({
-                    data: {
-                      id: "membership-1",
-                      user_id: "customer-1",
-                      status: "active",
-                      expires_at: "2026-08-01T00:00:00.000Z",
-                      provider: {
-                        id: "provider-1",
-                        tenant_id: "tenant-za",
-                        user_id: "owner-1",
-                        business_name: "Acme Salon",
-                      },
-                      plan: { id: "plan-1", name: "Gold" },
-                    },
-                    error: null,
+                eq: vi.fn(() => ({
+                  in: vi.fn(() => ({
+                    maybeSingle: vi.fn(async () => ({ data: membership, error: null })),
                   })),
                 })),
               })),
             })),
-          })),
-          update: vi.fn((payload: Record<string, unknown>) => {
-            updates.push(payload);
-            return {
-              eq: vi.fn(() => ({
-                eq: vi.fn(async () => ({ error: null })),
+            update: vi.fn((payload: Record<string, unknown>) => {
+              updates.push(payload);
+              return {
+                eq: vi.fn(() => ({
+                  eq: vi.fn(async () => ({ error: null })),
+                })),
+              };
+            }),
+          };
+        }
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data:
+                  table === "providers"
+                    ? { user_id: "owner-1" }
+                    : { full_name: "Jane Customer" },
+                error: null,
               })),
-            };
-          }),
+            })),
+          })),
         };
       }),
+    });
+    return updates;
+  }
+
+  it("cancels an active salon membership owned by the customer in the active tenant", async () => {
+    const updates = adminClient({
+      id: "membership-1",
+      user_id: "customer-1",
+      status: "active",
+      expires_at: "2026-08-01T00:00:00.000Z",
+      provider: {
+        id: "provider-1",
+        tenant_id: "tenant-za",
+        user_id: "owner-1",
+        business_name: "Acme Salon",
+      },
+      plan: { id: "plan-1", name: "Gold" },
     });
 
     const { POST } = await import("../route");
@@ -130,20 +126,7 @@ describe("POST /api/me/membership/cancel", () => {
   });
 
   it("does not notify the provider when no active salon membership is found", async () => {
-    mockGetSupabaseServer.mockResolvedValue({
-      from: vi.fn(() => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              in: vi.fn(() => ({
-                maybeSingle: vi.fn(async () => ({ data: null, error: null })),
-              })),
-            })),
-          })),
-        })),
-        update: vi.fn(),
-      })),
-    });
+    adminClient(null);
 
     const { POST } = await import("../route");
     const req = new NextRequest("http://localhost/api/me/membership/cancel", {

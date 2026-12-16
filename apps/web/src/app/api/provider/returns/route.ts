@@ -6,7 +6,8 @@ import {
   notFoundResponse,
   handleApiError,
 } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
 
@@ -15,7 +16,7 @@ import { redactBookingCustomerContacts } from "@/lib/provider/redact-booking-cus
  */
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requirePermission("view_sales", request);
+    const permissionCheck = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

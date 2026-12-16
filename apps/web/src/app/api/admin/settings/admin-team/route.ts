@@ -128,7 +128,9 @@ export async function POST(request: NextRequest) {
     if (existing) {
       // User exists — update their role to the admin role
       if (ADMIN_ROLES.includes(existing.role as UserRole) && existing.role === role) {
-        await syncAdminUserTenantRole(supabase, existing.id, role, undefined, request);
+        await syncAdminUserTenantRole(supabase, existing.id, role, undefined, request, {
+          throwOnError: true,
+        });
         return successResponse({
           message: `Tenant assignment refreshed for ${email} (${role}).`,
           user_id: existing.id,
@@ -143,7 +145,9 @@ export async function POST(request: NextRequest) {
 
       if (updateErr) throw updateErr;
 
-      await syncAdminUserTenantRole(supabase, existing.id, role, undefined, request);
+      await syncAdminUserTenantRole(supabase, existing.id, role, undefined, request, {
+        throwOnError: true,
+      });
 
       await writeAuditLog({
         actor_user_id: actor.id,
@@ -194,7 +198,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await syncAdminUserTenantRole(supabase, authData.user.id, role, undefined, request);
+    await syncAdminUserTenantRole(supabase, authData.user.id, role, undefined, request, {
+      throwOnError: true,
+    });
 
     await writeAuditLog({
       actor_user_id: actor.id,

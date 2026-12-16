@@ -16,6 +16,7 @@ import {
   previewRebookOffer,
 } from "@/lib/bookings/rebook-offer-service";
 import { rebookOfferWhatsAppHandoffAllowed } from "@/lib/bookings/rebook-offer-permissions";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const postSchema = z.object({
   message: z.string().max(2000).optional(),
@@ -35,6 +36,9 @@ export async function GET(
     const supabase = await getSupabaseServer(request);
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
     const admin = getSupabaseAdmin();
     const preview = await previewRebookOffer(admin, id, providerId, user.id, request);
     if (!preview) return notFoundResponse("Booking not found");
@@ -60,6 +64,9 @@ export async function POST(
     const supabase = await getSupabaseServer(request);
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const admin = getSupabaseAdmin();
     const result = await confirmRebookOffer(
@@ -104,6 +111,9 @@ export async function DELETE(
     const supabase = await getSupabaseServer(request);
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
     await cancelRebookOfferForBooking(getSupabaseAdmin(), id, providerId);
     return successResponse({ cancelled: true });
   } catch (error) {

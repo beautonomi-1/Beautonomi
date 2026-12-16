@@ -19,6 +19,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { pushWebProviderFrontDesk } from "@/lib/provider-portal-web";
 
 interface WaitingRoomEntry {
   id: string;
@@ -373,6 +374,17 @@ export default function WaitingRoomScreen() {
       <ScreenHeader title={wr("title")} subtitle={headerSubtitle} showBack />
 
       <ContextualHint id="provider.waitingRoom.intro" mode="once" message={wr("introHint")} />
+
+      <TouchableOpacity
+        onPress={() => pushWebProviderFrontDesk(router)}
+        style={twStyle("mx-4 mb-3 flex-row items-center justify-between rounded-xl border border-gray-200 bg-white p-3")}
+      >
+        <View style={twStyle("flex-1 pe-2")}>
+          <Text style={twStyle("text-sm font-semibold text-gray-900")}>{wr("webFrontDeskTitle")}</Text>
+          <Text style={twStyle("mt-0.5 text-xs text-gray-500")}>{wr("webFrontDeskSubtitle")}</Text>
+        </View>
+        <Ionicons name="open-outline" size={20} color="#6b7280" />
+      </TouchableOpacity>
 
       <ScrollView
         style={twStyle("flex-1")}

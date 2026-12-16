@@ -71,7 +71,8 @@ interface PayRunDetail {
 
 function formatDateSafe(value: unknown): string {
   if (typeof value !== "string" || !value) return "—";
-  const parsed = new Date(value);
+  const ymd = /^(\d{4}-\d{2}-\d{2})/.exec(value)?.[1];
+  const parsed = ymd ? new Date(`${ymd}T12:00:00`) : new Date(value);
   if (!Number.isFinite(parsed.getTime())) return "—";
   return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }

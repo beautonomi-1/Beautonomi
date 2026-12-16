@@ -330,6 +330,7 @@ class Query {
   private rangeTo: number | null = null;
   private orderField: string | null = null;
   private orderAscending = false;
+  private orExprs: string[] = [];
 
   constructor(private table: string) {}
 
@@ -361,7 +362,8 @@ class Query {
     this.filters.push({ op: "not", field, value });
     return this;
   }
-  or() {
+  or(expr?: string) {
+    if (typeof expr === "string" && expr.length > 0) this.orExprs.push(expr);
     return this;
   }
   order(field: string, opts?: { ascending?: boolean; nullsFirst?: boolean }) {
@@ -397,6 +399,9 @@ class Query {
     for (const filter of this.filters) {
       rows = rows.filter((row) => matches(row, filter));
     }
+    for (const expr of this.orExprs) {
+      rows = rows.filter((row) => rowMatchesOr(row, expr));
+    }
     if (this.orderField) {
       rows.sort((a, b) => {
         const av = a[this.orderField!];
@@ -411,6 +416,56 @@ class Query {
     if (this.rangeLimit != null) rows = rows.slice(0, this.rangeLimit);
     return rows;
   }
+}
+
+function splitTopLevel(input: string, sep: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of input) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    if (ch === sep && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
+function matchOrAtom(row: Row, atom: string): boolean {
+  const parsed = /^([A-Za-z0-9_]+)\.(eq|is|neq|gt|gte|lt|lte)\.(.*)$/.exec(atom.trim());
+  if (!parsed) return true;
+  const [, field, op, raw] = parsed;
+  const value = row[field];
+  if (op === "eq") return String(value ?? "") === raw;
+  if (op === "neq") return String(value ?? "") !== raw;
+  if (op === "is") {
+    if (raw === "null") return value == null;
+    if (raw === "true") return value === true;
+    if (raw === "false") return value === false;
+    return String(value) === raw;
+  }
+  if (op === "gte") return value != null && String(value) >= raw;
+  if (op === "lte") return value != null && String(value) <= raw;
+  if (op === "gt") return Number(value ?? 0) > Number(raw);
+  if (op === "lt") return Number(value ?? 0) < Number(raw);
+  return true;
+}
+
+function rowMatchesOr(row: Row, expr: string): boolean {
+  const parts = splitTopLevel(expr, ",");
+  if (parts.length === 0) return true;
+  return parts.some((part) => {
+    const trimmed = part.trim();
+    if (trimmed.startsWith("and(") && trimmed.endsWith(")")) {
+      return splitTopLevel(trimmed.slice(4, -1), ",").every((atom) => matchOrAtom(row, atom));
+    }
+    return matchOrAtom(row, trimmed);
+  });
 }
 
 function matches(row: Row, filter: { op: string; field: string; value: any }) {

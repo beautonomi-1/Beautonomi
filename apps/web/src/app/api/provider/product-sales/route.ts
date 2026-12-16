@@ -8,7 +8,8 @@ import {
   errorResponse,
   handleApiError,
 } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission, requirePermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact, redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
 import { z } from "zod";
@@ -21,6 +22,7 @@ import {
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
 import { recordProductOrderPayment } from "@/lib/orders/record-product-order-payment";
 import { fulfillWalkInProductOrderDelivery } from "@/lib/provider-sales/fulfill-walk-in-product-order-delivery";
 import { ensureWalkInCustomerLinkedForProductSale } from "@/lib/provider/ensure-walk-in-customer-for-product-sale";
@@ -39,7 +41,7 @@ import {
  */
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requirePermission("view_sales", request);
+    const permissionCheck = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }
@@ -439,7 +441,10 @@ export async function POST(request: NextRequest) {
         503,
       );
     }
-    const saleCurrency = providerVatRow?.currency?.trim() || LAST_RESORT_CURRENCY;
+    const saleCurrency = providerMoneyLocaleFromParts(
+      { currency: providerVatRow?.currency },
+      { default_currency: walletTenantRegion?.defaultCurrency },
+    ).currency;
     const vatSnapshot = providerVatSnapshotColumns(resolvedVat);
 
     const posItems = mergedItems.map((i) => ({
@@ -629,6 +634,7 @@ export async function POST(request: NextRequest) {
         delivery_fee: 0,
         platform_fee: 0,
         total_amount: roundCurrency(totalAmount, saleCurrency),
+        currency: saleCurrency,
         ...vatSnapshot,
         payment_method: isPendingTerminal ? "card" : paymentMethodForOrder,
         payment_reference: parsed.payment_reference ?? null,

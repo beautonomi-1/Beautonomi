@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   requireRoleInApi,
@@ -11,6 +10,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { isBookingResourceLocked } from "@beautonomi/utils";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * GET /api/provider/bookings/[id]/resources
@@ -22,11 +22,14 @@ export async function GET(
 ) {
   try {
     const { user } = await requireRoleInApi(["provider_owner", "provider_staff", "superadmin"], request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id: bookingId } = await params;
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")
@@ -80,12 +83,15 @@ export async function POST(
     const permissionCheck = await requirePermission("edit_appointments", request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
     const adminSupabase = getSupabaseAdmin();
+    const supabase = adminSupabase;
     const { id: bookingId } = await params;
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookError } = await supabase
       .from("bookings")
@@ -103,6 +109,38 @@ export async function POST(
     const resourceId = body?.resource_id;
     if (!resourceId || typeof resourceId !== "string") {
       return handleApiError(new Error("resource_id is required"), "resource_id is required", "VALIDATION", 400);
+    }
+
+    const { data: ownedResource } = await adminSupabase
+      .from("resources")
+      .select("id")
+      .eq("id", resourceId)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    if (!ownedResource) return notFoundResponse("Resource not found");
+
+    const { data: alreadyAssigned } = await adminSupabase
+      .from("booking_resources")
+      .select("id, resource_id, resources(id, name, resource_groups(name))")
+      .eq("booking_id", bookingId)
+      .eq("resource_id", resourceId)
+      .limit(1);
+    const existingRow = (alreadyAssigned ?? [])[0] as {
+      id?: string;
+      resource_id?: string;
+      resources?: { name?: string; resource_groups?: { name?: string } | { name?: string }[] | null };
+    } | undefined;
+    if (existingRow) {
+      const existingGroup = existingRow.resources?.resource_groups;
+      const existingGroupName = Array.isArray(existingGroup) ? existingGroup[0]?.name : existingGroup?.name;
+      const existing = {
+        id: existingRow.id,
+        resource_id: resourceId,
+        resource_name: existingRow.resources?.name ?? "Resource",
+        booking_id: bookingId,
+        resource_group_name: existingGroupName ?? null,
+      };
+      return successResponse({ resource: existing, resources: [existing] });
     }
 
     const { data: bookingServices } = await adminSupabase

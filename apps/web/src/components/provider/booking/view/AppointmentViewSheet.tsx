@@ -600,6 +600,7 @@ export function AppointmentViewSheet({ onRefresh }: AppointmentViewSheetProps) {
             open={resourceSheetOpen}
             onOpenChange={setResourceSheetOpen}
             bookingId={appt.id}
+            locationType={appt.location_type}
             onSuccess={() => void loadFullAppointment()}
           />
           <AuditLogSheet open={auditOpen} onOpenChange={setAuditOpen} bookingId={appt.id} />

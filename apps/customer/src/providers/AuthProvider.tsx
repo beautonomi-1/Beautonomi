@@ -14,6 +14,7 @@ import * as AuthSession from "expo-auth-session";
 import type { Session, User } from "@supabase/supabase-js";
 import { tryNativeAppleSignIn } from "@/lib/auth/try-native-apple-sign-in";
 import { supabase } from "@/lib/supabase/client";
+import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { scheduleRetentionSyncOnSession } from "@/lib/retention-sync";
 import { abortInFlightRequests } from "@beautonomi/api";
 import { APP_URL } from "@/config/public-env";
@@ -48,6 +49,11 @@ import {
   setSentryUser,
 } from "@/lib/sentry";
 import { isSameAuthUser } from "@/lib/auth/session-stability";
+
+function signupCurrencyMetadata(): { currency?: string } {
+  const code = getTenantDefaultCurrency().trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? { currency: code } : {};
+}
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -344,7 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Unified auth: verifying an OTP creates the account if it doesn't exist (Airbnb-style).
     const { error } = await supabase.auth.signInWithOtp({
       phone: e164,
-      options: { channel: "sms", shouldCreateUser: true },
+      options: { channel: "sms", shouldCreateUser: true, data: signupCurrencyMetadata() },
     });
     return { error: error ? new Error(error.message) : null };
   }, []);
@@ -381,7 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // shouldCreateUser: true so verifying the code creates the account.
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmed,
-      options: { shouldCreateUser: true },
+      options: { shouldCreateUser: true, data: signupCurrencyMetadata() },
     });
     return { error: error ? new Error(error.message) : null };
   }, []);
@@ -536,6 +542,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data: {
             full_name: fullName?.trim(),
             role: "customer",
+            ...signupCurrencyMetadata(),
           },
         },
       });

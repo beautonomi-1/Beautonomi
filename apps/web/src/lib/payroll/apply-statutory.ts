@@ -1,4 +1,4 @@
-import { addMoney } from "@beautonomi/utils";
+import { addMoney, roundCurrency } from "@beautonomi/utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   loadPublishedRuleSets,
@@ -8,6 +8,7 @@ import type { PayRunItem, PayPeriodType } from "./pay-run-engine";
 import { computeNetPay } from "./net-pay";
 import { periodsPerYearFromPeriodType } from "./periods-per-year";
 import { zaTaxYearBounds } from "./jurisdictions/packs/za";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 function ageFromDob(dob: string | null | undefined, payDate: string): number | undefined {
   if (!dob) return undefined;
@@ -26,34 +27,54 @@ async function loadYtdTaxableByStaff(
   staffIds: string[],
   payDate: string,
   taxYearStart: string,
+  currency?: string | null,
 ): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!staffIds.length) return out;
 
-  const { data: runs } = await admin
-    .from("provider_pay_runs")
-    .select("id, pay_period_start, pay_period_end")
-    .eq("provider_id", providerId)
-    .in("status", ["approved", "paid"])
-    .gte("pay_period_end", taxYearStart)
-    .lt("pay_period_end", payDate);
+  const runs = await fetchAllPaged<{ id: string }>(async (from, to) => {
+    const { data, error } = await admin
+      .from("provider_pay_runs")
+      .select("id")
+      .eq("provider_id", providerId)
+      .in("status", ["approved", "paid"])
+      .gte("pay_period_end", taxYearStart)
+      .lt("pay_period_end", payDate)
+      .order("id", { ascending: true })
+      .range(from, to);
+    return { data, error };
+  });
 
-  const runIds = (runs ?? []).map((r: { id: string }) => r.id);
+  const runIds = runs.map((r) => r.id);
   if (!runIds.length) return out;
 
-  const { data: rows } = await admin
-    .from("provider_pay_run_items")
-    .select("staff_id, taxable_income, gross_pay")
-    .in("pay_run_id", runIds)
-    .in("staff_id", staffIds);
+  const rows: { staff_id: string; taxable_income?: number | null; gross_pay?: number }[] = [];
+  for (const staffSlice of chunkIds(staffIds, 80)) {
+    for (const runSlice of chunkIds(runIds, 80)) {
+      rows.push(
+        ...(await fetchAllPaged<{ staff_id: string; taxable_income?: number | null; gross_pay?: number }>(
+          async (from, to) => {
+            const { data, error } = await admin
+              .from("provider_pay_run_items")
+              .select("id, staff_id, taxable_income, gross_pay")
+              .in("pay_run_id", runSlice)
+              .in("staff_id", staffSlice)
+              .order("id", { ascending: true })
+              .range(from, to);
+            return { data, error };
+          },
+        )),
+      );
+    }
+  }
 
-  for (const row of rows ?? []) {
+  for (const row of rows) {
     const sid = (row as { staff_id: string }).staff_id;
     const taxable =
       (row as { taxable_income?: number | null }).taxable_income != null
         ? Number((row as { taxable_income?: number }).taxable_income)
         : Math.max(0, Number((row as { gross_pay?: number }).gross_pay ?? 0));
-    out.set(sid, addMoney(out.get(sid) ?? 0, taxable));
+    out.set(sid, addMoney(out.get(sid) ?? 0, taxable, currency ?? undefined));
   }
   return out;
 }
@@ -73,6 +94,7 @@ export async function applyStatutoryToPayRunItems(
       userId?: string | null;
     }
   >,
+  currency?: string | null,
 ): Promise<PayRunItem[]> {
   const jurisdictionCodes = [...new Set([...staffMeta.values()].map((m) => m.jurisdictionCode))];
   const rulesByJurisdiction = new Map<string, Awaited<ReturnType<typeof loadPublishedRuleSets>>>();
@@ -89,6 +111,7 @@ export async function applyStatutoryToPayRunItems(
     staffIds,
     payDate,
     taxYear.start,
+    currency,
   );
 
   const userIds = [...staffMeta.values()]
@@ -136,9 +159,9 @@ export async function applyStatutoryToPayRunItems(
     let uif = 0;
     let taxableIncome: number | undefined;
     for (const line of statutory.lines) {
-      if (line.code.startsWith("paye")) tax = addMoney(tax, line.amount);
-      if (line.code.startsWith("uif")) uif = addMoney(uif, line.amount);
-      if (line.code === "taxable_income") taxableIncome = line.amount;
+      if (line.code.startsWith("paye")) tax = addMoney(tax, line.amount, currency ?? undefined);
+      if (line.code.startsWith("uif")) uif = addMoney(uif, line.amount, currency ?? undefined);
+      if (line.code === "taxable_income") taxableIncome = roundCurrency(line.amount, currency ?? undefined);
     }
     if (taxableIncome == null) {
       taxableIncome = Math.max(0, item.grossPay);
@@ -153,12 +176,13 @@ export async function applyStatutoryToPayRunItems(
         item.carryForwardIn != null && item.carryForwardIn > 0
           ? -item.carryForwardIn
           : undefined,
+      currency: currency ?? undefined,
     });
 
     return {
       ...item,
-      taxDeduction: tax,
-      uifContribution: uif,
+      taxDeduction: roundCurrency(tax, currency ?? undefined),
+      uifContribution: roundCurrency(uif, currency ?? undefined),
       taxableIncome,
       netPay: net.netPay,
       carryForwardOut:

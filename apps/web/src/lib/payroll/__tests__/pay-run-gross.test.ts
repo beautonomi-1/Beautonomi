@@ -35,6 +35,39 @@ describe("assembleStaffPayRunGross", () => {
     expect(result.commissionClawback).toBe(20);
   });
 
+  it("adds a zero-decimal commission and tip in whole units", () => {
+    const result = assembleStaffPayRunGross({
+      staffId: "s1",
+      staffName: "Alex",
+      commissionEnabled: true,
+      tipsEnabled: true,
+      hoursWorked: 0,
+      hourlyRateFallback: 0,
+      salaryFallback: 0,
+      periodStart: "2026-01-01",
+      periodEnd: "2026-01-07",
+      payPlan: null,
+      currency: "XOF",
+      productCalc: {
+        totalCommission: 0,
+        serviceCommission: 0,
+        productCommission: 0.6,
+        serviceRevenue: 0,
+        productRevenue: 0,
+      },
+      linesSummary: {
+        commission: 150.6,
+        tips: 150.6,
+        adjustments: 0,
+        total: 0,
+        adjustment_breakdown: { commission: 0, tips: 0.6 },
+      },
+      tipsFromPeriod: 0,
+    });
+    expect(result.commissionAmount).toBe(152);
+    expect(result.tipsAmount).toBe(152);
+  });
+
   it("removes appointment retail from the service commission stored at payment", () => {
     const result = assembleStaffPayRunGross({
       staffId: "s1",

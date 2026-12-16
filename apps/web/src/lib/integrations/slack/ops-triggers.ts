@@ -928,3 +928,26 @@ export function slackNotifyWalletCreditFailed(params: {
     console.error("[slack] wallet_credit_failed notify error", err);
   });
 }
+
+/** Platform security policy changed (MFA, IP allowlist, session TTL). */
+export function slackNotifySecurityPolicyChanged(params: {
+  actorUserId: string;
+  actorRole: string | null;
+  changedFields: string[];
+}) {
+  return tryNotifySlackEvent({
+    tenantId: null,
+    environment: eventEnv(),
+    eventKey: SLACK_EVENT_KEYS.SECURITY_POLICY_CHANGED,
+    dedupeKey: `security-policy:${params.actorUserId}:${Date.now()}`,
+    entityType: "platform_security_settings",
+    entityId: params.actorUserId,
+    title: "Platform security policy updated",
+    detailLines: [
+      `Actor: ${params.actorRole ?? "unknown"} (${params.actorUserId.slice(0, 8)}…)`,
+      `Changed: ${params.changedFields.join(", ")}`,
+      "Review immediately in Admin → Security",
+    ],
+    actionUrl: "/security",
+  });
+}

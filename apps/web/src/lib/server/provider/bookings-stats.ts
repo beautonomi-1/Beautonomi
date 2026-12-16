@@ -179,7 +179,10 @@ async function fetchPagedIds(
         range: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>;
       },
     );
-    const { data, error } = await built.range(from, to);
+    const ordered = (
+      built as unknown as { order: (column: string, options: { ascending: boolean }) => typeof built }
+    ).order("id", { ascending: true });
+    const { data, error } = await ordered.range(from, to);
     return { data: (data ?? null) as Record<string, unknown>[] | null, error };
   });
 }
@@ -295,14 +298,20 @@ async function countStandaloneBookings(
   staffBookingIds?: string[] | null,
 ): Promise<number> {
   if (staffBookingIds && staffBookingIds.length === 0) return 0;
-  let q = bookingsHeadCount(supabaseAdmin)
-    .eq("provider_id", providerId)
-    .in("status", [...statuses])
-    .is("group_booking_id", null);
-  q = applyScheduledWindow(q, window);
-  q = applyBookingLocation(q, locationId);
-  q = applyIdScope(q, staffBookingIds);
-  return countExact(q);
+  const countSlice = (slice: string[] | null) => {
+    let q = bookingsHeadCount(supabaseAdmin)
+      .eq("provider_id", providerId)
+      .in("status", [...statuses])
+      .is("group_booking_id", null);
+    q = applyScheduledWindow(q, window);
+    q = applyBookingLocation(q, locationId);
+    q = applyIdScope(q, slice);
+    return countExact(q);
+  };
+  if (!staffBookingIds) return countSlice(null);
+  let total = 0;
+  for (const slice of chunkIds(staffBookingIds)) total += await countSlice(slice);
+  return total;
 }
 
 async function countGroupBookings(
@@ -314,13 +323,19 @@ async function countGroupBookings(
   staffGroupIds?: string[] | null,
 ): Promise<number> {
   if (staffGroupIds && staffGroupIds.length === 0) return 0;
-  let q = groupsHeadCount(supabaseAdmin)
-    .eq("provider_id", providerId)
-    .in("status", [...statuses]);
-  q = applyScheduledWindow(q, window);
-  q = applyGroupLocation(q, locationId);
-  q = applyIdScope(q, staffGroupIds);
-  return countExact(q);
+  const countSlice = (slice: string[] | null) => {
+    let q = groupsHeadCount(supabaseAdmin)
+      .eq("provider_id", providerId)
+      .in("status", [...statuses]);
+    q = applyScheduledWindow(q, window);
+    q = applyGroupLocation(q, locationId);
+    q = applyIdScope(q, slice);
+    return countExact(q);
+  };
+  if (!staffGroupIds) return countSlice(null);
+  let total = 0;
+  for (const slice of chunkIds(staffGroupIds)) total += await countSlice(slice);
+  return total;
 }
 
 async function sumBookedGmv(
@@ -334,48 +349,53 @@ async function sumBookedGmv(
     return 0;
   }
   let total = 0;
-  const bookingRows = await fetchAllPaged<{ total_amount?: number; status?: string }>(async (from, to) => {
-    let q = supabaseAdmin
-      .from("bookings")
-      .select("id, total_amount, status")
-      .eq("provider_id", providerId)
-      .is("group_booking_id", null)
-      .order("scheduled_at", { ascending: true })
-      .order("id", { ascending: true });
-    if (staffScope) {
-      q = q.in(
-        "id",
-        staffScope.standaloneBookingIds.length > 0 ? staffScope.standaloneBookingIds : [EMPTY_UUID],
-      );
+  const bookingIdChunks = staffScope
+    ? chunkIds(staffScope.standaloneBookingIds.length > 0 ? staffScope.standaloneBookingIds : [EMPTY_UUID])
+    : [null as string[] | null];
+  for (const slice of bookingIdChunks) {
+    const bookingRows = await fetchAllPaged<{ total_amount?: number; status?: string }>(async (from, to) => {
+      let q = supabaseAdmin
+        .from("bookings")
+        .select("id, total_amount, status")
+        .eq("provider_id", providerId)
+        .is("group_booking_id", null)
+        .order("scheduled_at", { ascending: true })
+        .order("id", { ascending: true });
+      if (slice) q = q.in("id", slice);
+      if (window.scheduledFromIso) q = q.gte("scheduled_at", window.scheduledFromIso);
+      if (window.scheduledToIso) q = q.lte("scheduled_at", window.scheduledToIso);
+      if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
+      const { data, error } = await q.range(from, to);
+      return { data, error };
+    });
+    for (const row of bookingRows) {
+      const status = String(row.status ?? "").toLowerCase();
+      if (TERMINAL_STATUSES.has(status)) continue;
+      total = addMoney(total, Number(row.total_amount ?? 0));
     }
-    if (window.scheduledFromIso) q = q.gte("scheduled_at", window.scheduledFromIso);
-    if (window.scheduledToIso) q = q.lte("scheduled_at", window.scheduledToIso);
-    if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
-    const { data, error } = await q.range(from, to);
-    return { data, error };
-  });
-  for (const row of bookingRows) {
-    const status = String(row.status ?? "").toLowerCase();
-    if (TERMINAL_STATUSES.has(status)) continue;
-    total = addMoney(total, Number(row.total_amount ?? 0));
   }
 
-  const groupRows = await fetchAllPaged<{ total_price?: number; status?: string }>(async (from, to) => {
-    let q = supabaseAdmin
-      .from("group_bookings")
-      .select("id, total_price, status")
-      .eq("provider_id", providerId)
-      .order("scheduled_at", { ascending: true })
-      .order("id", { ascending: true });
-    if (staffScope) {
-      q = q.in("id", staffScope.groupIds.length > 0 ? staffScope.groupIds : [EMPTY_UUID]);
-    }
-    if (window.scheduledFromIso) q = q.gte("scheduled_at", window.scheduledFromIso);
-    if (window.scheduledToIso) q = q.lte("scheduled_at", window.scheduledToIso);
-    if (locationId) q = q.or(dashboardGroupBookingLocationOrFilter(locationId));
-    const { data, error } = await q.range(from, to);
-    return { data, error };
-  });
+  const groupIdChunks = staffScope
+    ? chunkIds(staffScope.groupIds.length > 0 ? staffScope.groupIds : [EMPTY_UUID])
+    : [null as string[] | null];
+  const groupRows: Array<{ total_price?: number; status?: string }> = [];
+  for (const slice of groupIdChunks) {
+    const page = await fetchAllPaged<{ total_price?: number; status?: string }>(async (from, to) => {
+      let q = supabaseAdmin
+        .from("group_bookings")
+        .select("id, total_price, status")
+        .eq("provider_id", providerId)
+        .order("scheduled_at", { ascending: true })
+        .order("id", { ascending: true });
+      if (slice) q = q.in("id", slice);
+      if (window.scheduledFromIso) q = q.gte("scheduled_at", window.scheduledFromIso);
+      if (window.scheduledToIso) q = q.lte("scheduled_at", window.scheduledToIso);
+      if (locationId) q = q.or(dashboardGroupBookingLocationOrFilter(locationId));
+      const { data, error } = await q.range(from, to);
+      return { data, error };
+    });
+    groupRows.push(...page);
+  }
   for (const row of groupRows) {
     const status = String(row.status ?? "").toLowerCase();
     if (TERMINAL_STATUSES.has(status)) continue;
@@ -427,19 +447,31 @@ export async function computeBookingsStats(
   ] = await Promise.all([
     (async () => {
       if (standaloneIds && standaloneIds.length === 0) return 0;
-      let q = bookingsHeadCount(supabaseAdmin).eq("provider_id", providerId);
-      q = applyPendingBookingsScope(q, locationId);
-      q = applyScheduledWindow(q, window);
-      q = applyIdScope(q, standaloneIds);
-      return countExact(q);
+      const countSlice = (slice: string[] | null) => {
+        let q = bookingsHeadCount(supabaseAdmin).eq("provider_id", providerId);
+        q = applyPendingBookingsScope(q, locationId);
+        q = applyScheduledWindow(q, window);
+        q = applyIdScope(q, slice);
+        return countExact(q);
+      };
+      if (!standaloneIds) return countSlice(null);
+      let total = 0;
+      for (const slice of chunkIds(standaloneIds)) total += await countSlice(slice);
+      return total;
     })(),
     (async () => {
       if (groupIds && groupIds.length === 0) return 0;
-      let q = groupsHeadCount(supabaseAdmin).eq("provider_id", providerId);
-      q = applyPendingGroupsScope(q, locationId);
-      q = applyScheduledWindow(q, window);
-      q = applyIdScope(q, groupIds);
-      return countExact(q);
+      const countSlice = (slice: string[] | null) => {
+        let q = groupsHeadCount(supabaseAdmin).eq("provider_id", providerId);
+        q = applyPendingGroupsScope(q, locationId);
+        q = applyScheduledWindow(q, window);
+        q = applyIdScope(q, slice);
+        return countExact(q);
+      };
+      if (!groupIds) return countSlice(null);
+      let total = 0;
+      for (const slice of chunkIds(groupIds)) total += await countSlice(slice);
+      return total;
     })(),
     countStandaloneBookings(supabaseAdmin, providerId, BOOKING_STATUS.confirmed, window, locationId, standaloneIds),
     countGroupBookings(supabaseAdmin, providerId, GROUP_BOOKING_STATUS.confirmed, window, locationId, groupIds),

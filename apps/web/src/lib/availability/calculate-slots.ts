@@ -207,7 +207,10 @@ function applyGapAvoidance(
  * Calculate available time slots
  */
 export function calculateAvailableSlots(
-  constraints: AvailabilityConstraints & { workHoursEnabled?: boolean },
+  constraints: AvailabilityConstraints & {
+    workHoursEnabled?: boolean;
+    providerSettings?: { allowDoubleBookingManual?: boolean };
+  },
   duration: number,
   date: string,
   options: {
@@ -227,6 +230,7 @@ export function calculateAvailableSlots(
   } = {}
 ): TimeSlot[] {
   const { staffShifts, timeBlocks, existingBookings, workHoursEnabled = true } = constraints;
+  const allowDoubleBooking = constraints.providerSettings?.allowDoubleBookingManual === true;
   const { slotInterval = 15, avoidGaps = false, travelBuffer = 0, timezone } = options;
 
   // Last-resort fallback: no location hours resolved and work_hours_enabled is false.
@@ -267,9 +271,12 @@ export function calculateAvailableSlots(
     0
   );
 
-  // Calculate blocked segments from existing bookings
+  // A second client can overlap a real appointment when the salon allows it.
+  // A closed period is not an appointment, so it still hides the slot.
   const blockedSegments: TimeSegment[] = [];
   existingBookings.forEach((booking) => {
+    const isClosure = String(booking.booking_id ?? "").startsWith("closed:");
+    if (allowDoubleBooking && !isClosure) return;
     const segments = calculateBookingSegments(booking, date);
     blockedSegments.push(...segments.filter((s) => s.type === 'blocked'));
   });
@@ -285,23 +292,29 @@ export function calculateAvailableSlots(
       .find((range) => slotStartMinutes >= range.start && slotEndMinutes <= range.end);
     const fitsInAnyShift = Boolean(fittingRange);
 
+    const slotDate = fitsInAnyShift
+      ? addDaysToDateKey(date, fittingRange?.dayOffset ?? 0)
+      : date;
+    const slotStart = combineDateAndTime(slotDate, slotTime, timezone);
+    const startsAt = Number.isFinite(slotStart.getTime()) ? slotStart.toISOString() : undefined;
+    const base = {
+      time: slotTime,
+      ...(startsAt ? { starts_at: startsAt } : {}),
+    };
+
     if (!fitsInAnyShift) {
       return {
-        time: slotTime,
+        ...base,
         available: false,
         reason: 'Extends beyond work hours',
       };
     }
 
-    // Convert to Date objects for overlap checking
-    const slotDate = addDaysToDateKey(date, fittingRange?.dayOffset ?? 0);
-    const slotStart = combineDateAndTime(slotDate, slotTime, timezone);
     const slotEnd = combineDateAndTime(slotDate, minutesToTime(slotEndMinutes), timezone);
 
-    // Check overlap with blocked segments
     if (slotOverlapsBlockedSegments(slotStart, slotEnd, blockedSegments)) {
       return {
-        time: slotTime,
+        ...base,
         available: false,
         reason: 'Conflicts with existing booking',
       };
@@ -313,14 +326,14 @@ export function calculateAvailableSlots(
     );
     if (overlapsBlock) {
       return {
-        time: slotTime,
+        ...base,
         available: false,
         reason: 'Time block',
       };
     }
 
     return {
-      time: slotTime,
+      ...base,
       available: true,
     };
   });

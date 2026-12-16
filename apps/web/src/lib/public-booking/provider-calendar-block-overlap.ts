@@ -23,6 +23,11 @@ export type ProviderCalendarBlockCheck = {
   providerId: string;
   /** at_salon location; omit or null for at_home / unknown */
   locationId?: string | null;
+  /**
+   * A visit at the client ignores a block that belongs to one salon branch.
+   * A block with no branch, and the stylist's own time off, still apply.
+   */
+  atHome?: boolean;
   staffId: string | null;
   startAt: Date;
   endAt: Date;
@@ -97,7 +102,7 @@ export async function isProviderCalendarWindowBlocked(
   supabase: SupabaseClient,
   opts: ProviderCalendarBlockCheck,
 ): Promise<{ blocked: boolean; reason?: string }> {
-  const { providerId, locationId, staffId, startAt, endAt } = opts;
+  const { providerId, locationId, staffId, startAt, endAt, atHome } = opts;
   if (!(endAt > startAt)) return { blocked: false };
 
   let rawTz = opts.providerTimezoneRaw;
@@ -118,6 +123,7 @@ export async function isProviderCalendarWindowBlocked(
   };
 
   const appliesToLocation = (blockLocationId: string | null | undefined): boolean => {
+    if (atHome) return !blockLocationId;
     if (!locationId) return true;
     if (!blockLocationId) return true;
     return blockLocationId === locationId;
@@ -151,7 +157,7 @@ export async function isProviderCalendarWindowBlocked(
   const maxYmd = ymdForInstantInZone(endAt, ianaTz);
   const { data: tbRows, error: tbErr } = await supabase
     .from("time_blocks")
-    .select("id, staff_id, date, start_time, end_time")
+    .select("id, staff_id, location_id, date, start_time, end_time")
     .eq("provider_id", providerId)
     .eq("is_active", true)
     .gte("date", minYmd)
@@ -164,6 +170,7 @@ export async function isProviderCalendarWindowBlocked(
 
   for (const tb of tbRows || []) {
     if (!appliesToStaff(tb.staff_id)) continue;
+    if (!appliesToLocation(tb.location_id)) continue;
     const d = typeof tb.date === "string" ? tb.date : minYmd;
     const { start: bs, end: be } = timeBlockIntervalInProviderZone(d, tb.start_time as string, tb.end_time as string, ianaTz);
     if (intervalsOverlap(startAt, endAt, bs, be)) {
@@ -174,7 +181,7 @@ export async function isProviderCalendarWindowBlocked(
   // ── Recurring time_blocks whose origin date predates the booking window ──
   const { data: recurringTbRows, error: recurringTbErr } = await supabase
     .from("time_blocks")
-    .select("id, staff_id, date, start_time, end_time, is_recurring, recurring_pattern")
+    .select("id, staff_id, location_id, date, start_time, end_time, is_recurring, recurring_pattern")
     .eq("provider_id", providerId)
     .eq("is_active", true)
     .eq("is_recurring", true)
@@ -189,6 +196,7 @@ export async function isProviderCalendarWindowBlocked(
     const bookingDays = bookingCalendarDaysInclusive(startAt, endAt, ianaTz);
     for (const tb of recurringTbRows) {
       if (!appliesToStaff(tb.staff_id)) continue;
+      if (!appliesToLocation(tb.location_id)) continue;
       const originDateStr = typeof tb.date === "string" ? tb.date : minYmd;
       const originDate = parse(`${originDateStr}T12:00:00`, "yyyy-MM-dd'T'HH:mm:ss", new Date());
       const originDayOfWeek = originDate.getDay();

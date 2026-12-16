@@ -1,7 +1,11 @@
 import { addMoney } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchAllLedgerPages } from "@/lib/reports/fetch-all-ledger-pages";
+import { fetchAllLedgerPagesWithMeta } from "@/lib/reports/fetch-all-ledger-pages";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 import { posSaleTipInPeriod, pooledShare } from "./commission-calculator";
+import { resolvePayPeriodBounds } from "./period-bounds";
 
 export type TipLedgerRow = {
   booking_id?: string | null;
@@ -9,6 +13,7 @@ export type TipLedgerRow = {
   amount?: number | string | null;
   net?: number | string | null;
   refund_component?: string | null;
+  created_at?: string | null;
 };
 
 export type TipAllocationShare = {
@@ -24,6 +29,8 @@ export type TipAllocationShare = {
 export function tipsByStaffFromLedger(
   rows: readonly TipLedgerRow[],
   allocations: readonly TipAllocationShare[],
+  alreadyPaid?: readonly PaidTipWindow[],
+  currency?: string | null,
 ): Map<string, number> {
   const sharesByBooking = new Map<string, Array<{ staffId: string; amount: number }>>();
   for (const share of allocations) {
@@ -38,7 +45,7 @@ export function tipsByStaffFromLedger(
     const bookingId = row.booking_id?.trim() ?? "";
     const shares = bookingId ? sharesByBooking.get(bookingId) : undefined;
     if (!shares || shares.length === 0) continue;
-    const shareTotal = shares.reduce((sum, share) => addMoney(sum, share.amount), 0);
+    const shareTotal = shares.reduce((sum, share) => addMoney(sum, share.amount, currency ?? undefined), 0);
     if (shareTotal <= 0) continue;
 
     let signed = 0;
@@ -55,8 +62,14 @@ export function tipsByStaffFromLedger(
         amount: Math.abs(signed),
         parts: shares.map((share) => ({ id: share.staffId, weight: share.amount })),
         id: staffId,
+        currency,
       });
       if (portion === 0) continue;
+      const paidAlready = alreadyPaid?.some(
+        (window) =>
+          window.staffId === staffId && saleInstantInWindow(row.created_at, window.from, window.to),
+      );
+      if (paidAlready) continue;
       attributed.push({ staff_id: staffId, amount: signed < 0 ? -portion : portion });
     }
   }
@@ -65,7 +78,7 @@ export function tipsByStaffFromLedger(
   for (const a of attributed) {
     const amt = a.amount;
     if (!a.staff_id || amt === 0) continue;
-    result.set(a.staff_id, addMoney(result.get(a.staff_id) || 0, amt));
+    result.set(a.staff_id, addMoney(result.get(a.staff_id) || 0, amt, currency ?? undefined));
   }
   return result;
 }
@@ -79,25 +92,28 @@ export async function getTipsByStaff(
   periodStart: Date,
   periodEnd: Date,
   locationId?: string | null,
+  alreadyPaid?: readonly PaidTipWindow[],
+  currency?: string | null,
 ): Promise<Map<string, number>> {
+  const moneyCurrency =
+    currency ?? (await resolveProviderMoneyLocale(supabaseAdmin, providerId)).currency;
   const empty = new Map<string, number>();
-  let rows: TipLedgerRow[] = [];
-  try {
-    const query = supabaseAdmin
-      .from("finance_transactions")
-      .select("id, booking_id, transaction_type, amount, net, refund_component, created_at")
-      .eq("provider_id", providerId)
-      .in("transaction_type", ["tip", "refund"])
-      .gte("created_at", periodStart.toISOString())
-      .lte("created_at", periodEnd.toISOString())
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true });
-    rows = await fetchAllLedgerPages<TipLedgerRow>(
-      query as unknown as Parameters<typeof fetchAllLedgerPages>[0],
-    );
-  } catch {
-    return empty;
+  const query = supabaseAdmin
+    .from("finance_transactions")
+    .select("id, booking_id, transaction_type, amount, net, refund_component, created_at")
+    .eq("provider_id", providerId)
+    .in("transaction_type", ["tip", "refund"])
+    .gte("created_at", periodStart.toISOString())
+    .lte("created_at", periodEnd.toISOString())
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  const loaded = await fetchAllLedgerPagesWithMeta<TipLedgerRow>(
+    query as unknown as Parameters<typeof fetchAllLedgerPagesWithMeta>[0],
+  );
+  if (loaded.truncated) {
+    throw new Error("Tip ledger is larger than the payroll read can include");
   }
+  let rows = loaded.rows;
 
   let bookingIds = [
     ...new Set(rows.map((row) => row.booking_id?.trim() ?? "").filter(Boolean)),
@@ -105,26 +121,38 @@ export async function getTipsByStaff(
   if (bookingIds.length === 0) return empty;
 
   if (locationId) {
-    const { data: bookings } = await supabaseAdmin
-      .from("bookings")
-      .select("id")
-      .eq("provider_id", providerId)
-      .eq("location_id", locationId)
-      .in("id", bookingIds);
-    const allowed = new Set((bookings ?? []).map((row: { id: string }) => row.id));
+    const allowed = new Set<string>();
+    for (const slice of chunkIds(bookingIds)) {
+      const { data: bookings, error } = await supabaseAdmin
+        .from("bookings")
+        .select("id")
+        .eq("provider_id", providerId)
+        .or(dashboardBookingLocationOrFilter(locationId))
+        .in("id", slice);
+      if (error) throw error;
+      for (const row of bookings ?? []) allowed.add((row as { id: string }).id);
+    }
     rows = rows.filter((row) => row.booking_id && allowed.has(row.booking_id));
     bookingIds = bookingIds.filter((id) => allowed.has(id));
     if (bookingIds.length === 0) return empty;
   }
 
   const allocations: TipAllocationShare[] = [];
-  const chunkSize = 80;
-  for (let i = 0; i < bookingIds.length; i += chunkSize) {
-    const { data } = await supabaseAdmin
-      .from("booking_tip_allocations")
-      .select("booking_id, staff_id, amount")
-      .in("booking_id", bookingIds.slice(i, i + chunkSize));
-    for (const row of data ?? []) {
+  for (const slice of chunkIds(bookingIds)) {
+    const data = await fetchAllPaged<{
+      booking_id?: string;
+      staff_id?: string;
+      amount?: number | string | null;
+    }>(async (from, to) => {
+      const { data: rows, error } = await supabaseAdmin
+        .from("booking_tip_allocations")
+        .select("id, booking_id, staff_id, amount")
+        .in("booking_id", slice)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data: rows, error };
+    });
+    for (const row of data) {
       const allocation = row as { booking_id?: string; staff_id?: string; amount?: number | string | null };
       if (!allocation.booking_id || !allocation.staff_id) continue;
       allocations.push({
@@ -135,7 +163,69 @@ export async function getTipsByStaff(
     }
   }
 
-  return tipsByStaffFromLedger(rows, allocations);
+  return tipsByStaffFromLedger(rows, allocations, alreadyPaid, moneyCurrency);
+}
+
+export type PaidTipWindow = {
+  staffId: string;
+  from: Date;
+  to: Date;
+  startYmd: string;
+  endYmd: string;
+};
+
+function saleInstantInWindow(value: string | null | undefined, from: Date, to: Date): boolean {
+  if (!value) return false;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time >= from.getTime() && time <= to.getTime();
+}
+
+/** Approved and paid paychecks that overlap this period, per person. */
+export async function loadPaidPayRunTipWindows(
+  admin: SupabaseClient,
+  providerId: string,
+  periodStartYmd: string,
+  periodEndYmd: string,
+  timezone: string,
+): Promise<PaidTipWindow[]> {
+  const runs = await fetchAllPaged<{ id: string; pay_period_start: string; pay_period_end: string }>(
+    async (from, to) => {
+      const { data, error } = await admin
+        .from("provider_pay_runs")
+        .select("id, pay_period_start, pay_period_end")
+        .eq("provider_id", providerId)
+        .in("status", ["approved", "paid"])
+        .lte("pay_period_start", periodEndYmd)
+        .gte("pay_period_end", periodStartYmd)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    },
+  );
+  const windows: PaidTipWindow[] = [];
+  for (const run of runs) {
+    const bounds = resolvePayPeriodBounds(run.pay_period_start, run.pay_period_end, timezone);
+    const items = await fetchAllPaged<{ staff_id: string }>(async (from, to) => {
+      const { data, error } = await admin
+        .from("provider_pay_run_items")
+        .select("id, staff_id")
+        .eq("pay_run_id", run.id)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
+    for (const item of items) {
+      if (!item.staff_id) continue;
+      windows.push({
+        staffId: item.staff_id,
+        from: bounds.from,
+        to: bounds.to,
+        startYmd: run.pay_period_start,
+        endYmd: run.pay_period_end,
+      });
+    }
+  }
+  return windows;
 }
 
 /** Tips typed on a till sale. Separate from appointment tips, so both can be paid in the same week. */
@@ -145,29 +235,37 @@ export async function posSaleTipsByStaff(
   periodStart: Date,
   periodEnd: Date,
   locationId?: string | null,
+  alreadyPaid?: readonly PaidTipWindow[],
+  currency?: string | null,
 ): Promise<Map<string, number>> {
+  const moneyCurrency =
+    currency ?? (await resolveProviderMoneyLocale(supabaseAdmin, providerId)).currency;
   const saleSelect = "id, staff_id, payment_status, notes, sale_date, updated_at";
-  let paidQuery = supabaseAdmin
-    .from("sales")
-    .select(saleSelect)
-    .eq("provider_id", providerId)
-    .gte("sale_date", periodStart.toISOString())
-    .lte("sale_date", periodEnd.toISOString())
-    .in("payment_status", ["completed", "refunded"]);
-  let returnedQuery = supabaseAdmin
-    .from("sales")
-    .select(saleSelect)
-    .eq("provider_id", providerId)
-    .eq("payment_status", "refunded")
-    .gte("updated_at", periodStart.toISOString())
-    .lte("updated_at", periodEnd.toISOString())
-    .lt("sale_date", periodStart.toISOString());
-  if (locationId) {
-    paidQuery = paidQuery.eq("location_id", locationId);
-    returnedQuery = returnedQuery.eq("location_id", locationId);
-  }
-  const [{ data: paidSales }, { data: returnedSales }] = await Promise.all([paidQuery, returnedQuery]);
-  const sales = [...(paidSales ?? []), ...(returnedSales ?? [])].filter(
+  const loadSales = (mode: "paid" | "returned") =>
+    fetchAllPaged<Record<string, unknown>>(async (from, to) => {
+      let query = supabaseAdmin
+        .from("sales")
+        .select(saleSelect)
+        .eq("provider_id", providerId)
+        .order("id", { ascending: true });
+      if (mode === "paid") {
+        query = query
+          .gte("sale_date", periodStart.toISOString())
+          .lte("sale_date", periodEnd.toISOString())
+          .in("payment_status", ["completed", "refunded"]);
+      } else {
+        query = query
+          .eq("payment_status", "refunded")
+          .gte("updated_at", periodStart.toISOString())
+          .lte("updated_at", periodEnd.toISOString())
+          .lt("sale_date", periodStart.toISOString());
+      }
+      if (locationId) query = query.eq("location_id", locationId);
+      const { data, error } = await query.range(from, to);
+      return { data, error };
+    });
+  const [paidSales, returnedSales] = await Promise.all([loadSales("paid"), loadSales("returned")]);
+  const sales = [...paidSales, ...returnedSales].filter(
     (sale, index, list) =>
       list.findIndex((row) => (row as { id: string }).id === (sale as { id: string }).id) === index,
   );
@@ -190,7 +288,23 @@ export async function posSaleTipsByStaff(
       periodTo: periodEnd,
     });
     if (amount === 0) continue;
-    result.set(row.staff_id, addMoney(result.get(row.staff_id) || 0, amount));
+    if (
+      amount > 0 &&
+      alreadyPaid?.some(
+        (window) => window.staffId === row.staff_id && saleInstantInWindow(row.sale_date, window.from, window.to),
+      )
+    ) {
+      continue;
+    }
+    if (
+      amount < 0 &&
+      alreadyPaid?.some(
+        (window) => window.staffId === row.staff_id && saleInstantInWindow(row.updated_at, window.from, window.to),
+      )
+    ) {
+      continue;
+    }
+    result.set(row.staff_id, addMoney(result.get(row.staff_id) || 0, amount, moneyCurrency));
   }
   return result;
 }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockRequireAuthInApi = vi.fn();
-const mockGetSupabaseServer = vi.fn();
+const mockGetSupabaseAdmin = vi.fn();
 
 vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/supabase/api-helpers")>();
@@ -12,15 +12,15 @@ vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/supabase/server", () => ({
-  getSupabaseServer: (...args: unknown[]) => mockGetSupabaseServer(...args),
+vi.mock("@/lib/supabase/admin", () => ({
+  getSupabaseAdmin: () => mockGetSupabaseAdmin(),
 }));
 
 describe("PATCH /api/recurring-bookings/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAuthInApi.mockResolvedValue({ user: { id: "user-1" } });
-    mockGetSupabaseServer.mockResolvedValue({
+    mockGetSupabaseAdmin.mockReturnValue({
       from: () => ({
         select: () => ({
           eq: () => ({
@@ -31,8 +31,10 @@ describe("PATCH /api/recurring-bookings/[id]", () => {
         }),
         update: () => ({
           eq: () => ({
-            select: () => ({
-              single: async () => ({ data: { id: "series-1" }, error: null }),
+            eq: () => ({
+              select: () => ({
+                single: async () => ({ data: { id: "series-1" }, error: null }),
+              }),
             }),
           }),
         }),

@@ -19,6 +19,7 @@ export function useAppointmentSettings() {
     closeoutGraceMinutesSalon: 20,
     closeoutGraceMinutesAtHome: 30,
     lateArrivalGraceMinutes: 0,
+    allowDoubleBooking: false,
     updatedAt: null,
   });
   const [isLoading, setIsLoading] = useState(true);

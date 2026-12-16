@@ -1,5 +1,6 @@
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
+import { isUuid } from "@/lib/supabase/postgrest-safe";
 
 /**
  * Resolved tenant for admin /api routes (Host → tenant_domains, else legacy za).
@@ -25,7 +26,7 @@ export async function resolveAdminApiTenantId(request: Request): Promise<string>
           .select("role")
           .eq("id", authUser.id)
           .maybeSingle();
-        if (String(row?.role ?? "").toLowerCase() === "superadmin") {
+        if (String(row?.role ?? "").toLowerCase() === "superadmin" && isUuid(qTenant)) {
           return qTenant;
         }
       }

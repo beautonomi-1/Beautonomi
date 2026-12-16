@@ -9,6 +9,7 @@ import { getProviderNetAfterRefundsByBooking } from "@/lib/reports/revenue-helpe
 import { MAX_REPORT_DAYS, MAX_BOOKINGS_FOR_REPORT } from "@/lib/reports/constants";
 import { RECOGNIZED_REVENUE_TYPES } from "@/lib/reports/provider-revenue-semantics";
 import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest) {
       .limit(MAX_BOOKINGS_FOR_REPORT);
 
     if (locationId) {
-      noShowBookingsQuery = noShowBookingsQuery.eq("location_id", locationId);
+      noShowBookingsQuery = noShowBookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: noShowBookings, error: bookingsError } = await noShowBookingsQuery;
@@ -151,8 +152,8 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", toDate.toISOString());
 
     if (locationId) {
-      allBookingsCountQuery = allBookingsCountQuery.eq("location_id", locationId);
-      noShowCountQuery = noShowCountQuery.eq("location_id", locationId);
+      allBookingsCountQuery = allBookingsCountQuery.or(dashboardBookingLocationOrFilter(locationId));
+      noShowCountQuery = noShowCountQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const [{ count: allBookingsCount }, { count: noShowCount }] = await Promise.all([

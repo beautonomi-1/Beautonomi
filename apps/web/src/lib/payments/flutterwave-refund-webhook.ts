@@ -70,10 +70,9 @@ export async function handleFlutterwaveRefundWebhook(
   if (!refundId) return { handled: false, reason: "missing_refund_id" };
 
   const rawAmount = data.amount_refunded ?? data.amount;
-  const refundAmount = roundCurrency(Math.max(0, Number(rawAmount) || 0));
+  const currency = String(data.currency ?? "ZAR").trim().toUpperCase();
+  const refundAmount = roundCurrency(Math.max(0, Number(rawAmount) || 0), currency);
   if (refundAmount <= 0) return { handled: false, reason: "zero_amount" };
-
-  const currency = String(data.currency ?? "ZAR").toUpperCase();
 
   // 1. Idempotency on the Flutterwave refund id.
   const { data: existingRefund } = await supabase
@@ -107,6 +106,7 @@ export async function handleFlutterwaveRefundWebhook(
     amount: refundAmount,
     fees: 0,
     net_amount: refundAmount,
+    currency,
     status: "refunded",
     provider: "flutterwave",
     transaction_type: "refund",

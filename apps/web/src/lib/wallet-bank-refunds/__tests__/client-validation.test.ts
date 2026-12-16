@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeWalletBankRefundFee } from "../settings";
+import { computeWalletBankRefundFee, floorWalletAmount } from "../settings";
 import { bankRefundFee, parseRefundAmount, validateBankRefundAmount } from "../client-validation";
 
 describe("bank refund client validation", () => {
@@ -25,5 +25,14 @@ describe("bank refund client validation", () => {
     expect(validateBankRefundAmount(600, settings, 500)).toBe("above_eligible");
     expect(validateBankRefundAmount(10, { fee_type: "fixed", fee_value: 10 }, 500)).toBe("fee_exceeds");
     expect(validateBankRefundAmount(200, settings, 500)).toBeNull();
+  });
+
+  it("rounds a zero-decimal refund and its fee to whole units", () => {
+    expect(parseRefundAmount("150.4", "XOF")).toBe(150);
+    expect(bankRefundFee(150, { fee_type: "percentage", fee_value: 10 }, "XOF")).toEqual(
+      computeWalletBankRefundFee(150, { fee_type: "percentage", fee_value: 10 }, "XOF"),
+    );
+    expect(bankRefundFee(150, { fee_type: "percentage", fee_value: 10 }, "XOF").fee).toBe(15);
+    expect(floorWalletAmount(150.6, "XOF")).toBe(150);
   });
 });

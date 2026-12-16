@@ -52,11 +52,12 @@ export async function GET(
     }
 
     // Get time card
-    const { data: timeCard, error } = await supabase
+    const { data: timeCard, error } = await getSupabaseAdmin()
       .from("staff_time_cards")
       .select("*")
       .eq("id", timeCardId)
       .eq("staff_id", id)
+      .eq("provider_id", providerId)
       .single();
 
     if (error) {
@@ -95,7 +96,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string; timeCardId: string }> }
 ) {
   try {
-    const { user } = await requireRoleInApi(['provider_owner', 'superadmin'], request);
+    const { user } = await requireRoleInApi(['provider_owner', 'provider_staff', 'superadmin'], request);
     const supabase = await getSupabaseServer(request);
     const { id, timeCardId } = await params;
     const body = await request.json();
@@ -117,10 +118,11 @@ export async function PUT(
       return notFoundResponse("Provider not found");
     }
 
-    // Verify staff belongs to provider
-    const { data: staff } = await supabase
+    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+    const admin = getSupabaseAdmin();
+    const { data: staff } = await admin
       .from("provider_staff")
-      .select("id, name")
+      .select("id, name, user_id")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -129,12 +131,16 @@ export async function PUT(
       return notFoundResponse("Staff member not found");
     }
 
-    // Verify time card exists and belongs to staff
-    const { data: existingCard, error: existingError } = await supabase
+    if (!(await canActOnStaffTimeRecords(user, staff, request))) {
+      return errorResponse(STAFF_TIME_RECORD_FORBIDDEN_MESSAGE, "FORBIDDEN", 403);
+    }
+
+    const { data: existingCard, error: existingError } = await admin
       .from("staff_time_cards")
-      .select("id")
+      .select("id, clock_in_time, clock_out_time")
       .eq("id", timeCardId)
       .eq("staff_id", id)
+      .eq("provider_id", providerId)
       .single();
 
     if (existingError) {
@@ -165,15 +171,39 @@ export async function PUT(
       updateData.notes = validationResult.data.notes;
     }
 
+    const clockIn = (updateData.clock_in_time as string | undefined) ?? existingCard.clock_in_time;
+    const clockOut =
+      updateData.clock_out_time !== undefined ? updateData.clock_out_time : existingCard.clock_out_time;
+
+    if (validationResult.data.clock_in_time !== undefined && clockIn) {
+      const { getProviderPayrollTimezone } = await import("@/lib/payroll/provider-payroll-context");
+      const { calendarDayInTimezone } = await import("@/lib/payroll/period-bounds");
+      const tz = await getProviderPayrollTimezone(admin, providerId);
+      updateData.date = calendarDayInTimezone(clockIn, tz);
+    }
+    if (clockIn && clockOut) {
+      const hours = (new Date(clockOut).getTime() - new Date(clockIn).getTime()) / 3600000;
+      if (!Number.isFinite(hours) || hours < 0) {
+        return errorResponse("Clock out is before clock in", "INVALID_TIME", 400);
+      }
+      if (hours > 999.99) {
+        return errorResponse("That shift is longer than the hours field can store", "INVALID_TIME", 400);
+      }
+      updateData.total_hours = Math.round(hours * 100) / 100;
+    } else if (updateData.clock_out_time === null) {
+      updateData.total_hours = null;
+    }
+
     // Note: total_hours will be automatically calculated by database trigger
     // when clock_out_time is set
 
     // Update time card
-    const { data: updatedCard, error: updateError } = await supabase
+    const { data: updatedCard, error: updateError } = await admin
       .from("staff_time_cards")
       .update(updateData)
       .eq("id", timeCardId)
       .eq("staff_id", id)
+      .eq("provider_id", providerId)
       .select()
       .single();
 
@@ -210,20 +240,20 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; timeCardId: string }> }
 ) {
   try {
-    const { user } = await requireRoleInApi(['provider_owner', 'superadmin'], request);
+    const { user } = await requireRoleInApi(['provider_owner', 'provider_staff', 'superadmin'], request);
     const supabase = await getSupabaseServer(request);
     const { id, timeCardId } = await params;
 
-    // Get provider ID
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
 
-    // Verify staff belongs to provider
-    const { data: staff } = await supabase
+    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
+    const admin = getSupabaseAdmin();
+    const { data: staff } = await admin
       .from("provider_staff")
-      .select("id")
+      .select("id, user_id")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -232,12 +262,21 @@ export async function DELETE(
       return notFoundResponse("Staff member not found");
     }
 
-    // Delete time card
-    const { error: deleteError } = await supabase
+    if (!(await canActOnStaffTimeRecords(user, staff, request))) {
+      return errorResponse(STAFF_TIME_RECORD_FORBIDDEN_MESSAGE, "FORBIDDEN", 403);
+    }
+
+    const { data: deleted, error: deleteError } = await admin
       .from("staff_time_cards")
       .delete()
       .eq("id", timeCardId)
-      .eq("staff_id", id);
+      .eq("staff_id", id)
+      .eq("provider_id", providerId)
+      .select("id");
+
+    if (!deleteError && (!deleted || deleted.length === 0)) {
+      return notFoundResponse("Time card not found");
+    }
 
     if (deleteError) {
       if (isMissingRelationError(deleteError)) {

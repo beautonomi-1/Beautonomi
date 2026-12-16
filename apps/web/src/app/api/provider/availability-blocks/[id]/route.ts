@@ -6,8 +6,14 @@ import {
   successResponse,
   notFoundResponse,
   handleApiError,
+  errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import {
+  CALENDAR_SCOPE_FORBIDDEN_CODE,
+  getCalendarScopeForUser,
+  timeBlockMutableByStaff,
+} from "@/lib/auth/calendar-scope";
 import { writeAuditLog } from "@/lib/audit/audit";
 
 const updateSchema = z.object({
@@ -48,6 +54,26 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         .single();
       providerId = block?.provider_id ?? null;
       if (!providerId) return notFoundResponse("Provider not found");
+    }
+
+    const { data: existing } = await supabase
+      .from("availability_blocks")
+      .select("staff_id")
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    if (!existing) return notFoundResponse("Availability block not found");
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const nextStaffId = body.staff_id !== undefined ? body.staff_id : existing.staff_id;
+    if (
+      !timeBlockMutableByStaff(existing.staff_id, scope, staffId) ||
+      !timeBlockMutableByStaff(nextStaffId, scope, staffId)
+    ) {
+      return errorResponse(
+        "You can only change time blocks on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
     }
 
     const update: any = { ...body, updated_at: new Date().toISOString() };
@@ -110,6 +136,22 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         .single();
       providerId = block?.provider_id ?? null;
       if (!providerId) return notFoundResponse("Provider not found");
+    }
+
+    const { data: existing } = await supabase
+      .from("availability_blocks")
+      .select("staff_id")
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    if (!existing) return notFoundResponse("Availability block not found");
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    if (!timeBlockMutableByStaff(existing.staff_id, scope, staffId)) {
+      return errorResponse(
+        "You can only change time blocks on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
     }
 
     let query = supabase

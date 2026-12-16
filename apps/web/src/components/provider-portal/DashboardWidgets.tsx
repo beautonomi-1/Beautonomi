@@ -21,7 +21,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { isToday, parseISO } from "date-fns";
+import { isToday } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 import Link from "next/link";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
@@ -207,7 +208,7 @@ export function UpcomingAppointmentsWidget({
       ) : (
         <div className="space-y-3">
           {displayAppointments.map((apt) => {
-            const isAppointmentToday = isToday(parseISO(apt.scheduled_date));
+            const isAppointmentToday = isToday(calendarDayFromYmd(apt.scheduled_date));
             
             return (
               <Link

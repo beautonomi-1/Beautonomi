@@ -25,6 +25,7 @@ import {
   buildEmailConfirmationRedirectUrl,
 } from "@/lib/supabase/auth";
 import { writeSignupPhoneHandoff } from "@/lib/auth/signup-phone-handoff";
+import { friendlyAuthErrorMessage } from "@/lib/auth/friendly-auth-errors";
 import { OtpDigitInput } from "@/components/ui/otp-digit-input";
 import {
   SUPABASE_AUTH_OTP_LENGTH,
@@ -406,7 +407,11 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
       }
     } catch (error: any) {
       console.error("Auth error:", error);
-      const errorMessage = error.message || t("web.auth.inlineSignup.authFailed");
+      const errorMessage = friendlyAuthErrorMessage(
+        error.message || t("web.auth.inlineSignup.authFailed"),
+        "email",
+        t,
+      );
       const lowerErrorMessage = errorMessage.toLowerCase();
       
       if (lowerErrorMessage.includes("email not confirmed") || 

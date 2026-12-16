@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAdminSection  } from "@/lib/supabase/api-helpers";
+import { requireAdminSection, handleApiError } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_FINANCE } from "@/lib/admin-sections";
 import { createTransfer, convertToSmallestUnit } from "@/lib/payments/paystack-complete";
 import { getPaymentProviderForTenant } from "@/lib/payments/provider/registry";
@@ -638,11 +638,7 @@ export async function POST(
 
     return NextResponse.json({ data: { payout: updatedPayout, transfer: paystack.data }, error: null });
   } catch (error: unknown) {
-    console.error("Error initiating payout transfer:", error);
-    return NextResponse.json(
-      { data: null, error: { message: error instanceof Error ? error.message : "Failed to initiate transfer", code: "INTERNAL_ERROR" } },
-      { status: 500 }
-    );
+    return handleApiError(error, "Failed to initiate transfer");
   }
 }
 

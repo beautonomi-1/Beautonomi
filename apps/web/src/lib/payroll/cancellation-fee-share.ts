@@ -12,6 +12,7 @@ export type CancellationFeeShareParams = {
   /** Provider's share of the fee (the provider_earnings amount). */
   providerEarningsAmount: number;
   tenantId?: string | null;
+  currency?: string | null;
 };
 
 export type CancellationFeeShareResult = {
@@ -36,6 +37,7 @@ type StaffLineInput = {
 export function planCancellationFeeShareLines(
   inputs: StaffLineInput[],
   providerEarningsAmount: number,
+  currency?: string | null,
 ): Array<{ staff_id: string; base_amount: number; rate: number; amount: number }> {
   if (providerEarningsAmount <= 0) return [];
   const withStaff = inputs.filter((i) => i.staff_id);
@@ -45,7 +47,7 @@ export function planCancellationFeeShareLines(
   for (const i of withStaff) {
     const pays = i.commission_enabled !== false && i.rate > 0;
     const cur = byStaff.get(i.staff_id) ?? { price: 0, rate: 0, pays: false };
-    cur.price = addMoney(cur.price, i.price);
+    cur.price = addMoney(cur.price, i.price, currency ?? undefined);
     if (pays) {
       cur.rate = Math.max(cur.rate, i.rate);
       cur.pays = true;
@@ -53,7 +55,7 @@ export function planCancellationFeeShareLines(
     byStaff.set(i.staff_id, cur);
   }
   const totalPrice = priced
-    ? [...byStaff.values()].reduce((sum, row) => addMoney(sum, row.price), 0)
+    ? [...byStaff.values()].reduce((sum, row) => addMoney(sum, row.price, currency ?? undefined), 0)
     : 0;
   if (priced && totalPrice <= 0) return [];
   const seats = [...byStaff.entries()];
@@ -64,8 +66,8 @@ export function planCancellationFeeShareLines(
   const out: Array<{ staff_id: string; base_amount: number; rate: number; amount: number }> = [];
   for (const [staffId, v] of byStaff) {
     if (!v.pays) continue;
-    const base = pooledShare({ amount: providerEarningsAmount, parts, id: staffId });
-    const amount = percentOf(base, v.rate);
+    const base = pooledShare({ amount: providerEarningsAmount, parts, id: staffId, currency });
+    const amount = percentOf(base, v.rate, currency ?? undefined);
     if (amount > 0) out.push({ staff_id: staffId, base_amount: base, rate: v.rate, amount });
   }
   return out;
@@ -82,6 +84,7 @@ export function commissionLeftAfterFeeShare(
     amount?: number | null;
     metadata?: Record<string, unknown> | null;
   }[],
+  currency?: string | null,
 ): Array<{ staff_id: string; amount: number }> {
   const byStaff = new Map<string, number>();
   for (const line of lines) {
@@ -94,11 +97,11 @@ export function commissionLeftAfterFeeShare(
     } else if (kind !== "commission" && kind !== "product_commission") {
       continue;
     }
-    byStaff.set(staffId, addMoney(byStaff.get(staffId) ?? 0, Number(line.amount ?? 0)));
+    byStaff.set(staffId, addMoney(byStaff.get(staffId) ?? 0, Number(line.amount ?? 0), currency ?? undefined));
   }
   const out: Array<{ staff_id: string; amount: number }> = [];
   for (const [staffId, net] of byStaff) {
-    if (net > 0.009) out.push({ staff_id: staffId, amount: roundCurrency(-net) });
+    if (net > 0.009) out.push({ staff_id: staffId, amount: roundCurrency(-net, currency ?? undefined) });
   }
   return out;
 }
@@ -116,7 +119,13 @@ export function feeShareReplacesStoredCommission(payModel: string | null | undef
 
 export async function reverseCommissionReplacedByFeeShare(
   admin: SupabaseClient,
-  params: { bookingId: string; providerId: string; tenantId?: string | null; financeTransactionId: string },
+  params: {
+    bookingId: string;
+    providerId: string;
+    tenantId?: string | null;
+    financeTransactionId: string;
+    currency?: string | null;
+  },
 ): Promise<void> {
   const { data, error } = await admin
     .from("staff_earnings_lines")
@@ -130,6 +139,7 @@ export async function reverseCommissionReplacedByFeeShare(
       amount?: number | null;
       metadata?: Record<string, unknown> | null;
     }>,
+    params.currency,
   );
   if (reversals.length === 0) return;
   const staffIds = reversals.map((row) => row.staff_id);
@@ -207,7 +217,7 @@ export async function postCancellationFeeShareLines(
     };
   });
 
-  const plan = planCancellationFeeShareLines(inputs, params.providerEarningsAmount);
+  const plan = planCancellationFeeShareLines(inputs, params.providerEarningsAmount, params.currency);
   if (plan.length === 0) return { enabled: true, linesCreated: 0, totalShared: 0 };
 
   await reverseCommissionReplacedByFeeShare(admin, {
@@ -215,6 +225,7 @@ export async function postCancellationFeeShareLines(
     providerId: params.providerId,
     tenantId: params.tenantId,
     financeTransactionId: params.financeTransactionId,
+    currency: params.currency,
   });
 
   const rows = plan.map((p) => ({
@@ -237,13 +248,13 @@ export async function postCancellationFeeShareLines(
     const inserted = await insertStaffEarningsLinesIgnoreDuplicates(admin, [row]);
     if (inserted > 0) {
       linesCreated += inserted;
-      totalShared = addMoney(totalShared, Number(row.amount ?? 0));
+      totalShared = addMoney(totalShared, Number(row.amount ?? 0), params.currency ?? undefined);
     }
   }
 
   return {
     enabled: true,
     linesCreated,
-    totalShared: roundCurrency(totalShared),
+    totalShared: roundCurrency(totalShared, params.currency ?? undefined),
   };
 }

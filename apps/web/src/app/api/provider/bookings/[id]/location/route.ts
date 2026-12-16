@@ -11,6 +11,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
 import { z } from "zod";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const locationUpdateSchema = z.object({
   latitude: z.number().min(-90).max(90),
@@ -46,6 +47,9 @@ export async function POST(
     if (!providerId) {
       return badRequestResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const body = await request.json();
     const validationResult = locationUpdateSchema.safeParse(body);
@@ -206,8 +210,19 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const permissionCheck = await requirePermission("view_calendar", request);
+    if (!permissionCheck.authorized) {
+      return permissionCheck.response!;
+    }
+    const { user } = permissionCheck;
     const supabase = await getSupabaseServer(request);
     const { id: bookingId } = await params;
+    const providerId = await getProviderIdForUser(user.id, supabase);
+    if (!providerId) {
+      return badRequestResponse("Provider not found");
+    }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get latest location update
     const { data: location, error } = await supabase

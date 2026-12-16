@@ -21,8 +21,8 @@ import {
   subDays,
   subMonths,
   isValid,
-  parseISO,
 } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 import { CalendarIcon, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -104,8 +104,8 @@ export function ReportFilters({
     const fromParam = searchParams.get("from");
     const toParam = searchParams.get("to");
     if (!fromParam && !toParam) return;
-    const from = fromParam ? parseISO(fromParam) : undefined;
-    const to = toParam ? parseISO(toParam) : undefined;
+    const from = fromParam ? calendarDayFromYmd(fromParam) : undefined;
+    const to = toParam ? calendarDayFromYmd(toParam) : undefined;
     if ((from && !isValid(from)) || (to && !isValid(to))) return;
     onDateRangeChange({ from: from && isValid(from) ? from : undefined, to: to && isValid(to) ? to : undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps

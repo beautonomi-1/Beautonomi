@@ -155,7 +155,10 @@ export async function ensureCancellationCashRefundObligation(
     .eq("booking_id", params.bookingId);
 
   const rows = (refundRows ?? []) as CashRefundRow[];
-  const amountDue = computeNonTerminalCashObligationAmount(payments, rows);
+  const amountDue = roundCurrency2(
+    computeNonTerminalCashObligationAmount(payments, rows),
+    params.currency,
+  );
   if (amountDue <= 0.01) {
     return { inPersonCashRefundDue: 0, created: false, refundId: null };
   }

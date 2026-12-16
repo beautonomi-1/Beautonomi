@@ -15,6 +15,7 @@ import { ARRIVAL_OTP_FORMAT_MESSAGE } from "@beautonomi/utils";
 import { isOTPExpired } from "@/lib/otp/generator";
 import type { Booking } from "@/types/beautonomi";
 import { z } from "zod";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const verifyArrivalSchema = z.object({
   otp: z.string().regex(/^\d{4}$|^\d{6}$/, "OTP must be 4 or 6 digits"),
@@ -54,6 +55,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")

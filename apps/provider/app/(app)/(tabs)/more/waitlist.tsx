@@ -41,6 +41,7 @@ type WaitlistEntry = {
   location_id?: string | null;
   service?: { id: string; title: string } | null;
   staff?: { id: string; name: string | Record<string, unknown> | null } | null;
+  booking_id?: string | null;
 };
 
 type WaitlistResponse = { entries: WaitlistEntry[]; total?: number };
@@ -50,6 +51,10 @@ type TeamMember = { id: string; name?: string };
 
 function formatDateSafe(value: unknown, empty: string): string {
   if (typeof value !== "string" || !value) return empty;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (match) {
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString();
+  }
   const parsed = new Date(value);
   if (!Number.isFinite(parsed.getTime())) return empty;
   return parsed.toLocaleDateString();
@@ -109,6 +114,7 @@ function statusBgColor(status: string): string {
 }
 
 const STATUS_OPTIONS = ["waiting", "contacted", "booked", "cancelled"] as const;
+const EDIT_STATUSES = ["waiting", "contacted", "cancelled"] as const;
 
 type StatusFilter = "all" | (typeof STATUS_OPTIONS)[number];
 
@@ -289,6 +295,7 @@ export default function WaitlistScreen() {
       if (entry.staff_id) q.set("staff_id", entry.staff_id);
       if (entry.location_id) q.set("location_id", entry.location_id);
       q.set("walk_in", "true");
+      q.set("waitlist_entry_id", entry.id);
       setSelected(null);
       router.push(`/(app)/(tabs)/bookings/new?${q.toString()}` as never);
     },
@@ -687,7 +694,7 @@ export default function WaitlistScreen() {
               {t("provider.waitlistScreen.statusSection")}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 16 }}>
-              {STATUS_OPTIONS.map((st) => (
+              {EDIT_STATUSES.map((st) => (
                 <TouchableOpacity
                   key={st}
                   onPress={() => updateStatus(selected.id, st)}
@@ -706,6 +713,19 @@ export default function WaitlistScreen() {
               ))}
             </View>
 
+            {selected.status === "booked" && selected.booking_id ? (
+              <ActionButton
+                label={wl("viewBooking")}
+                onPress={() => {
+                  const bookingId = selected.booking_id;
+                  setSelected(null);
+                  router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+                }}
+                fullWidth
+              />
+            ) : null}
+            {selected.status === "waiting" || selected.status === "contacted" ? (
+            <>
             <ActionButton label={t("provider.waitlistScreen.notifyClient")} onPress={() => notifyEntry(selected.id)} loading={notifying} fullWidth />
             <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 8, marginBottom: 16 }}>{t("provider.waitlistScreen.notifyHint")}</Text>
 
@@ -731,6 +751,8 @@ export default function WaitlistScreen() {
             <TouchableOpacity style={{ marginTop: 16, paddingVertical: 12 }} onPress={() => openFullBooking(selected)} accessibilityRole="button">
               <Text style={{ fontSize: 15, fontWeight: "600", color: "#0891b2", textAlign: "center" }}>{t("provider.waitlistScreen.fullBooking")}</Text>
             </TouchableOpacity>
+            </>
+            ) : null}
 
             <TouchableOpacity
               style={{ marginTop: 12, paddingVertical: 14, alignItems: "center" }}

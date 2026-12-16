@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { WAITLIST_COLUMNS_WITHOUT_CONTACT } from "@/lib/waitlist/waitlist-columns";
+import { heldBookingIdsForCustomer } from "@/lib/waitlist/waitlist-held-bookings";
 import { requireAuthInApi, successResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { z } from "zod";
 
@@ -167,7 +168,18 @@ export async function GET(request: NextRequest) {
       throw error;
     }
 
-    return successResponse({ entries: entries || [] });
+    const rows = entries || [];
+    const held = await heldBookingIdsForCustomer(
+      supabase,
+      user.id,
+      rows.filter((row) => row.status === "booked").map((row) => String(row.id)),
+    );
+    return successResponse({
+      entries: rows.map((row) => ({
+        ...row,
+        booking_id: held.get(String(row.id)) ?? null,
+      })),
+    });
   } catch (error) {
     return handleApiError(error, "Failed to fetch waitlist entries");
   }

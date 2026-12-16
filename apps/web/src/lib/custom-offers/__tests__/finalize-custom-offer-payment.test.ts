@@ -25,6 +25,7 @@ vi.mock("@/lib/custom-offers/sync-offer-message-attachments", () => ({
 }));
 
 vi.mock("@/lib/bookings/conflict-check", () => ({
+  canOverrideDoubleBooking: vi.fn(async () => false),
   checkBookingConflict: vi.fn(async () => ({ hasConflict: false })),
   checkBookingConflictForProvider: vi.fn(async () => ({ hasConflict: false })),
 }));

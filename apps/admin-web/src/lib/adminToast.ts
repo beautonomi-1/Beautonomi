@@ -8,8 +8,8 @@ export const adminToast = {
   error(message: string) {
     toast.error(message, { duration: 6000 });
   },
-  warning(message: string) {
-    toast.warning(message, { duration: 5000 });
+  warning(message: string, id?: string) {
+    toast.warning(message, { duration: 5000, ...(id ? { id } : {}) });
   },
   info(message: string) {
     toast.info(message);

@@ -92,22 +92,25 @@ export async function GET(
 
     let fromDate: Date;
     let toDate: Date;
+    let fromYmd: string;
+    let toYmd: string;
 
     if (period === "daily" && dateStr) {
-      const ymd = dateStr.slice(0, 10);
-      const bounds = dateRangeBoundsUtc(ymd, ymd, tz);
+      fromYmd = dateStr.slice(0, 10);
+      toYmd = fromYmd;
+      const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     } else if (period === "weekly" && startDateStr && endDateStr) {
-      const fromYmd = startDateStr.slice(0, 10);
-      const toYmd = endDateStr.slice(0, 10);
+      fromYmd = startDateStr.slice(0, 10);
+      toYmd = endDateStr.slice(0, 10);
       const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     } else {
-      const todayYmd = formatDateYmd(new Date(), tz);
-      const fromYmd = formatDateYmd(subDays(toZonedTime(new Date(), tz), 7), tz);
-      const bounds = dateRangeBoundsUtc(fromYmd, todayYmd, tz);
+      toYmd = formatDateYmd(new Date(), tz);
+      fromYmd = formatDateYmd(subDays(toZonedTime(new Date(), tz), 7), tz);
+      const bounds = dateRangeBoundsUtc(fromYmd, toYmd, tz);
       fromDate = new Date(bounds.fromIso);
       toDate = new Date(bounds.toIso);
     }
@@ -125,8 +128,8 @@ export async function GET(
       .from("staff_time_cards")
       .select("total_hours")
       .eq("staff_id", id)
-      .gte("date", fromDate.toISOString().split("T")[0])
-      .lte("date", toDate.toISOString().split("T")[0])
+      .gte("date", fromYmd)
+      .lte("date", toYmd)
       .not("total_hours", "is", null);
 
     const hoursWorked = (timeCards || []).reduce(

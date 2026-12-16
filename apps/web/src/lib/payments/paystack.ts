@@ -5,7 +5,21 @@
  * Following official Paystack API documentation: https://paystack.com/docs/api/
  */
 
-import { toMinorUnits, fromMinorUnits } from "@beautonomi/utils";
+import { toMinorUnits, fromMinorUnits, roundCurrency } from "@beautonomi/utils";
+
+/** Paystack API: XOF has no ISO subunit but wire amounts are still ×100 (fractions ignored). */
+const PAYSTACK_XOF_WIRE_FACTOR = 100;
+
+function paystackCurrencyCode(currency?: string | null): string {
+  const code = String(currency ?? "ZAR")
+    .trim()
+    .toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : "ZAR";
+}
+
+export function paystackUsesXofWireScale(currency?: string | null): boolean {
+  return paystackCurrencyCode(currency) === "XOF";
+}
 
 /**
  * Verify Paystack configuration
@@ -27,17 +41,26 @@ export function verifyPaystackConfig(): {
 }
 
 /**
- * Convert amount to Paystack's smallest currency unit (kobo/cents)
+ * Convert a major-unit amount to Paystack wire subunits (kobo/cents, or XOF ×100).
  */
 export function convertToSmallestUnit(amount: number, currency: string = "ZAR"): number {
-  return toMinorUnits(amount, currency);
+  const code = paystackCurrencyCode(currency);
+  if (paystackUsesXofWireScale(code)) {
+    const whole = roundCurrency(amount, code);
+    return Math.trunc(whole * PAYSTACK_XOF_WIRE_FACTOR);
+  }
+  return toMinorUnits(amount, code);
 }
 
 /**
- * Convert from Paystack's smallest currency unit to regular amount
+ * Convert Paystack wire subunits to major units stored in the database.
  */
 export function convertFromSmallestUnit(amount: number, currency: string = "ZAR"): number {
-  return fromMinorUnits(amount, currency);
+  const code = paystackCurrencyCode(currency);
+  if (paystackUsesXofWireScale(code)) {
+    return fromMinorUnits(amount / PAYSTACK_XOF_WIRE_FACTOR, code);
+  }
+  return fromMinorUnits(amount, code);
 }
 
 /**

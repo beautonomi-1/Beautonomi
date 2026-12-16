@@ -194,12 +194,10 @@ export function StaffProfileEditSheet({
           text: tm("apply"),
           onPress: () => {
             void (async () => {
-              const body: Record<string, unknown> = {
-                job,
-                service_ids: job === "front_desk" ? [] : undefined,
-              };
+              const body: Record<string, unknown> = { job };
               if (job === "front_desk") {
-                body.service_ids = [];
+                body.takes_appointments = takesAppointments;
+                if (!takesAppointments) body.service_ids = [];
               }
               const run = async (force?: boolean) => {
                 const { error, errorCode } = await patchStaff(`/api/provider/staff/${member.id}`, {
@@ -231,7 +229,7 @@ export function StaffProfileEditSheet({
         },
       ]);
     },
-    [member.id, patchStaff, tm, tl, wl, onSaved, onClose],
+    [member.id, patchStaff, takesAppointments, tm, tl, wl, onSaved, onClose],
   );
 
   const handleSave = useCallback(async () => {

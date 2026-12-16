@@ -15,6 +15,9 @@ import { SectionCard } from "@/components/provider/SectionCard";
 import { CalendarLinkDialog } from "@/components/provider-portal/CalendarLinkDialog";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/browser/clipboard";
+import { salonExpiryYmdFromIso } from "@/lib/dates/salon-expiry-day";
+import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 
 export default function CalendarLinksPage() {
   const { t } = useTranslation();
@@ -22,11 +25,16 @@ export default function CalendarLinksPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedLink, setSelectedLink] = useState<CalendarLink | null>(null);
+  const [salonTz, setSalonTz] = useState(DEFAULT_BOOKING_DISPLAY_TIMEZONE);
 
   const loadLinks = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await providerApi.listCalendarLinks();
+      const [data, provider] = await Promise.all([
+        providerApi.listCalendarLinks(),
+        providerApi.getProvider().catch(() => null),
+      ]);
+      setSalonTz(normalizeProviderTimezone(provider?.timezone) ?? DEFAULT_BOOKING_DISPLAY_TIMEZONE);
       setLinks(data);
     } catch (error) {
       console.error("Failed to load calendar links:", error);
@@ -174,7 +182,7 @@ export default function CalendarLinksPage() {
                               : ""
                           }
                         >
-                          {new Date(link.expires_at).toLocaleDateString()}
+                          {salonExpiryYmdFromIso(link.expires_at, salonTz)}
                         </span>
                       ) : (
                         <span className="text-gray-400">{t("web.provider.common.never")}</span>

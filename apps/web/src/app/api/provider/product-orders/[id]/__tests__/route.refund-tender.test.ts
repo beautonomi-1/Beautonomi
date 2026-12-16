@@ -3,6 +3,7 @@ import { createMockNextRequest, MOCK_USERS } from "@/__tests__/helpers/mock-supa
 
 vi.mock("@/lib/auth/requirePermission", () => ({
   requirePermission: vi.fn(),
+  requireAnyPermission: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/api-helpers", async () => {
@@ -114,11 +115,15 @@ describe("PATCH /api/provider/product-orders/[id] refund tender split", () => {
   let adminRpc: ReturnType<typeof vi.fn>;
 
   async function setup(order: ReturnType<typeof makeOrder>) {
-    const { requirePermission } = await import("@/lib/auth/requirePermission");
+    const { requirePermission, requireAnyPermission } = await import("@/lib/auth/requirePermission");
     const { getProviderIdForUser } = await import("@/lib/supabase/api-helpers");
     const { getSupabaseServer } = await import("@/lib/supabase/server");
     const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
     vi.mocked(requirePermission).mockResolvedValue({
+      authorized: true,
+      user: MOCK_USERS.provider_owner,
+    } as never);
+    vi.mocked(requireAnyPermission).mockResolvedValue({
       authorized: true,
       user: MOCK_USERS.provider_owner,
     } as never);

@@ -194,6 +194,29 @@ describe("appointmentProductShareForStaff", () => {
     { staffId: "sam", price: 400 },
   ];
 
+  it("shares an unassigned product in whole units of the salon currency", () => {
+    const zeroDecimal = [
+      { staffId: "alex", price: 150.6 },
+      { staffId: "sam", price: 0.6 },
+    ];
+    expect(
+      appointmentProductShareForStaff({
+        paidAmount: 100,
+        staffId: "alex",
+        services: zeroDecimal,
+        currency: "XOF",
+      }),
+    ).toBe(99);
+    expect(
+      appointmentProductShareForStaff({
+        paidAmount: 100,
+        staffId: "sam",
+        services: zeroDecimal,
+        currency: "XOF",
+      }),
+    ).toBe(1);
+  });
+
   it("shares an unassigned product by each stylist's service price", () => {
     expect(
       appointmentProductShareForStaff({
@@ -418,6 +441,10 @@ describe("addonRemovedFromServicePool", () => {
 describe("addonLinePrice", () => {
   it("counts every add-on, not only the first", () => {
     expect(addonLinePrice(25, 2)).toBe(50);
+  });
+
+  it("counts a zero-decimal add-on in whole units", () => {
+    expect(addonLinePrice(10.6, 2, "XOF")).toBe(22);
   });
 });
 
@@ -657,6 +684,15 @@ describe("netBookingRevenueAfterRefunds", () => {
     ["deposit-only", 200],
   ]);
 
+  it("takes a zero-decimal refund off the sale in whole units", () => {
+    const netted = netBookingRevenueAfterRefunds(
+      new Map([["visit", 150.6]]),
+      [{ booking_id: "visit", net: -0.4, refund_component: "provider_earnings" }],
+      "XOF",
+    );
+    expect(netted.revenueByBooking.get("visit")).toBe(151);
+  });
+
   it("takes a same-period refund off the amount that is commissioned", () => {
     const netted = netBookingRevenueAfterRefunds(collected, [
       { booking_id: "this-week", net: -400, refund_component: "provider_earnings" },
@@ -764,6 +800,20 @@ describe("planCancellationFeeShareLines", () => {
     );
     expect(lines.map((line) => line.base_amount)).toEqual([66.67, 66.66, 66.67]);
     expect(lines.map((line) => line.amount)).toEqual([26.67, 26.66, 26.67]);
+  });
+
+  it("splits a zero-decimal fee into whole units", () => {
+    const lines = planCancellationFeeShareLines(
+      [
+        { staff_id: "alex", price: 0, commission_enabled: true, rate: 40 },
+        { staff_id: "sam", price: 0, commission_enabled: true, rate: 40 },
+        { staff_id: "jo", price: 0, commission_enabled: true, rate: 40 },
+      ],
+      100,
+      "XOF",
+    );
+    expect(lines.map((line) => line.base_amount)).toEqual([34, 33, 33]);
+    expect(lines.map((line) => line.amount)).toEqual([14, 13, 13]);
   });
 
   it("reverses the commission a refund left on the fee", () => {

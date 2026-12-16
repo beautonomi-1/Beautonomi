@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockNextRequest, MOCK_USERS } from "@/__tests__/helpers/mock-supabase";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsBooking: vi.fn(async () => ({ allowed: true, scope: "all", staffId: null })),
+  };
+});
+
 vi.mock("@/lib/auth/requirePermission", () => ({
   requirePermission: vi.fn(),
 }));

@@ -34,6 +34,27 @@ export interface ProviderBookingActionInput {
   qr_code_verified?: boolean | null;
   arrival_otp_pending?: boolean | null;
   qr_arrival_pending?: boolean | null;
+  display_time_zone?: string | null;
+}
+
+function calendarDay(instant: Date, timeZone?: string | null): string {
+  const tz = timeZone?.trim();
+  if (tz) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(instant);
+    } catch {
+      // Invalid zone falls through to the device calendar.
+    }
+  }
+  const y = instant.getFullYear();
+  const m = String(instant.getMonth() + 1).padStart(2, "0");
+  const d = String(instant.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export interface ProviderBookingAction {
@@ -94,16 +115,11 @@ export function isBookingScheduledInPast(value: string | null | undefined): bool
   return d.getTime() < Date.now();
 }
 
-function isToday(value: string | null | undefined): boolean {
+function isToday(value: string | null | undefined, timeZone?: string | null): boolean {
   if (!value) return false;
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return false;
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
+  return calendarDay(d, timeZone) === calendarDay(new Date(), timeZone);
 }
 
 function actionForTarget(
@@ -298,7 +314,7 @@ export function buildProviderBookingActionModel(
   }
 
   const primaryListAction = (() => {
-    const today = isToday(booking.scheduled_at);
+    const today = isToday(booking.scheduled_at, booking.display_time_zone);
     if (effectiveDbStatus === "pending") return actions.find((a) => a.id === "confirm") ?? null;
     if (effectiveDbStatus === "confirmed" && atHome) {
       const stage = (booking.current_stage ?? "").trim();

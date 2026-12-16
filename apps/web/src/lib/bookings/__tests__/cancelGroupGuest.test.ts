@@ -120,6 +120,19 @@ describe("repriceBookingAfterLineRemoval", () => {
     expect(res).toEqual({ subtotal: 200, taxAmount: 30, totalAmount: 260 });
     expect(state.booking).toMatchObject({ subtotal: 200, tax_amount: 30, total_amount: 260 });
   });
+
+  it("rounds the reduced total in the booking currency", async () => {
+    const { admin } = makeAdmin({
+      participant: null,
+      group: null,
+      booking: { subtotal: 150.4, tax_amount: 23, total_amount: 173.4, currency: "XOF" },
+      lines: [],
+    });
+    const res = await repriceBookingAfterLineRemoval(admin, "lead-1", 10.6);
+    expect(res.subtotal).toBe(139);
+    expect(res.taxAmount).toBe(21);
+    expect(res.totalAmount).toBe(160);
+  });
 });
 
 describe("cancelGroupGuest", () => {

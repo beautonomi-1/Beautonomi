@@ -14,6 +14,7 @@ import { loadCancellationOutcomeForBooking } from "@/lib/bookings/load-cancellat
 import { roundCurrency2 } from "@/lib/bookings/refund-processing";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import type { CancelActor } from "@/lib/bookings/resolve-cancellation-outcome";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * GET /api/provider/bookings/[id]/cancel-preview?initiator=provider|customer_requested
@@ -39,6 +40,9 @@ export async function GET(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { booking, outcome, error } = await loadCancellationOutcomeForBooking(
       supabase,

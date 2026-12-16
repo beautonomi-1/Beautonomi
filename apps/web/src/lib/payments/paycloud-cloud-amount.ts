@@ -1,4 +1,4 @@
-import { roundCurrency } from "@beautonomi/utils";
+import { minorUnitFactor, roundCurrency } from "@beautonomi/utils";
 /**
  * PayCloud Cloud Mode amounts are major currency units (one ZAR = one rand),
  * formatted with two decimal places as strings — e.g. "34.50" per official docs.
@@ -7,19 +7,17 @@ import { roundCurrency } from "@beautonomi/utils";
  */
 
 /** Round to currency precision before sending to PayCloud or storing expected amounts. */
-export function normalizePaycloudMajorAmount(amountMajor: number): number {
+export function normalizePaycloudMajorAmount(amountMajor: number, currency?: string | null): number {
   if (!Number.isFinite(amountMajor)) return 0;
-  return roundCurrency(amountMajor);
+  return roundCurrency(amountMajor, currency ?? undefined);
 }
 
 export function formatPaycloudCloudOrderAmount(currency: string, amountMajor: number): string {
-  const normalized = normalizePaycloudMajorAmount(amountMajor);
   const code = currency.trim().toUpperCase();
-  // ZAR and standard fiat: 2 decimal places (PayCloud examples use 34.50, 10.00).
-  if (code === "ZAR" || code === "USD" || code === "EUR" || code === "GBP") {
-    return normalized.toFixed(2);
-  }
-  return String(normalized);
+  const normalized = normalizePaycloudMajorAmount(amountMajor, code);
+  const factor = minorUnitFactor(code);
+  if (factor <= 1) return String(Math.trunc(normalized));
+  return normalized.toFixed(factor <= 100 ? 2 : 3);
 }
 
 /** Normalize gateway paid_amount / order_amount (already major units). */
@@ -28,28 +26,30 @@ export function parsePaycloudCloudCapturedAmount(
   rawAmount: string | number | null | undefined,
 ): number {
   const numeric = Number(rawAmount);
-  return Number.isFinite(numeric) ? normalizePaycloudMajorAmount(numeric) : 0;
+  return Number.isFinite(numeric) ? normalizePaycloudMajorAmount(numeric, _currency) : 0;
 }
 
 export function mergePaycloudCapturedMetadata(
   existing: Record<string, unknown> | null | undefined,
   captured: number,
+  currency?: string | null,
 ): Record<string, unknown> {
   return {
     ...(existing ?? {}),
-    captured_amount: normalizePaycloudMajorAmount(captured),
+    captured_amount: normalizePaycloudMajorAmount(captured, currency),
   };
 }
 
 /** Gateway captured total when available; falls back to initiated charge amount. */
 export function resolvePaycloudCapturedAmount(payment: {
   amount?: number | null;
+  currency?: string | null;
   metadata?: Record<string, unknown> | null;
 }): number {
   const meta = payment.metadata as { captured_amount?: number | string } | null | undefined;
   const fromMeta = Number(meta?.captured_amount);
   if (Number.isFinite(fromMeta) && fromMeta > 0) {
-    return normalizePaycloudMajorAmount(fromMeta);
+    return normalizePaycloudMajorAmount(fromMeta, payment.currency);
   }
-  return normalizePaycloudMajorAmount(Number(payment.amount ?? 0));
+  return normalizePaycloudMajorAmount(Number(payment.amount ?? 0), payment.currency);
 }

@@ -3,10 +3,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdminSection, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { PROVIDER_OPS_ASSIGNABLE_ROLES } from "@/lib/provider-ops/assignable-admin-roles";
-
-function sanitizeIlikeTerm(raw: string) {
-  return raw.trim().replace(/[%_\\,]/g, "");
-}
+import { escapeOrSearchTerm } from "@/lib/supabase/postgrest-safe";
 
 const LIMIT = 40;
 
@@ -18,7 +15,7 @@ export async function GET(request: NextRequest) {
     await requireProviderOpsAnyDesk(request);
     const supabase = getSupabaseAdmin();
     const { searchParams } = new URL(request.url);
-    const q = sanitizeIlikeTerm(searchParams.get("q") || "");
+    const q = escapeOrSearchTerm(searchParams.get("q"));
 
     let query = supabase
       .from("users")

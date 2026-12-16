@@ -3,6 +3,14 @@ import { DELETE } from "../[id]/route";
 
 const updateMock = vi.fn();
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsBooking: vi.fn(async () => ({ allowed: true, scope: "all", staffId: null })),
+  };
+});
+
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: vi.fn(),
 }));

@@ -6,6 +6,7 @@
  */
 
 import { getSupabaseClient } from './client';
+import { signupWalletCurrencyFromBrowser } from '@/lib/auth/signup-wallet-currency-browser';
 import { AuthRateLimitError, parseRetryAfterSeconds } from '@/lib/auth/auth-errors';
 import type { UserRole } from '@/types/beautonomi';
 
@@ -61,6 +62,7 @@ export async function signUp(data: SignUpData) {
   let authData;
   let authError;
   try {
+    const signupCurrency = await signupWalletCurrencyFromBrowser();
     const result = await supabase.auth.signUp({
       email: data.email,
       password: data.password,
@@ -69,6 +71,7 @@ export async function signUp(data: SignUpData) {
           full_name: data.fullName,
           phone: data.phone,
           role: data.role || 'customer',
+          ...(signupCurrency ? { currency: signupCurrency } : {}),
         },
         ...(data.emailRedirectTo ? { emailRedirectTo: data.emailRedirectTo } : {}),
       },
@@ -195,9 +198,13 @@ export async function signIn(data: SignInData) {
  */
 export async function sendEmailSignInOtp(email: string) {
   const supabase = getSupabaseClient();
+  const signupCurrency = await signupWalletCurrencyFromBrowser();
   return supabase.auth.signInWithOtp({
     email: email.trim(),
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      ...(signupCurrency ? { data: { currency: signupCurrency } } : {}),
+    },
   });
 }
 

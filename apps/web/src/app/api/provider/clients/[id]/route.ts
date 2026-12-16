@@ -11,6 +11,8 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { getCalendarScopeForUser } from "@/lib/auth/calendar-scope";
+import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { isBookingCollectionSale } from "@/lib/reports/provider-sales-history";
 import {
   fetchDefaultAddressesForUsers,
@@ -110,6 +112,10 @@ export async function GET(
       return handleApiError(new Error("Provider not found"), "Provider account required", 403);
     }
 
+    const calendarViewer = await getCalendarScopeForUser(user.id, request);
+    const ownHistoryStaffId =
+      calendarViewer.scope === "own" && calendarViewer.staffId ? calendarViewer.staffId : null;
+
     const { id: clientId } = await params;
 
     // Get client (could be provider_clients id or customer_id for unsaved clients)
@@ -169,7 +175,7 @@ export async function GET(
     if (customerError || !customer) {
       console.error("Error fetching customer data for client history:", customerError);
       // Return a response with minimal data if customer not found, but still try to get history
-      const { data: appointments, error: appointmentsError } = await supabaseAdmin
+      let fallbackQuery = supabaseAdmin
         .from("bookings")
         .select(`
           id, 
@@ -185,7 +191,10 @@ export async function GET(
         .eq("provider_id", providerId)
         .eq("customer_id", customerId)
         .order("scheduled_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(100);
+      if (ownHistoryStaffId) fallbackQuery = fallbackQuery.eq("staff_id", ownHistoryStaffId);
+      const { data: appointments, error: appointmentsError } = await fallbackQuery;
       
       if (appointmentsError) {
         console.error("Error fetching appointments (fallback):", appointmentsError);
@@ -241,10 +250,9 @@ export async function GET(
     const history: any[] = [];
 
     // Get appointments with detailed information using admin client to bypass RLS
-    // Include ALL bookings regardless of status for history view
-    const { data: appointments, error: appointmentsError } = await supabaseAdmin
-      .from("bookings")
-      .select(`
+    // Include ALL bookings regardless of status for history view.
+    // Own-calendar staff see visits they hosted or worked, not a colleague's newest 100.
+    const appointmentSelect = `
         id, 
         booking_number, 
         scheduled_at, 
@@ -273,11 +281,90 @@ export async function GET(
         is_group_booking,
         group_booking_id,
         special_requests
-      `)
-      .eq("provider_id", providerId)
-      .eq("customer_id", customerId)
-      .order("scheduled_at", { ascending: false })
-      .limit(100);
+      `;
+    let appointments: any[] | null = null;
+    let appointmentsError: { message?: string } | null = null;
+    if (!ownHistoryStaffId) {
+      const result = await supabaseAdmin
+        .from("bookings")
+        .select(appointmentSelect)
+        .eq("provider_id", providerId)
+        .eq("customer_id", customerId)
+        .order("scheduled_at", { ascending: false })
+        .order("id", { ascending: true })
+        .limit(100);
+      appointments = result.data;
+      appointmentsError = result.error;
+    } else {
+      const headerResult = await supabaseAdmin
+        .from("bookings")
+        .select("id, scheduled_at")
+        .eq("provider_id", providerId)
+        .eq("customer_id", customerId)
+        .eq("staff_id", ownHistoryStaffId)
+        .order("scheduled_at", { ascending: false })
+        .order("id", { ascending: true })
+        .limit(100);
+      const headerRows =
+        headerResult.error?.code === "42703" ? [] : headerResult.error ? null : (headerResult.data ?? []);
+      if (headerRows == null) {
+        appointmentsError = headerResult.error;
+      } else {
+        const oldestHeaderAt =
+          headerRows.length >= 100
+            ? String((headerRows[headerRows.length - 1] as { scheduled_at?: string }).scheduled_at ?? "")
+            : null;
+        const lineRows = await fetchAllPaged<{
+          booking_id?: string | null;
+          booking?: { scheduled_at?: string } | Array<{ scheduled_at?: string }>;
+        }>(async (from, to) => {
+          let lineQuery = supabaseAdmin
+            .from("booking_services")
+            .select("booking_id, booking:bookings!inner(scheduled_at)")
+            .eq("staff_id", ownHistoryStaffId)
+            .eq("booking.provider_id", providerId)
+            .eq("booking.customer_id", customerId)
+            .order("id", { ascending: true });
+          if (oldestHeaderAt) lineQuery = lineQuery.gte("booking.scheduled_at", oldestHeaderAt);
+          const { data, error } = await lineQuery.range(from, to);
+          return { data, error };
+        });
+        const byTime = new Map<string, string>();
+        for (const row of headerRows) {
+          const id = String((row as { id?: string }).id ?? "");
+          if (id) byTime.set(id, String((row as { scheduled_at?: string }).scheduled_at ?? ""));
+        }
+        for (const row of lineRows) {
+          const id = row.booking_id ?? "";
+          if (!id) continue;
+          const booking = Array.isArray(row.booking) ? row.booking[0] : row.booking;
+          const at = String(booking?.scheduled_at ?? "");
+          const previous = byTime.get(id);
+          if (!previous || at > previous) byTime.set(id, at);
+        }
+        const newestIds = [...byTime.entries()]
+          .sort((a, b) => {
+            const byTime = new Date(b[1]).getTime() - new Date(a[1]).getTime();
+            if (byTime !== 0) return byTime;
+            return a[0].localeCompare(b[0]);
+          })
+          .slice(0, 100)
+          .map(([id]) => id);
+        appointments = newestIds.length
+          ? await fetchInIdChunks(
+              newestIds,
+              (slice) =>
+                supabaseAdmin.from("bookings").select(appointmentSelect).in("id", slice),
+              { throwOnError: true },
+            )
+          : [];
+        appointments.sort((a, b) => {
+          const byTime = new Date(b.scheduled_at ?? 0).getTime() - new Date(a.scheduled_at ?? 0).getTime();
+          if (byTime !== 0) return byTime;
+          return String(a.id ?? "").localeCompare(String(b.id ?? ""));
+        });
+      }
+    }
 
     if (appointmentsError) {
       console.error("Error fetching appointments for client history:", {
@@ -471,6 +558,7 @@ export async function GET(
         .eq("provider_id", providerId)
         .eq("customer_id", customerId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(50);
 
       if (productOrders) {
@@ -498,7 +586,7 @@ export async function GET(
 
     // Get sales (walk-in POS sales)
     try {
-      const { data: sales } = await supabaseAdmin
+      let salesQuery = supabaseAdmin
         .from("sales")
         .select(`
           id, 
@@ -513,11 +601,15 @@ export async function GET(
         .eq("provider_id", providerId)
         .eq("customer_id", customerId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .limit(50);
+      if (ownHistoryStaffId) salesQuery = salesQuery.eq("staff_id", ownHistoryStaffId);
+      const { data: sales } = await salesQuery;
 
       if (sales) {
         sales.forEach((sale: any) => {
           if (isBookingCollectionSale(sale.notes)) return;
+          if (ownHistoryStaffId && sale.staff_id !== ownHistoryStaffId) return;
           const refundedSale = String(sale.payment_status ?? "").toLowerCase() === "refunded";
           history.push({
             id: sale.id,

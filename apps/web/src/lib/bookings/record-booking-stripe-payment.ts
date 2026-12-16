@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function paymentCurrency(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
 
 export type RecordBookingStripePaymentResult =
   | { ok: true; paymentProviderId: string; inserted: boolean; bookingPaymentId: string }
@@ -33,7 +39,8 @@ export async function recordBookingStripePayment(
     return { ok: false, reason: "missing_provider_id" };
   }
 
-  const amount = roundCurrency(Number(input.amountMajor || 0));
+  const currency = paymentCurrency(input.currency);
+  const amount = roundCurrency(Number(input.amountMajor || 0), currency ?? LAST_RESORT_CURRENCY);
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, reason: "invalid_amount" };
   }
@@ -61,7 +68,7 @@ export async function recordBookingStripePayment(
     booking_id: input.bookingId,
     ...(input.tenantId ? { tenant_id: input.tenantId } : {}),
     amount,
-    ...(input.currency ? { currency: input.currency } : {}),
+    ...(currency ? { currency } : {}),
     payment_method: "card",
     payment_provider: "stripe",
     payment_provider_id: paymentProviderId,

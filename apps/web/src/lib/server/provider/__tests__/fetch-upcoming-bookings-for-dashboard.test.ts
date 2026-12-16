@@ -84,6 +84,26 @@ describe("fetch-upcoming-bookings-for-dashboard", () => {
     expect(orCalls.some((call) => call.table === "bookings")).toBe(true);
   });
 
+  it("splits a long own-calendar id list so the home list still loads", async () => {
+    let bookingQueries = 0;
+    const supabase = {
+      from(table: string) {
+        if (table === "bookings") bookingQueries += 1;
+        return thenableQuery(table, []);
+      },
+    };
+    const ids = Array.from({ length: 81 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+
+    await fetchUpcomingBookingsForDashboard(supabase as never, {
+      providerId: "provider-1",
+      timezone: "Africa/Johannesburg",
+      onlyBookingIds: ids,
+      onlyGroupIds: [],
+    });
+
+    expect(bookingQueries).toBe(2);
+  });
+
   it("retries bookings location filter when booking_source is rejected", async () => {
     const locationId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     const orCalls: Array<{ table: string; filter: string }> = [];
@@ -112,5 +132,40 @@ describe("fetch-upcoming-bookings-for-dashboard", () => {
     expect(orCalls.some((call) => call.table === "bookings" && !call.filter.includes("booking_source"))).toBe(
       true,
     );
+  });
+
+  it("labels a group visit with the salon currency when the group row has none", async () => {
+    const soon = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const supabase = {
+      from(table: string) {
+        const chain = thenableQuery(table, []);
+        if (table === "group_bookings") {
+          chain.then = (onfulfilled, onrejected) =>
+            Promise.resolve({
+              data: [
+                {
+                  id: "g1",
+                  ref_number: "G-1",
+                  status: "booked",
+                  scheduled_at: soon,
+                  total_price: 40,
+                  location_type: "at_salon",
+                },
+              ],
+              error: null,
+            }).then(onfulfilled, onrejected);
+        }
+        return chain;
+      },
+    };
+
+    const result = await fetchUpcomingBookingsForDashboard(supabase as never, {
+      providerId: "provider-1",
+      timezone: "Africa/Johannesburg",
+      currency: "usd",
+    });
+
+    expect(result.bookings[0]?.currency).toBe("USD");
+    expect(result.bookings[0]?.total_amount).toBe(40);
   });
 });

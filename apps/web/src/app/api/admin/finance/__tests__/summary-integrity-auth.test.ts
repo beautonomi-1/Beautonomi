@@ -35,4 +35,10 @@ describe("finance admin auth failures", () => {
     const res = await GET(new NextRequest("http://localhost/api/admin/finance/integrity-report"));
     expect(res.status).toBe(401);
   });
+
+  it("returns 401 from admin payouts list", async () => {
+    const { GET } = await import("../../payouts/route");
+    const res = await GET(new NextRequest("http://localhost/api/admin/payouts"));
+    expect(res.status).toBe(401);
+  });
 });

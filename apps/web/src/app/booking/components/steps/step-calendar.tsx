@@ -23,7 +23,11 @@ import {
   availabilityRouteDurationMinutes,
   slicesFromBookingCart,
 } from "@/lib/booking-slot-math/blocked-window-minutes";
-import { findNextAvailableDate, type AvailabilitySlot } from "@/lib/booking/find-next-available-date";
+import {
+  findNextAvailableDate,
+  participantServicesQuery,
+  type AvailabilitySlot,
+} from "@/lib/booking/find-next-available-date";
 import { Button } from "@/components/ui/button";
 
 const STRIP_DAYS = 21;
@@ -312,7 +316,7 @@ export default function StepCalendar({
           ? `&providerId=${encodeURIComponent(bookingState.providerId)}`
           : "";
       const locationParam =
-        bookingState.selectedLocationId
+        mode !== "mobile" && bookingState.selectedLocationId
           ? `&locationId=${encodeURIComponent(bookingState.selectedLocationId)}`
           : "";
       const selectedOfferingIds = [
@@ -324,6 +328,19 @@ export default function StepCalendar({
           : selectedOfferingIds.length === 1
             ? `&service_id=${encodeURIComponent(selectedOfferingIds[0])}`
             : "";
+      const partyParam = bookingState.isGroupBooking
+        ? participantServicesQuery(bookingState.groupParticipants)
+        : "";
+      const addr = bookingState.address;
+      const structured = addr?.structuredAddress;
+      const addressParam =
+        mode === "mobile" && addr?.coordinates
+          ? `&latitude=${encodeURIComponent(String(addr.coordinates.lat))}&longitude=${encodeURIComponent(String(addr.coordinates.lng))}${
+              structured?.line1 ? `&address_line1=${encodeURIComponent(structured.line1)}` : ""
+            }${structured?.city ? `&city=${encodeURIComponent(structured.city)}` : ""}${
+              structured?.country ? `&country=${encodeURIComponent(structured.country)}` : ""
+            }${structured?.postalCode ? `&postal_code=${encodeURIComponent(structured.postalCode)}` : ""}`
+          : "";
 
       const uniqueStaffIds = [
         ...new Set(
@@ -334,7 +351,7 @@ export default function StepCalendar({
       ];
 
       const buildUrl = (sid: string | null) =>
-        `/api/availability?staffId=${sid || "any"}&date=${dateStr}&mode=${mode}&duration=${totalDuration}&travelBuffer=${travelBuffer}&audience=public${holdParam}${providerParam}${locationParam}${serviceParam}`;
+        `/api/availability?staffId=${sid || "any"}&date=${dateStr}&mode=${mode}&duration=${totalDuration}&travelBuffer=${travelBuffer}&audience=public${holdParam}${providerParam}${locationParam}${serviceParam}${partyParam}${addressParam}`;
 
       if (uniqueStaffIds.length <= 1) {
         const response = await fetcher.get<{ data: AvailabilityData }>(
@@ -389,7 +406,7 @@ export default function StepCalendar({
     } finally {
       setIsLoading(false);
     }
-  }, [selectedDate, bookingState.selectedServices, bookingState.mode, travelBuffer, totalDuration, excludeHoldId, bookingState.holdId, bookingState.providerId, bookingState.selectedLocationId, maxAdvanceDays, bookingState.providerTimezone, t]);
+  }, [selectedDate, bookingState.selectedServices, bookingState.mode, bookingState.address, bookingState.isGroupBooking, bookingState.groupParticipants, travelBuffer, totalDuration, excludeHoldId, bookingState.holdId, bookingState.providerId, bookingState.selectedLocationId, maxAdvanceDays, bookingState.providerTimezone, t]);
 
   const calendarStaffId = useMemo(() => {
     const ids = [
@@ -426,9 +443,12 @@ export default function StepCalendar({
         staffId: calendarStaffId,
         durationMinutes: totalDuration,
         bufferMinutes: travelBuffer,
-        locationId: bookingState.selectedLocationId ?? null,
+        locationId: bookingState.mode === "mobile" ? null : bookingState.selectedLocationId ?? null,
         maxAdvanceDays,
         startDayOffset,
+        extraQuery: `${bookingState.mode === "mobile" ? "&location_type=at_home" : "&location_type=at_salon"}${
+          bookingState.isGroupBooking ? participantServicesQuery(bookingState.groupParticipants) : ""
+        }`,
         fetchAvailability: async (url) => {
           const response = await fetcher.get<{ data: { slots?: AvailabilitySlot[] } }>(url, {
             staleTimeMs: 0,
@@ -453,6 +473,8 @@ export default function StepCalendar({
     }
   }, [
     bookingState.selectedServices,
+    bookingState.isGroupBooking,
+    bookingState.groupParticipants,
     bookingState.providerTimezone,
     bookingState.selectedLocationId,
     calendarStaffId,

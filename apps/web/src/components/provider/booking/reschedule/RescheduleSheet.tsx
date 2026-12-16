@@ -104,18 +104,28 @@ export function RescheduleSheet({
           allowed={false}
           message={t("web.provider.bookings.rescheduleSheet.permissionDenied")}
         />
-      ) : staffId && locationId ? (
+      ) : staffId && (locationId || isAtHome) ? (
         <>
           <AvailabilitySlotPicker
             staffId={staffId}
-            locationId={locationId}
+            locationId={isAtHome ? "" : locationId}
             duration={duration}
             selectedDate={date}
             selectedTime={time}
             onDateChange={setDate}
             onTimeChange={setTime}
             mode={isAtHome ? "mobile" : "salon"}
-            excludeBookingId={appointment.id}
+            excludeBookingId={appointment.booking_id || appointment.id}
+            latitude={appointment.address_latitude}
+            longitude={appointment.address_longitude}
+            addressLine1={appointment.address_line1}
+            city={appointment.address_city}
+            country={appointment.address_country}
+            postalCode={appointment.address_postal_code}
+            serviceIds={[
+              appointment.service_id,
+              ...(appointment.cart_items ?? []).map((item) => item.service_id ?? ""),
+            ].filter(Boolean)}
           />
           <BookingSectionCard className="mt-4">
             <div className="flex items-center justify-between gap-3">

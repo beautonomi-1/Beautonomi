@@ -24,9 +24,9 @@ import {
 // Side-effect imports to register stub components with Turbopack (workaround for HMR bug)
 import "@/components/provider-portal/AppointmentDialogMobile";
 import "@/components/provider-portal/AppointmentDetailsModal";
-import { format, startOfWeek, endOfWeek, addDays, parseISO } from "date-fns";
+import { format, startOfWeek, endOfWeek, addDays } from "date-fns";
 import { deriveGridHourWindow, formatDateKeyInTimeZone, mergeOperatingHours, multiplyMoney, type WeeklyHours } from "@beautonomi/utils";
-import { dateRangeBoundsUtc, resolveTz, nowInTz } from "@/lib/dates/provider-tz";
+import { calendarDayFromYmd, dateRangeBoundsUtc, resolveTz, nowInTz } from "@/lib/dates/provider-tz";
 import { useRoutePerformance } from "@/lib/performance/useRoutePerformance";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -340,8 +340,8 @@ const sanitizeAvailabilityBlocks = (blocks: AvailabilityBlockDisplay[]): Availab
 const CALENDAR_DAY_KEYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 
 const datesInRange = (dateFrom: string, dateTo: string): string[] => {
-  const start = parseISO(dateFrom);
-  const end = parseISO(dateTo);
+  const start = calendarDayFromYmd(dateFrom);
+  const end = calendarDayFromYmd(dateTo);
   if (!isValidDateValue(start) || !isValidDateValue(end)) return [];
 
   const dates: string[] = [];
@@ -352,8 +352,8 @@ const datesInRange = (dateFrom: string, dateTo: string): string[] => {
 };
 
 const weekStartsInRange = (dateFrom: string, dateTo: string): string[] => {
-  const start = parseISO(dateFrom);
-  const end = parseISO(dateTo);
+  const start = calendarDayFromYmd(dateFrom);
+  const end = calendarDayFromYmd(dateTo);
   if (!isValidDateValue(start) || !isValidDateValue(end)) return [];
 
   const starts: string[] = [];
@@ -386,7 +386,7 @@ const applyEffectiveShiftHours = (
   if (rangeDates.length === 0) return members;
 
   const dateToDayKey = new Map(
-    rangeDates.map((date) => [date, CALENDAR_DAY_KEYS[parseISO(date).getDay()]] as const),
+    rangeDates.map((date) => [date, CALENDAR_DAY_KEYS[calendarDayFromYmd(date).getDay()]] as const),
   );
   const byStaffDay = new Map<string, { open: string; close: string }>();
 
@@ -557,11 +557,11 @@ export function CalendarClient({ initialCalendar }: { initialCalendar: CalendarI
     // Initialise from URL ?date= param passed through SSR initialCalendar.dateFrom
     if (initialCalendar?.dateFrom) {
       try {
-        const d = parseISO(initialCalendar.dateFrom);
+        const d = calendarDayFromYmd(initialCalendar.dateFrom);
         if (isValidDateValue(d)) return d;
       } catch { /* ignore */ }
     }
-    return parseISO(HYDRATION_FALLBACK_DATE);
+    return calendarDayFromYmd(HYDRATION_FALLBACK_DATE);
   });
   const selectedDateSafe = isValidDateValue(selectedDate) ? selectedDate : nowInTz(businessTz);
   const [locationOperatingHours, setLocationOperatingHours] = useState<Record<string, { open: string; close: string; closed: boolean }> | null>(null);
@@ -919,7 +919,7 @@ export function CalendarClient({ initialCalendar }: { initialCalendar: CalendarI
               expand_for_calendar: true,
               ...(selectedTeamMember !== "all" && { team_member_id: selectedTeamMember }),
             },
-            { page: 1, limit: 500 }
+            { page: 1, limit: 1000, fetchAll: true }
           ),
           membersPromise,
           providerApi.listTimeBlocks({
@@ -1448,6 +1448,7 @@ export function CalendarClient({ initialCalendar }: { initialCalendar: CalendarI
       prefillClientPhone: searchParams.get("client_phone") || undefined,
       prefillCustomerId: customerId || undefined,
       prefillServiceId: searchParams.get("service_id") || undefined,
+      prefillWaitlistEntryId: searchParams.get("waitlist_entry_id") || undefined,
     });
 
     // Clean up the URL params so a page refresh doesn't re-trigger

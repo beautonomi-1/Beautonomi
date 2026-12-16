@@ -1512,7 +1512,12 @@ placeholder={ow("payment.vatPlaceholder")}
                 key={presetId}
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  updateFormData({ booking_policy: { preset: presetId } });
+                  updateFormData({
+                    booking_policy: {
+                      preset: presetId,
+                      allow_double_booking: formData.booking_policy?.allow_double_booking === true,
+                    },
+                  });
                 }}
                 style={twStyle(
                   `rounded-[1.5rem] border p-5 ${sel ? "border-primary bg-primary/10 shadow-sm" : "border-slate-100 bg-white shadow-sm"}`,
@@ -1550,7 +1555,12 @@ placeholder={ow("payment.vatPlaceholder")}
                     key={presetId}
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      updateFormData({ booking_policy: { preset: presetId } });
+                      updateFormData({
+                    booking_policy: {
+                      preset: presetId,
+                      allow_double_booking: formData.booking_policy?.allow_double_booking === true,
+                    },
+                  });
                     }}
                     style={twStyle(
                       `rounded-[1.5rem] border p-5 ${sel ? "border-primary bg-primary/10 shadow-sm" : "border-slate-100 bg-white shadow-sm"}`,
@@ -1573,6 +1583,36 @@ placeholder={ow("payment.vatPlaceholder")}
                 );
               })
             : null}
+        </View>
+        <View style={twStyle("mt-2 flex-row items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4")}>
+          <Switch
+            value={formData.booking_policy?.allow_double_booking === true}
+            onValueChange={(v) =>
+              updateFormData({
+                booking_policy: {
+                  preset: selectedPreset,
+                  allow_double_booking: v,
+                },
+              })
+            }
+            trackColor={{ false: "#e2e8f0", true: Colors.primary }}
+            accessibilityLabel={ow("payment.allowDoubleBooking")}
+          />
+          <View style={twStyle("flex-1")}>
+            <Text style={twStyle("text-[15px] font-semibold text-slate-900")}>
+              {ow("payment.allowDoubleBooking")}
+            </Text>
+            <Text style={twStyle("mt-1 text-[13px] leading-5 text-slate-600")}>
+              {formData.business_type === "mobile"
+                ? ow("payment.allowDoubleBookingHintFreelancer")
+                : ow("payment.allowDoubleBookingHint")}
+            </Text>
+            {formData.business_type !== "mobile" ? (
+              <Text style={twStyle("mt-2 text-[13px] leading-5 text-slate-600")}>
+                {ow("payment.roomCapacityHint")}
+              </Text>
+            ) : null}
+          </View>
         </View>
       </View>
     </View>

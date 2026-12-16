@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { filterBookingsByCalendarScope, getCalendarScopeForUser } from "@/lib/auth/calendar-scope";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact, redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
 import { z } from "zod";
@@ -85,6 +86,7 @@ export async function GET(request: NextRequest) {
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const { scope: calendarScope, staffId: scopeStaffId } = await getCalendarScopeForUser(user.id, request);
 
     // Checked-in queue: real `bookings` columns + joins (no denormalized customer_name/service_* on bookings).
     let query = supabase
@@ -117,7 +119,11 @@ export async function GET(request: NextRequest) {
       throw error;
     }
 
-    const rows = (Array.isArray(bookings) ? bookings : []) as unknown as WaitingRoomBookingEmbedRow[];
+    const rows = filterBookingsByCalendarScope(
+      (Array.isArray(bookings) ? bookings : []) as unknown as WaitingRoomBookingEmbedRow[],
+      calendarScope,
+      scopeStaffId,
+    );
     const entries = rows.map((booking) => mapBookingEmbedToWaitingRoomEntry(booking));
 
     return successResponse(redactBookingCustomerContacts(entries, canViewClients));

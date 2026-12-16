@@ -9,7 +9,6 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import {
-  getAllPermissions,
   isProviderOwner,
   hasPermission,
   getStaffPermissions,
@@ -17,6 +16,7 @@ import {
   type StaffPermissions,
 } from "@/lib/auth/permissions";
 import {
+  grantedStaffPermissionBooleans,
   staffPermissionsPatchSchema,
   staffPermissionsToStoredJson,
 } from "@/lib/auth/staff-permissions-payload";
@@ -201,19 +201,13 @@ export async function PATCH(
       }
     }
 
-    const allowedKeys = new Set(Object.keys(getAllPermissions()));
-    const rawPermissions: Record<string, boolean> = {};
-    for (const [key, value] of Object.entries(body.permissions)) {
-      if (!allowedKeys.has(key)) continue;
-      rawPermissions[key] = Boolean(value);
-    }
+    // Normalize before the ceiling check. Dropping unknown keys first deleted
+    // legacy aliases (manage_clients, manage_settings, …) and saved an all-off set.
+    const rawPermissions = grantedStaffPermissionBooleans(body.permissions);
     const storedPermissions = staffPermissionsToStoredJson(
       rawPermissions,
       body.calendar_scope,
     );
-    const validatedPermissions = storedPermissions as Record<string, boolean> & {
-      calendar_scope?: string;
-    };
 
     if (!owner && user.role !== "superadmin") {
       const editorPerms = await getStaffPermissions(user.id, undefined, request);

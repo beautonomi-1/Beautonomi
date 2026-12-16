@@ -4,7 +4,9 @@ import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } fr
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import RoleGuard from "@/components/auth/RoleGuard";
 import { ShareReceiptButton } from "@/components/receipts/ShareReceiptButton";
-import { formatBookingDateInTimeZone, formatBookingTimeInTimeZone } from "@/lib/bookings/display-datetime";
+import { formatBookingDateInTimeZone, formatBookingTimeInTimeZone, resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
+import { fromBusinessTime } from "@/lib/dates/provider-tz";
+import { formatInTimeZone } from "date-fns-tz";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { isStandardVatRatePercent, normalizeTaxRatePercent } from "@/lib/tax/tax-rate-display";
 import { Button } from "@/components/ui/button";
@@ -784,8 +786,12 @@ function ProviderBookingDetail() {
     }
     try {
       setIsRescheduling(true);
+      const tz = resolveBookingDisplayTimeZone(booking.display_time_zone);
+      const [year, month, day] = rescheduleDate.split("-").map(Number);
+      const [hour, minute] = rescheduleTime.split(":").map(Number);
+      const wall = new Date(year, (month || 1) - 1, day || 1, hour || 0, minute || 0, 0, 0);
       await fetcher.patch(`/api/provider/bookings/${bookingId}`, {
-        scheduled_at: `${rescheduleDate}T${rescheduleTime}:00`,
+        scheduled_at: fromBusinessTime(wall, tz).toISOString(),
         version: booking.version,
         notify_customer: notifyCustomerOnReschedule,
       });
@@ -1844,6 +1850,7 @@ function ProviderBookingDetail() {
         qr_code_verified: booking?.qr_code_verified,
         arrival_otp_pending: booking?.arrival_otp_pending,
         qr_arrival_pending: booking?.qr_arrival_pending,
+        display_time_zone: booking?.display_time_zone,
       }),
     [booking, bookingId],
   );
@@ -2802,6 +2809,7 @@ function ProviderBookingDetail() {
               bookingStatus={booking.status}
               bookingDate={booking.scheduled_at ? new Date(booking.scheduled_at) : new Date()}
               bookingTime={booking.scheduled_at ? new Date(booking.scheduled_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+              locationType={booking.location_type}
               onUpdate={loadBooking}
             />
           </div>
@@ -3416,8 +3424,9 @@ function ProviderBookingDetail() {
                   onClick={() => {
                     if (booking.scheduled_at) {
                       const dt = new Date(booking.scheduled_at);
-                      setRescheduleDate(dt.toISOString().slice(0, 10));
-                      setRescheduleTime(dt.toISOString().slice(11, 16));
+                      const tz = resolveBookingDisplayTimeZone(booking.display_time_zone);
+                      setRescheduleDate(formatInTimeZone(dt, tz, "yyyy-MM-dd"));
+                      setRescheduleTime(formatInTimeZone(dt, tz, "HH:mm"));
                     }
                     setShowReschedule(true);
                   }}

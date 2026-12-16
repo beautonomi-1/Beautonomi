@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
@@ -8,7 +7,8 @@ import {
   errorResponse,
   handleApiError,
 } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission, requirePermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import {
@@ -100,7 +100,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const permissionCheck = await requirePermission("view_sales", request);
+    const permissionCheck = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }
@@ -108,7 +108,7 @@ export async function GET(
     const canViewClients =
       user.role === "superadmin" ||
       (await hasPermission(user.id, "view_clients", undefined, request));
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
 
@@ -170,10 +170,9 @@ export async function PATCH(
       parsed.status === "refunded" ||
       parsed.refund_amount != null ||
       Boolean(parsed.refund_reason?.trim());
-    const permissionCheck = await requirePermission(
-      isMoneyAction ? "process_payments" : "view_sales",
-      request,
-    );
+    const permissionCheck = isMoneyAction
+      ? await requirePermission("process_payments", request)
+      : await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }
@@ -181,7 +180,7 @@ export async function PATCH(
     const canViewClients =
       user.role === "superadmin" ||
       (await hasPermission(user.id, "view_clients", undefined, request));
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
 

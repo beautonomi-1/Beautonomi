@@ -66,4 +66,22 @@ describe("additional charge mixed tender ledger", () => {
     expect(admin.walk_in_additional_charges).toBe(60);
     expect(admin.provider_recognized_revenue_gross).toBe(96);
   });
+
+  it("rounds a zero-decimal extra charge before the commission split", () => {
+    const ledger = additionalChargeMixedTenderLedger({
+      held: 150.4,
+      remainder: 10.6,
+      commissionRatePercent: 10,
+      currency: "XOF",
+    });
+
+    expect(ledger).toMatchObject({
+      held: 150,
+      remainder: 11,
+      commission: 15,
+      providerEarnings: 135,
+      walkInAmount: 11,
+      walkInNet: 11,
+    });
+  });
 });

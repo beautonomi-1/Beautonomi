@@ -10433,7 +10433,12 @@
           "calendarScopeLabel": "likhalenda visibility",
           "calendarScopeOwn": "Own tikhatsi",
           "calendarScopeAll": "All litimba likhalendas",
-          "permIssueRefunds": "Khipha tibuyiselo"
+          "permIssueRefunds": "Khipha tibuyiselo",
+          "groupTill": "Likheshi",
+          "groupBooks": "Timali",
+          "groupCatalogue": "Tinsita nemikhicito",
+          "groupMarketing": "Kumaketha",
+          "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
         },
         "onboardingHub": {
           "title": "Setha",
@@ -11334,7 +11339,7 @@
           "subtitle": "Shintsha lokho lalomunye wesigaba angalifinyelela",
           "save": "Gcina sivumelwanos",
           "readOnlyCta": "Tilungelo letifundvako kuphela",
-          "manageFinance": "Phatsa platform Kukhokhisa",
+          "manageFinance": "Timali tesaloni",
           "managePayroll": "Phatsa payroll",
           "viewOwnEarnings": "Buka own earnings",
           "detachRoleTitle": "Detach from Indzima?",
@@ -11346,7 +11351,11 @@
           "calendarScopeAll": "All litimba likhalendas",
           "fullAccessMemberHint": "Banikati nebantfu labanemvume yekuphatsa bahlala banawo onkhe emalungelo. Tinkinobho tabo tifundvwa kuphela lapha.",
           "manageMarketing": "Phatsa TITSaholic",
-          "issueRefunds": "Khipha tibuyiselo"
+          "issueRefunds": "Khipha tibuyiselo",
+          "catTill": "Likheshi",
+          "catBooks": "Timali",
+          "catMarketing": "Kumaketha",
+          "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
         },
         "announcements": {
           "loadFailed": "Ayikhonanga ku-layisha announcements",
@@ -15852,7 +15861,9 @@
           "providerForms": "umniketi forms",
           "yes": "Yebo",
           "repeatThisBooking": "Repeat this kubhuka",
-          "turnOnRepeatingVisits": "Vula repeating visits"
+          "turnOnRepeatingVisits": "Vula repeating visits",
+          "resourcesTitle": "Emakamelo nemishini",
+          "resourcesBlocked": "Likamelo noma umshini lodzingekako ugcwele ngalesikhatsi. Khetsa sikhatsi lesinye."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Kubhuka akutfolakali. Please Buyela emuva and zama futsi.",
@@ -17317,7 +17328,9 @@
           "noEntriesBody": "Uma isikhathi osikhethayo singatholakali, ungajoyina uluhlu lokulinda ekhasini lokubhuka lomhlinzeki. Sizokwazisa lapho isikhala sivuleka.",
           "statusWaiting": "Kulindzile",
           "statusNotified": "Kwatisiwe",
-          "statusExpired": "kuphelile"
+          "statusExpired": "kuphelile",
+          "statusBooked": "Kubhukiwe",
+          "viewHeldBooking": "Buka kubhuka bese ukhokha"
         },
         "accountMembershipBilling": {
           "loadFailed": "Kwehlulekile ku-layisha umlandvo wetinkhokhelo",
@@ -22488,7 +22501,8 @@
         "statusWaiting": "Kulindzile",
         "statusContacted": "Tintsanaed",
         "statusBooked": "Kubhukiwe",
-        "statusCancelled": "Kukhanselwe"
+        "statusCancelled": "Kukhanselwe",
+        "removed": "Kususiwe kuluhlu lwekulindza"
       },
       "safety": {
         "emergencyNumber": "Emergency inombolo: 112",
@@ -28909,7 +28923,7 @@
             "catClients": "liklayenti Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Buka Likhalenda",
-            "viewCalendarDesc": "Buka all tikhatsi and likhalenda",
+            "viewCalendarDesc": "Vula ikhalenda. Kutsi ngumaphi emahlanganiso abonakalako kuncike ekubonakaleni kwekhalenda.",
             "createAppointments": "Yakha tikhatsi",
             "createAppointmentsDesc": "Yakha lokusha tikhatsi",
             "editAppointments": "Hlela tikhatsi",
@@ -28961,8 +28975,8 @@
             "createExplorePosts": "Yakha Hlola Siposos",
             "createExplorePostsDesc": "Yakha and manage umniketi Hlola posts",
             "permissionCount": "sivumelwano Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Timali tesaloni",
+            "manageFinanceDesc": "Vula timali, i-VAT kanye neluhla lwekukhokha. Loku akushintji i-akhawunti yasebhange.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28976,7 +28990,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Khipha tibuyiselo",
-            "issueRefundsDesc": "Buyisela emakhasimende (sikhwama, imali nobe umshini wekhadi)"
+            "issueRefundsDesc": "Buyisela emakhasimende (sikhwama, imali nobe umshini wekhadi)",
+            "catTill": "Likheshi",
+            "catBooks": "Timali",
+            "mixHint": "Vula noma ngumuphi umxube. Umuntfu angemukela emakhasimende aphinde aphatse indawo yekwemukela nobe timali.",
+            "calendarScopeHint": "Emahlanganiso akhe kuphela afihla alabanye ekhalendeni nasesikrinini sasekhaya.",
+            "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
           },
           "team/roles": {
             "roles": "Indzimas",
@@ -29037,12 +29056,15 @@
               "create_explore_posts": "Yakha Hlola Siposos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Timali tesaloni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Khipha tibuyiselo"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "sivumelwano Count"
+            "permissionCount": "sivumelwano Count",
+            "catTill": "Likheshi",
+            "catBooks": "Timali",
+            "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
           },
           "team/time-off-types": {
             "timeOffTypes": "sikhatsi Off Luhlobos",
@@ -34892,7 +34914,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Utsatsa emahlanganiso",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34900,7 +34922,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Angeke babonakale kutsi emakhasimende abhuke ku-inthanethi.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34916,7 +34938,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Indawo yekwemukela icala ngaphandle kwekubhuka kwemphakatsi. Vula Utsatsa emahlanganiso uma futsi enta tinsita.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34929,7 +34951,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Sinyatselo {{current}} kwengu-{{total}}",
+        "jobAccess_stylist": "Ucala ngekhalenda yakhe nemali layitfola. Akakwati kwemukela tinkhokhelo nobe kuvula timali tesaloni.",
+        "jobAccess_senior": "Njengemstylist, futsi angabhuka emahlanganiso futsi amukele tinkhokhelo. Usabona ikhalenda yakhe kuphela.",
+        "jobAccess_front_desk": "Ubona yonkhe ikhalenda futsi angabhuka futsi amukele tinkhokhelo. Akaboni timali tesaloni. Vula Utsatsa emahlanganiso uma futsi enta tinsita.",
+        "jobAccess_manager": "Uphetse isaloni: yonkhe ikhalenda, licembu, imibiko kanye nemholo. Akakwati kushintja i-akhawunti yasebhange nobe tisebenti tebhizinisi."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

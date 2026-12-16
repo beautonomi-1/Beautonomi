@@ -23,6 +23,19 @@ function makeSupabaseMock(payments: PaymentRow[], ledger: LedgerRow[]) {
 }
 
 describe("fetchBookingCommissionContext", () => {
+  it("fails when the ledger read is rejected", async () => {
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: async () => ({ data: null, error: { message: "permission denied for table finance_transactions" } }),
+        }),
+      }),
+    } as any;
+    await expect(fetchBookingCommissionContext(supabase, "booking-1", { chargeAmount: 10 })).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
   it("adds the charge amount when the payment row is not yet recorded", async () => {
     const supabase = makeSupabaseMock(
       [{ id: "bp-1", amount: 208, status: "completed", payment_provider_id: "ref-1" }],

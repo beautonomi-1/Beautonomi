@@ -9,6 +9,7 @@ describe("loadExistingBookings group exclude", () => {
       eq: vi.fn().mockReturnThis(),
       gt: vi.fn().mockReturnThis(),
       lt: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
       neq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
     };

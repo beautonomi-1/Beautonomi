@@ -18,6 +18,7 @@ import {
   clearUncollectedProviderPortalPlatformFeeIfNeeded,
   type BookingFeeClearRow,
 } from "@/lib/bookings/provider-booking-platform-fee";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/send-payment-link
@@ -51,6 +52,9 @@ export async function POST(
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     // Validate input
     const { delivery_method } = body; // 'email', 'sms', or 'both'
 
@@ -76,6 +80,7 @@ export async function POST(
         wallet_amount,
         gift_card_amount,
         payment_status,
+        currency,
         provider_id, 
         customer_id,
         location_id,
@@ -153,12 +158,13 @@ export async function POST(
     // base service yet still owe additional charges added after an online payment
     // (e.g. a paid custom offer). Those must remain payable, so reject only when
     // nothing at all is owed.
+    const linkCurrency = (booking as { currency?: string | null }).currency ?? undefined;
     const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
       ? (booking as any).additional_charges
           .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
-          .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
+          .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0), linkCurrency), 0)
       : 0;
-    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, bookingId);
+    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, bookingId, linkCurrency);
     const baseOutstanding = computeBookingOutstandingDisplay({
       totalAmount: Number(booking.total_amount ?? 0),
       totalPaid: Number(booking.total_paid ?? 0),
@@ -168,6 +174,7 @@ export async function POST(
       unpaidAdditionalCharges: 0,
       paymentStatus: booking.payment_status,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency: linkCurrency,
     });
     const amountDue = computeBookingOutstandingDisplay({
       totalAmount: Number(booking.total_amount ?? 0),
@@ -178,6 +185,7 @@ export async function POST(
       unpaidAdditionalCharges,
       paymentStatus: booking.payment_status,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency: linkCurrency,
     });
 
     // Nothing owed (base settled and no unpaid add-ons) → nothing to send.

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   computeSequentialServiceWindow,
   rescheduleBookingServicesSequential,
+  shiftBookingResourcesByDelta,
   updateAllBookingServicesStaff,
 } from "../reschedule-booking-services";
 
@@ -92,6 +93,43 @@ describe("rescheduleBookingServicesSequential", () => {
     await rescheduleBookingServicesSequential(supabase as any, "book-1", "2026-06-01T10:00:00.000Z");
     expect(updates[0]).not.toHaveProperty("staff_id");
     expect(updates[0].scheduled_start_at).toBeDefined();
+  });
+});
+
+describe("shiftBookingResourcesByDelta", () => {
+  it("moves the room by the same amount as the appointment and keeps the buffer", async () => {
+    const updates: Array<Record<string, unknown>> = [];
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === "booking_resources") {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: "room-row",
+                  scheduled_start_at: "2026-06-01T08:00:00.000Z",
+                  scheduled_end_at: "2026-06-01T09:15:00.000Z",
+                },
+              ],
+              error: null,
+            }),
+            update: vi.fn((patch: Record<string, unknown>) => ({
+              eq: vi.fn(() => {
+                updates.push(patch);
+                return Promise.resolve({ error: null });
+              }),
+            })),
+          };
+        }
+        return {};
+      }),
+    };
+
+    await shiftBookingResourcesByDelta(supabase as any, "book-1", 2 * 60 * 60 * 1000);
+
+    expect(updates[0]?.scheduled_start_at).toBe("2026-06-01T10:00:00.000Z");
+    expect(updates[0]?.scheduled_end_at).toBe("2026-06-01T11:15:00.000Z");
   });
 });
 

@@ -37,6 +37,12 @@ interface AvailabilityCalendarProps {
   /** When rescheduling, exclude this booking from conflict checks so its own slot stays available */
   excludeBookingId?: string;
   locationType?: 'at_salon' | 'at_home';
+  latitude?: number | null;
+  longitude?: number | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
 }
 
 const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
@@ -51,6 +57,12 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
   bufferMinutes,
   excludeBookingId,
   locationType,
+  latitude,
+  longitude,
+  addressLine1,
+  city,
+  country,
+  postalCode,
 }) => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
@@ -94,7 +106,7 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
       params.append("service_id", serviceId);
     }
     if (staffId) params.append("staff_id", staffId);
-    if (locationId) params.append("location_id", locationId);
+    if (locationId && locationType !== "at_home") params.append("location_id", locationId);
     if (durationMinutes) params.append("duration_minutes", durationMinutes.toString());
     if (bufferMinutes !== undefined) {
       params.append("buffer_minutes", bufferMinutes.toString());
@@ -102,6 +114,17 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
     if (excludeBookingId) params.append("exclude_booking_id", excludeBookingId);
     if (locationType === "at_home") {
       params.append("travel_buffer_minutes", String(HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES));
+      params.append("location_type", "at_home");
+      if (latitude != null && longitude != null && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        params.append("latitude", String(latitude));
+        params.append("longitude", String(longitude));
+        if (addressLine1) params.append("address_line1", addressLine1);
+        if (city) params.append("city", city);
+        if (country) params.append("country", country);
+        if (postalCode) params.append("postal_code", postalCode);
+      }
+    } else if (locationType === "at_salon") {
+      params.append("location_type", "at_salon");
     }
 
     try {
@@ -124,7 +147,7 @@ const AvailabilityCalendar: React.FC<AvailabilityCalendarProps> = ({
       console.error("Error fetching availability:", err);
       return [];
     }
-  }, [providerSlug, serviceId, serviceIds, staffId, locationId, durationMinutes, bufferMinutes, selectedProfessional, excludeBookingId, locationType]);
+  }, [providerSlug, serviceId, serviceIds, staffId, locationId, durationMinutes, bufferMinutes, selectedProfessional, excludeBookingId, locationType, latitude, longitude, addressLine1, city, country, postalCode]);
 
   const getDates = (startDate: Date, count: number): Date[] => {
     const dates = [];

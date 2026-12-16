@@ -12,6 +12,7 @@ import { resolvePortalAwareReturnPathname } from "@/lib/auth/post-login-return-p
 import { bootstrapPreferredHomeTenantForAuthedUser } from "@/lib/tenant/assign-preferred-home-tenant-from-host";
 import { syncUserAuthMetadataToPublicProfile } from "@/lib/auth/sync-user-auth-metadata";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { alignFreshSignupWallet } from "@/lib/auth/signup-wallet-currency";
 import { isMailableEmail, isNonMailableEmail } from "@beautonomi/utils";
 import type { Portal } from "@/lib/auth/role";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -46,19 +47,25 @@ function safeReturnPath(value: string | null, origin: string): string | null {
   return allowed ? `${pathname}${url.search}` : null;
 }
 
+function callbackRedirect(url: URL | string): NextResponse {
+  const res = NextResponse.redirect(url);
+  res.headers.set("Referrer-Policy", "no-referrer");
+  return res;
+}
+
 function authErrorRedirect(requestUrl: URL, message: string): NextResponse {
   const next = safeReturnPath(requestUrl.searchParams.get("next"), requestUrl.origin);
   const loginUrl = new URL("/login", requestUrl.origin);
   loginUrl.searchParams.set("error", message);
   if (next) loginUrl.searchParams.set("next", next);
-  return NextResponse.redirect(loginUrl);
+  return callbackRedirect(loginUrl);
 }
 
 function recoveryRedirect(requestUrl: URL): NextResponse {
   const resetUrl = new URL("/account-settings/login-and-security/reset-password", requestUrl.origin);
   const next = safeReturnPath(requestUrl.searchParams.get("next"), requestUrl.origin);
   if (next) resetUrl.searchParams.set("next", next);
-  return NextResponse.redirect(resetUrl);
+  return callbackRedirect(resetUrl);
 }
 
 async function resolvePortalDefaultRoute(
@@ -133,6 +140,7 @@ export async function GET(request: NextRequest) {
     if (verifyData?.user?.id) {
       await tryBootstrapPreferredHomeTenant(verifyData.user.id, request);
       await trySyncAuthMetadata(verifyData.user.id, verifyData.user);
+      await alignFreshSignupWallet(request, verifyData.user);
     }
     if (type === "recovery" && verifyData?.session?.access_token) {
       const { bindImpersonationSession } = await import("@/lib/auth/impersonation-session");
@@ -142,7 +150,7 @@ export async function GET(request: NextRequest) {
       return recoveryRedirect(requestUrl);
     }
     const next = safeReturnPath(requestUrl.searchParams.get("next"), requestUrl.origin) || "/";
-    return NextResponse.redirect(new URL(next, requestUrl.origin));
+    return callbackRedirect(new URL(next, requestUrl.origin));
   }
 
   if (!code) {
@@ -151,7 +159,7 @@ export async function GET(request: NextRequest) {
     const completeUrl = new URL("/auth/callback/complete", requestUrl.origin);
     const next = safeReturnPath(requestUrl.searchParams.get("next"), requestUrl.origin);
     if (next) completeUrl.searchParams.set("next", next);
-    return NextResponse.redirect(completeUrl);
+    return callbackRedirect(completeUrl);
   }
 
   // Exchange code for session
@@ -165,6 +173,7 @@ export async function GET(request: NextRequest) {
   if (data.user?.id) {
     await tryBootstrapPreferredHomeTenant(data.user.id, request);
     await trySyncAuthMetadata(data.user.id, data.user);
+    await alignFreshSignupWallet(request, data.user);
   }
 
   if (type === "recovery") {
@@ -294,7 +303,7 @@ export async function GET(request: NextRequest) {
 
   // Admin paths: send to dedicated admin login (user is already signed in, so /admin/login will redirect to next)
   if (isAllowedNext && normalizedPath && normalizedPath.startsWith("/admin")) {
-    return NextResponse.redirect(
+    return callbackRedirect(
       new URL(`/admin/login?next=${encodeURIComponent(nextPath!)}`, requestUrl.origin)
     );
   }
@@ -308,7 +317,7 @@ export async function GET(request: NextRequest) {
       : "customer";
     const pathname = resolvePortalAwareReturnPathname(portal, normalizedPath);
     const target = pathname === normalizedPath ? nextPath! : pathname;
-    return NextResponse.redirect(new URL(target, requestUrl.origin));
+    return callbackRedirect(new URL(target, requestUrl.origin));
   }
 
   // When next is "/" or missing, redirect by role so provider/customer land in the right place.
@@ -321,9 +330,9 @@ export async function GET(request: NextRequest) {
         provider_status: roleResult.provider_status,
       });
       const target = await resolvePortalDefaultRoute(supabase, data.user.id, portal);
-      return NextResponse.redirect(new URL(target, requestUrl.origin));
+      return callbackRedirect(new URL(target, requestUrl.origin));
     }
   }
 
-  return NextResponse.redirect(new URL("/portal", requestUrl.origin));
+  return callbackRedirect(new URL("/portal", requestUrl.origin));
 }

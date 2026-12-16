@@ -68,7 +68,7 @@ export async function recordMarketingCreditTopupPayment(params: {
     })());
 
   const nowIso = new Date().toISOString();
-  const netAmount = subtractMoney(amountMajor, feesMajor);
+  const netAmount = subtractMoney(amountMajor, feesMajor, resolvedCurrency);
 
   const { data: existingPaymentTx, error: paymentLookupError } = await supabase
     .from("payment_transactions")
@@ -96,6 +96,7 @@ export async function recordMarketingCreditTopupPayment(params: {
       amount: amountMajor,
       fees: feesMajor,
       net_amount: netAmount,
+      currency: resolvedCurrency,
       status: "success",
       provider: paymentProvider,
       transaction_type: "charge",
@@ -219,6 +220,16 @@ export async function reverseMarketingCreditTopupPayment(params: {
     tenant_id: null,
     provider_id: providerId,
   });
+  const { data: originalTopup } = await supabase
+    .from("finance_transactions")
+    .select("currency")
+    .eq("provider_id", providerId)
+    .eq("transaction_type", "provider_marketing_credit_topup")
+    .contains("metadata", { paystack_reference: reference })
+    .maybeSingle();
+  const originalCurrency = String(
+    (originalTopup as { currency?: string | null } | null)?.currency ?? "",
+  ).trim();
 
   await supabase.from("finance_transactions").insert({
     booking_id: null,
@@ -229,6 +240,7 @@ export async function reverseMarketingCreditTopupPayment(params: {
     fees: 0,
     commission: 0,
     net: -amountMajor,
+    currency: originalCurrency || LAST_RESORT_CURRENCY,
     description: `Marketing credit top-up reversed (${reason})`,
     metadata: {
       kind: "marketing_credit_topup_refund",

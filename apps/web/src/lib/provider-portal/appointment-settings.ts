@@ -20,6 +20,8 @@ export interface AppointmentSettings {
   closeoutGraceMinutesSalon?: number;
   closeoutGraceMinutesAtHome?: number;
   lateArrivalGraceMinutes?: number;
+  /** When true, a second customer can book a stylist who is already busy. */
+  allowDoubleBooking?: boolean;
   updatedAt: string | null;
 }
 

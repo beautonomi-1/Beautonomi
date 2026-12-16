@@ -1,4 +1,4 @@
-import { LAST_RESORT_CURRENCY, roundCurrency, addMoney, multiplyMoney } from "@beautonomi/utils";
+import { roundCurrency, addMoney, multiplyMoney } from "@beautonomi/utils";
 
 export type DeliveryFeeType = "flat" | "weight_based" | "distance_based";
 
@@ -20,26 +20,42 @@ export function calculateProductDeliveryFee(params: {
   config?: DeliveryFeeConfig | null;
   items?: DeliveryFeeItem[];
   distanceKm?: number | null;
+  currency?: string | null;
 }): { fee: number; feeType: DeliveryFeeType; totalWeightKg: number; distanceKm: number | null } {
-  const { subtotal, config, items = [], distanceKm = null } = params;
+  const { subtotal, config, items = [], distanceKm = null, currency } = params;
+  const money = (value: number) => roundCurrency(Math.max(0, value), currency ?? undefined);
+  const basket = money(subtotal);
   const baseFee = money(Number(config?.delivery_fee ?? 0) || 0);
-  const threshold = Number(config?.free_delivery_threshold ?? 0) || 0;
+  const threshold = money(Number(config?.free_delivery_threshold ?? 0) || 0);
   const feeType = normalizeFeeType(config?.delivery_fee_type);
 
-  if (threshold > 0 && subtotal >= threshold) {
+  if (threshold > 0 && basket >= threshold) {
     return { fee: 0, feeType, totalWeightKg: totalWeightKg(items), distanceKm };
   }
 
   if (feeType === "weight_based") {
     const weightKg = totalWeightKg(items);
     const rate = Number(config?.weight_rate_per_kg ?? 0) || 0;
-    return { fee: money(addMoney(baseFee, multiplyMoney(rate, weightKg))), feeType, totalWeightKg: weightKg, distanceKm };
+    return {
+      fee: money(addMoney(baseFee, multiplyMoney(rate, weightKg, currency ?? undefined), currency ?? undefined)),
+      feeType,
+      totalWeightKg: weightKg,
+      distanceKm,
+    };
   }
 
   if (feeType === "distance_based") {
     const rate = Number(config?.distance_rate_per_km ?? 0) || 0;
-    const distanceCharge = distanceKm != null && Number.isFinite(distanceKm) ? multiplyMoney(rate, distanceKm) : 0;
-    return { fee: money(addMoney(baseFee, distanceCharge)), feeType, totalWeightKg: totalWeightKg(items), distanceKm };
+    const distanceCharge =
+      distanceKm != null && Number.isFinite(distanceKm)
+        ? multiplyMoney(rate, distanceKm, currency ?? undefined)
+        : 0;
+    return {
+      fee: money(addMoney(baseFee, distanceCharge, currency ?? undefined)),
+      feeType,
+      totalWeightKg: totalWeightKg(items),
+      distanceKm,
+    };
   }
 
   return { fee: baseFee, feeType: "flat", totalWeightKg: totalWeightKg(items), distanceKm };
@@ -77,6 +93,3 @@ function totalWeightKg(items: DeliveryFeeItem[]): number {
   return Math.round((grams / 1000) * 1000) / 1000;
 }
 
-function money(value: number): number {
-  return roundCurrency(Math.max(0, value), LAST_RESORT_CURRENCY);
-}

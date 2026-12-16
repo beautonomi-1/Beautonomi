@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getTrustedClientIp } from "@/lib/http/client-ip";
 
 export type AuditRiskLevel = "low" | "medium" | "high" | "critical";
 export type AuditStatus = "attempted" | "succeeded" | "failed";
@@ -48,10 +49,9 @@ export function extractRequestMeta(request?: Request | null): {
   user_agent: string | null;
 } {
   if (!request) return { ip_address: null, user_agent: null };
-  const fwd = request.headers.get("x-forwarded-for");
-  const ip = fwd ? fwd.split(",")[0].trim() : request.headers.get("x-real-ip");
+  const ip = getTrustedClientIp(request.headers);
   return {
-    ip_address: ip || null,
+    ip_address: ip,
     user_agent: request.headers.get("user-agent")?.slice(0, 512) || null,
   };
 }

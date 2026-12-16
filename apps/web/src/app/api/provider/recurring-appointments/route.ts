@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 export const maxDuration = 60;
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { getCalendarScopeForUser } from "@/lib/auth/calendar-scope";
 import { checkRecurringAppointmentFeatureAccess } from "@/lib/subscriptions/feature-access";
 import { createBookingFromRecurringSeries } from "@/lib/recurring/create-booking-from-series";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
@@ -19,6 +20,7 @@ import { isDateOnOrBeforeEnd, nextRecurringOccurrenceDate } from "@/lib/recurrin
 import { isFeatureEnabledServer } from "@/lib/server/feature-flags";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
 import { z } from "zod";
+import { quoteHouseCallSeriesMetadata } from "@/lib/recurring/quote-series-house-call";
 
 const createRecurringSchema = z.object({
   customer_id: z.string().uuid(),
@@ -41,6 +43,7 @@ const createRecurringSchema = z.object({
     .nullable(),
   /** Not a column on the series — carried in metadata onto every occurrence. */
   referral_source_id: z.string().uuid().optional().nullable(),
+  waitlist_entry_id: z.string().uuid().optional().nullable(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -190,6 +193,7 @@ export async function GET(request: NextRequest) {
     if (!recurringAccess.enabled) {
       return errorResponse(getUpgradeMessage("recurring.feature"), "SUBSCRIPTION_REQUIRED", 403);
     }
+    const { scope: calendarScope, staffId: scopeStaffId } = await getCalendarScopeForUser(user.id, request);
 
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1");
@@ -211,6 +215,10 @@ export async function GET(request: NextRequest) {
       )
       .eq("provider_id", providerId)
       .order("created_at", { ascending: false });
+
+    if (calendarScope === "own" && scopeStaffId) {
+      listQuery = listQuery.eq("staff_id", scopeStaffId);
+    }
 
     if (locationId) {
       listQuery = listQuery.or(`location_id.eq.${locationId},location_id.is.null`);
@@ -289,8 +297,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { referral_source_id: requestedReferralSourceId, ...validated } =
-      createRecurringSchema.parse(body);
+    const {
+      referral_source_id: requestedReferralSourceId,
+      waitlist_entry_id: requestedWaitlistEntryId,
+      ...validated
+    } = createRecurringSchema.parse(body);
 
     // Same ownership rule as a one-off booking: an unknown or deactivated source
     // is dropped rather than failing the series, and the provider is told.
@@ -323,6 +334,15 @@ export async function POST(request: NextRequest) {
             ? [{ offering_id: validated.service_id, staff_id: validated.staff_id ?? null }]
             : undefined,
     };
+    const quotedSeries = await quoteHouseCallSeriesMetadata({
+      supabase,
+      providerId,
+      locationType: validated.location_type,
+      metadata,
+    });
+    if (quotedSeries.ok === false) {
+      return errorResponse(quotedSeries.message, quotedSeries.code, quotedSeries.status);
+    }
     const requestedOccurrences =
       validated.occurrences ?? occurrenceCountFromRule(validated.recurrence_rule);
 
@@ -341,7 +361,8 @@ export async function POST(request: NextRequest) {
       .insert({
         provider_id: providerId,
         ...validated,
-        metadata,
+        location_id: validated.location_type === "at_home" ? null : validated.location_id ?? null,
+        metadata: quotedSeries.metadata,
         occurrences: requestedOccurrences,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -397,6 +418,31 @@ export async function POST(request: NextRequest) {
         .from("recurring_appointments")
         .update({ last_booking_date: lastCreatedDate, updated_at: new Date().toISOString() })
         .eq("id", appointment.id);
+    }
+
+    const waitlistEntryId =
+      typeof requestedWaitlistEntryId === "string" ? requestedWaitlistEntryId.trim() : "";
+    if (waitlistEntryId && createdBookingIds[0]) {
+      try {
+        const { linkWaitlistEntryToBooking } = await import("@/lib/waitlist/link-waitlist-booking");
+        const linked = await linkWaitlistEntryToBooking(admin, {
+          providerId,
+          bookingId: createdBookingIds[0],
+          waitlistEntryId,
+        });
+        if (!linked.linked) {
+          warnings.push(
+            "The repeating visits were saved, but the waitlist row was not marked booked.",
+          );
+        }
+      } catch (waitlistLinkErr) {
+        console.warn("Recurring waitlist link failed", waitlistLinkErr);
+        warnings.push(
+          "The repeating visits were saved, but the waitlist row was not marked booked.",
+        );
+      }
+    } else if (waitlistEntryId) {
+      warnings.push("The repeating visits were saved, but the waitlist row was not marked booked.");
     }
 
     if (validated.payment_method === "payment_link" && createdBookingIds[0]) {

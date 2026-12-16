@@ -1,29 +1,26 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildAdminSpaReportOnlyCsp, buildReportOnlyCsp } from "@/lib/security/csp-nonce";
+import {
+  buildAdminSpaStrictCsp,
+  buildReportOnlyCsp,
+  buildEnforcedNonceCsp,
+} from "@/lib/security/csp-nonce";
 
-describe("report-only CSP", () => {
-  it("keeps nonce and strict-dynamic for Next.js documents", () => {
-    const policy = buildReportOnlyCsp("abc");
-    expect(policy).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic'");
-    expect(policy).not.toContain("unsafe-eval");
+describe("csp-nonce", () => {
+  it("includes report-uri for violation collection", () => {
+    expect(buildReportOnlyCsp("abc")).toContain("report-uri /api/security/csp-report");
+    expect(buildEnforcedNonceCsp("abc")).toContain("report-uri /api/security/csp-report");
   });
 
-  it("allows Supabase-hosted video/audio (explore posts) and local blob previews", () => {
-    const policy = buildReportOnlyCsp("abc");
-    expect(policy).toContain("media-src 'self' blob: data: https://*.supabase.co https://*.supabase.in");
+  it("uses nonce and strict-dynamic in enforced policy", () => {
+    expect(buildEnforcedNonceCsp("nOnce123")).toContain("'nonce-nOnce123'");
+    expect(buildEnforcedNonceCsp("nOnce123")).toContain("'strict-dynamic'");
   });
 
-  it("enforced next.config CSP also sets media-src (default-src 'self' would block Supabase video)", () => {
-    const config = readFileSync(join(__dirname, "..", "..", "..", "..", "next.config.mjs"), "utf8");
-    expect(config).toContain(`"media-src 'self' blob: data: https://*.supabase.co https://*.supabase.in"`);
-  });
-
-  it("allows the Vite admin shell to load its own scripts without a nonce", () => {
-    const policy = buildAdminSpaReportOnlyCsp();
-    expect(policy).toContain("script-src 'self' 'unsafe-inline' 'unsafe-eval'");
-    expect(policy).not.toContain("strict-dynamic");
-    expect(policy).not.toContain("nonce-");
+  it("admin strict CSP avoids unsafe-inline/eval in script-src and allows Turnstile", () => {
+    const csp = buildAdminSpaStrictCsp();
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+    expect(csp).not.toContain("unsafe-eval");
+    expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(csp).toContain("frame-src https://challenges.cloudflare.com");
   });
 });

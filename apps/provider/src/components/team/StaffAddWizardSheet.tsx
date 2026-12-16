@@ -110,7 +110,7 @@ export function StaffAddWizardSheet({
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
 
-  const bookableJob = takesAppointments && job !== "front_desk";
+  const bookableJob = takesAppointments;
   const branchOptions = locations.length > 0 ? locations : locationIds.map((id) => ({ id, name: id }));
   const serviceOptions =
     offerings.length > 0 ? offerings : offeringIds.map((id) => ({ id, title: id }));
@@ -174,7 +174,7 @@ export function StaffAddWizardSheet({
       phone: phone.trim() || undefined,
       job,
       public_title: publicTitle.trim() || null,
-      takes_appointments: job === "front_desk" ? false : takesAppointments,
+      takes_appointments: takesAppointments,
       commission_rate: commissionEnabled ? Math.round(commissionPercent) : null,
       ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       invite_email: true,
@@ -263,7 +263,7 @@ export function StaffAddWizardSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title={ready ? wl("readyTitle") : wl("title")}
+      title={ready ? wl("readyTitle") : `${wl("title")} · ${wl("stepLabel", { current: step + 1, total: 4 })}`}
       snapHeight="full"
     >
       {seatLine && !ready ? (
@@ -317,9 +317,8 @@ export function StaffAddWizardSheet({
           <View style={twStyle("mb-3 flex-row items-center justify-between")}>
             <Text style={twStyle("text-sm text-gray-800")}>{wl("takesAppointments")}</Text>
             <Switch
-              value={job === "front_desk" ? false : takesAppointments}
+              value={takesAppointments}
               onValueChange={setTakesAppointments}
-              disabled={job === "front_desk"}
             />
           </View>
           <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{wl("job")}</Text>
@@ -339,9 +338,7 @@ export function StaffAddWizardSheet({
               </TouchableOpacity>
             ))}
           </View>
-          {job === "front_desk" ? (
-            <Text style={twStyle("mb-2 text-xs text-gray-500")}>{wl("frontDeskHint")}</Text>
-          ) : null}
+          <Text style={twStyle("mb-2 text-xs text-gray-500")}>{wl(`jobAccess_${job}`)}</Text>
           <StaffCommissionEditor
             enabled={commissionEnabled}
             onEnabledChange={setCommissionEnabled}

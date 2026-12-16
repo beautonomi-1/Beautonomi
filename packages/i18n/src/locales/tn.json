@@ -10433,7 +10433,12 @@
           "calendarScopeLabel": "khalendara visibility",
           "calendarScopeOwn": "Own dikopano",
           "calendarScopeAll": "All setlhopha khalendaras",
-          "permIssueRefunds": "Ntsha dipusetso"
+          "permIssueRefunds": "Ntsha dipusetso",
+          "groupTill": "Kheše",
+          "groupBooks": "Ditšhelete",
+          "groupCatalogue": "Ditirelo le ditlhagiso",
+          "groupMarketing": "Papatso",
+          "financeLockedHint": "Go fetola dipeakanyetso go akaretsa ditšhelete tsa salone, ka jalo seno se nna se butswe."
         },
         "onboardingHub": {
           "title": "Baya",
@@ -11334,7 +11339,7 @@
           "subtitle": "Fetola seo setho se sehlopha se ka se fihlelang",
           "save": "Boloka tumellos",
           "readOnlyCta": "Ditumello ke go bala fela",
-          "manageFinance": "Laola platform Tefiso",
+          "manageFinance": "Ditšhelete tsa salone",
           "managePayroll": "Laola payroll",
           "viewOwnEarnings": "Bona own earnings",
           "detachRoleTitle": "Detach from Karolo?",
@@ -11346,7 +11351,11 @@
           "calendarScopeAll": "All setlhopha khalendaras",
           "fullAccessMemberHint": "Beng le badiri ba ba nang le phitlhelelo ya taolo ba na le ditshwanelo tsotlhe ka metlha. Dikonope tsa bone di balwa fela fa.",
           "manageMarketing": "Laola Papatso",
-          "issueRefunds": "Ntsha dipusetso"
+          "issueRefunds": "Ntsha dipusetso",
+          "catTill": "Kheše",
+          "catBooks": "Ditšhelete",
+          "catMarketing": "Papatso",
+          "financeLockedHint": "Go fetola dipeakanyetso go akaretsa ditšhelete tsa salone, ka jalo seno se nna se butswe."
         },
         "announcements": {
           "loadFailed": "Ga e kgona go laiša announcements",
@@ -15852,7 +15861,9 @@
           "providerForms": "mophatlhalatsi forms",
           "yes": "Ee",
           "repeatThisBooking": "Repeat this bukingo",
-          "turnOnRepeatingVisits": "Bula repeating visits"
+          "turnOnRepeatingVisits": "Bula repeating visits",
+          "resourcesTitle": "Dikamore le didirisiwa",
+          "resourcesBlocked": "Kamore kgotsa sedirisiwa se se tlhokegang se tletse ka nako eno. Tlhopha nako e nngwe."
         },
         "bookingDetail": {
           "loadBookingNotFound": "Bukingo ga e bonwe. Please Boela morago and leka gape.",
@@ -17317,7 +17328,9 @@
           "noEntriesBody": "Ha nako eo u e ratang e sa fumanehe, o ka kenela lenaneo la ho emela leqepheng la mofani la ho theha. Re tla u tsebisa ha sebaka se bula.",
           "statusWaiting": "E emetse",
           "statusNotified": "E tsebiseditswe",
-          "statusExpired": "e feletswe ke nako"
+          "statusExpired": "e feletswe ke nako",
+          "statusBooked": "E bukilwe",
+          "viewHeldBooking": "Bona puku o bo o duele"
         },
         "accountMembershipBilling": {
           "loadFailed": "E reteletswe go laiša histori ya ditefo",
@@ -22488,7 +22501,8 @@
         "statusWaiting": "E emetse",
         "statusContacted": "Ikgolaganyeed",
         "statusBooked": "E bukilwe",
-        "statusCancelled": "E khansetswe"
+        "statusCancelled": "E khansetswe",
+        "removed": "E tlositswe mo lenaneong la go leta"
       },
       "safety": {
         "emergencyNumber": "Emergency nomoro: 112",
@@ -28909,7 +28923,7 @@
             "catClients": "moreki Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Bona Khalendara",
-            "viewCalendarDesc": "Bona all dikopano and khalendara",
+            "viewCalendarDesc": "Bula khalendara. Gore ke diapointe dife tse di bonalang go ikaega ka ponagalo ya khalendara.",
             "createAppointments": "Tlhola dikopano",
             "createAppointmentsDesc": "Tlhola e ntšha dikopano",
             "editAppointments": "Lokisa dikopano",
@@ -28961,8 +28975,8 @@
             "createExplorePosts": "Tlhola Hlahloba Posos",
             "createExplorePostsDesc": "Tlhola and manage mophatlhalatsi Hlahloba posts",
             "permissionCount": "tumello Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Ditšhelete tsa salone",
+            "manageFinanceDesc": "Bula ditšhelete, VAT le lenaane la ditefo. Seno ga se fetole akhaonto ya banka.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28976,7 +28990,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Ntsha dipusetso",
-            "issueRefundsDesc": "Busetsa bareki (sekhwama, madi kgotsa motšhini wa karata)"
+            "issueRefundsDesc": "Busetsa bareki (sekhwama, madi kgotsa motšhini wa karata)",
+            "catTill": "Kheše",
+            "catBooks": "Ditšhelete",
+            "mixHint": "Bula motswako ope fela. Motho a ka amogela badirisi mme a laole resepe kgotsa ditšhelete.",
+            "calendarScopeHint": "Diapointe tsa gagwe fela di fitlha tsa ba bangwe mo khalendareng le mo sekirining sa gae.",
+            "financeLockedHint": "Go fetola dipeakanyetso go akaretsa ditšhelete tsa salone, ka jalo seno se nna se butswe."
           },
           "team/roles": {
             "roles": "Karolos",
@@ -29037,12 +29056,15 @@
               "create_explore_posts": "Tlhola Hlahloba Posos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Ditšhelete tsa salone",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Ntsha dipusetso"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "tumello Count"
+            "permissionCount": "tumello Count",
+            "catTill": "Kheše",
+            "catBooks": "Ditšhelete",
+            "financeLockedHint": "Go fetola dipeakanyetso go akaretsa ditšhelete tsa salone, ka jalo seno se nna se butswe."
           },
           "team/time-off-types": {
             "timeOffTypes": "nako Off Mofutas",
@@ -34892,7 +34914,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "O tsaya diapointe",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34900,7 +34922,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Ga ba kitla ba bonala gore badirisi ba bee diapointe mo inthaneteng.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34916,7 +34938,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Resepe e simolola kwa ntle ga peeletso ya setšhaba. Bula O tsaya diapointe fa a dira le ditirelo.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34929,7 +34951,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Kgato {{current}} ya {{total}}",
+        "jobAccess_stylist": "O simolola ka khalendara ya gagwe le lotseno lwa gagwe. Ga a kgone go amogela ditefo kgotsa go bula ditšhelete tsa salone.",
+        "jobAccess_senior": "Jaaka stylist, mme a ka beela diapointe le go amogela ditefo. O sa ntse a bona khalendara ya gagwe fela.",
+        "jobAccess_front_desk": "O bona khalendara yotlhe mme a ka beela le go amogela ditefo. Ga a bone ditšhelete tsa salone. Bula O tsaya diapointe fa a dira le ditirelo.",
+        "jobAccess_manager": "O laola salone: khalendara yotlhe, setlhopha, dipego le dituelo. Ga a kgone go fetola akhaonto ya banka kgotsa dipeakanyetso tsa kgwebo."
       },
       "teamReassign": {
         "title": "Upcoming bookings",

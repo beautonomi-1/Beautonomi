@@ -541,6 +541,15 @@ export default function WalletScreen() {
         <View style={{ backgroundColor: "#FDF2F8", borderRadius: 16, padding: 24, alignItems: "center" }}>
           <Text style={{ fontSize: 14, color: Colors.gray[600] }}>{t("customer.walletScreen.balanceLabel")}</Text>
           <Text style={{ fontSize: 30, fontWeight: "700", color: Colors.gray[900], marginTop: 4 }}>{balanceLabel}</Text>
+          <TouchableOpacity
+            onPress={() => router.push("/(app)/account-settings/bank-accounts")}
+            accessibilityRole="button"
+            style={{ marginTop: 12 }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.primary }}>
+              {t("web.accountSettings.safety.bankAccountsManage")}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {bankRefundHelp ? (

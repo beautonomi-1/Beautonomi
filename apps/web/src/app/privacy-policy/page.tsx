@@ -1,4 +1,5 @@
 import { getPublicPageContent } from "@/lib/content/getPublicPageContent";
+import { sanitizeLegalIntroHtml } from "@/lib/html/legal-page-sanitize";
 import PrivacyPolicyClient from "./privacy-policy-client";
 import type { PrivacyPolicyData } from "./privacy-policy-client";
 
@@ -52,9 +53,10 @@ export default async function PrivacyPolicyPage() {
 
   const data: PrivacyPolicyData = {
     title: get("hero_title") || "Beautonomi Privacy",
-    description:
+    description: sanitizeLegalIntroHtml(
       get("hero_description") ||
-      "Our Privacy Policy explains what personal information we collect, how we use personal information, how personal information is shared, and privacy rights.",
+        "Our Privacy Policy explains what personal information we collect, how we use personal information, how personal information is shared, and privacy rights."
+    ),
     heroImage: get("hero_image") || null,
     supplementalPolicies: safeJsonParse(get("supplemental_policies"), DEFAULT_SUPPLEMENTAL_POLICIES),
     articles: safeJsonParse(get("related_articles"), DEFAULT_ARTICLES),

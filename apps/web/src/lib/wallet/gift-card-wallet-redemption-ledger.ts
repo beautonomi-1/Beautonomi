@@ -1,4 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function redemptionCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 
 /**
  * A gift card redeemed to a wallet moves gift-card liability into wallet
@@ -17,6 +24,8 @@ export async function ensureGiftCardWalletRedemptionLedger(
   },
 ): Promise<void> {
   const code = input.code.trim().toUpperCase();
+  const currency = redemptionCurrency(input.currency);
+  const amount = roundCurrency(Math.max(0, input.amount), currency);
   const liabilityDescription = `Gift card ${code} redeemed to wallet`;
   const walletDescription = `Wallet liability increase from gift card ${code} redemption`;
 
@@ -37,8 +46,8 @@ export async function ensureGiftCardWalletRedemptionLedger(
       gift_card_id: input.giftCardId,
       booking_id: null,
       user_id: input.userId,
-      amount: input.amount,
-      currency: input.currency,
+      amount,
+      currency,
       status: "captured",
       captured_at: new Date().toISOString(),
     });
@@ -50,16 +59,18 @@ export async function ensureGiftCardWalletRedemptionLedger(
   await insertFinanceOnce(supabase, {
     transactionType: "gift_card_liability_reduction",
     description: liabilityDescription,
-    amount: input.amount,
-    net: -input.amount,
+    amount,
+    net: -amount,
+    currency,
     tenantId: input.tenantId,
     metadata: null,
   });
   await insertFinanceOnce(supabase, {
     transactionType: "wallet_topup",
     description: walletDescription,
-    amount: input.amount,
-    net: input.amount,
+    amount,
+    net: amount,
+    currency,
     tenantId: input.tenantId,
     metadata: { source: "gift_card_redemption", gift_card_id: input.giftCardId },
   });
@@ -72,6 +83,7 @@ async function insertFinanceOnce(
     description: string;
     amount: number;
     net: number;
+    currency: string;
     tenantId: string | null;
     metadata: Record<string, unknown> | null;
   },
@@ -98,6 +110,7 @@ async function insertFinanceOnce(
     fees: 0,
     commission: 0,
     net: input.net,
+    currency: input.currency,
     description: input.description,
     ...(input.metadata ? { metadata: input.metadata } : {}),
     created_at: new Date().toISOString(),
