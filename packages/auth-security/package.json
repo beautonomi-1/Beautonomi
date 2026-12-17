@@ -19,7 +19,7 @@
     "clean": "npx rimraf dist"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.104.1"
+    "@supabase/supabase-js": "^2.120.0"
   },
   "devDependencies": {
     "tsup": "^8.5.1",

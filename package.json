@@ -212,7 +212,7 @@
     "e2e:maestro:customer-login": "node tooling/e2e/maestro/run.mjs customer.login-assert.yaml"
   },
   "devDependencies": {
-    "@supabase/supabase-js": "^2.104.1",
+    "@supabase/supabase-js": "^2.120.0",
     "adm-zip": "^0.6.1",
     "babel-plugin-dynamic-import-node": "^2.3.3",
     "turbo": "^2.9.6"
