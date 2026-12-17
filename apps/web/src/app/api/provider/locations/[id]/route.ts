@@ -324,6 +324,8 @@ export async function PATCH(
         if (suggestedZones.length > 0) {
           return successResponse({
             ...mappedLocation,
+            coordinates_missing:
+              finalLatitude == null || finalLongitude == null,
             _metadata: {
               suggested_zones: suggestedZones,
               has_zone_suggestions: true,
@@ -336,7 +338,10 @@ export async function PATCH(
       }
     }
 
-    return successResponse(mappedLocation);
+    return successResponse({
+      ...mappedLocation,
+      coordinates_missing: finalLatitude == null || finalLongitude == null,
+    });
   } catch (error) {
     return handleApiError(error, "Failed to update location");
   }

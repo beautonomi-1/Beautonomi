@@ -39,6 +39,12 @@ interface StepVenueChoiceProps {
   updateBookingState: (updates: Partial<BookingState>) => void;
   onNext: () => void;
   providerSlug?: string;
+  providerVenue?: {
+    loaded: boolean;
+    supportsSalon: boolean;
+    supportsHouseCalls: boolean;
+    salonLocations: Array<{ id: string; is_primary?: boolean }>;
+  };
 }
 
 interface ProviderLocation {
@@ -58,6 +64,7 @@ export default function StepVenueChoice({
   updateBookingState,
   onNext: _onNext,
   providerSlug,
+  providerVenue,
 }: StepVenueChoiceProps) {
   const { t } = useTranslation();
   const { bundle } = useConfigBundle();
@@ -88,6 +95,7 @@ export default function StepVenueChoice({
   const [saveAddressLabel, setSaveAddressLabel] = useState("Home");
   const [customLabel, setCustomLabel] = useState("");
   const [offersMobileServices, setOffersMobileServices] = useState<boolean | null>(null);
+  const [supportsSalon, setSupportsSalon] = useState<boolean | null>(null);
   const [isLoadingProviderInfo, setIsLoadingProviderInfo] = useState(false);
   const [serviceZones, setServiceZones] = useState<Array<{
     id: string;
@@ -114,7 +122,7 @@ export default function StepVenueChoice({
     try {
       setIsLoadingProviderInfo(true);
       const [providerResponse, zonesResponse] = await Promise.all([
-        fetcher.get<{ data: { supports_house_calls?: boolean } }>(
+        fetcher.get<{ data: { supports_house_calls?: boolean; supports_salon?: boolean } }>(
           `/api/public/providers/${encodeURIComponent(providerSlug)}`
         ),
         fetcher.get<{ data: { zones?: any[] } }>(
@@ -123,11 +131,13 @@ export default function StepVenueChoice({
       ]);
       
       setOffersMobileServices(providerResponse.data?.supports_house_calls === true);
+      setSupportsSalon(providerResponse.data?.supports_salon === true);
       setServiceZones(zonesResponse.data?.zones || []);
     } catch (error) {
       console.error("Error loading provider info:", error);
       // Default to true if we can't load (backward compatibility)
       setOffersMobileServices(true);
+      setSupportsSalon(true);
       setServiceZones([]);
     } finally {
       setIsLoadingProviderInfo(false);
@@ -239,6 +249,42 @@ export default function StepVenueChoice({
       toast.error(error.message || t("web.booking.stepVenueChoice.saveAddressFailed"));
     }
   };
+
+  const cartBlocksSalon = bookingState.selectedServices.some(
+    (s) => s.supportsAtSalon === false,
+  );
+  const cartBlocksHome = bookingState.selectedServices.some(
+    (s) => s.supportsAtHome === false,
+  );
+  const salonVenueAvailable =
+    (providerVenue?.supportsSalon ?? supportsSalon ?? true) && !cartBlocksSalon;
+  const houseVenueAvailable =
+    (providerVenue?.supportsHouseCalls ??
+      offersMobileServices ??
+      true) &&
+    !cartBlocksHome;
+
+  useEffect(() => {
+    if (!providerVenue?.loaded && supportsSalon === null && offersMobileServices === null) {
+      return;
+    }
+    if (salonVenueAvailable && !houseVenueAvailable && bookingState.mode !== "salon") {
+      updateBookingState({ mode: "salon" });
+    } else if (
+      houseVenueAvailable &&
+      !salonVenueAvailable &&
+      bookingState.mode !== "mobile"
+    ) {
+      updateBookingState({ mode: "mobile" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    salonVenueAvailable,
+    houseVenueAvailable,
+    providerVenue?.loaded,
+    supportsSalon,
+    offersMobileServices,
+  ]);
 
   const handleModeSelect = (mode: BookingMode) => {
     setZoneError(null);
@@ -358,11 +404,18 @@ export default function StepVenueChoice({
         );
       }
     } catch (error) {
-      toast.error(
-        error instanceof FetchError
-          ? error.message
-          : t("web.booking.stepVenueChoice.validateAddressFailed")
-      );
+      if (
+        error instanceof FetchError &&
+        error.code === "PROVIDER_LOCATION_NOT_FOUND"
+      ) {
+        setZoneError(t("web.booking.stepVenueChoice.providerHouseCallsNotReady"));
+      } else {
+        toast.error(
+          error instanceof FetchError
+            ? error.message
+            : t("web.booking.stepVenueChoice.validateAddressFailed")
+        );
+      }
     } finally {
       setIsValidating(false);
     }
@@ -449,11 +502,18 @@ export default function StepVenueChoice({
         );
       }
     } catch (error) {
-      toast.error(
-        error instanceof FetchError
-          ? error.message
-          : t("web.booking.stepVenueChoice.validateAddressFailed")
-      );
+      if (
+        error instanceof FetchError &&
+        error.code === "PROVIDER_LOCATION_NOT_FOUND"
+      ) {
+        setZoneError(t("web.booking.stepVenueChoice.providerHouseCallsNotReady"));
+      } else {
+        toast.error(
+          error instanceof FetchError
+            ? error.message
+            : t("web.booking.stepVenueChoice.validateAddressFailed")
+        );
+      }
     } finally {
       setIsValidating(false);
     }
@@ -501,9 +561,12 @@ export default function StepVenueChoice({
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => handleModeSelect("salon")}
+          disabled={!salonVenueAvailable}
           className={`p-6 rounded-xl border-2 transition-all touch-target ${
             bookingState.mode === "salon"
               ? "border-primary bg-pink-50"
+              : !salonVenueAvailable
+              ? "border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
               : "border-gray-200 bg-white hover:border-gray-300"
           }`}
           aria-label={t("web.booking.stepVenueChoice.bookAtSalonAria")}
@@ -515,18 +578,22 @@ export default function StepVenueChoice({
           />
           <h3 className="font-semibold text-gray-900 mb-1">{t("web.booking.stepVenueChoice.atTheSalon")}</h3>
           <p className="text-sm text-gray-600">
-            {t("web.booking.stepVenueChoice.atTheSalonHint")}
+            {!salonVenueAvailable
+              ? cartBlocksSalon
+                ? t("web.booking.stepVenueChoice.serviceNotAtSalon")
+                : t("web.booking.stepVenueChoice.salonNotAvailable")
+              : t("web.booking.stepVenueChoice.atTheSalonHint")}
           </p>
         </motion.button>
 
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => handleModeSelect("mobile")}
-          disabled={offersMobileServices === false || isLoadingProviderInfo}
+          disabled={!houseVenueAvailable || isLoadingProviderInfo}
           className={`p-6 rounded-xl border-2 transition-all touch-target ${
             bookingState.mode === "mobile"
               ? "border-primary bg-pink-50"
-              : offersMobileServices === false
+              : !houseVenueAvailable
               ? "border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
               : "border-gray-200 bg-white hover:border-gray-300"
           }`}
@@ -534,12 +601,12 @@ export default function StepVenueChoice({
         >
           <Home
             className={`w-8 h-8 mx-auto mb-3 ${
-              bookingState.mode === "mobile" ? "text-primary" : offersMobileServices === false ? "text-gray-300" : "text-gray-400"
+              bookingState.mode === "mobile" ? "text-primary" : !houseVenueAvailable ? "text-gray-300" : "text-gray-400"
             }`}
           />
           <h3 className="font-semibold text-gray-900 mb-1">{t("web.booking.stepVenueChoice.atMyHomeOffice")}</h3>
           <p className="text-sm text-gray-600">
-            {offersMobileServices === false 
+            {!houseVenueAvailable
               ? t("web.booking.stepVenueChoice.mobileNotAvailable")
               : isLoadingProviderInfo
               ? t("web.booking.stepVenueChoice.checkingAvailability")
@@ -634,14 +701,16 @@ export default function StepVenueChoice({
                     })}
                   </p>
                 )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2"
-                  onClick={() => handleModeSelect("salon")}
-                >
-                  {t("web.booking.stepVenueChoice.bookAtSalonInstead")}
-                </Button>
+                {salonVenueAvailable ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => handleModeSelect("salon")}
+                  >
+                    {t("web.booking.stepVenueChoice.bookAtSalonInstead")}
+                  </Button>
+                ) : null}
               </div>
             </div>
           )}

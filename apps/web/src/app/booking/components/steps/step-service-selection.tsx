@@ -57,6 +57,8 @@ interface Service {
   category: string;
   hasAddons: boolean;
   hasVariants?: boolean;
+  supports_at_salon?: boolean;
+  supports_at_home?: boolean;
 }
 
 function legacyIsAtHome(mode: BookingState["mode"]): boolean {
@@ -699,6 +701,8 @@ export default function StepServiceSelection({
             currency: service.currency,
             staffId,
             staffName,
+            supportsAtSalon: service.supports_at_salon,
+            supportsAtHome: service.supports_at_home,
             catalogBasePrice: service.price,
             atHomeAdjustment: Number(service.at_home_price_adjustment ?? 0),
             isAtHome: legacyIsAtHome(bookingState.mode),
@@ -756,6 +760,8 @@ export default function StepServiceSelection({
       ...(isBaseOption ? {} : { baseServiceId: serviceId }),
       staffId: currentService?.staffId,
       staffName: currentService?.staffName,
+      supportsAtSalon: parentService.supports_at_salon,
+      supportsAtHome: parentService.supports_at_home,
     };
     updateBookingState((prev) => ({
       selectedServices: prev.selectedServices.map((s) =>

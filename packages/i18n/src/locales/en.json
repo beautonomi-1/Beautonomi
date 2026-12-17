@@ -245,6 +245,7 @@
       "outsideServiceArea": "This provider doesn't travel to this address. Try another address, or book at the salon.",
       "outsideServiceAreaNoSalon": "This provider doesn't travel to this address. Try another address."
     },
+    "providerHouseCallsNotReady": "This provider is not taking house-call bookings right now. Try booking at their salon or choose another provider.",
     "houseCallPricing": {
       "venueStepHint": "Choose where your appointment happens. Service prices on the next step reflect this choice.",
       "atHomePricesHint": "Prices below include any house-call fee for at-your-location visits.",
@@ -7706,6 +7707,7 @@
           "errorTitle": "Error",
           "savedTitle": "Saved",
           "savedBody": "Location added.",
+          "coordinatesMissingWarning": "We couldn't place this address on the map. Pick it from the suggestions so customers can book house calls.",
           "ok": "OK",
           "defaultCountry": "South Africa",
           "currentLocationFallback": "Current location",
@@ -19682,6 +19684,9 @@
         "bookAtHomeAria": "Book at home or office",
         "atMyHomeOffice": "At My Home/Office",
         "mobileNotAvailable": "Not available for this provider",
+        "salonNotAvailable": "This provider does not offer salon visits",
+        "serviceNotAtSalon": "Your selected service is only offered as a house call",
+        "providerHouseCallsNotReady": "This provider is not taking house-call bookings right now. Try booking at their salon or choose another provider.",
         "checkingAvailability": "Checking availability...",
         "wellComeToYou": "We'll come to your location",
         "loadingLocations": "Loading locations...",
@@ -27978,6 +27983,7 @@
             "failedToDeleteLocation": "Failed to delete location",
             "locationUpdated": "Location updated",
             "locationCreated": "Location created",
+            "coordinatesMissingWarning": "We couldn't place this address on the map. Pick it from the suggestions so customers can see distance and book house calls.",
             "enterAValidPhoneNumberOr": "Enter a valid phone number or leave the field blank.",
             "getStarted": "Get Started",
             "addANewLocation": "Add a new location",

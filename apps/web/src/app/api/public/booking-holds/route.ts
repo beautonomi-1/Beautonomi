@@ -41,6 +41,7 @@ import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invaria
 import { holdGridDurationMinutesFromSnapshot } from "@/lib/booking-slot-math/blocked-window-minutes";
 import { assertPublicSlotBookable } from "@/lib/provider-booking/assert-public-slot-bookable";
 import { withNoStore } from "@/lib/http/no-store";
+import { resolveDefaultSalonLocationId } from "@/lib/bookings/resolve-default-salon-location";
 
 const PUBLIC_BOOKING_HOLDS_ENDPOINT = "POST /api/public/booking-holds";
 
@@ -115,20 +116,6 @@ type HoldOverlapScopeArgs = {
   endAtIso: string;
   nowIso: string;
 };
-
-async function resolveDefaultSalonLocationId(
-  supabase: SupabaseClient,
-  providerId: string,
-): Promise<string | null> {
-  const { data } = await supabase
-    .from("provider_locations")
-    .select("id, is_primary")
-    .eq("provider_id", providerId)
-    .eq("is_active", true)
-    .or("location_type.eq.at_salon,location_type.is.null")
-    .order("is_primary", { ascending: false });
-  return (data?.[0] as { id?: string } | undefined)?.id ?? null;
-}
 
 async function expireStaleOverlappingHoldsForScope(args: HoldOverlapScopeArgs): Promise<void> {
   // Expire ALL past-due holds for this provider in the overlapping time range,
@@ -296,11 +283,26 @@ async function handlePost(request: NextRequest) {
           });
           if (!houseCallTravel.withinServiceArea) {
             const code = houseCallTravel.errorCode ?? "OUTSIDE_SERVICE_AREA";
-            return errorResponse(
-              "This address is outside the provider's service area.",
-              code,
-              code === "SERVICE_UNAVAILABLE" ? 503 : 400,
-            );
+            const messages: Record<string, string> = {
+              PROVIDER_LOCATION_NOT_FOUND:
+                "House calls aren't set up for this provider yet.",
+              MOBILE_SERVICES_DISABLED:
+                "This provider does not offer house call services.",
+              DISTANCE_LIMIT:
+                "This address is too far for house call bookings from this provider.",
+              OUTSIDE_SERVICE_AREA:
+                "This address is outside the provider's service area.",
+            };
+            const message =
+              (code && messages[code]) ||
+              "This address is outside the provider's service area.";
+            const status =
+              code === "SERVICE_UNAVAILABLE" || code === "PROVIDER_LOCATION_NOT_FOUND"
+                ? code === "SERVICE_UNAVAILABLE"
+                  ? 503
+                  : 404
+                : 400;
+            return errorResponse(message, code, status);
           }
         }
 
@@ -447,7 +449,7 @@ async function handlePost(request: NextRequest) {
         const { data: offerings, error: offeringsError } = await supabase
           .from("offerings")
           .select(
-            "id, title, provider_id, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, is_active, at_home_price_adjustment, supports_at_home, online_booking_enabled, service_type, parent_service_id"
+            "id, title, provider_id, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, is_active, at_home_price_adjustment, supports_at_home, supports_at_salon, online_booking_enabled, service_type, parent_service_id"
           )
           .in("id", offeringIds);
 
@@ -499,6 +501,16 @@ async function handlePost(request: NextRequest) {
               "At-home not supported",
               "VALIDATION_ERROR",
               400
+            );
+          }
+          if (
+            location_type === "at_salon" &&
+            off.supports_at_salon === false
+          ) {
+            return errorResponse(
+              "This service is only offered as a house call.",
+              "SERVICE_NOT_AT_SALON",
+              400,
             );
           }
         }
@@ -899,11 +911,10 @@ async function handlePost(request: NextRequest) {
         }
 
         if (location_type === "at_salon" && !location_id) {
-          return handleApiError(
-            new Error("location_id is required for at_salon bookings"),
-            "location_id is required for at_salon",
-            "VALIDATION_ERROR",
-            400
+          return errorResponse(
+            "This provider doesn't offer salon appointments. Choose a house call instead.",
+            "SALON_NOT_OFFERED",
+            400,
           );
         }
 

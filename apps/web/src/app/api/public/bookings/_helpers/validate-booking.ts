@@ -34,6 +34,7 @@ import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHol
 import { normalizePersistedServiceFeePercentage } from "@/lib/platform-service-fee-settings";
 import { resolveProviderVat, type ResolvedProviderVat } from "@/lib/tax/resolve-provider-vat";
 import { computeVat } from "@beautonomi/utils";
+import { resolveDefaultSalonLocationId } from "@/lib/bookings/resolve-default-salon-location";
 
 function atHomeAdjustmentForOffering(
   offeringsList: Array<{
@@ -187,12 +188,19 @@ export async function validateBooking(
 
   // ── Location validation ──────────────────────────────────────────────────
   if (draft.location_type === "at_salon" && !draft.location_id) {
-    return handleApiError(
-      new Error("location_id is required for at_salon bookings"),
-      "location_id is required for at_salon bookings",
-      "VALIDATION_ERROR",
-      400
+    const defaultSalonId = await resolveDefaultSalonLocationId(
+      supabaseAdmin,
+      draft.provider_id,
     );
+    if (defaultSalonId) {
+      draft.location_id = defaultSalonId;
+    } else {
+      return errorResponse(
+        "This provider doesn't offer salon appointments. Choose a house call instead.",
+        "SALON_NOT_OFFERED",
+        400,
+      );
+    }
   }
   if (draft.location_type === "at_salon" && draft.location_id) {
     const { data: loc, error: locError } = await supabaseAdmin
@@ -518,7 +526,7 @@ export async function validateBooking(
       supabaseAdmin
         .from("offerings")
         .select(
-          "id, provider_id, title, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, supports_at_home, at_home_price_adjustment, is_active, online_booking_enabled, service_type, master_service_id, parent_service_id"
+          "id, provider_id, title, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, supports_at_home, supports_at_salon, at_home_price_adjustment, is_active, online_booking_enabled, service_type, master_service_id, parent_service_id"
         )
         .in("id", slice),
       { throwOnError: true },
@@ -579,6 +587,13 @@ export async function validateBooking(
         "At-home not supported",
         "VALIDATION_ERROR",
         400
+      );
+    }
+    if (draft.location_type === "at_salon" && off.supports_at_salon === false) {
+      return errorResponse(
+        "This service is only offered as a house call.",
+        "SERVICE_NOT_AT_SALON",
+        400,
       );
     }
   }

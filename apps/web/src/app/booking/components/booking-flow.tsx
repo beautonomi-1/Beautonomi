@@ -138,6 +138,8 @@ export interface BookingState {
     /** Salon/base catalog price before at-home adjustment. */
     base_price?: number;
     at_home_price_adjustment?: number;
+    supportsAtSalon?: boolean;
+    supportsAtHome?: boolean;
   }>;
   selectedAddons: Array<{
     id: string;
@@ -399,6 +401,17 @@ export default function BookingFlow() {
   const [hasResourcesStep, setHasResourcesStep] = useState<boolean | null>(null);
   const [resourcesStepComplete, setResourcesStepComplete] = useState(true);
   const [providerGate, setProviderGate] = useState<null | "not_found" | "disabled">(null);
+  const [providerVenue, setProviderVenue] = useState<{
+    loaded: boolean;
+    supportsSalon: boolean;
+    supportsHouseCalls: boolean;
+    salonLocations: Array<{ id: string; is_primary?: boolean }>;
+  }>({
+    loaded: false,
+    supportsSalon: true,
+    supportsHouseCalls: true,
+    salonLocations: [],
+  });
   /** B11: StepForms broadcasts "all required fields satisfied" so the sticky
    * action bar can enable Continue without duplicating the validation rules
    * here. `true` when the step isn't shown (no forms configured). */
@@ -900,6 +913,83 @@ export default function BookingFlow() {
     }
      
   }, [searchParams, bookingState.providerId]);
+
+  useEffect(() => {
+    const providerSlug =
+      searchParams.get("slug") ||
+      searchParams.get("partnerId") ||
+      searchParams.get("provider_id");
+    if (!providerSlug?.trim()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(
+          `/api/public/providers/${encodeURIComponent(providerSlug)}`,
+        );
+        const data = await response.json();
+        if (!response.ok || cancelled) return;
+        const payload = data.data ?? data;
+        const locs = (payload.locations ?? []) as Array<{
+          id: string;
+          is_primary?: boolean;
+          location_type?: string;
+        }>;
+        const salonLocations = locs.filter(
+          (l) => (l.location_type || "salon") === "salon",
+        );
+        setProviderVenue({
+          loaded: true,
+          supportsSalon: payload.supports_salon === true,
+          supportsHouseCalls: payload.supports_house_calls === true,
+          salonLocations,
+        });
+      } catch {
+        if (!cancelled) {
+          setProviderVenue((prev) => ({ ...prev, loaded: true }));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (bookingState.mode !== "salon") return;
+    if (bookingState.selectedLocationId) return;
+    const locs = providerVenue.salonLocations;
+    if (!locs.length) return;
+    const primary = locs.find((l) => l.is_primary) ?? locs[0];
+    if (primary?.id) {
+      updateBookingState({ selectedLocationId: primary.id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingState.mode,
+    bookingState.selectedLocationId,
+    providerVenue.salonLocations,
+  ]);
+
+  useEffect(() => {
+    if (!providerVenue.loaded || bookingState.mode !== "salon") return;
+    const cartBlocksSalon = bookingState.selectedServices.some(
+      (s) => s.supportsAtSalon === false,
+    );
+    const salonUnavailable = !providerVenue.supportsSalon || cartBlocksSalon;
+    if (
+      salonUnavailable &&
+      (providerVenue.supportsHouseCalls || cartBlocksSalon)
+    ) {
+      updateBookingState({ mode: "mobile", selectedLocationId: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    providerVenue.loaded,
+    providerVenue.supportsSalon,
+    providerVenue.supportsHouseCalls,
+    bookingState.mode,
+    bookingState.selectedServices,
+  ]);
 
   // When the booking entry URL changes, reset cart + release any active hold.
   useEffect(() => {
@@ -1505,6 +1595,8 @@ export default function BookingFlow() {
           at_home_price_adjustment: priced.adjustmentApplied,
           currency: row.currency || LAST_RESORT_CURRENCY,
           staffId,
+          supportsAtSalon: (row as { supports_at_salon?: boolean }).supports_at_salon,
+          supportsAtHome: (row as { supports_at_home?: boolean }).supports_at_home,
         }];
       });
       if (built.length === 0) return;
@@ -1913,8 +2005,9 @@ export default function BookingFlow() {
       case "venue":
         if (bookingState.mode === null) return false;
         if (bookingState.mode === "salon") {
-          // For salon, location_id is required by API, but we allow proceeding if locations haven't loaded yet
-          // The actual validation happens in payment step
+          if (providerVenue.loaded && !bookingState.selectedLocationId) {
+            return false;
+          }
           return true;
         }
         // For mobile, require validated address (coordinates + structured line from /api/location/validate)
@@ -2147,6 +2240,7 @@ export default function BookingFlow() {
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
                   providerSlug={searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id") || ""}
+                  providerVenue={providerVenue}
                 />
               ) : currentStep === "calendar" ? (
                 <StepCalendar

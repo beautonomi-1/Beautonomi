@@ -162,6 +162,17 @@ function withCspReportOnly(request: NextRequest, response: NextResponse): NextRe
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(CSP_NONCE_HEADER, nonce);
 
+  const adminSpa = isAdminSpaDocument(request.nextUrl.pathname);
+  if (!adminSpa) {
+    const reportOnly = buildReportOnlyCsp(nonce);
+    requestHeaders.set('content-security-policy-report-only', reportOnly);
+    const enforceNonce =
+      process.env.CSP_ENFORCE_NONCE === 'true' && !request.nextUrl.pathname.startsWith('/book/');
+    if (enforceNonce) {
+      requestHeaders.set('content-security-policy', buildEnforcedNonceCsp(nonce));
+    }
+  }
+
   const out = NextResponse.next({
     request: { headers: requestHeaders },
   });
@@ -174,7 +185,6 @@ function withCspReportOnly(request: NextRequest, response: NextResponse): NextRe
       out.headers.set(key, value);
     }
   });
-  const adminSpa = isAdminSpaDocument(request.nextUrl.pathname);
   if (adminSpa) {
     const strictAdmin = buildAdminSpaStrictCsp();
     out.headers.set('Content-Security-Policy-Report-Only', strictAdmin);
@@ -182,12 +192,13 @@ function withCspReportOnly(request: NextRequest, response: NextResponse): NextRe
       out.headers.set('Content-Security-Policy', strictAdmin);
     }
   } else {
-    const reportOnly = buildReportOnlyCsp(nonce);
-    out.headers.set('Content-Security-Policy-Report-Only', reportOnly);
-    const enforceNonce =
-      process.env.CSP_ENFORCE_NONCE === 'true' && !request.nextUrl.pathname.startsWith('/book/');
-    if (enforceNonce) {
-      out.headers.set('Content-Security-Policy', buildEnforcedNonceCsp(nonce));
+    const reportOnly = requestHeaders.get('content-security-policy-report-only');
+    if (reportOnly) {
+      out.headers.set('Content-Security-Policy-Report-Only', reportOnly);
+    }
+    const enforced = requestHeaders.get('content-security-policy');
+    if (enforced) {
+      out.headers.set('Content-Security-Policy', enforced);
     }
   }
   return out;

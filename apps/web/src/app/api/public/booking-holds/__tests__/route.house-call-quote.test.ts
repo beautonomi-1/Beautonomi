@@ -15,8 +15,9 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: { getUser: async () => ({ data: { user: null } }) },
   })),
 }));
+const mockGetSupabaseAdmin = vi.fn(() => ({ from: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({
-  getSupabaseAdmin: vi.fn(() => ({ from: vi.fn() })),
+  getSupabaseAdmin: (...args: unknown[]) => mockGetSupabaseAdmin(...args),
 }));
 vi.mock("@/lib/http/idempotency", () => ({
   extractIdempotencyKey: () => null,
@@ -31,6 +32,12 @@ vi.mock("@/lib/travel/calculateTravelFeeForHold", () => ({
 }));
 vi.mock("@/lib/tenant/require-public-tenant", () => ({
   requirePublicTenant: (...args: unknown[]) => mockRequirePublicTenant(...args),
+}));
+
+const mockResolveDefaultSalonLocationId = vi.fn();
+vi.mock("@/lib/bookings/resolve-default-salon-location", () => ({
+  resolveDefaultSalonLocationId: (...args: unknown[]) =>
+    mockResolveDefaultSalonLocationId(...args),
 }));
 
 const PROVIDER_ID = "11111111-1111-4111-8111-111111111111";
@@ -54,6 +61,7 @@ function holdRequest(address: Record<string, unknown>) {
 describe("POST /api/public/booking-holds house-call quote", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockResolveDefaultSalonLocationId.mockResolvedValue(null);
     mockRequirePublicTenant.mockResolvedValue(
       new Response(JSON.stringify({ error: { code: "TENANT_STOP" } }), { status: 418 }),
     );

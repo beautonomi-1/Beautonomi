@@ -252,6 +252,15 @@ export const getPublicProviderDetail = cache(
       if (providerData.offers_mobile_services === false) {
         supportsHouseCalls = false;
       }
+      const { providerHasHouseCallSetupLocation } = await import(
+        "@/lib/travel/ensure-provider-location-coords",
+      );
+      if (
+        supportsHouseCalls &&
+        !providerHasHouseCallSetupLocation((locations as any[]) || [])
+      ) {
+        supportsHouseCalls = false;
+      }
       const salonLocations = (locations as any[]).filter(
         (l: any) => (l.location_type || "salon") === "salon",
       );

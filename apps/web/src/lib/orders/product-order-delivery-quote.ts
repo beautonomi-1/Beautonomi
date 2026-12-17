@@ -1,5 +1,6 @@
 import { multiplyMoney, addMoney } from "@beautonomi/utils";
 import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
+import { ensureProviderLocationCoords } from "@/lib/travel/ensure-provider-location-coords";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getMapboxService } from "@/lib/mapbox/mapbox";
 import { calculateProductDeliveryFee, distanceKmBetween } from "@/lib/orders/delivery-fee";
@@ -89,7 +90,7 @@ async function loadDeliveryOrigin(
   providerId: string,
 ): Promise<{ latitude?: number | null; longitude?: number | null } | null> {
   const primaryQuery = (supabase.from("provider_locations") as any)
-    .select("latitude, longitude, location_type, is_primary")
+    .select("id, latitude, longitude, location_type, is_primary, address_line1, city, country")
     .eq("provider_id", providerId)
     .eq("is_active", true)
     .order("is_primary", { ascending: false })
@@ -98,17 +99,26 @@ async function loadDeliveryOrigin(
   const { data: strictRows, error } = await primaryQuery;
   if (error?.code === "42703") {
     const { data: legacyRows } = await (supabase.from("provider_locations") as any)
-      .select("latitude, longitude, is_primary")
+      .select("id, latitude, longitude, is_primary, address_line1, city, country")
       .eq("provider_id", providerId)
       .eq("is_active", true)
       .order("is_primary", { ascending: false })
       .order("created_at", { ascending: true });
-    return (legacyRows ?? [])[0] ?? null;
+    const healed = await ensureProviderLocationCoords(legacyRows ?? []);
+    return healed[0] ?? null;
   }
 
   const rows = strictRows ?? [];
   const salon = rows.find((r: { location_type?: string }) => r.location_type === "salon");
-  return salon ?? rows[0] ?? null;
+  const chosen = salon ?? rows[0];
+  if (!chosen) return null;
+  const lat = chosen.latitude;
+  const lng = chosen.longitude;
+  if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+    return chosen;
+  }
+  const [healed] = await ensureProviderLocationCoords([chosen]);
+  return healed ?? chosen;
 }
 
 export async function computeProductOrderDeliveryQuote(params: {

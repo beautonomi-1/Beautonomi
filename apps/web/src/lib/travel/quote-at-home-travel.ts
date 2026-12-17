@@ -14,6 +14,10 @@ import {
   resolveMaxRadiusKmForFeeEngine,
 } from "@/lib/travel/resolve-max-radius-for-fee-engine";
 import { resolveTravelOrigin } from "@/lib/travel/resolve-travel-origin";
+import {
+  ensureProviderLocationCoords,
+  anyLocationHasUsableCoords,
+} from "@/lib/travel/ensure-provider-location-coords";
 import { resolveTravelBufferMinutes } from "@/lib/travel/resolve-travel-buffer-minutes";
 import { selectProviderZoneFromPostgisMatches } from "@/lib/travel/select-postgis-platform-zone";
 
@@ -128,17 +132,28 @@ export async function quoteAtHomeTravel(
     });
   }
 
-  const { data: providerLocations } = await travelDb
-    .from("provider_locations")
-    .select("id, latitude, longitude, location_type, is_primary")
-    .eq("provider_id", providerId)
-    .eq("is_active", true);
+  let providerLocations =
+    (
+      await travelDb
+        .from("provider_locations")
+        .select(
+          "id, latitude, longitude, location_type, is_primary, address_line1, city, country",
+        )
+        .eq("provider_id", providerId)
+        .eq("is_active", true)
+    ).data ?? [];
 
-  const origin = await resolveTravelOrigin(mapbox, providerLocations ?? [], clientCoordinates);
+  if (!anyLocationHasUsableCoords(providerLocations)) {
+    providerLocations = (await ensureProviderLocationCoords(
+      providerLocations,
+    )) as typeof providerLocations;
+  }
+
+  const origin = await resolveTravelOrigin(mapbox, providerLocations, clientCoordinates);
   if (!origin) {
     return empty({
       errorCode: "PROVIDER_LOCATION_NOT_FOUND",
-      reason: "Provider location not configured.",
+      reason: "House calls aren't set up for this provider yet.",
     });
   }
 

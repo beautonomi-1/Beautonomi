@@ -52,6 +52,7 @@ export const NATIVE_ROUTE_BY_ID: Record<string, string> = {
   "profile-details": "/(app)/(tabs)/more/settings/business",
   "personal-profile": "/(app)/(tabs)/more/settings/personal-profile",
   "service-address": "/(app)/(tabs)/more/locations",
+  "house-call-readiness": "/(app)/(tabs)/more/locations",
   "profile-photo": "/(app)/(tabs)/more/gallery",
   services: "/(app)/(tabs)/more/catalogue",
   availability: "/(app)/(tabs)/more/settings/hours",
@@ -181,10 +182,12 @@ export async function GET(request: NextRequest) {
 
     const { data: locations } = await supabaseAdmin
       .from("provider_locations")
-      .select("id, is_active, address_line1, city, working_hours")
+      .select(
+        "id, is_active, address_line1, city, country, latitude, longitude, working_hours",
+      )
       .eq("provider_id", providerId);
 
-    const activeLocations = (locations || []).filter((loc) => loc.is_active !== false);
+    let activeLocations = (locations || []).filter((loc) => loc.is_active !== false);
     const hasServiceAddress = activeLocations.some(
       (loc) =>
         typeof loc.address_line1 === "string" &&
@@ -260,6 +263,16 @@ export async function GET(request: NextRequest) {
     const hasServices = (servicesResult.count ?? 0) > 0;
     const hasAtHomeServices = (atHomeServicesResult.count ?? 0) > 0;
     const needsTravelFees = isFreelancer || hasAtHomeServices;
+
+    const { ensureProviderLocationCoords, anyLocationHasUsableCoords } =
+      await import("@/lib/travel/ensure-provider-location-coords");
+    if (needsTravelFees && !anyLocationHasUsableCoords(activeLocations)) {
+      activeLocations = (await ensureProviderLocationCoords(
+        activeLocations,
+      )) as typeof activeLocations;
+    }
+    const hasHouseCallMapPoint = anyLocationHasUsableCoords(activeLocations);
+
     const hasTravelFees =
       (travelFeeSettingsResult.count ?? 0) > 0 ||
       (zoneSelectionsResult.count ?? 0) > 0;
@@ -496,6 +509,19 @@ export async function GET(request: NextRequest) {
               completed: hasTravelFees,
               required: true,
               link: "/provider/settings/sales/travel-fees",
+            },
+          ]
+        : []),
+      ...(needsTravelFees && !hasHouseCallMapPoint
+        ? [
+            {
+              id: "house-call-readiness",
+              title: "House call map location",
+              description:
+                "Place your address on the map so customers can book house calls",
+              completed: false,
+              required: false,
+              link: "/provider/settings/locations",
             },
           ]
         : []),

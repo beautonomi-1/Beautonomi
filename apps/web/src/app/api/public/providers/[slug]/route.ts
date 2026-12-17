@@ -345,6 +345,13 @@ export async function GET(
       supportsHouseCalls = false;
     }
 
+    const { providerHasHouseCallSetupLocation } = await import(
+      "@/lib/travel/ensure-provider-location-coords"
+    );
+    if (supportsHouseCalls && !providerHasHouseCallSetupLocation(locations || [])) {
+      supportsHouseCalls = false;
+    }
+
     // Support salon only if provider has at least one physical salon location (location_type = 'salon').
     // Base-only locations (location_type = 'base') are for distance/travel only—mobile-only freelancers.
     const salonLocations = (locations || []).filter((l: any) => (l.location_type || "salon") === "salon");

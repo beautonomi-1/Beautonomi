@@ -94,6 +94,7 @@ export interface SelectedServiceItem {
   currency: string;
   /** When false, at-home booking is not allowed for this line. */
   supports_at_home?: boolean;
+  supports_at_salon?: boolean;
 }
 
 function resolveOfferingPricing(
@@ -1072,6 +1073,19 @@ export default function BookScreen() {
     [provider?.locations],
   );
 
+  const cartAllowsSalon = useMemo(
+    () => selectedServices.every((s) => s.supports_at_salon !== false),
+    [selectedServices],
+  );
+
+  useEffect(() => {
+    if (locationType !== "at_salon") return;
+    if (!provider?.supports_salon || !cartAllowsSalon) {
+      setLocationType("at_home");
+      setSelectedLocation(null);
+    }
+  }, [locationType, provider?.supports_salon, cartAllowsSalon]);
+
   const serviceMenuStats = useMemo(() => {
     const cats = servicesData?.categories ?? [];
     let total = 0;
@@ -1240,6 +1254,7 @@ export default function BookScreen() {
               price: displayPrice,
               currency: r.currency,
               supports_at_home: svc?.supports_at_home,
+              supports_at_salon: svc?.supports_at_salon,
             };
           });
           setSelectedServices(entries);
@@ -2083,9 +2098,15 @@ export default function BookScreen() {
       });
       const data = res.data;
       if (res.error || !data) {
+        const errCode = (res.error as { code?: string })?.code ?? data?.errorCode;
         setTravelFeePreview({
           status: "error",
-          reason: (res.error as { message?: string })?.message ?? data?.reason ?? t("booking.travelFeePreview.errorGeneric"),
+          reason:
+            errCode === "PROVIDER_LOCATION_NOT_FOUND"
+              ? t("booking.providerHouseCallsNotReady")
+              : (res.error as { message?: string })?.message ??
+                data?.reason ??
+                t("booking.travelFeePreview.errorGeneric"),
           distanceKm: data?.distanceKm,
         });
         return;
@@ -2103,9 +2124,13 @@ export default function BookScreen() {
         setTravelFeePreview({
           status: "error",
           reason:
-            data.errorCode === "OUTSIDE_SERVICE_AREA" || data.errorCode === "DISTANCE_LIMIT" || !data.reason
-              ? outsideServiceAreaMessage()
-              : data.reason,
+            data.errorCode === "PROVIDER_LOCATION_NOT_FOUND"
+              ? t("booking.providerHouseCallsNotReady")
+              : data.errorCode === "OUTSIDE_SERVICE_AREA" ||
+                  data.errorCode === "DISTANCE_LIMIT" ||
+                  !data.reason
+                ? outsideServiceAreaMessage()
+                : data.reason,
           distanceKm: data.distanceKm,
         });
       }
@@ -2938,6 +2963,7 @@ export default function BookScreen() {
                                       price: displayPrice,
                                       currency: svc.currency ?? getTenantDefaultCurrency(),
                                       supports_at_home: svc.supports_at_home,
+                                      supports_at_salon: svc.supports_at_salon,
                                     },
                                   ]);
                                 }
@@ -3031,6 +3057,7 @@ export default function BookScreen() {
                                               price: displayPrice,
                                               currency,
                                               supports_at_home: svc.supports_at_home,
+                                              supports_at_salon: svc.supports_at_salon,
                                             },
                                           ]);
                                         }
@@ -3123,7 +3150,7 @@ export default function BookScreen() {
                     {t("booking.houseCallPricing.venueStepHint")}
                   </Text>
                 ) : null}
-                {provider.supports_salon && (salonLocations.length ? (
+                {provider.supports_salon && cartAllowsSalon && (salonLocations.length ? (
                   (salonLocations.length === 1 ? (
                     <Pressable
                       onPress={() => {
