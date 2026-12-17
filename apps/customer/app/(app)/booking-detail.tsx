@@ -2573,6 +2573,12 @@ export default function BookingDetailScreen() {
               },
             });
           }}
+          onReport={() =>
+            router.push({
+              pathname: "/(app)/safety/report-user",
+              params: { bookingId: String(booking.id) },
+            })
+          }
         />
         {(Array.isArray(booking.pending_cash_refunds) ? booking.pending_cash_refunds : []).map(
           (ref: { id: string; amount?: number }) => (

@@ -4,10 +4,10 @@
  * Saves `preferred_language`, `preferred_currency`, and `timezone` on the user (via `/api/me/profile` PATCH
  * and the same DB columns as `POST /api/me/preferences`).
  *
- * **Currency display expectation:** Most shop/booking screens still use `getTenantDefaultCurrency()` from the
- * remote config bundle (tenant/market). The currency saved here is the user’s account preference and is used
- * where APIs or future UI opt in — see `useCustomerDisplayCurrency()` if a screen should format prices using
- * `preferred_currency` instead of only the bundle default.
+ * **Currency display expectation:** `useFormatCurrency` converts browse prices into the saved
+ * currency with the indicative FX rate and leaves the charge amount unchanged until that rate exists.
+ * Checkout still uses the market currency. Screens that format with `getTenantDefaultCurrency()` directly
+ * keep showing the market price.
  */
 import { useEffect, useState, useCallback, useMemo } from "react";
 import {
@@ -19,9 +19,11 @@ import {
   Pressable,
   Alert,
   ActivityIndicator,
+  DeviceEventEmitter,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/lib/api-client";
+import { invalidateMeProfileCache } from "@/lib/api-response-cache";
 import { ScreenFrame } from "@/components/ScreenFrame";
 import { Colors } from "@/constants/colors";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -45,6 +47,7 @@ import { currencySelectLabel, LAST_RESORT_CURRENCY } from "@beautonomi/utils";
 import {
   coerceMobileUiLanguage,
   getLanguageMeta,
+  isRegistryLanguage,
   normalizeLanguageCode,
   resolveLanguage,
   formatLanguageOptionLabel,
@@ -99,6 +102,18 @@ function buildMinimalCurrencyFallback(tenantDefault: string | null | undefined):
   return [{ value: td, label: currencySelectLabel(td) }];
 }
 
+function isSelectableIanaTimeZone(raw: string): boolean {
+  const tz = raw.trim();
+  if (!tz || tz.startsWith("Etc/")) return false;
+  if (tz !== "UTC" && !/^[A-Za-z]+(?:\/[A-Za-z0-9_+-]+)+$/.test(tz)) return false;
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const TIMEZONE_OPTIONS: PickerOption[] = [
   { value: "Africa/Johannesburg", label: "Africa/Johannesburg (SAST)" },
   { value: "Africa/Nairobi", label: "Africa/Nairobi (EAT)" },
@@ -146,8 +161,11 @@ function displayLabel(
   fallback: string,
 ): string {
   if (!value) return fallback;
+  const exact = options.find((o) => o.value === value);
+  if (exact) return exact.label;
+  if (!isRegistryLanguage(value)) return value;
   const normalized = normalizeLanguageCode(value);
-  const match = options.find((o) => o.value === normalized || o.value === value);
+  const match = options.find((o) => o.value === normalized);
   if (match) return match.label;
   const meta = getLanguageMeta(normalized);
   return `${meta.nativeName} (${meta.name})`;
@@ -333,9 +351,10 @@ export default function PreferencesScreen() {
         mappedCur.length > 0 ? mappedCur : buildMinimalCurrencyFallback(tenantDefault),
       );
 
-      setTimezoneOptions(
-        preferApiOrFallback(mapPreferenceRowsToPicker(coercePreferenceOptionRows(tzRes.data)), TIMEZONE_OPTIONS),
+      const apiZones = mapPreferenceRowsToPicker(coercePreferenceOptionRows(tzRes.data)).filter((row) =>
+        isSelectableIanaTimeZone(row.value),
       );
+      setTimezoneOptions(preferApiOrFallback(apiZones, TIMEZONE_OPTIONS));
 
       if (profileRes.error) {
         setError(getApiErrorMessage(profileRes.error, t("customer.preferencesScreen.loadFailed")));
@@ -402,7 +421,11 @@ export default function PreferencesScreen() {
             t("common.error"),
             getApiErrorMessage(res.error, t("customer.preferencesScreen.savePrefError")),
           );
-        } else if (field === "preferred_language") {
+        } else {
+          invalidateMeProfileCache();
+          DeviceEventEmitter.emit("beautonomi:profile-preferences-changed");
+        }
+        if (!res.error && field === "preferred_language") {
           const { directionChanged } = await changeLanguage(coerceMobileUiLanguage(storedValue));
           if (directionChanged) {
             const { promptReloadIfDirectionChanged } = await import("@/lib/i18n");

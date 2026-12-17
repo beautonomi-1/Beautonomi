@@ -75,7 +75,10 @@
     "change": "Fetola",
     "useDifferentAccount": "Use a different akhauute",
     "useDifferentAccountConfirmTitle": "Switch akhauute?",
-    "useDifferentAccountConfirmBody": "O tla tšwa sedirišweng se. Akhaonte ya gago ya Google goba ya Apple e dula e kgokagantswe, gomme kgokagano efe goba efe ya peakanyo ye e bolokilwego e dula mo akhaonteng yeo. O ka tsena gape nako efe goba efe."
+    "useDifferentAccountConfirmBody": "O tla tšwa sedirišweng se. Akhaonte ya gago ya Google goba ya Apple e dula e kgokagantswe, gomme kgokagano efe goba efe ya peakanyo ye e bolokilwego e dula mo akhaonteng yeo. O ka tsena gape nako efe goba efe.",
+    "copyLink": "Kopiša kgokagano",
+    "linkCopied": "kgokagano E kopišitšwe",
+    "copyLinkFailed": "Ga e kgona go kopiša kgokagano."
   },
   "authGate": {
     "checkingAccess": "Checking your akhauute…",
@@ -394,7 +397,7 @@
       "quickBookSuccessTitle": "Booked",
       "quickBookSuccessHint": "A booking was created from this waitlist entry.",
       "fullBooking": "Open full booking…",
-      "statusSection": "Status",
+      "statusSection": "Maemo",
       "notifyClient": "Notify client",
       "notifyHint": "Requires send_messages permission. Push, SMS, or email is used when configured.",
       "quickBookSection": "Quick book",
@@ -1021,7 +1024,8 @@
           "numberAndIdCopied": "nomoro and ID E kopišitšwe",
           "copyA11y": "Kopiša {{label}}",
           "copyBothA11y": "Kopiša bukingo nomoro and ID",
-          "bookingReference": "bukingo reference"
+          "bookingReference": "bukingo reference",
+          "reportThisBooking": "pego this bukingo"
         },
         "providerOrgSwitcher": {
           "owner": "Mong",
@@ -1927,7 +1931,10 @@
           "chargeNotePaystack": "You are only lefisad after you netefatša on the secure Paystack page. Your letšolo goes live once tefo is e netefaditšwe — le gatee before.",
           "openingAppStore": "Go bula theko ya App Store…",
           "openingCheckout": "Opening secure go lefa…",
-          "introHint": "Lenaneo le thekgilwego le tšwelela skrineng ya gae ya moreki le dipoelonong tša nyako."
+          "introHint": "Lenaneo le thekgilwego le tšwelela skrineng ya gae ya moreki le dipoelonong tša nyako.",
+          "timeBoostBenefit4": "Ukumisa okwesikhashana kufihla indlu. Usuku olukhokhelwe lusaphela.",
+          "checkoutDidNotOpen": "I-Paystack ayivulanga. Awukhokhiswanga. Sebenzisa okuthi Qedela ukukhokha emkhankasweni ukuze uphinde uzame.",
+          "notNow": "E se gabjale"
         },
         "waitingRoom": {
           "title": "Pele Desk",
@@ -1986,7 +1993,9 @@
           "serviceWithDuration": "{{name}} · {{minutes}} mets",
           "runningLate": "o fihla late",
           "runningLateMinutes": "o fihla late {{minutes}}m",
-          "introHint": "Lehono ka mahlo a tee: netefatša dikgopelo tše mpsha, ngwadiša bareki ge ba fihla, gomme o thome tirelo ya bona."
+          "introHint": "Lehono ka mahlo a tee: netefatša dikgopelo tše mpsha, ngwadiša bareki ge ba fihla, gomme o thome tirelo ya bona.",
+          "webFrontDeskTitle": "e tletše front desk (web)",
+          "webFrontDeskSubtitle": "Vula indawo yokusebenzela yedeski langaphambili ephelele kuphothali yomhlinzeki."
         },
         "groupBookings": {
           "statusAll": "Ka moka",
@@ -2420,7 +2429,41 @@
           "refundConfirmSummaryBody": "Bušetša {{amount}} ka {{method}}.\n\nLebaka: {{reason}}",
           "refundWalletCapExceeded": "Palo yeo e feta mellwane ya pusetso ya sepatšhe bakeng sa peakanyo ye.",
           "refundMethodOriginal": "Motšhene wa karata",
-          "refundOptionsLoadFailed": "E paletšwe ke go laetša mellwane ya pusetso. Dipalo di ka ba di fetilwe ke nako."
+          "refundOptionsLoadFailed": "E paletšwe ke go laetša mellwane ya pusetso. Dipalo di ka ba di fetilwe ke nako.",
+          "loadingServices": "E laiša ditirelo…",
+          "servicesRetryInline": "Ga e kgona go laiša ditirelo. Tap to leka gape",
+          "noServicesForGroup": "Ayikabikho amasevisi asebenzayo okwamanje. Faka isevisi kukhaloghu yakho ngaphambi kokusungula ukubhukha kweqembu.",
+          "addServiceCta": "Oketsa tirelo",
+          "staffFilteredForService": "Go bontšhwa maloko a sehlopha ao a abetšwego tirelo ye.",
+          "createUncertainTitle": "Still e netefatša",
+          "createUncertainBody": "Iseva ithathe isikhathi eside kakhulu ukuphendula, ngakho-ke iqembu kungenzeka selivele lisunguliwe. Hlola uhlu lokubhukha kweqembu ngaphambi kokuzama futhi.",
+          "resendPayLink": "Reromela lefa kgokagano",
+          "participantPaidLine": "e lefilwe {{amount}}",
+          "participantRefundedLine": "e pusetšwe {{amount}}",
+          "refundPreviewTitle": "Pusetšoable gabjale",
+          "refundPreviewBody": "Kungabuyiselwa imali engaba ngu-{{amount}} kulaba zivakashi. Ukubuyiselwa kwemali ngakunye kukhishwa isivakashi ngasinye futhi kulandela indlela yokukhokha yaleso sivakashi.",
+          "refundPreviewAction": "Pusetšo",
+          "stepsTitle": "Seshene steps",
+          "step_start": "thoma the Seshene",
+          "stepStartDetail": "Ukungena kwesivakashi sokuqala kuqala neseshini.",
+          "stepStartDone": "The Seshene has thomaed.",
+          "stepStartAction": "thoma Seshene",
+          "step_checkIn": "Tsena guests",
+          "stepCheckInDetail": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile. Sebenzisa okuthi Ngena esivakashini ngasinye ngezansi.",
+          "stepCheckInDone": "Zonke izivakashi ezingu-{{total}} zingene.",
+          "stepCheckInClosed": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile.",
+          "step_collect": "Collect tefo",
+          "stepCollectDetail": "Kusasele u-{{amount}}. Sebenzisa okuthi Rekhoda inkokhelo noma uqoqe isivakashi ngasinye ngezansi.",
+          "stepCollectDone": "The Sehlopha is e tletšey e lefilwe.",
+          "step_complete": "fediša the Seshene",
+          "stepCompleteDetail": "Ukukhipha isivakashi sokugcina kuphothula neseshini uma iqembu selikhokhile.",
+          "stepCompleteDone": "The Seshene is fediša.",
+          "stepCompleteDoneUnpaid": "Iseshini isiphelile. Ibhalansi esele isengaqoqwa.",
+          "stepCompleteAction": "fediša Seshene",
+          "step_receipt": "Romela the rasiti",
+          "stepReceiptDetail": "Bula the Sehlopha rasiti to abelana or Printa it.",
+          "stepReceiptAction": "Bula rasiti",
+          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika."
         },
         "settingsIndex": {
           "title": "Dipeakanyo",
@@ -2604,7 +2647,10 @@
           "unitMinutes": "min",
           "defaultStatusHint": "dikopano will be hlamad with this maemo ye mpsha",
           "unsavedChanges": "You have unbolokad fetošas",
-          "setDefaultStatusA11y": "Set ya tlwaelo maemo to {{status}}"
+          "setDefaultStatusA11y": "Set ya tlwaelo maemo to {{status}}",
+          "allowDoubleBooking": "Allow double bukingo",
+          "allowDoubleBookingDesc": "Vumela iklayenti lesibili likubhukhe wena noma isitayilisi esivele sinomunye umuntu. Ungakuvuli lokhu uma ikhasimende ngalinye lithenjiswa umuntu oyedwa. Uma usebenzisa igumbi, kusamisa lapho seligcwele.",
+          "allowDoubleBookingDescFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi umbala noma amabanga esenziwa. Yishiye ivaliwe lapho iklayenti ngalinye likuthola wedwa."
         },
         "paymentsSettings": {
           "title": "tefo dipeakanyo",
@@ -2860,7 +2906,9 @@
           "closeOutCompleteAllBody_other": "Mark {{count}} checked-in or in-Tšwelopele dikopano as e fedile.",
           "closeOutCompleteAllDone_one": "{{count}} kopano e fedile",
           "closeOutCompleteAllDone_other": "{{count}} dikopano e fedile",
-          "closeOutCompleteAllNone": "Ga go na dikopano tše di ka fedišwago go kgetho ye"
+          "closeOutCompleteAllNone": "Ga go na dikopano tše di ka fedišwago go kgetho ye",
+          "closeOutProductsStillOpen": "{{count}} setšweletšwa odara(s) still need Go nka or Go isišwa.",
+          "closeOutStartedRetryComplete": "Started, but not e fedile. Tap fediša gape."
         },
         "bookingDetail": {
           "title": "Bukingo",
@@ -3297,7 +3345,27 @@
           "unpaidCompleteReasonTitle": "Fetša go sa le tšhelete",
           "unpaidCompleteReasonLabel": "Lebaka (le a nyakega)",
           "unpaidCompleteReasonPlaceholder": "mohl. Moreki o tla lefa gosasa ka EFT",
-          "unpaidCompleteNotAllowed": "Mong goba molaodi feela a ka fetša peakanyo ge go sa le tšhelete. Kgoboketša tefo pele goba o botšiše molaodi."
+          "unpaidCompleteNotAllowed": "Mong goba molaodi feela a ka fetša peakanyo ge go sa le tšhelete. Kgoboketša tefo pele goba o botšiše molaodi.",
+          "stillOpen": "Still bula",
+          "rateClientIntro": "Bekunjani ukusebenzelana kwakho nalo mklayenti? Ungathumela isilinganiso ngokushesha nje lapho ukubhukha kuqediwe noma kuphawulwe njengokungafikanga — akudingeki ukuthi ikhasimende libhale isibuyekezo kuqala.",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "lastVisitMemory": "Ukuvakasha kokugcina",
+          "viewLook": "Bona look",
+          "productHandoverBannerTitle": "{{count}} setšweletšwa diotara still bula",
+          "productHandoverBannerTitle_one": "1 setšweletšwa odara still bula",
+          "productHandoverBannerBody": "Oorhandig afhaalitems of voltooi aflewering voordat jy hierdie skerm verlaat.",
+          "productHandoverBannerA11y": "Bula ditšweletšwa section, {{count}} diotara e emetše",
+          "productOrdersLinked": "{{count}} setšweletšwa diotara kgokaganoed to this visit",
+          "productPickupLabel": "setšweletšwa Go nka",
+          "productDeliveryLabel": "setšweletšwa Go isišwa",
+          "productFulfillmentUnknownLabel": "setšweletšwa fulfillment",
+          "productQtyLine": "Palo {{count}}",
+          "appointmentPaymentLine": "kopano tefo: {{status}}",
+          "appointmentPaymentPaidNote": "— setšweletšwa tefo is on this bukingo",
+          "setPickupFulfillment": "Set as Go nka",
+          "setDeliveryFulfillment": "Set as Go isišwa",
+          "manageInProductOrders": "Laola in setšweletšwa diotara",
+          "couldNotUpdateFulfillment": "Ga e kgona go mpshafatša fulfillment"
         },
         "operatingHoursSettings": {
           "title": "Opetekanyo diiri",
@@ -3614,7 +3682,8 @@
           "payoutCompleteStripeConnectFirst": "Voltooi eers Stripe Connect-uitbetaling-opstelling",
           "stripeConnectReady": "Stripe Kgokaganya E lokile for Ditefo",
           "stripeConnectLast4": "Stripe-koppel ···· {{last4}}",
-          "engagementSubtitleNoMarketing": "ditshekatsheko & messaging"
+          "engagementSubtitleNoMarketing": "ditshekatsheko & messaging",
+          "teamPaySubtitleOwn": "payslips ya gago"
         },
         "paymentSetup": {
           "title": "tefo setup",
@@ -3838,7 +3907,8 @@
           "permissionA11y": "{{label}} tumello {{state}}",
           "permissionEnabled": "e butšwe",
           "permissionDisabled": "e timilwe",
-          "staffRoleFallback": "bašomi"
+          "staffRoleFallback": "bašomi",
+          "splitRates": "tirelo {{service}}% · setšweletšwa {{product}}%"
         },
         "marketingIntegrationsScreen": {
           "title": "Go kopanya ga papatšo",
@@ -4177,7 +4247,15 @@
           "refundAmountA11y": "pusetšo palo",
           "refundAmountInvalid": "Tsenya tšhelete ye e fetago 0 gomme e se fete {{max}}.",
           "partiallyRefundedRefundRemaining": "Taelo ye e ile ya bušetšwa ka karolo. Swaya e bušeditšwe bakeng sa tšhelete ye e šetšego - hlakola ga e hwetšagale.",
-          "refundRemainingHint": "pusetšo remaining"
+          "refundRemainingHint": "pusetšo remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "E emetše tefo",
+          "awaitingPaymentHint": "These go lefas are E emetše for the moreki to lefa Inthaneteng.",
+          "awaitingPaymentRowHint": "Kulindwe ukukhokhelwa ku-inthanethi. Khansela ukubambezela uma bezokhokha esitolo kunalokho.",
+          "messageCustomer": "molaetsa moreki",
+          "messageTitle": "molaetsa",
+          "messageFailedBody": "E paletšwe go thoma conversation.",
+          "refunded": "E pusetšwe"
         },
         "yocoDevices": {
           "title": "Yoco didirišwa",
@@ -4803,7 +4881,16 @@
               "no": "Aowa"
             },
             "bookingProtectionTitle": "Tšhireletšo ya peeletšo",
-            "bookingProtectionHint": "Kgetha gore go phumolwa le go se fihle go swarwa bjang. O ka e lokiša ka morago go Dipeakanyo."
+            "bookingProtectionHint": "Kgetha gore go phumolwa le go se fihle go swarwa bjang. O ka e lokiša ka morago go Dipeakanyo.",
+            "allowDoubleBooking": "Allow double bukingo",
+            "allowDoubleBookingHint": "Vula lokhu uma umklami engakwazi ukuthatha iklayenti lesibili kuyilapho esematasa kakade. Yishiye ivaliwe lapho ikhasimende ngalinye lithenjiswa isitayilisi esisodwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "allowDoubleBookingHintFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi udaya noma ubhaca izinwele. Yishiye ivaliwe lapho iklayenti ngalinye likuthola uwedwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "roomCapacityHint": "Uma ufaka igumbi ngaphansi kokuthi Izinsiza, setha ukuthi lingabalelwa abantu abangaki. Isihlalo esizimele singu-1. Igumbi lokwelapha lingaba ngaphezulu.",
+            "bookingProtectionMoneyLine1": "Uthola inani lakho lesevisi elibaliwe. Amakhasimende akhokhela Beautonomi inani elihlukile lokuvikelwa.",
+            "bookingProtectionMoneyLine2": "Imali ekhishwa ngemali noma ngomshini wamakhadi ihlala ekhasini lakho.",
+            "policyEverydayVisits": "Ukuvakasha kwansuku zonke",
+            "policyLongJobs": "Long jobs and house letšas",
+            "policyMoreOptions": "tše dingwe Dikgetho"
           },
           "software": {
             "intro": "boikgethelo — thušos us understand wmo you're coming from. We'll tailor import dithepa and onboarding hints.",
@@ -5044,7 +5131,8 @@
             "periodAvailableOnWeb": "{{period}} go lefela go hwetšagala mo wepeng fela bakeng sa leano le."
           },
           "travelFees": {
-            "skipHint": "O ka tlola kgato ye — re tla diriša tekanyetšo ya sefala gomme o ka e beakanya ka morago."
+            "skipHint": "O ka tlola kgato ye — re tla diriša tekanyetšo ya sefala gomme o ka e beakanya ka morago.",
+            "houseCallDepositHint": "Ekuhambeleni amakhasimende emizini yawo, inketho yokuvikelwa kokubhukha ethi “Imisebenzi emide nokuhambela amakhasimende emizini yawo” ithatha idiphozithi engu-50%."
           },
           "steps": {
             "team_size": {
@@ -5479,7 +5567,8 @@
           "assignAnyStaffA11y": "Aba leloko lefe goba lefe leo le lego gona",
           "loadingTeam": "Sehlopha se a hlahlela…",
           "staffRetryInline": "Sehlopha ga se a hlahlela. Kgotla go leka gape",
-          "staffRosterLoading": "Sehlopha sa gago se a hlahlela pele bašomi ba abiwa"
+          "staffRosterLoading": "Sehlopha sa gago se a hlahlela pele bašomi ba abiwa",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
         },
         "expressBooking": {
           "invalidJson": "JSON. ye e sa šomego.",
@@ -5922,7 +6011,8 @@
           "activityDefaultHint": "Diapdeite tša moragorago go ralala le dipeeletšo, ditefelo, le ditlhahlobo — ga se tša sefa ke nako ye e lego ka mo godimo.",
           "noRecentActivity": "No recent activity",
           "giftCardLedgerIssuance": "karata ya mpho ledger issuance (Nako ka moka)",
-          "membershipSalesAllTime": "boleloko sales (Nako ka moka)"
+          "membershipSalesAllTime": "boleloko sales (Nako ka moka)",
+          "channelMixNudge": "Die meeste besoeke hierdie tydperk is nie aanlyn bespreek nie — as jy jou besprekingskakel deel, kan kliënte hul volgende tyd in die app vashou."
         },
         "staffSchedule": {
           "title": "bašomi Kemisos",
@@ -6198,7 +6288,8 @@
           "pinInvalid": "PIN e swanetše go ba go fihla go dinomoro tše 4.",
           "partialSaveTitle": "Partially bolokad",
           "partialSaveSettingsFailed": "profaele bolokad, but bukingo dipeakanyo did not boloka. Pull to mpshafatša and leka gape.",
-          "clearBookableDate": "phumola letšatši (bukaable immediately)"
+          "clearBookableDate": "phumola letšatši (bukaable immediately)",
+          "splitRates": "tirelo {{service}}% · setšweletšwa {{product}}%"
         },
         "serviceForm": {
           "serviceName": "tirelo leina *",
@@ -6744,7 +6835,9 @@
           "emDash": "—",
           "loadingTeam": "Sehlopha se a hlahlela…",
           "noStaffPreference": "Ga go na kgetho",
-          "staffRetryInline": "Sehlopha ga se a hlahlela. Kgotla go leka gape"
+          "staffRetryInline": "Sehlopha ga se a hlahlela. Kgotla go leka gape",
+          "statusDeclined": "E gannwe",
+          "statusFinalizeFailed": "Needs thekgo"
         },
         "bookingLink": {
           "title": "bukingo kgokagano",
@@ -6882,7 +6975,9 @@
           "clawback": "Clawmorago {{amount}}",
           "carryForwardIn": "Ye e tsenago {{amount}}",
           "carryForwardOut": "Ye e tšwago {{amount}}",
-          "complianceWarningsTitle": "Compliance temosos"
+          "complianceWarningsTitle": "Compliance temosos",
+          "emp201": "EMP201",
+          "payslip": "Zulu"
         },
         "recurringAppointments": {
           "title": "Recurring dikopano",
@@ -8339,7 +8434,27 @@
           "shareBookingLink": "Abelana kgokagano ya peeletšo",
           "continueDraftBody": "O šetše o thomile pego ya peakanyo ye. Tšwela pele moo o emego gona, goba lekanyetša moreki.",
           "continueDraftCta": "Tšwela pele ka moralo",
-          "continueDraftTitle": "Fetša moralo wa gago wa Explore"
+          "continueDraftTitle": "Fetša moralo wa gago wa Explore",
+          "pointsHint": "Uthola amaphuzu kukho konke ukubhukha okuqediwe—qhubeka ukuze uvule amabheji.",
+          "howWasClient": "How was this moreki?",
+          "ratingSavedBody": "tekanyo was bolokad. ya gago.",
+          "lockNextVisit": "Lock e latelago visit",
+          "lockNextHintPrepaid": "Yabelana ngelinki yakho yokubhukha lapho sekulungele ukuvakasha okulandelayo.",
+          "nextVisit": "e latelago visit",
+          "editRebookMessage": "Lokiša molaetsa",
+          "linkIncluded": "Ilinki yabo yokubhukha ifakiwe lapho uthumela lokhu.",
+          "sendFailed": "Ga e kgona go romela the bukingo kgokagano.",
+          "notDelivered": "Akukho lutho oluthunyelwe. Zithumelele umyalezo ngokwakho, noma ufake inombolo.",
+          "shareFailed": "Ga e kgona go bula WhatsApp. romela the molaetsa yourself.",
+          "clientPhoneForRebook": "nomoro for {{name}}'s e latelago visit",
+          "rebookStatusWhatsApp": "Uvule i-WhatsApp",
+          "rebookStatusOpened": "Butswe",
+          "rebookStatusBooked": "E bukilwe",
+          "rebookRelease": "Release held nako",
+          "rebookReleased": "Held nako released",
+          "shareRebookYourself": "I'll romela it myself",
+          "rebookStatusSent": "E rometšwe",
+          "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this sedirišwa"
         },
         "advancedPricing": {
           "title": "E tšwetšego pele ditheko",
@@ -9024,7 +9139,8 @@
           "fieldsCount_one": "{{count}} field",
           "fieldsCount_other": "{{count}} fields",
           "attachedToBookings": "Attached to dibukingo",
-          "inactive": "Ga e šome"
+          "inactive": "Ga e šome",
+          "roomsHintFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "automationsCreate": {
           "errorTitle": "Phošo",
@@ -9179,7 +9295,9 @@
           "paidLeave": "e lefilwe Leave",
           "active": "E a šoma",
           "updateType": "Mpshafatša Mohuta",
-          "addType": "Oketsa Mohuta"
+          "addType": "Oketsa Mohuta",
+          "readOnlyCatalogNotice": "Okukhokhelwayo noma okungakhokhelwa akuhlelwanga lapha. Amalebula afundeka kuphela kuze kube yilapho inqubomgomo yamaholo isichaziwe.",
+          "derivedLabel": "From nako-off records"
         },
         "upselling": {
           "errorTitle": "Phošo",
@@ -9285,7 +9403,10 @@
           "maxSize": "Max lenaneo la go leta size",
           "autoRemove": "Auto-tloša after (matšatši)",
           "autoRemoveDesc": "Tloša entries not converted to kopano",
-          "save": "Boloka dipeakanyo"
+          "save": "Boloka dipeakanyo",
+          "autoBooking": "Auto-buka when a slot bulas",
+          "autoBookingDesc": "Yenza ukubhukha okulindile kweklayenti elilandelayo elisohlwini lokulinda elihambisanayo lapho ukuqokwa kukhanseliwe.",
+          "autoBookingNote": "I-aphoyintimenti ebambiwe ihlala ilindile kuze kube yilapho iklayenti liqinisekisa ukukhokha."
         },
         "supportTicketDetail": {
           "emptyValue": "—",
@@ -9606,7 +9727,9 @@
           "atHome": "Gaegabo",
           "atSalon": "Saloneng",
           "viewBooking": "Bona bukingo",
-          "withdrawOffer": "Hlakola Tlhahiso"
+          "withdrawOffer": "Hlakola Tlhahiso",
+          "statusChangesRequested": "Changes kgopeloed",
+          "statusDeclined": "E gannwe"
         },
         "moneyHub": {
           "title": "Chelete",
@@ -9636,7 +9759,12 @@
           "netPay": "Net lefa",
           "clawback": "Commission clawmorago",
           "carryForwardIn": "Phetišo (ye e tsenago)",
-          "carryForwardOut": "Phetišo (ye e tšwago)"
+          "carryForwardOut": "Phetišo (ye e tšwago)",
+          "commissionTips": "Commission {{commission}} · dithepa {{tips}}",
+          "liveBasis": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "adjustments": "Ukulungiswa {{amount}}",
+          "payslip": "Zulu",
+          "totalDeductions": "palomoka deductions"
         },
         "notifications": {
           "filterAll": "Ka moka",
@@ -9706,7 +9834,9 @@
           "custom": "Ya tlwaelo",
           "periodRangeLabel": "Tekanyo ya nako ya tefo",
           "periodStart": "Period thoma",
-          "periodEnd": "Period End"
+          "periodEnd": "Period End",
+          "basisHint": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "howPeopleArePaid": "How people are e lefilwe"
         },
         "serviceZones": {
           "errorTitle": "Phošo",
@@ -9852,7 +9982,10 @@
           "payModel_hourly": "Ka iri",
           "payModel_hourly_plus_commission": "Ka iri gammogo le khomišene",
           "payModel_salary": "Moputso",
-          "payModel_booth_renter": "Mohiri wa kamora"
+          "payModel_booth_renter": "Mohiri wa kamora",
+          "payPlanSubtitle": "Iholo, iholo lehora, ikhomishini, nentela. I-payroll iyisebenzisa le. Ikhomishini namathiphu kubalwa ngosuku iklayenti elikhokha ngalo, hhayi ngosuku lokubhukha.",
+          "payPlanSubtitleReadOnly": "Indlela okhokhelwa ngayo. Ngumnikazi kuphela, noma othile onikezwe ukufinyelela ohlwini lwemiholo, ongakushintsha. Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo.",
+          "splitPercent": "{{service}}% ditirelo · {{product}}% ditšweletšwa"
         },
         "supportTicketNew": {
           "screenTitle": "thekgo thekete ye mpsha",
@@ -10555,7 +10688,9 @@
           "badgeDetail": "Dintlha",
           "badgeScreen": "Sekrini",
           "badgeLink": "kgokagano",
-          "viewReportA11y": "Bona {{name}} pego"
+          "viewReportA11y": "Bona {{name}} pego",
+          "webAdvancedReportsTitle": "E tšwetšego pele dipego & exports (web)",
+          "webAdvancedReportsSubtitle": "Vula i-portal ephelele yomhlinzeki ukuze uthole ukuthunyelwa okujulile nemibiko yesitayela se-Mangomint."
         },
         "settingsChangePassword": {
           "validationTitle": "Netefatšo",
@@ -10747,7 +10882,8 @@
           "statusWaiting": "E emetše",
           "statusContacted": "Ikgokaganyeed",
           "statusBooked": "E bukilwe",
-          "statusCancelled": "E khansetšwe"
+          "statusCancelled": "E khansetšwe",
+          "viewBooking": "Bona Bukingo"
         },
         "membershipReport": {
           "grossSales": "Thekiso e feletšego (boikarabelo)",
@@ -10944,7 +11080,10 @@
           "emptyDesc": "Oketša tirelo ya gago ya mathomo go tšwelela dipeeletšong le go profaele ya gago",
           "addService": "Oketsa tirelo",
           "serviceCount_one": "{{count}} tirelo",
-          "serviceCount_other": "{{count}} ditirelo"
+          "serviceCount_other": "{{count}} ditirelo",
+          "rebookOptIn": {
+            "enable": "bula rebuka"
+          }
         },
         "settingsAccountHub": {
           "title": "dipeakanyo & akhauute",
@@ -11211,7 +11350,20 @@
           "emailA11y": "Aterese ya imeile",
           "sendingA11y": "Romelaing Bea leswa kgokagano",
           "sendA11y": "Romela Bea leswa kgokagano",
-          "send": "Romela Bea leswa kgokagano"
+          "send": "Romela Bea leswa kgokagano",
+          "codeA11y": "phasewete Bea leswa khoutu",
+          "invalidCodeTitle": "khoutu not accepted",
+          "invalidCodeBody": "Tsenya the {{digits}}-digit khoutu from the imeile.",
+          "resend": "Reromela imeile",
+          "resendA11y": "Reromela the Bea leswa imeile",
+          "signedInIntro": "We'll romela a khoutu and a Bea leswa kgokagano to your akhauute imeile.",
+          "back": "Morago",
+          "stepCode": "1. Enter the {{digits}}-digit khoutu",
+          "stepPassword": "2. kgetha a ye mpsha phasewete",
+          "codeVerified": "khoutu e netefaditšwe",
+          "submit": "Bea phasewete leswa",
+          "submittingA11y": "Bea leswating phasewete",
+          "linkAlternative": "Uthanda ilinki? Yivule ku-imeyili ukuze usethe iphasiwedi yakho entsha kubhrawuza esikhundleni salokho."
         },
         "appIndex": {
           "unauthorizedTitle": "Hle tsena gape",
@@ -12701,7 +12853,9 @@
           "retainedByPlatform": " · E bolokilwe ke sefala",
           "loadMoreA11y": "laiša tše dingwe transactions",
           "loading": "E a laiša…",
-          "loadMore": "laiša tše dingwe ({{loaded}} of {{total}})"
+          "loadMore": "laiša tše dingwe ({{loaded}} of {{total}})",
+          "webExportTitle": "Ukuthunyelwa kwezimali (iwebhu)",
+          "webExportSubtitle": "Dawuniloda izitatimende zokukhokhelwa nokuthunyelwa kwamarejista kusuka kuphothali yomhlinzeki."
         },
         "resources": {
           "typeRoom": "Kamore",
@@ -12759,7 +12913,11 @@
           "updateGroup": "Mpshafatša Sehlopha",
           "createGroup": "Hlama Sehlopha",
           "title": "ya Bašomi ",
-          "subtitle": "{{resources}} mesomo · {{groups}} dihlopha"
+          "subtitle": "{{resources}} mesomo · {{groups}} dihlopha",
+          "emptyResourcesBodyFreelancer": "Ungakushiya lokhu kungenalutho. Faka isihlalo kuphela uma iklayenti elilodwa lisinikezwe lona sodwa.",
+          "capacityHint": "Bangaki abantu abangakusebenzisa lokhu ngesikhathi esisodwa. Isihlalo sangasese singu-1. Igumbi lokwelapha lingaba ngaphezulu. Shiya amagumbi engenamuntu ukuze kube nokuvakasha ekhaya.",
+          "intro": "Isihlalo esizimele singena umuntu ongu-1. Igumbi lokwelapha lingathwala abaningi. Ukuvakasha kwiklayenti akusebenzisi ikamelo.",
+          "introFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "salesHistory": {
           "filterAll": "Ka moka",
@@ -13208,7 +13366,38 @@
           "submitFailedTitle": "Couldn't romela",
           "submitFailedFallback": "Hle leka gape or Ikgokaganye Partner thekgo.",
           "submitGenericError": "Go na le phošo ye e diregilego.",
-          "supportFallback": "Ga o tsebe @handle ya bona? Bula thekethe ya thekgo ya Partner go e na le moo"
+          "supportFallback": "Ga o tsebe @handle ya bona? Bula thekethe ya thekgo ya Partner go e na le moo",
+          "flow": {
+            "intro": "Sitshele ukuthi ubani ombikayo nokuthi kwenzekeni. Uma kukhona umuntu osengozini esheshayo, shayela kuqala amasevisi ezimo eziphuthumayo.",
+            "emergency": "Uma kukhona osebunzimeni obukhulu, shayela amasevisi ezimo eziphuthumayo ngaphambi kokuthumela umbiko.",
+            "callEmergency": "letša emergency ditirelo?",
+            "noSeparateAccount": "Asikwazanga ukufanisa lo muntu ne-akhawunti yomsebenzisi. Usengambika ngegama lakhe ngezansi.",
+            "notOnAccount": "Asikwazanga ukuthola lokho kubhukha noma umlayezo ku-akhawunti yakho. Khetha othile ohlwini lwakho noma ubike ngegama.",
+            "loadFailed": "Yehlulekile ukulayisha ukubhukha kwakho kwakamuva nemiyalezo. Zama futhi ngemva kwesikhashana.",
+            "whoTitle": "Who are you pegoing?",
+            "fromBooking": "From a bukingo",
+            "fromMessage": "From a molaetsa",
+            "nameOnly": "By leina",
+            "loadingPeople": "E laiša your dibukingo and melaetsa…",
+            "nameLabel": "Their leina",
+            "namePlaceholder": "leina le feletšego or Leina la kgwebo",
+            "detailLabel": "When and wmo",
+            "detailPlaceholder": "e.g. salon in Sandton, 12 Hlakola",
+            "changePerson": "Kgetha someone else",
+            "emptyBookings": "No recent dibukingo to pego from.",
+            "emptyMessages": "No recent melaetsa to pego from.",
+            "yourClient": "moreki ya gago",
+            "yourVisit": "visit ya gago",
+            "whatTitle": "Go diregile'ng?",
+            "reportThisPerson": "pego this person",
+            "reason": {
+              "harassment": "Ukuhlukunyezwa noma ukuxhashazwa",
+              "threats": "Izinsongo noma udlame",
+              "scam": "Ubuqili noma ukukhwabanisa",
+              "no_show_or_payment": "No-bontšha or tefo issue",
+              "other": "Okunye"
+            }
+          }
         },
         "cardMachineCollect": {
           "title": "Motšhene wa karata",
@@ -13238,6 +13427,115 @@
           "yocoPendingSection": "Yoco e emetše",
           "paycloudSection": "PayCloud palo mismatch",
           "unavailable": "bula Yoco or Beautonomi metšhene ya dikarata to use this pego."
+        },
+        "resetPassword": {
+          "newPasswordLabel": "phasewete ye mpsha",
+          "newPasswordPlaceholder": "Ka fase ga ditlhaka tše {{count}}",
+          "confirmLabel": "Netefatša phasewete",
+          "confirmPlaceholder": "Re-enter your ye mpsha phasewete",
+          "validationTitle": "Check your phasewete",
+          "minLength": "Ka fase ga ditlhaka tše {{count}}",
+          "policyMix": "Iphasiwedi yakho idinga ukuxubana kwezinhlamvu nezinombolo okuhlangabezana nemithetho ye-akhawunti.",
+          "mismatch": "Diphasewete ga di swane",
+          "passwordsMatch": "Phasewetes match",
+          "showPassword": "Bontšha phasewete",
+          "hidePassword": "pita phasewete",
+          "policyHintLettersDigits": "Include letters and nomoros",
+          "policyHintMixed": "Faka izinhlamvu ezinkulu nezincane nenombolo",
+          "strength": "Amandla: {{label}}",
+          "strengthTip": "elide, elinamadijithi nezimpawu, liqinile kakhulu",
+          "errorTitle": "Couldn't mpshafatša phasewete",
+          "successTitle": "phasewete mpshafatšad.",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
+        },
+        "security": {
+          "challengeTitle": "Netefatša it's you",
+          "challengeBody": "Netefatša your Boitsebišo to tšwela pele.",
+          "continue": "Tšwela pele",
+          "cancel": "Khansela",
+          "deviceVerifyTitle": "Netefatša this sedirišwa",
+          "deviceVerifyBody": "Kudingeka siqinisekise le divayisi ngaphambi kokuba ukwazi ukuphatha ibhizinisi lakho.",
+          "mfaRequiredTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "mfaRequiredBody": "Faka ikhodi evela ku-app yakho yokuqinisekisa ukuze uqhubeke.",
+          "openSettings": "Bula tšhireletšo dipeakanyo",
+          "stepUpTitle": "Ukuqinisekisa okwengeziwe",
+          "stepUpBody": "Netefatša it's you to tšwela pele this action.",
+          "verifyScreenTitle": "Boloka your Kgwebo secure",
+          "verifyScreenBody": "Ukuhlola okusheshayo okukodwa ngaphambi kokuba uqhubeke.",
+          "twoStepTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "twoStepRowDesc": "I-app ye-Authenticator, amakhodi okubuyisa namadivayisi athembekile",
+          "trustedDevicesTitle": "Trusted didirišwa",
+          "trustedDevicesBody": "Amadivayisi owaqinisekisile e-akhawunti yakho yebhizinisi. Susa noma yimaphi ongawazi.",
+          "deviceApprovalTitle": "dumelela a ye mpsha sign-in",
+          "deviceApprovalBody": "Someone is trying to tsena on a ye mpsha sedirišwa.",
+          "checking": "Checking your Seshene…",
+          "statusFailed": "Asikwazanga ukuhlola iseshini yakho.",
+          "tryAgain": "Leka gape",
+          "signOut": "Tšwa",
+          "close": "Tswalela",
+          "verifyTotpTitle": "Tsenya your authenticator khoutu",
+          "verifyTotpBody": "Vula i-app yakho ye-authenticator bese ufaka ikhodi enamadijithi angu-6 ye-Beautonomi.",
+          "wrongTotp": "Lelo khodi alilona. Sebenzisa ikhodi yamanje evela ku-app yakho yokuqinisekisa.",
+          "useRecoveryLink": "Ulilahlekelwe yifoni yakho? Sebenzisa ikhodi yokuthola kabusha",
+          "recoveryTitle": "Use a recovery khoutu",
+          "recoveryBody": "Faka enye yamakhodi okubuyisela owawagcina lapho usetha ukuqinisekisa kwezinyathelo ezimbili. Lokhu kuvala ukuqinisekisa kwezinyathelo ezimbili ukuze ukwazi ukusetha i-authenticator entsha.",
+          "recoverySubmit": "Use recovery khoutu",
+          "recoveryNoCodes": "Awunazo izikhombi zokubuyisa? Xhumana nosizo kusuka ku-imeyili ye-akhawunti yakho ukuze ubuyisele ukufinyelela.",
+          "backToAuthenticator": "morago to authenticator",
+          "deviceCodeTitle": "Netefatša it's you",
+          "deviceCodeBody": "Leli yidivayisi entsha ye-akhawunti yakho yebhizinisi. Sithumele ikhodi enamadijithi angu-6 ku-{{email}}.",
+          "deviceCodeHint": "Awukwazi ukuyithola? Hlola ugaxekile noma amaphromoshini. Sizokhumbula le divayisi ukuze ungaphinde ucelwe lapha.",
+          "resend": "Reromela khoutu",
+          "resendIn": "Reromela khoutu in {{seconds}}s",
+          "smsTitle": "Netefatša with your mogala",
+          "smsBody": "Sizothumela ikhodi enamadijithi angu-6 enombolweni yocingo ekuyi-akhawunti yakho.",
+          "smsNoPhone": "Tmo's aowa imeile or mogala we can romela a khoutu to. Ikgokaganye thekgo to restore Go tsena.",
+          "smsSend": "Sengwalwa me a khoutu",
+          "sessionChallengeBody": "fediša verifying this Seshene to tšwela pele.",
+          "deviceTooNewTitle": "Not e gona on this sedirišwa yet",
+          "deviceTooNewBody": "Ungakwenza lokhu {{when}}, noma kudivayisi oyisebenzisile ngaphambili.",
+          "deviceTooNewFallback": "Zama futhi kudivayisi oyisebenzisile ngaphambili.",
+          "stepUpActionBody": "To {{action}}, netefatša it's really you.",
+          "actionPayout": "Fetoša payout dintlha",
+          "actionStripe": "Kgokaganya a akhauute ya tefo",
+          "actionPassword": "Fetoša your phasewete",
+          "actionTeam": "Fetoša your sehlopha",
+          "methodTotp": "I-app ye-Authenticator",
+          "methodCode": "imeile khoutu",
+          "methodPassword": "Phasewete",
+          "methodSms": "Sengwalwa molaetsa",
+          "smsSentBody": "Faka ikhodi enamadijithi angu-6 esiyithumele ocingweni lwakho ngomyalezo.",
+          "passwordPlaceholder": "phasewete ya gago",
+          "emailMeCode": "imeile me a khoutu",
+          "codeSentTo": "Tsenya the 6-digit khoutu we E rometšwe to {{email}}.",
+          "sendNewCode": "Romela a ye mpsha khoutu",
+          "twoStepOn": "Kuvuliwe. Uzofaka ikhodi evela ku-app yakho yokuqinisekisa lapho ungena ngemvume kudivayisi entsha noma wenza ushintsho olubucayi.",
+          "twoStepOff": "Tsenya khoutu go tswa go app ya netefatšo (Google Authenticator, 1Password, Authy) ge o tsena.",
+          "recoveryLeft": "{{count}} recovery khoutus left",
+          "setUp": "Bea",
+          "turnOff": "Cisha ukuqinisekisa kwezinyathelo ezimbili",
+          "turnOffBody": "Faka ikhodi evela ku-app yakho yokuqinisekisa ukuze uvale ukuqinisekisa kwezinyathelo ezimbili.",
+          "scanQr": "Skena le khodi ye-QR nge-app yakho yokuqinisekisa, noma ukopishe ukhiye ongezansi.",
+          "manualKey": "Setup key (tap to kopiša):",
+          "enterCode": "Bese ufaka ikhodi enamadijithi angu-6 eboniswayo.",
+          "regenerate": "Hlagiša ye mpsha recovery khoutus",
+          "disabledToast": "Ukuqinisekisa ngezinyathelo ezimbili kuvaliwe",
+          "codesTitle": "Boloka your recovery khoutus",
+          "codesBody": "Uma ulahlekelwa yifoni yakho, ikhodi ngayinye ikuvumela ukuthi ungene ngemvume kanye. Ngeke aphinde aboniswe.",
+          "codesFailed": "Couldn't hlama recovery khoutus. Try genetekanyo them gape.",
+          "copy": "Kopiša",
+          "copied": "E kopišitšwe",
+          "share": "Abelana",
+          "saved": "I've bolokad them",
+          "noDevices": "No trusted didirišwa yet.",
+          "thisDevice": "This sedirišwa",
+          "unknownDevice": "ga e tsebjwe sedirišwa",
+          "lastActive": "Last E a šoma {{date}}",
+          "remove": "Tloša",
+          "removeTitle": "Tloša this sedirišwa?",
+          "removeCurrentBody": "Kuzodingeka uphinde uqinisekise le divayisi ngokuzayo.",
+          "removeOtherBody": "Izophuma ku-akhawunti futhi kuzodingeka ikhodi entsha yokuqinisekisa ukuze iphinde ingene."
         }
       },
       "bookingActions": {
@@ -13268,6 +13566,13 @@
           "review": {
             "title": "Needs tswalela-out",
             "body": "Nako ya kopano e fedile. Fediša, beakanya gape, goba swaya go se fihle gore dipego di dule di nepagetše."
+          }
+        },
+        "products": {
+          "handOver": {
+            "title": "Hand over ditšweletšwa",
+            "body": "{{count}} setšweletšwa diotara still need Go nka or Go isišwa.",
+            "body_one": "One setšweletšwa odara still needs Go nka or Go isišwa."
           }
         }
       }
@@ -13423,7 +13728,7 @@
           "wednesday": "We",
           "thursday": "Th",
           "friday": "Fr",
-          "saturday": "Sa"
+          "saturday": "Mok"
         }
       },
       "fetchError": {
@@ -13473,7 +13778,7 @@
         "showClientPhoneDesc": "Display client phone number on appointment details",
         "colorBy": "Color By",
         "colorByDesc": "How appointment blocks are colored",
-        "colorByStatus": "Status",
+        "colorByStatus": "Maemo",
         "colorByService": "Service",
         "colorByTeam": "Team Member",
         "timeIncrement": "Time Increment",
@@ -13737,32 +14042,32 @@
       "stackLanguage": "Polelo"
     },
     "preferencesScreen": {
-      "title": "Toepassingsvoorkeure",
-      "subtitle": "Ya tlwaeloise your polelo, Tšhelete, and nakozone",
-      "saving": "e a boloka...",
+      "title": "Dikgetho tša app",
+      "subtitle": "Kgetha polelo, tšhelete le lefelo la nako",
+      "saving": "E a boloka...",
       "languageLabel": "Polelo",
       "currencyLabel": "Tšhelete",
-      "timezoneLabel": "Nakozone",
+      "timezoneLabel": "Lefelo la nako",
       "languageModal": "Kgetha polelo",
-      "currencyModal": "Kgetha Tšhelete",
-      "timezoneModal": "Kgetha nakozone",
-      "selectFallback": "kgetha",
-      "savePrefError": "E paletšwe go boloka preference",
-      "savePrefRetry": "E paletšwe go boloka preference. hle leka gape.",
-      "appearanceTitle": "Ukubonakala",
-      "appearanceSubtitle": "Kgetha your preferred theme",
-      "appearanceLight": "Leseli",
+      "currencyModal": "Kgetha tšhelete",
+      "timezoneModal": "Kgetha lefelo la nako",
+      "selectFallback": "Kgetha",
+      "savePrefError": "E paletšwe ke go boloka kgetho",
+      "savePrefRetry": "E paletšwe ke go boloka kgetho. Leka gape.",
+      "appearanceTitle": "Ponagalo",
+      "appearanceSubtitle": "Kgetha tema",
+      "appearanceLight": "Lesedi",
       "appearanceDark": "Lefifi",
-      "appearanceSystem": "System",
-      "appearanceHintDark": "Donker modus is aan. Nuwe skerms sal die donker oppervlak aanneem terwyl jy navigeer.",
-      "appearanceHintSystem": "Following your sedirišwa setting.",
-      "appearanceHintLight": "Ligmodus is aan.",
-      "marketTitle": "Maraka",
-      "marketSubtitle": "Kies watter markgasheer die toepassing vir huurderroetering gebruik",
-      "marketUpdatedTitle": "Market mpshafatšad",
-      "marketUpdatedBody": "E a šoma market is gabjale {{host}}. ya gago.",
-      "marketLanguageFallbackBody": "Jou taal is na {{language}} oorgeskakel omdat {{previousLanguage}} nie in hierdie mark ondersteun word nie.",
-      "loadFailed": "E paletšwe go laiša preferences."
+      "appearanceSystem": "Tshepedišo",
+      "appearanceHintDark": "Mokgwa wo mofifi o butšwe. Ditsela tše mpsha di šomiša bokagodimo bjo bofifi.",
+      "appearanceHintSystem": "E latela peakanyo ya sedirišwa sa gago.",
+      "appearanceHintLight": "Mokgwa wa lesedi o butšwe.",
+      "marketTitle": "Mmaraka",
+      "marketSubtitle": "Kgetha moamogedi wa mmaraka wo app e mo šomišago",
+      "marketUpdatedTitle": "Mmaraka o mpshafaditšwe",
+      "marketUpdatedBody": "Mmaraka wa gago wo o šomago ke {{host}}.",
+      "marketLanguageFallbackBody": "Polelo ya gago e fetotšwe go {{language}} ka gobane {{previousLanguage}} ga e thekgwe mo mmarakeng wo.",
+      "loadFailed": "E paletšwe ke go laiša dikgetho"
     },
     "accountBookingsScreen": {
       "loadFailed": "E paletšwe go laiša dibukingo",
@@ -13913,7 +14218,23 @@
       "suggestionProvider": "mophakeri",
       "suggestionCategory": "sehlopha",
       "promptDefault": "Tsenya a nyaka term or kgetha a sehlopha to find baphakeri",
-      "noMatchesForQuery": "Geen passings vir \"{{query}}\""
+      "noMatchesForQuery": "Geen passings vir \"{{query}}\"",
+      "nl": {
+        "interpreting": "Understanding your nyaka…",
+        "sample1": "Dinala in Pinelands under R150",
+        "sample2": "Braids near me gosasa morning",
+        "sample3": "Lashes ka sebaka sa ka",
+        "distanceFrom": "{{km}} km ho tloha {{place}}",
+        "summary": "Go bontšha {{summary}}",
+        "resultCount": "{{count}} di-salon",
+        "removeChip": "Tloša {{label}}",
+        "placeNotFound": "Ga e kgona go find that place.",
+        "needsLocation": "Oketsa a place to nyaka near you.",
+        "customPrice": "Ka tlase ga R{{price}}",
+        "widenArea": "Katološa lefelo",
+        "removeTime": "Any nako",
+        "fromPrice": "Go tšwa go R{{price}}"
+      }
     },
     "chatScreen": {
       "messagePlaceholder": "molaetsa...",
@@ -14449,7 +14770,8 @@
           "copyBothA11y": "Kopiša bukingo nomoro and ID",
           "bookingReference": "bukingo reference",
           "copyFailedSelect": "Ga e kgona go kopiša. kgetha the Sengwalwa instead.",
-          "labelCopied": "{{label}} E kopišitšwe"
+          "labelCopied": "{{label}} E kopišitšwe",
+          "reportThisBooking": "pego this bukingo"
         },
         "imageCropper": {
           "adjustPhoto": "Adjust senepe",
@@ -14522,7 +14844,9 @@
           "titleOrders": "E emetše tefo",
           "retry": "Ga se e kgone go laiša diotara tšohle tše sa lefelwego. Leka gape.",
           "showLess": "Bontšha tše nnyane",
-          "viewAll": "Lebelela tšohle"
+          "viewAll": "Lebelela tšohle",
+          "summary_one": "1 odara E emetše tefo",
+          "summary_other": "{{count}} diotara E emetše tefo"
         }
       },
       "tabs": {
@@ -15865,7 +16189,14 @@
           "repeatThisBooking": "Repeat this bukingo",
           "turnOnRepeatingVisits": "Bula repeating visits",
           "resourcesTitle": "Dikamore le didirišwa",
-          "resourcesBlocked": "Kamore goba sedirišwa seo se nyakegago se tletše ka nako ye. Kgetha nako e nngwe."
+          "resourcesBlocked": "Kamore goba sedirišwa seo se nyakegago se tletše ka nako ye. Kgetha nako e nngwe.",
+          "formDatePlaceholder": "YYYY-MM-DD",
+          "signPlaceholder": "Mohuta your leina to sign",
+          "resourcesTitleAtHome": "Imishini yalokhu kuvakasha",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhelini lakho, ngakho ayisetshenziswa indawo yesalon. Khetha imishini kuphela uma le sevisi idinga okuthile okuhamba nesitayilisi.",
+          "resourcesRequired": "Go a nyakega",
+          "resourcesUnavailable": "Not e gona at this nako",
+          "resourcesCapacity": "Holds {{count}} at a nako"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Bukingo ga e humanwe. Please Boela morago and leka gape.",
@@ -16698,7 +17029,38 @@
           "submitFailedTitle": "Couldn't romela",
           "submitFailedFallback": "Hle leka gape or Ikgokaganye thekgo.",
           "submitGenericError": "Go na le phošo ye e diregilego.",
-          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop"
+          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop",
+          "flow": {
+            "intro": "Re botše gore o bega mang le gore go diregile eng. Ge e ba motho a le kotsing ya kapejana, leletša ditirelo tša tšhoganetšo mogala pele.",
+            "emergency": "Ge e ba motho le ge e le ofe a le kotsing ya kapejana, leletša ditirelo tša tšhoganetšo mogala pele o romela pego.",
+            "callEmergency": "letša emergency ditirelo?",
+            "noSeparateAccount": "Re be re sa kgone go swantšha motho yo le akhaonto ya mosediriši. O sa dutše o ka di bega ka maina ka mo tlase.",
+            "notOnAccount": "Re ile ra palelwa ke go hwetša peeletšo yeo goba molaetša akhaontong ya gago. Kgetha motho yo mongwe lenaneong la gago goba o bege ka leina.",
+            "loadFailed": "Ga se ya kgona go laetša dipeeletšo tša gago tša morago bjale le melaetša. Leka gape ka motsotswana.",
+            "whoTitle": "Who are you pegoing?",
+            "fromBooking": "From a bukingo",
+            "fromMessage": "From a molaetsa",
+            "nameOnly": "By leina",
+            "loadingPeople": "E laiša your dibukingo and melaetsa…",
+            "nameLabel": "Their leina",
+            "namePlaceholder": "leina le feletšego or Leina la kgwebo",
+            "detailLabel": "When and wmo",
+            "detailPlaceholder": "e.g. salon in Sandton, 12 Hlakola",
+            "changePerson": "Kgetha someone else",
+            "emptyBookings": "No recent dibukingo to pego from.",
+            "emptyMessages": "No recent melaetsa to pego from.",
+            "yourClient": "moreki ya gago",
+            "yourVisit": "visit ya gago",
+            "whatTitle": "Go diregile'ng?",
+            "reportThisPerson": "pego this person",
+            "reason": {
+              "harassment": "Tlhokofatšo goba bomphenyašilo",
+              "threats": "Ditšhošetšo goba bošoro",
+              "scam": "Bofora goba bofora",
+              "no_show_or_payment": "No-bontšha or tefo issue",
+              "other": "Se sengwe gape"
+            }
+          }
         },
         "blockedUsers": {
           "title": "Thibetšwe users",
@@ -17569,7 +17931,11 @@
           "couldNotSaveAvatar": "Ga e kgona go boloka avatar",
           "couldNotSaveDob": "Ga e kgona go boloka letšatši la matswalo",
           "couldNotSaveAddress": "Ga e kgona go boloka aterese",
-          "couldNotSavePreferences": "Ga e kgona go boloka preferences"
+          "couldNotSavePreferences": "Ga e kgona go boloka preferences",
+          "saveStylistTitle": "Usuvele unaye umklami wezingubo?",
+          "saveStylistHint": "Ongakukhetha — ziseshe bese uyazigcina ukuze kube lula ukuzithola kamuva.",
+          "saveStylistPlaceholder": "Nyaka by salon or stylist leina",
+          "saveStylistSkip": "You can Tlola this."
         },
         "customRequestCreate": {
           "briefPlaceholder": "E.g. I need a bridal makeup look for my wedding in 2 dibeke. I'd like a natural glow with soft pink tones...",
@@ -18218,7 +18584,10 @@
           "customShareVision": "Abelana diswantšho tša tlhohleletšo tše di fihlago go tše 6 go re thuša go kwešiša pono ya gago",
           "customCancel": "Khansela",
           "customSending": "Romelaing kgopelo...",
-          "customSend": "Romela kgopelo"
+          "customSend": "Romela kgopelo",
+          "openUntil": "Bula until {{time}}",
+          "closedOpens": "E tswaletšwe · E bula ka {{day}} {{time}}",
+          "bookingProtectionCheckoutLine": "Aanlyn afrekening kan besprekingsbeskerming insluit; jou stilis ontvang steeds die gelyste diensprys."
         },
         "reviews": {
           "loadFailed": "E paletšwe go laiša",
@@ -18296,7 +18665,25 @@
           "noSlots": "No nakos e gona on this letšatši. Try antše dingwe letšatši."
         },
         "resetPassword": {
-          "policyMix": "Phasewete ya gago e nyaka motswako wa ditlhaka le dinomoro wo o dumellanago le melao ya akhaonto."
+          "policyMix": "Phasewete ya gago e nyaka motswako wa ditlhaka le dinomoro wo o dumellanago le melao ya akhaonto.",
+          "newPasswordLabel": "phasewete ye mpsha",
+          "newPasswordPlaceholder": "Ka fase ga ditlhaka tše {{count}}",
+          "confirmLabel": "Netefatša phasewete",
+          "confirmPlaceholder": "Re-enter your ye mpsha phasewete",
+          "validationTitle": "Check your phasewete",
+          "minLength": "Ka fase ga ditlhaka tše {{count}}",
+          "mismatch": "Diphasewete ga di swane",
+          "passwordsMatch": "Phasewetes match",
+          "showPassword": "Bontšha phasewete",
+          "hidePassword": "pita phasewete",
+          "policyHintLettersDigits": "Include letters and nomoros",
+          "policyHintMixed": "Faka izinhlamvu ezinkulu nezincane nenombolo",
+          "strength": "Amandla: {{label}}",
+          "strengthTip": "elide, elinamadijithi nezimpawu, liqinile kakhulu",
+          "errorTitle": "Couldn't mpshafatša phasewete",
+          "successTitle": "phasewete mpshafatšad.",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
         }
       }
     },
@@ -19075,7 +19462,9 @@
         "productFallback": "setšweletšwa",
         "guestFallback": "Moeng",
         "userFallback": "Modiriši",
-        "loadingEllipsis": "E a laiša…"
+        "loadingEllipsis": "E a laiša…",
+        "stylistReceives": "Your stylist receives",
+        "stylistReceivesFallback": "Your stylist"
       },
       "gate": {
         "title": "Beveilig jou gleuf",
@@ -19828,7 +20217,8 @@
         "selected_one": "{{count}} resource E kgethilwe",
         "selected_other": "{{count}} resources E kgethilwe",
         "stepTitle": "Kgetha resources",
-        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak."
+        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak.",
+        "stepSubtitleAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist."
       },
       "virtualWaitingRoom": {
         "title": "Virtual phapošo ya go leta",
@@ -19912,7 +20302,29 @@
         "service": "Tirelo",
         "provider": "Mophakeri",
         "category": "Sehlopha"
-      }
+      },
+      "nl": {
+        "fieldLabel": "Nyaka treatments and places",
+        "interpreting": "Understanding your nyaka…",
+        "summary": "Go bontšha {{summary}}",
+        "resultCount": "{{count}} di-salon",
+        "removeChip": "Tloša {{label}}",
+        "placeNotFound": "Ga e kgona go find that place.",
+        "needsLocation": "Oketsa a place to nyaka near you.",
+        "customPrice": "Ya tlwaelo theko",
+        "removePrice": "Tloša theko",
+        "widenArea": "Katološa lefelo",
+        "removeTime": "Any nako",
+        "sample1": "Dinala in Pinelands under R150",
+        "sample2": "Braids near me gosasa morning",
+        "sample3": "Lashes ka sebaka sa ka",
+        "distanceFrom": "{{km}} km ho tloha {{place}}",
+        "fromPrice": "Go tšwa go R{{price}}",
+        "tryHeading": "Try",
+        "recentHeading": "Recent",
+        "introHint": "New: nyaka in your own words"
+      },
+      "fromPrice": "Go tšwa go R{{price}}"
     },
     "layout": {
       "searchProvidersPlaceholder": "Nyaka for baphakeri...",
@@ -21950,7 +22362,8 @@
         "footerNote": "Hierdie kwitansie word uit Beautonomi besprekings- en betalingsrekords gegenereer. Hou dit vir jou persoonlike betalingsgeskiedenis.",
         "chargePaid": "e lefilwe",
         "chargePending": "e emetše",
-        "chargeUnpaid": "ga e a lefelwa"
+        "chargeUnpaid": "ga e a lefelwa",
+        "stylistReceives": "{{name}} receives"
       },
       "payments": {
         "breadcrumbAccount": "Akhauute",
@@ -22423,27 +22836,27 @@
         "providerReply": "mophakeri karabo"
       },
       "preferences": {
-        "accountSettings": "Dipeakanyo tša akhauute",
+        "accountSettings": "Dipeakanyo tša akhaonto",
         "breadcrumbHome": "Gae",
-        "title": "Globale voorkeure",
+        "title": "Dikgetho tša lefase",
         "loading": "E a laiša…",
-        "loadFailed": "E paletšwe go laiša preferences.",
-        "saveFailed": "E paletšwe go boloka preference",
-        "languageUpdated": "polelo mpshafatšad katlegoe tletšey",
-        "currencyUpdated": "Tšhelete mpshafatšad katlegoe tletšey",
-        "timezoneUpdated": "Nakozone mpshafatšad katlegoe tletšey",
+        "loadFailed": "E paletšwe ke go laiša dikgetho",
+        "saveFailed": "E paletšwe ke go boloka kgetho",
+        "languageUpdated": "Polelo e mpshafaditšwe",
+        "currencyUpdated": "Tšhelete e mpshafaditšwe",
+        "timezoneUpdated": "Lefelo la nako le mpshafaditšwe",
         "english": "Seisimane",
-        "edit": "Lokiša",
+        "edit": "Fetola",
         "saving": "E a boloka…",
-        "selectLanguage": "Kgetha preferred polelo",
-        "selectCurrency": "Kgetha preferred Tšhelete",
-        "selectTimezone": "Kgetha nako zone",
-        "preferredLanguage": "Preferred polelo",
-        "preferredCurrency": "Preferred Tšhelete",
-        "timeZone": "nako zone",
-        "sidebarTitle": "global preferences ya gago",
-        "sidebarProvider": "Taal en tydsone is van toepassing op jou rekening. Uitbetaling geldeenheid volg jou verskaffer uitbetaling instellings.",
-        "sidebarCustomer": "Deur jou geldeenheid te verander, dateer hoe jy pryse sien op. Jy kan verander hoe jy betalings kry in jou betalings- en uitbetalingsvoorkeure."
+        "selectLanguage": "Kgetha polelo yeo o e ratago",
+        "selectCurrency": "Kgetha tšhelete yeo o e ratago",
+        "selectTimezone": "Kgetha lefelo la nako",
+        "preferredLanguage": "Polelo yeo o e ratago",
+        "preferredCurrency": "Tšhelete yeo o e ratago",
+        "timeZone": "Lefelo la nako",
+        "sidebarTitle": "Dikgetho tša gago",
+        "sidebarProvider": "Polelo le lefelo la nako di šoma go akhaonto ya gago. Tšhelete ya tefo e latela dipeakanyo tša gago tša tefo.",
+        "sidebarCustomer": "Go fetola tšhelete go fetola ka moo ditheko di bontšhwago ka gona. Ge o lefa, go sa dutše go lefišwa ka tšhelete ya mmaraka wa gago. Ditefo tšeo o di amogelago di beakanywa ka fase ga ditefo."
       },
       "messages": {
         "title": "Melaetsa",
@@ -22488,7 +22901,9 @@
         "returnStatus": "Terugsend {{status}}",
         "tracking": "Go latela: {{number}}",
         "finishPaymentOnDetail": "Bula odara ye go fetša go lefa inthaneteng.",
-        "paymentDueBadge": "Tefo e kolotwago"
+        "paymentDueBadge": "Tefo e kolotwago",
+        "paymentDueHeading": "Awaiting payment",
+        "paymentDueRetry": "Could not load every unpaid order. Try again."
       },
       "waitlist": {
         "loadFailed": "E paletšwe go laiša lenaneo la go leta",
@@ -22507,7 +22922,9 @@
         "statusContacted": "Ikgokaganyeed",
         "statusBooked": "E bukilwe",
         "statusCancelled": "E khansetšwe",
-        "removed": "E tlošitšwe lenaneong la go leta"
+        "removed": "E tlošitšwe lenaneong la go leta",
+        "statusNotified": "Notified",
+        "statusExpired": "Expired"
       },
       "safety": {
         "emergencyNumber": "Emergency nomoro: 112",
@@ -22890,7 +23307,9 @@
           "waitMinutes": "{{minutes}} mets",
           "waitHours": "{{hours}}h {{minutes}}m",
           "pageTitle": "Virtual phapošo ya go leta",
-          "pageSubtitle": "Monitor clients who have checked in and manage their service status"
+          "pageSubtitle": "Monitor clients who have checked in and manage their service status",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookingDialog": {
           "addressOutsideZones": "This address is outside your active service zones.",
@@ -23886,7 +24305,8 @@
           "notes": "Dintlha",
           "message": "molaetsa",
           "book": "buka",
-          "viewFullProfile": "Bona e tletše profaele"
+          "viewFullProfile": "Bona e tletše profaele",
+          "serviceNote": "Look / service note"
         },
         "dragDropCalendar": {
           "cannotPlace": "Cannot place kopano mo",
@@ -23924,7 +24344,8 @@
           "assignLabel": "Assign resource",
           "selectPlaceholder": "Kgetha a resource",
           "assign": "Abela",
-          "empty": "No resources e gona"
+          "empty": "No resources e gona",
+          "descriptionAtHome": "This visit is at the client, so a salon room is not held. Attach equipment that travels with the stylist, or a room if you want one."
         },
         "setDayOff": {
           "noStaff": "No Mošomi E kgethilwe",
@@ -24070,7 +24491,36 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "productsStillOpenAfterComplete": "{{count}} product order(s) still need pickup or delivery.",
+          "cardReferenceRequired": "A payment reference is required when recording manual card payments.",
+          "resendPayLink": "Resend pay link",
+          "inviteResendTooSoon": "A pay link was just sent. You can send another in a minute.",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "steps": {
+            "title": "Session steps",
+            "start": "Start the session",
+            "startDetail": "Checking in the first guest also starts the session.",
+            "startDone": "The session has started.",
+            "startAction": "Start session",
+            "checkIn": "Check in guests",
+            "checkInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+            "checkInDone": "All {{total}} guests are checked in.",
+            "checkInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+            "collect": "Collect payment",
+            "collectDetail": "{{amount}} is still due for the group.",
+            "collectDone": "The group is fully paid.",
+            "collectAction": "Collect payment",
+            "complete": "Complete the session",
+            "completeDetail": "Checking out the last guest also completes the session when the group is paid.",
+            "completeDone": "The session is complete.",
+            "completeDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+            "completeAction": "Complete session",
+            "receipt": "Send the receipt",
+            "receiptDetail": "Open the group receipt to share or print it.",
+            "receiptAction": "Open receipt"
+          }
         },
         "groupFinancials": {
           "title": "Ezezimali",
@@ -24085,7 +24535,16 @@
           "travelFee": "Tefo ya leeto",
           "outstanding": "Outstanding",
           "productFallback": "setšweletšwa {{index}}",
-          "productQty": "{{name}} ×{{quantity}}"
+          "productQty": "{{name}} ×{{quantity}}",
+          "guests": "Guest payments",
+          "guestPaid": "Paid {{amount}}",
+          "guestRefunded": "Refunded {{amount}}",
+          "guestBalanceDue": "{{amount}} due",
+          "guestSettled": "Settled",
+          "guestInactive": "Cancelled",
+          "shareOwed": "Own share: {{amount}} owed",
+          "shareSettled": "Own share paid",
+          "shareClosed": "Own share closed"
         },
         "pageTitle": "Dibukingo",
         "pageSubtitle": "Laola all your moreki dibukingo and dikopano",
@@ -24187,7 +24646,14 @@
           "bookingsCount": "dibukingo ({{count}})",
           "closeOutEmptyNow": "No dikopano need tswalela-out right gabjale.",
           "noMatchFilter": "No dibukingo match this sefa.",
-          "needCloseOut": "Need tswalela letšatši"
+          "needCloseOut": "Need tswalela letšatši",
+          "closeOutCompleted": "Appointment completed",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutCompleteFailed": "Could not complete this appointment",
+          "closeOutBalanceDue": "Balance due — open the booking to take payment before completing.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again.",
+          "closeOutConfirmTitle": "Mark as completed?",
+          "closeOutConfirmBody": "Service time will be recorded now."
         },
         "bulkActions": {
           "selectAll": "Kgetha ka moka",
@@ -24387,7 +24853,24 @@
           "products": {
             "title": "Ditšweletšwa",
             "fallback": "setšweletšwa",
-            "quantity": "palo: {{count}}"
+            "quantity": "palo: {{count}}",
+            "pickupLabel": "Product pickup",
+            "deliveryLabel": "Product delivery",
+            "unknownFulfillmentLabel": "Product fulfillment",
+            "orderStatus": "Status: {{status}}",
+            "paidOnAppointment": "Paid on this appointment",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set as pickup",
+            "setDelivery": "Set as delivery",
+            "openProductOrders": "Open product order",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected",
+            "fulfillmentTypeSaved": "Fulfillment type updated",
+            "fulfillmentTypeFailed": "Could not update fulfillment type",
+            "handoverBannerTitle": "{{count}} product orders still open",
+            "handoverBannerTitle_one": "1 product order still open",
+            "handoverBannerBody": "Hand over pickup items or finish delivery."
           },
           "specialInstructions": {
             "title": "Special Instructions",
@@ -24666,7 +25149,8 @@
           "resources": {
             "fallback": "Resource",
             "title": "Ditlhoko tša mesomo",
-            "assignHint": "Assign resources after booking if needed."
+            "assignHint": "Assign resources after booking if needed.",
+            "assignHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
           },
           "audit": {
             "title": "Audit log",
@@ -24710,20 +25194,33 @@
             "title": "setšweletšwa Go nka",
             "linkedOrder": "Linked setšweletšwa odara",
             "linkedOrderStatus": "Linked setšweletšwa odara · {{status}}",
-            "fulfillOrder": "Fulfill odara"
+            "fulfillOrder": "Fulfill odara",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected"
           },
           "paymentSummaryBlock": {
             "title": "tefo Kakaretšo",
             "balanceDue": "masaledi e kolotwago",
             "paidInFull": "e lefilwe in e tletše",
-            "statusLabel": "Maemo"
+            "statusLabel": "Maemo",
+            "platformFeeOnlineNote": "This platform fee was included in the online payment already collected. Cash or card only collects the balance still due."
           },
           "customFields": {
             "title": "Ya tlwaelo fields"
           },
           "completion": {
             "beforeCompleting": "Before completing",
-            "blockedItems": "Blocked: {{items}}"
+            "blockedItems": "Blocked: {{items}}",
+            "stillOpen": "Still open",
+            "handoverIntro": "Finish these steps, or choose Complete anyway if you're sure.",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set pickup",
+            "setDelivery": "Set delivery",
+            "prepareOrder": "Create product order",
+            "collectPayment": "Collect payment",
+            "viewCharges": "View charges",
+            "openBookingForPayment": "Open booking to collect payment"
           },
           "fallbacks": {
             "booking": "Bukingo",
@@ -24762,6 +25259,17 @@
             "yocoRecordCta": "Refunded ka mochine - rekota pušetšo",
             "pendingCashTitle": "{{amount}} to return in person",
             "pendingCashBody": "The customer must confirm they received this refund in the app. Do not record another cash refund while this is pending."
+          },
+          "clientMemory": {
+            "title": "Last visit",
+            "serviceNote": "Look / service note",
+            "viewLook": "View look",
+            "noNote": "No note yet",
+            "edit": "Edit",
+            "save": "Save",
+            "cancel": "Cancel",
+            "noteSaved": "Note saved",
+            "noteSaveFailed": "Could not save note"
           }
         },
         "createPayment": {
@@ -24918,6 +25426,23 @@
             "booking_location": "tirelo aterese",
             "booking_intake": "moreki forms",
             "booking_recurring": "Repeating series"
+          }
+        },
+        "tillPayment": {
+          "online": "Online",
+          "yoco": "Yoco",
+          "cardMachine": "Card machine",
+          "paystackTerminal": "Paystack terminal",
+          "wallet": "Wallet",
+          "giftCard": "Gift card",
+          "cash": "Cash",
+          "manualCard": "Manual card"
+        },
+        "scheduleCard": {
+          "closeOutDue": "Due",
+          "actions": {
+            "review_booking": "Review",
+            "complete_service": "Complete"
           }
         }
       },
@@ -25426,7 +25951,16 @@
           "bookingProtectionTitle": "Booking protection",
           "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings.",
           "pricesIncludeTax": "My service prices include VAT",
-          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended)."
+          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended).",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Appointment settings.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Appointment settings.",
+          "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.",
+          "bookingProtectionMoneyLine1": "You receive your listed service price. Clients pay a separate protection amount to Beautonomi.",
+          "bookingProtectionMoneyLine2": "Cash and card-machine takings stay in your till.",
+          "policyEverydayVisits": "Everyday visits",
+          "policyLongJobs": "Long jobs and house calls",
+          "policyMoreOptions": "More options"
         },
         "software": {
           "selectPlaceholder": "Kgetha or Mohuta software leina...",
@@ -25679,7 +26213,8 @@
           "minimumFeeInput": "Minimum tefo ({{currency}})",
           "tierMaxKm": "Up to km",
           "tierFee": "Fee ({{currency}})",
-          "addTier": "Oketsa tier"
+          "addTier": "Oketsa tier",
+          "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit. You can change it anytime under Settings → Payments."
         },
         "submitLaunchFree": "Create my business",
         "submitLaunchPaid": "Create my business and continue to payment"
@@ -25847,7 +26382,8 @@
           "truncatedBookings": "Palo ea maemo a ho beha e ka 'na e se na botlalo bakeng sa liakhaonte tse nang le molumo o phahameng haholo.",
           "truncatedLedger": "Meputso ya nako e ka ba e sa felela bakeng sa diakhaonto tša bophagamo bjo bo phagamego kudu.",
           "bookingsCount": "dibukingo ({{count}})",
-          "saleCount": "Thekišo ({{count}})"
+          "saleCount": "Thekišo ({{count}})",
+          "channelMixNudge": "Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app."
         },
         "giftCardLedgerIssuance": "Gift card ledger issuance (all time)",
         "membershipSalesAllTime": "Membership sales (all time)"
@@ -26222,7 +26758,10 @@
           "infoAlert": "These settings apply to all new appointments created through the provider portal. Existing appointments are not affected.",
           "lastUpdated": "Last mpshafatšad: {{date}}",
           "loadFailedTitle": "E paletšwe go laiša dipeakanyo",
-          "retry": "Leka gape"
+          "retry": "Leka gape",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "When this is on, a second client can book a stylist who is already busy, and the booking is saved. When it is off, that second client is asked to choose another time. If you use a room, it still stops when it is full for the number of people it holds.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "common": {
           "saveChanges": "Boloka diphetogo",
@@ -26441,7 +26980,13 @@
             "paySecurely": "Pay securely",
             "unknownDays": "?",
             "dayCount": "Day Count",
-            "targetingCategory": "Targeting sehlopha"
+            "targetingCategory": "Targeting sehlopha",
+            "benefitClockRunsWhilePaused": "Pausing hides the listing. The paid day still runs out.",
+            "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+            "daysRemaining_one": "{{count}} day remaining",
+            "daysRemaining_other": "{{count}} days remaining",
+            "dayBoostPaid_one": "{{count}} day boost · {{amount}} paid",
+            "dayBoostPaid_other": "{{count}} day boost · {{amount}} paid"
           },
           "ai": {
             "aiStudio": "AI studio",
@@ -26716,7 +27261,8 @@
             "nameRequired": "leina *",
             "capacity": "Capatoropo",
             "capacityHint": "Number of people this resource can accommodate",
-            "capacityValue": "Capatoropo: {{count}}"
+            "capacityValue": "Capatoropo: {{count}}",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
           },
           "appointment-activity/waitlist": {
             "waitlistSettings": "lenaneo la go leta dipeakanyo",
@@ -28856,7 +29402,28 @@
             "statutoryManual": "Manual (enter on pay run)",
             "statutoryNone": "None (skip statutory)",
             "statutoryModeHint": "Controls whether PAYE and UIF are calculated automatically, entered manually, or skipped for this team member.",
-            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll."
+            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll.",
+            "modelCommissionOnly": "A percentage of the services and products they sell. No salary. For an employee, PAYE and UIF are calculated on that commission.",
+            "modelBasePlus": "A monthly salary plus a percentage of what they sell. The salary is reduced when employment dates cover only part of the pay period. Commission is what they earned in the period.",
+            "modelBaseOr": "They receive the monthly salary or the commission, whichever is higher that period.",
+            "modelThreshold": "Service and product percentages apply only to the sales above the target. Sales up to the target are not commissioned.",
+            "modelHourly": "Paid for the hours they work. Often used for assistants and juniors.",
+            "modelHourlyPlus": "Paid for hours worked, plus a percentage of what they sell.",
+            "modelSalary": "A monthly salary only. Commission is not added. A partial employment period reduces the salary.",
+            "boothRenterPayRun": "Booth renters are not included on a pay run or a payslip. They keep their own takings.",
+            "contractorTax": "Contractors stay on the pay run. PAYE and UIF are not calculated.",
+            "employeeTax": "Employees and apprentices are taxed on what the pay run pays them, including commission. PAYE is an estimate and UIF is the employee contribution. Apprentices use the same calculation, without a learnership allowance.",
+            "employmentStart": "Employment start",
+            "employmentEnd": "Employment end",
+            "contractorDates": "Leave the end date empty for an ongoing contract. A date inside a pay period limits pay. Contractors still get a payslip, without calculated PAYE or UIF.",
+            "employeeDates": "Leave the end date empty for an ongoing role. A date inside a pay period reduces a monthly salary. Commission is still what they earned in that period.",
+            "taxCalculate": "Calculate PAYE and UIF",
+            "taxEnter": "I'll enter PAYE and UIF",
+            "taxSkip": "Don't calculate PAYE or UIF",
+            "payPlanIntro": "This is where you set salary, hourly pay, commission, employment type, and tax. A pay run uses these settings. Commission and tips count on the day the client pays, not the appointment day. Payslips open after the run is approved.",
+            "payPlanIntroReadOnly": "This shows how pay is set. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays, not the appointment day. A manager does not get that access unless it is turned on.",
+            "payPlanOwnsRates": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. Tiers below are saved with it.",
+            "payPlanOwnsRatesNoLadder": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. This pay model does not use a commission ladder."
           },
           "team/notifications": {
             "staffNotifications": "bašomi ditsebiso",
@@ -29095,7 +29662,9 @@
             "createTitleHint": "Hlama a ye mpsha nako off Mohuta for your sehlopha",
             "paid": "e lefilwe",
             "unpaid": "ga e a lefelwa",
-            "paidTimeOff": "e lefilwe nako off"
+            "paidTimeOff": "e lefilwe nako off",
+            "readOnlyCatalogNotice": "Paid vs unpaid is not configured here yet. Types are derived from time-off entries and cannot be created as a separate catalog.",
+            "derivedLabel": "Derived label"
           },
           "tips/distribution": {
             "failedToLoadTipDistributionSettings": "E paletšwe go laiša thepa distribution dipeakanyo",
@@ -29305,7 +29874,7 @@
           "placeholderCode": "SUMMER20",
           "newPromo": "New promo code",
           "percentOff": "{{value}}% off",
-          "amountOff": "{{amount}} off",
+          "amountOff": "{{amount}} phokotšo",
           "usedCount": "{{count}} uses",
           "hidden": "Hidden",
           "public": "Public",
@@ -29315,7 +29884,7 @@
           "startsOn": "Starts",
           "endsOn": "Ends",
           "noEndDate": "No end date",
-          "endsLabel": "Ends {{date}}",
+          "endsLabel": "E fela {{date}}",
           "usedCountMax": "{{count}} of {{max}} used",
           "statusActive": "Active",
           "statusScheduled": "Scheduled",
@@ -29398,7 +29967,14 @@
           "deductions": "Deductions (Tax, UIF, tše dingwe)",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "freelancerSubtitle": "Payouts, not payslips",
+          "freelancerBody": "A freelancer account is paid through payouts. Payslips are for employees, apprentices, and contractors a salon pays. Upgrade to a salon account to run payroll.",
+          "totalDeductions": "Total deductions",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/payroll": {
           "failedToLoad": "E paletšwe go laiša lefa runs",
@@ -29419,7 +29995,13 @@
           "creating": "Creating...",
           "biweekly": "Biweekly",
           "semiMonthly": "Semi-monthly",
-          "custom": "Custom range"
+          "custom": "Custom range",
+          "howPeopleArePaid": "How people are paid",
+          "myPayslips": "My payslips",
+          "howItWorks": "Set how each person is paid, then create a pay run. Approve it before payslips can be opened. Mark it paid when the money has gone out. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner and anyone granted payroll access can do this. Other staff only see their own payslip.",
+          "staffHowItWorks": "Your payslips are in My earnings. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner, or a teammate granted payroll access, creates the pay run and approves it. You only see your own line.",
+          "freelancerTitle": "Payroll is for salon staff",
+          "freelancerBody": "A freelancer account is paid through payouts, not payslips. Employees, apprentices, and contractors get payslips after a salon pay run is approved. Upgrade to a salon account to run payroll."
         },
         "join": {
           "loading": "E a laiša…",
@@ -29595,7 +30177,15 @@
           "suggestedTopUp": "Suggested top-up {{amount}}",
           "csvClawback": "Commission clawback",
           "csvCarryForwardIn": "Carry-forward (in)",
-          "csvCarryForwardOut": "Carry-forward (out)"
+          "csvCarryForwardOut": "Carry-forward (out)",
+          "emp201Unavailable": "EMP201 is available after this pay run is approved.",
+          "emp201": "EMP201",
+          "draftNext": "Check each line, save, then approve. Payslips open after approval.",
+          "approvedNext": "Payslips are available. Mark paid when you have paid these amounts.",
+          "paidNext": "This pay run is paid. Each person can open their payslip from My earnings.",
+          "ownLineOnly": "You only see your own line. Your payslip opens after this pay run is approved.",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/time-clock": {
           "failedToLoadData": "E paletšwe go laiša Datha",
@@ -29927,7 +30517,10 @@
           "withdrawOffer": "Kgopelo ya go tloša",
           "couldNotLoadDetails": "Ga e kgona go laiša offer dintlha.",
           "duration": "Nako",
-          "priceLabel": "Theko"
+          "priceLabel": "Theko",
+          "statusNeedsSupport": "Needs support",
+          "statusDeclined": "Declined",
+          "statusPaymentInProgress": "Payment in progress"
         },
         "packages/[id]/edit": {
           "packageNotFound": "sephuthelwana ga e humanwe",
@@ -30072,7 +30665,12 @@
           "refundOnlineOnly": "This order was paid online. Store credit returns the card charge and any wallet or gift-card portion to the customer.",
           "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",
-          "refundRemainingHint": "Refund remaining"
+          "refundRemainingHint": "Refund remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online. Fulfillment actions unlock after payment.",
+          "awaitingPaymentRowHint": "Waiting for the customer to finish online payment. Cancel this hold if they will pay in store instead.",
+          "refundedKept": "Refunded {{amount}}"
         },
         "team/shifts/dialog": {
           "overrideLocation": "Override lefelo Opetekanyo diiri",
@@ -32038,7 +32636,13 @@
           "descriptionOptional": "tlhaloso (boikgethelo)",
           "descriptionPlaceholder": "Add a short summary that helps clients understand what types of services are included in this category",
           "descriptionHint": "Help clients understand what types of services are included in this category",
-          "homePriceAdjustmentHint": "E tsentšwe theko ya tirelo ye bakeng sa go etela gae. Tefo ya leeto e lefša ka thoko."
+          "homePriceAdjustmentHint": "E tsentšwe theko ya tirelo ye bakeng sa go etela gae. Tefo ya leeto e lefša ka thoko.",
+          "rebookOptIn": {
+            "hint": "Rebook reminders are off for this service.",
+            "enable": "Enable",
+            "enabled": "Rebook reminders enabled",
+            "failed": "Could not enable reminders"
+          }
         },
         "serviceDialog": {
           "shortHair": "Short Moriri",
@@ -32326,7 +32930,8 @@
           "contacted": "Ikgokaganyeed",
           "booked": "E bukilwe",
           "cancelled": "E khansetšwe"
-        }
+        },
+        "viewBooking": "View booking"
       },
       "packagesPage": {
         "loadFailed": "E paletšwe go laiša diphuthelwana",
@@ -32547,7 +33152,8 @@
           "newAppointment": "Kopano ye mpsha",
           "newClient": "Moreki ye mpsha",
           "newSale": "Thekišo ye mpsha",
-          "addToWaitlist": "Oketsa to lenaneo la go leta"
+          "addToWaitlist": "Oketsa to lenaneo la go leta",
+          "timeClock": "Time clock"
         },
         "quickActions": "Quick Actions",
         "openMenuAria": "Bula navigation menu",
@@ -33284,7 +33890,7 @@
         "actionCollected": "E kgobokeditšwe",
         "courierBooking": "Courier bukingo",
         "bookingStatus": "bukingo maemo",
-        "bookingDetail": "Detail",
+        "bookingDetail": "Dintlha",
         "bookCourier": "buka courier",
         "retryBooking": "leka gape bukingo",
         "bookingInProgress": "Bukingo…",
@@ -33295,7 +33901,13 @@
         "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
         "nothingLeftToCollect": "Wallet or a gift card already covers this order. Nothing is left to collect in person.",
         "courierChargedAmount": "Bob Go charged (salon)",
-        "courierChargedWeight": "Charged weight (kg)"
+        "courierChargedWeight": "Charged weight (kg)",
+        "phone": "Phone",
+        "messageCustomer": "Message customer",
+        "openingMessage": "Opening chat…",
+        "messageFailed": "Could not open a chat with this customer.",
+        "awaitingPaymentHint": "This checkout is waiting for the customer to pay online. Fulfillment unlocks after payment.",
+        "refunded": "Refunded"
       },
       "appointmentEditSheet": {
         "updated": "bukingo mpshafatšad",
@@ -33374,7 +33986,35 @@
         "thanks": "Ke a leboga!",
         "ratingSavedBody": "tekanyo was bolokad. ya gago.",
         "freshCaption": "Fresh {{service}} ✨",
-        "starA11y": "Star A11y"
+        "starA11y": "Star A11y",
+        "lockNextVisit": "Lock next visit",
+        "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+        "nextVisit": "Next visit",
+        "linkIncluded": "Their booking link is included when you send this.",
+        "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+        "linkCopied": "Booking link copied",
+        "shareFailed": "Could not share the booking link",
+        "whatsAppOpenFailed": "Couldn't open WhatsApp on this device. Send the message yourself.",
+        "editRebookMessage": "Edit message",
+        "shareRebookYourself": "I'll send it myself",
+        "clientPhoneForRebook": "Number for {{name}}'s next visit",
+        "rebookStatusTitle": "Rebook",
+        "rebookStatusWhatsApp": "Opened WhatsApp",
+        "rebookStatusSent": "Sent",
+        "rebookStatusOpened": "Opened",
+        "rebookStatusBooked": "Booked",
+        "rebookStatusExpired": "Expired",
+        "rebookStatusCancelled": "Cancelled",
+        "rebookRelease": "Release held time",
+        "rebookReleased": "Held time released",
+        "sendRebookWhatsApp": "WhatsApp {{name}}",
+        "sendRebookSms": "Text {{name}}",
+        "sendRebookEmail": "Email {{name}}",
+        "sendRebookPush": "Notify {{name}}",
+        "rebookOpenedWhatsAppTo": "Opened WhatsApp to {{destination}}",
+        "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device",
+        "rebookLinkSent": "Rebook link sent",
+        "rebookLoading": "Loading rebook…"
       },
       "qrCodeDisplay": {
         "defaultTitle": "Verification QR khoutu",
@@ -33890,7 +34530,8 @@
         "emailPlaceholder": "imeile@example.com",
         "moneyPlaceholder": "0.00",
         "removePhoto": "Remove photo",
-        "avatarUploadFailed": "Could not upload the photo. Try again."
+        "avatarUploadFailed": "Could not upload the photo. Try again.",
+        "payPlanOwnsPay": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan."
       },
       "expressBooking": {
         "loadFailed": "E paletšwe go laiša express bukingo kgokaganos",
@@ -34248,7 +34889,17 @@
         "titlePlaceholder": "e.g. moreki intake",
         "descriptionLabel": "tlhaloso (boikgethelo)",
         "descriptionPlaceholder": "Tlhaloso ye kopana of this form",
-        "fieldsCount": "Fields Count"
+        "fieldsCount": "Fields Count",
+        "typeLabel": "Form type",
+        "typeIntake": "Intake",
+        "typeConsent": "Consent",
+        "typeWaiver": "Waiver",
+        "requiredLabel": "Require every field",
+        "requiredHint": "Clients must complete every field on this form before the booking can be made.",
+        "activeLabel": "Active",
+        "activeHint": "Active forms are shown on every booking. Turn off to stop collecting this form without deleting it.",
+        "requiredBadge": "Required",
+        "inactiveBadge": "Inactive"
       },
       "getStartedPage": {
         "title": "Get Started",
@@ -34280,7 +34931,9 @@
         "setUp": "Bea",
         "stepsToGo": "Steps To Go",
         "verificationRequiredToGoLive": "Netefatšo ya boitsebišo e nyakega go thoma go šoma",
-        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings."
+        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings.",
+        "bookingLinkTitle": "Your booking link",
+        "bookingLinkBody": "Share this link so clients can hold their next slot in the app."
       },
       "shiftsPage": {
         "failedToLoad": "E paletšwe go laiša dishift",
@@ -34434,7 +35087,10 @@
         "resourceWithType": "{{name}} ({{type}})",
         "addResource": "Oketsa Resource",
         "capacityCol": "Capatoropo",
-        "resourcesCount": "Resources Count"
+        "resourcesCount": "Resources Count",
+        "subtitleFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+        "emptyDescriptionFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+        "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more."
       },
       "catalogueProducts": {
         "loadFailed": "E paletšwe go laiša ditšweletšwa",
@@ -34970,6 +35626,10 @@
         "firstAvailable": "First available stylist",
         "confirm": "Reassign and continue",
         "cancel": "Cancel"
+      },
+      "sessionVerify": {
+        "title": "Keep your business secure",
+        "body": "One quick check before you continue."
       }
     },
     "global": {
@@ -35379,7 +36039,7 @@
     "maintenance": {
       "days": "matšatši",
       "hours": "diiri",
-      "min": "Min",
+      "min": "Nnyane",
       "sec": "Sec",
       "genericError": "Go na le phošo ye e diregilego. Hle leka gape.",
       "emailPlaceholder": "Tsenya your imeile",
@@ -35654,7 +36314,8 @@
         "withdrawOffer": "Kgopelo ya go tloša",
         "couldNotLoadOfferDetails": "Ga e kgona go laiša offer dintlha.",
         "statusNeedsSupport": "Needs thekgo",
-        "resumePayment": "tšwela pele tefo"
+        "resumePayment": "tšwela pele tefo",
+        "reportThisPerson": "pego this person"
       },
       "customOfferModal": {
         "loadOfferFailed": "Ga e kgona go laiša offer",
@@ -36525,7 +37186,8 @@
         "googleFailed": "tsena with Google e paletšwe.",
         "appleFailed": "tsena with Apple e paletšwe.",
         "validPhoneWithCountry": "Tsenya nomoro ya mogala ye e nepagetšego ye e nago le khoutu ya naga (mohl. +27 82 345 6789).",
-        "loginFailed": "Login e paletšwe. Hle leka gape."
+        "loginFailed": "Login e paletšwe. Hle leka gape.",
+        "weakPassword": "That password has appeared in a data breach. Choose a different password."
       },
       "loggedInSuccess": "Logged in katlegoe tletšey!",
       "codeSentValidMin": "Khoutu e rometšwe. e nepagetše for Mabapi {{minutes}} min.",
@@ -36632,7 +37294,9 @@
         "titleOrders": "E emetše tefo",
         "retry": "Ga se e kgone go laiša diotara tšohle tše sa lefelwego. Leka gape.",
         "showLess": "Bontšha tše nnyane",
-        "viewAll": "Lebelela tšohle"
+        "viewAll": "Lebelela tšohle",
+        "summary_one": "1 order awaiting payment",
+        "summary_other": "{{count}} orders awaiting payment"
       }
     }
   },

@@ -98,6 +98,7 @@ export function slackNotifyUserReportCreated(params: {
   tenantId: string;
   reportId: string;
   reportType: string;
+  subjectLine?: string;
 }) {
   void tryNotifySlackEvent({
     tenantId: params.tenantId,
@@ -107,7 +108,11 @@ export function slackNotifyUserReportCreated(params: {
     entityType: "user_report",
     entityId: params.reportId,
     title: "New user report",
-    detailLines: [`Type: ${params.reportType}`, "Action: review in Admin → User reports"],
+    detailLines: [
+      `Type: ${params.reportType}`,
+      params.subjectLine,
+      "Action: review in Admin → User reports",
+    ].filter((line): line is string => Boolean(line)),
     actionUrl: "/user-reports",
   });
 }

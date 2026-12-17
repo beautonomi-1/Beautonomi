@@ -16,6 +16,7 @@ type Props = {
   paymentStatus?: string | null;
   outstandingBalance?: number | null;
   onContactSupport: (category: string) => void;
+  onReport?: () => void;
 };
 
 export function BookingReferencePanel({
@@ -25,6 +26,7 @@ export function BookingReferencePanel({
   paymentStatus,
   outstandingBalance,
   onContactSupport,
+  onReport,
 }: Props) {
   const { t } = useTranslation();
   const rp = (key: string, opts?: Record<string, string>) => t(`provider.mobile.components.bookingReferencePanel.${key}`, opts) as string;
@@ -196,6 +198,18 @@ export function BookingReferencePanel({
                 {rp("contactSupport")}
               </Text>
             </TouchableOpacity>
+            {onReport ? (
+              <TouchableOpacity
+                onPress={onReport}
+                style={{ marginTop: 10, alignSelf: "flex-start" }}
+                accessibilityRole="button"
+                accessibilityLabel={rp("reportThisBooking")}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.primary, textDecorationLine: "underline" }}>
+                  {rp("reportThisBooking")}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
       </View>

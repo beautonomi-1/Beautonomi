@@ -3819,6 +3819,12 @@ export default function BookingDetailScreen() {
               },
             } as never);
           }}
+          onReport={() =>
+            router.push({
+              pathname: "/(app)/(tabs)/more/safety/report-user",
+              params: { bookingId: String(b.id ?? id) },
+            } as never)
+          }
         />
         {isAtHome ? (
           <View style={twStyle("rounded-3xl border-2 border-primary/20 bg-primary/10 p-4 mb-3")}>

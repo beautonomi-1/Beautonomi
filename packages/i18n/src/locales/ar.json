@@ -75,7 +75,10 @@
     "change": "تغيير",
     "useDifferentAccount": "استخدام حساب آخر",
     "useDifferentAccountConfirmTitle": "تبديل الحساب؟",
-    "useDifferentAccountConfirmBody": "سيتم تسجيل خروجك على هذا الجهاز. يظل حساب Google أو Apple مرتبطًا، وأي تقدم محفوظ في الإعداد يبقى على ذلك الحساب. يمكنك تسجيل الدخول مرة أخرى في أي وقت."
+    "useDifferentAccountConfirmBody": "سيتم تسجيل خروجك على هذا الجهاز. يظل حساب Google أو Apple مرتبطًا، وأي تقدم محفوظ في الإعداد يبقى على ذلك الحساب. يمكنك تسجيل الدخول مرة أخرى في أي وقت.",
+    "copyLink": "نسخ الرابط",
+    "linkCopied": "تم نسخ الرابط",
+    "copyLinkFailed": "تعذر copy link."
   },
   "authGate": {
     "checkingAccess": "جاري التحقق من حسابك…",
@@ -1021,7 +1024,8 @@
           "numberAndIdCopied": "تم نسخ الرقم والمعرف",
           "copyA11y": "نسخ {{label}}",
           "copyBothA11y": "Copy حجز number and ID",
-          "bookingReference": "حجز reference"
+          "bookingReference": "حجز reference",
+          "reportThisBooking": "Report this حجز"
         },
         "providerOrgSwitcher": {
           "owner": "المالك",
@@ -1927,7 +1931,10 @@
           "chargeNotePaystack": "You are only charged after you confirm on the secure Paystack page. Your campaign goes live once payment is verified — never before.",
           "openingAppStore": "فتح App Store purchase…",
           "openingCheckout": "فتح secure checkout…",
-          "introHint": "تظهر القوائم المموّلة على الشاشة الرئيسية للعميل وفي نتائج البحث."
+          "introHint": "تظهر القوائم المموّلة على الشاشة الرئيسية للعميل وفي نتائج البحث.",
+          "timeBoostBenefit4": "Ukumisa okwesikhashana kufihla indlu. Usuku olukhokhelwe lusaphela.",
+          "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to حاول مرة أخرى.",
+          "notNow": "ليس الآن"
         },
         "waitingRoom": {
           "title": "الاستقبال",
@@ -1986,7 +1993,9 @@
           "serviceWithDuration": "{{name}} · {{minutes}} د",
           "runningLate": "متأخر",
           "runningLateMinutes": "متأخر {{minutes}}m",
-          "introHint": "اليوم بنظرة: أكّد الطلبات الجديدة، سجّل وصول العملاء، وابدأ خدمتهم."
+          "introHint": "اليوم بنظرة: أكّد الطلبات الجديدة، سجّل وصول العملاء، وابدأ خدمتهم.",
+          "webFrontDeskTitle": "kugcwele front desk (web)",
+          "webFrontDeskSubtitle": "Vula indawo yokusebenzela yedeski langaphambili ephelele kuphothali yomhlinzeki."
         },
         "groupBookings": {
           "statusAll": "الكل",
@@ -2420,7 +2429,41 @@
           "refundConfirmSummaryBody": "استرد {{amount}} عبر {{method}}.\n\nالسبب: {{reason}}",
           "refundWalletCapExceeded": "هذا المبلغ يتجاوز حد استرداد المحفظة لهذا الحجز.",
           "refundMethodOriginal": "جهاز البطاقة",
-          "refundOptionsLoadFailed": "تعذر تحميل حدود الاسترداد. قد تكون المبالغ قديمة."
+          "refundOptionsLoadFailed": "تعذر تحميل حدود الاسترداد. قد تكون المبالغ قديمة.",
+          "loadingServices": "جاري تحميل خدمات…",
+          "servicesRetryInline": "تعذر load خدمات. Tap to إعادة المحاولة",
+          "noServicesForGroup": "No active services yet. Add a service to your catalogue before creating a حجز جماعي.",
+          "addServiceCta": "إضافة a خدمة",
+          "staffFilteredForService": "عرض أعضاء الفريق المعيّنين لهذه الخدمة.",
+          "createUncertainTitle": "Still تأكيدing",
+          "createUncertainBody": "Iseva ithathe isikhathi eside kakhulu ukuphendula, ngakho-ke iqembu kungenzeka selivele lisunguliwe. Hlola uhlu lokubhukha kweqembu ngaphambi kokuzama futhi.",
+          "resendPayLink": "إعادة إرسال رابط الدفع",
+          "participantPaidLine": "kukhokhelwe {{amount}}",
+          "participantRefundedLine": "تم استرداد {{amount}}",
+          "refundPreviewTitle": "Buyisela imaliable manje",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's طريقة الدفع.",
+          "refundPreviewAction": "استرداد",
+          "stepsTitle": "Iseshini steps",
+          "step_start": "qala the Iseshini",
+          "stepStartDetail": "Ukungena kwesivakashi sokuqala kuqala neseshini.",
+          "stepStartDone": "The Iseshini has qalaed.",
+          "stepStartAction": "qala Iseshini",
+          "step_checkIn": "Ngena guests",
+          "stepCheckInDetail": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile. Sebenzisa okuthi Ngena esivakashini ngasinye ngezansi.",
+          "stepCheckInDone": "Zonke izivakashi ezingu-{{total}} zingene.",
+          "stepCheckInClosed": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile.",
+          "step_collect": "Collect دفع",
+          "stepCollectDetail": "Kusasele u-{{amount}}. Sebenzisa okuthi Rekhoda inkokhelo noma uqoqe isivakashi ngasinye ngezansi.",
+          "stepCollectDone": "The Iqembu is kugcweley kukhokhelwe.",
+          "step_complete": "إكمال the session",
+          "stepCompleteDetail": "Ukukhipha isivakashi sokugcina kuphothula neseshini uma iqembu selikhokhile.",
+          "stepCompleteDone": "The session is إكمال.",
+          "stepCompleteDoneUnpaid": "Iseshini isiphelile. Ibhalansi esele isengaqoqwa.",
+          "stepCompleteAction": "إكمال session",
+          "step_receipt": "Thumela the irisidi",
+          "stepReceiptDetail": "Vula the Iqembu irisidi to yabelana or Phrinta it.",
+          "stepReceiptAction": "فتح receipt",
+          "createdCollectOnMachine": "Collect payment on the جهاز البطاقة when the guests arrive."
         },
         "settingsIndex": {
           "title": "الإعدادات",
@@ -2604,7 +2647,10 @@
           "unitMinutes": "د",
           "defaultStatusHint": "تُنشأ المواعيد الجديدة بهذه الحالة",
           "unsavedChanges": "You have unsaved changes",
-          "setDefaultStatusA11y": "Set default حالة to {{status}}"
+          "setDefaultStatusA11y": "Set default حالة to {{status}}",
+          "allowDoubleBooking": "Allow double حجز",
+          "allowDoubleBookingDesc": "Vumela iklayenti lesibili likubhukhe wena noma isitayilisi esivele sinomunye umuntu. Ungakuvuli lokhu uma ikhasimende ngalinye lithenjiswa umuntu oyedwa. Uma usebenzisa igumbi, kusamisa lapho seligcwele.",
+          "allowDoubleBookingDescFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi umbala noma amabanga esenziwa. Yishiye ivaliwe lapho iklayenti ngalinye likuthola wedwa."
         },
         "paymentsSettings": {
           "title": "دفع إعدادات",
@@ -2860,7 +2906,9 @@
           "closeOutCompleteAllBody_other": "علّم {{count}} مواعيد تم تسجيل وصولها أو قيد التنفيذ كمكتملة.",
           "closeOutCompleteAllDone_one": "{{count}} موعد مكتمل",
           "closeOutCompleteAllDone_other": "{{count}} مواعيد مكتمل",
-          "closeOutCompleteAllNone": "تعذر إكمال أي موعد من هذا التحديد"
+          "closeOutCompleteAllNone": "تعذر إكمال أي موعد من هذا التحديد",
+          "closeOutProductsStillOpen": "{{count}} umkhiqizo i-oda(s) still need Ukulanda or Ukulethwa.",
+          "closeOutStartedRetryComplete": "Started, but not kuqediwe. Tap qeda futhi."
         },
         "bookingDetail": {
           "title": "حجز",
@@ -3312,7 +3360,12 @@
           "setPickupFulfillment": "تعيين كاستلام",
           "setDeliveryFulfillment": "تعيين كتوصيل",
           "manageInProductOrders": "إدارة in منتج طلبات",
-          "couldNotUpdateFulfillment": "تعذر تحديث fulfillment"
+          "couldNotUpdateFulfillment": "تعذر تحديث fulfillment",
+          "stillOpen": "Still فتح",
+          "rateClientIntro": "Bekunjani ukusebenzelana kwakho nalo mklayenti? Ungathumela isilinganiso ngokushesha nje lapho ukubhukha kuqediwe noma kuphawulwe njengokungafikanga — akudingeki ukuthi ikhasimende libhale isibuyekezo kuqala.",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "lastVisitMemory": "Ukuvakasha kokugcina",
+          "viewLook": "عرض look"
         },
         "operatingHoursSettings": {
           "title": "Operating ساعات",
@@ -3629,7 +3682,8 @@
           "payoutCompleteStripeConnectFirst": "أكمل إعداد مدفوعات Stripe Connect أولاً",
           "stripeConnectReady": "Stripe Connect جاهز للمدفوعات",
           "stripeConnectLast4": "Stripe ···· {{last4}}",
-          "engagementSubtitleNoMarketing": "تقييمات & messaging"
+          "engagementSubtitleNoMarketing": "تقييمات & messaging",
+          "teamPaySubtitleOwn": "payslips yakho"
         },
         "paymentSetup": {
           "title": "دفع setup",
@@ -3853,7 +3907,8 @@
           "permissionA11y": "{{label}} إذن {{state}}",
           "permissionEnabled": "مفعّل",
           "permissionDisabled": "معطّل",
-          "staffRoleFallback": "الفريق"
+          "staffRoleFallback": "الفريق",
+          "splitRates": "خدمة {{service}}% · منتج {{product}}%"
         },
         "marketingIntegrationsScreen": {
           "title": "تسويق تكاملات",
@@ -4192,7 +4247,15 @@
           "refundAmountA11y": "استرداد amount",
           "refundAmountInvalid": "أدخل مبلغًا أكبر من 0 ولا يتجاوز {{max}}.",
           "partiallyRefundedRefundRemaining": "تم رد أموال هذا الطلب جزئيًا. قم بتمييزه بأنه مسترد للمبلغ المتبقي — الإلغاء غير متاح.",
-          "refundRemainingHint": "استرداد remaining"
+          "refundRemainingHint": "استرداد remaining",
+          "queueFulfillment": "التنفيذ",
+          "queueAwaitingPayment": "Awaiting دفع",
+          "awaitingPaymentHint": "These ukukhokhas are Kulindile for the ikhasimende to khokha Ku-inthanethi.",
+          "awaitingPaymentRowHint": "Kulindwe ukukhokhelwa ku-inthanethi. Khansela ukubambezela uma bezokhokha esitolo kunalokho.",
+          "messageCustomer": "رسالة عميل",
+          "messageTitle": "رسالة",
+          "messageFailedBody": "تعذر start conversation.",
+          "refunded": "مسترد"
         },
         "yocoDevices": {
           "title": "أجهزة Yoco",
@@ -4818,7 +4881,16 @@
               "no": "لا"
             },
             "bookingProtectionTitle": "حماية الحجز",
-            "bookingProtectionHint": "اختر كيفية التعامل مع الإلغاءات وعدم الحضور. يمكنك ضبط ذلك لاحقًا في الإعدادات."
+            "bookingProtectionHint": "اختر كيفية التعامل مع الإلغاءات وعدم الحضور. يمكنك ضبط ذلك لاحقًا في الإعدادات.",
+            "allowDoubleBooking": "Allow double حجز",
+            "allowDoubleBookingHint": "Vula lokhu uma umklami engakwazi ukuthatha iklayenti lesibili kuyilapho esematasa kakade. Yishiye ivaliwe lapho ikhasimende ngalinye lithenjiswa isitayilisi esisodwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "allowDoubleBookingHintFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi udaya noma ubhaca izinwele. Yishiye ivaliwe lapho iklayenti ngalinye likuthola uwedwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "roomCapacityHint": "Uma ufaka igumbi ngaphansi kokuthi Izinsiza, setha ukuthi lingabalelwa abantu abangaki. Isihlalo esizimele singu-1. Igumbi lokwelapha lingaba ngaphezulu.",
+            "bookingProtectionMoneyLine1": "Uthola inani lakho lesevisi elibaliwe. Amakhasimende akhokhela Beautonomi inani elihlukile lokuvikelwa.",
+            "bookingProtectionMoneyLine2": "Imali ekhishwa ngemali noma ngomshini wamakhadi ihlala ekhasini lakho.",
+            "policyEverydayVisits": "Ukuvakasha kwansuku zonke",
+            "policyLongJobs": "Long jobs and house shayelas",
+            "policyMoreOptions": "المزيد من الخيارات"
           },
           "software": {
             "intro": "Optional — helps us understand where you're coming from. We'll tailor import tips and onboarding hints.",
@@ -5059,7 +5131,8 @@
             "periodAvailableOnWeb": "{{period}} الفوترة متاحة على الويب فقط لهذه الخطة."
           },
           "travelFees": {
-            "skipHint": "يمكنك تخطي هذه الخطوة — نطبّق معيار المنصة ويمكنك التعديل لاحقًا."
+            "skipHint": "يمكنك تخطي هذه الخطوة — نطبّق معيار المنصة ويمكنك التعديل لاحقًا.",
+            "houseCallDepositHint": "Ekuhambeleni amakhasimende emizini yawo, inketho yokuvikelwa kokubhukha ethi “Imisebenzi emide nokuhambela amakhasimende emizini yawo” ithatha idiphozithi engu-50%."
           },
           "steps": {
             "team_size": {
@@ -5494,7 +5567,8 @@
           "assignAnyStaffA11y": "عيّن أي عضو متاح في الفريق",
           "loadingTeam": "جارٍ تحميل الفريق…",
           "staffRetryInline": "تعذر تحميل الفريق. اضغط لإعادة المحاولة",
-          "staffRosterLoading": "يتم تحميل فريقك قبل تعيين الموظفين"
+          "staffRosterLoading": "يتم تحميل فريقك قبل تعيين الموظفين",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
         },
         "expressBooking": {
           "invalidJson": "JSON غير صالح.",
@@ -5937,7 +6011,8 @@
           "activityDefaultHint": "Latest updates across bookings, payments, and reviews — not filtered by the period above.",
           "noRecentActivity": "لا recent activity",
           "giftCardLedgerIssuance": "بطاقة هدايا ledger issuance (all وقت)",
-          "membershipSalesAllTime": "Membership sales (all وقت)"
+          "membershipSalesAllTime": "Membership sales (all وقت)",
+          "channelMixNudge": "Ukuvakasha okuningi kulesi sikhathi akubhukhwanga online — ukwabelana ngesixhumanisi sakho sokubhukha kusiza amakhasimende abambe isikhathi sawo esilandelayo ku-app."
         },
         "staffSchedule": {
           "title": "جداول الموظفين",
@@ -6213,7 +6288,8 @@
           "pinInvalid": "0 يجب أن يصل إلى 4 أرقام.",
           "partialSaveTitle": "Partially محفوظ",
           "partialSaveSettingsFailed": "تم حفظ الملف الشخصي، ولكن لم يتم حفظ إعدادات الحجز. اسحب للتحديث وحاول مرة أخرى.",
-          "clearBookableDate": "مسح تاريخ (bookable immediately)"
+          "clearBookableDate": "مسح تاريخ (bookable immediately)",
+          "splitRates": "خدمة {{service}}% · منتج {{product}}%"
         },
         "serviceForm": {
           "serviceName": "خدمة اسم *",
@@ -6759,7 +6835,9 @@
           "emDash": "—",
           "loadingTeam": "جارٍ تحميل الفريق…",
           "noStaffPreference": "بدون تفضيل",
-          "staffRetryInline": "تعذر تحميل الفريق. اضغط لإعادة المحاولة"
+          "staffRetryInline": "تعذر تحميل الفريق. اضغط لإعادة المحاولة",
+          "statusDeclined": "مرفوض",
+          "statusFinalizeFailed": "يحتاج إلى دعم"
         },
         "bookingLink": {
           "title": "حجز Link",
@@ -6897,7 +6975,9 @@
           "clawback": "استرداد {{amount}}",
           "carryForwardIn": "مرحّل وارد {{amount}}",
           "carryForwardOut": "مرحّل صادر {{amount}}",
-          "complianceWarningsTitle": "تنبيهات الامتثال"
+          "complianceWarningsTitle": "تنبيهات الامتثال",
+          "emp201": "EMP201",
+          "payslip": "Zulu"
         },
         "recurringAppointments": {
           "title": "Recurring مواعيد",
@@ -8354,7 +8434,27 @@
           "shareBookingLink": "مشاركة رابط الحجز",
           "continueDraftBody": "لقد بدأت منشورًا لهذا الحجز. أكمل من حيث توقفت، أو قيّم العميل.",
           "continueDraftCta": "متابعة المسودة",
-          "continueDraftTitle": "أكمل مسودة Explore"
+          "continueDraftTitle": "أكمل مسودة Explore",
+          "pointsHint": "Uthola amaphuzu kukho konke ukubhukha okuqediwe—qhubeka ukuze uvule amabheji.",
+          "howWasClient": "How was this iklayenti?",
+          "ratingSavedBody": "Your rating was محفوظ.",
+          "lockNextVisit": "Lock التالي visit",
+          "lockNextHintPrepaid": "Yabelana ngelinki yakho yokubhukha lapho sekulungele ukuvakasha okulandelayo.",
+          "nextVisit": "التالي visit",
+          "editRebookMessage": "تعديل رسالة",
+          "linkIncluded": "Ilinki yabo yokubhukha ifakiwe lapho uthumela lokhu.",
+          "sendFailed": "تعذر send the حجز link.",
+          "notDelivered": "Akukho lutho oluthunyelwe. Zithumelele umyalezo ngokwakho, noma ufake inombolo.",
+          "shareFailed": "تعذر فتح WhatsApp. Send the رسالة yourself.",
+          "clientPhoneForRebook": "Number for {{name}}'s التالي visit",
+          "rebookStatusWhatsApp": "Uvule i-WhatsApp",
+          "rebookStatusOpened": "مفتوح",
+          "rebookStatusBooked": "محجوز",
+          "rebookRelease": "Release held وقت",
+          "rebookReleased": "Held وقت released",
+          "shareRebookYourself": "I'll thumela it myself",
+          "rebookStatusSent": "تم الإرسال",
+          "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this idivaysi"
         },
         "advancedPricing": {
           "title": "متقدم pricing",
@@ -9039,7 +9139,8 @@
           "fieldsCount_one": "{{count}} حقل",
           "fieldsCount_other": "{{count}} حقول",
           "attachedToBookings": "Attached to حجوزات",
-          "inactive": "غير نشط"
+          "inactive": "غير نشط",
+          "roomsHintFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "automationsCreate": {
           "errorTitle": "خطأ",
@@ -9194,7 +9295,9 @@
           "paidLeave": "Paid Leave",
           "active": "نشط",
           "updateType": "تحديث Type",
-          "addType": "إضافة النوع"
+          "addType": "إضافة النوع",
+          "readOnlyCatalogNotice": "Okukhokhelwayo noma okungakhokhelwa akuhlelwanga lapha. Amalebula afundeka kuphela kuze kube yilapho inqubomgomo yamaholo isichaziwe.",
+          "derivedLabel": "From وقت-off records"
         },
         "upselling": {
           "errorTitle": "خطأ",
@@ -9300,7 +9403,10 @@
           "maxSize": "Max waitlist size",
           "autoRemove": "Auto-إزالة after (أيام)",
           "autoRemoveDesc": "إزالة entries not converted to موعد",
-          "save": "حفظ إعدادات"
+          "save": "حفظ إعدادات",
+          "autoBooking": "Auto-bhuka when a slot vulas",
+          "autoBookingDesc": "Yenza ukubhukha okulindile kweklayenti elilandelayo elisohlwini lokulinda elihambisanayo lapho ukuqokwa kukhanseliwe.",
+          "autoBookingNote": "I-aphoyintimenti ebambiwe ihlala ilindile kuze kube yilapho iklayenti liqinisekisa ukukhokha."
         },
         "supportTicketDetail": {
           "emptyValue": "—",
@@ -9621,7 +9727,9 @@
           "atHome": "في المنزل",
           "atSalon": "في الصالون",
           "viewBooking": "عرض حجز",
-          "withdrawOffer": "سحب العرض"
+          "withdrawOffer": "سحب العرض",
+          "statusChangesRequested": "تم طلب تعديلات",
+          "statusDeclined": "مرفوض"
         },
         "moneyHub": {
           "title": "مال",
@@ -9651,7 +9759,12 @@
           "netPay": "صافي الأجر",
           "clawback": "استرداد عمولة",
           "carryForwardIn": "ترحيل (وارد)",
-          "carryForwardOut": "ترحيل (صادر)"
+          "carryForwardOut": "ترحيل (صادر)",
+          "commissionTips": "Commission {{commission}} · amathiphu {{tips}}",
+          "liveBasis": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "adjustments": "Ukulungiswa {{amount}}",
+          "payslip": "Zulu",
+          "totalDeductions": "الإجمالي deductions"
         },
         "notifications": {
           "filterAll": "الكل",
@@ -9721,7 +9834,9 @@
           "custom": "مخصص",
           "periodRangeLabel": "نطاق فترة الدفع",
           "periodStart": "بداية الفترة",
-          "periodEnd": "نهاية الفترة"
+          "periodEnd": "نهاية الفترة",
+          "basisHint": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "howPeopleArePaid": "How people are kukhokhelwe"
         },
         "serviceZones": {
           "errorTitle": "خطأ",
@@ -9867,7 +9982,10 @@
           "payModel_hourly": "بالساعة",
           "payModel_hourly_plus_commission": "بالساعة إضافة إلى عمولة",
           "payModel_salary": "راتب",
-          "payModel_booth_renter": "مستأجر كابينة"
+          "payModel_booth_renter": "مستأجر كابينة",
+          "payPlanSubtitle": "Iholo, iholo lehora, ikhomishini, nentela. I-payroll iyisebenzisa le. Ikhomishini namathiphu kubalwa ngosuku iklayenti elikhokha ngalo, hhayi ngosuku lokubhukha.",
+          "payPlanSubtitleReadOnly": "Indlela okhokhelwa ngayo. Ngumnikazi kuphela, noma othile onikezwe ukufinyelela ohlwini lwemiholo, ongakushintsha. Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo.",
+          "splitPercent": "{{service}}% خدمات · {{product}}% منتجات"
         },
         "supportTicketNew": {
           "screenTitle": "تذكرة دعم جديدة",
@@ -10570,7 +10688,9 @@
           "badgeDetail": "تفصيل",
           "badgeScreen": "شاشة",
           "badgeLink": "رابط",
-          "viewReportA11y": "عرض {{name}} report"
+          "viewReportA11y": "عرض {{name}} report",
+          "webAdvancedReportsTitle": "Okuthuthukile imibiko & exports (web)",
+          "webAdvancedReportsSubtitle": "Vula i-portal ephelele yomhlinzeki ukuze uthole ukuthunyelwa okujulile nemibiko yesitayela se-Mangomint."
         },
         "settingsChangePassword": {
           "validationTitle": "التحقق",
@@ -10762,7 +10882,8 @@
           "statusWaiting": "قيد الانتظار",
           "statusContacted": "تم التواصل",
           "statusBooked": "محجوز",
-          "statusCancelled": "ملغى"
+          "statusCancelled": "ملغى",
+          "viewBooking": "عرض حجز"
         },
         "membershipReport": {
           "grossSales": "Gross sales (liability)",
@@ -10959,7 +11080,10 @@
           "emptyDesc": "إضافة your first خدمة to appear in حجوزات and on your ملف شخصي",
           "addService": "إضافة خدمة",
           "serviceCount_one": "خدمة {{count}}",
-          "serviceCount_other": "{{count}} خدمات"
+          "serviceCount_other": "{{count}} خدمات",
+          "rebookOptIn": {
+            "enable": "vula rebhuka"
+          }
         },
         "settingsAccountHub": {
           "title": "إعدادات & account",
@@ -11226,7 +11350,20 @@
           "emailA11y": "عنوان البريد الإلكتروني",
           "sendingA11y": "Sending reset link",
           "sendA11y": "إرسال رابط إعادة التعيين",
-          "send": "إرسال رابط إعادة التعيين"
+          "send": "إرسال رابط إعادة التعيين",
+          "codeA11y": "كلمة المرور reset code",
+          "invalidCodeTitle": "لم يُقبل الرمز",
+          "invalidCodeBody": "أدخل الرمز المكوّن من {{digits}} أرقام الذي وصل في البريد.",
+          "resend": "Resend بريد إلكتروني",
+          "resendA11y": "Resend the reset بريد إلكتروني",
+          "signedInIntro": "سنرسل رمزًا ورابط إعادة تعيين إلى بريد الحساب.",
+          "back": "رجوع",
+          "stepCode": "1. أدخل الرمز المكوّن من {{digits}} أرقام",
+          "stepPassword": "2. Choose a new كلمة المرور",
+          "codeVerified": "Code موثّق",
+          "submit": "إعادة تعيين كلمة المرور",
+          "submittingA11y": "Resetting كلمة المرور",
+          "linkAlternative": "تفضّل الرابط؟ افتحه من البريد لضبط كلمة المرور الجديدة في المتصفح بدلًا من ذلك."
         },
         "appIndex": {
           "unauthorizedTitle": "Please تسجيل الدخول again",
@@ -12716,7 +12853,9 @@
           "retainedByPlatform": " · Retained by منصة",
           "loadMoreA11y": "Load المزيد معاملات",
           "loading": "جاري التحميل…",
-          "loadMore": "Load المزيد ({{loaded}} of {{total}})"
+          "loadMore": "Load المزيد ({{loaded}} of {{total}})",
+          "webExportTitle": "Ukuthunyelwa kwezimali (iwebhu)",
+          "webExportSubtitle": "Dawuniloda izitatimende zokukhokhelwa nokuthunyelwa kwamarejista kusuka kuphothali yomhlinzeki."
         },
         "resources": {
           "typeRoom": "غرفة",
@@ -12774,7 +12913,11 @@
           "updateGroup": "تحديث Group",
           "createGroup": "إنشاء Group",
           "title": "الموارد",
-          "subtitle": "{{resources}} موارد · {{groups}} groups"
+          "subtitle": "{{resources}} موارد · {{groups}} groups",
+          "emptyResourcesBodyFreelancer": "Ungakushiya lokhu kungenalutho. Faka isihlalo kuphela uma iklayenti elilodwa lisinikezwe lona sodwa.",
+          "capacityHint": "Bangaki abantu abangakusebenzisa lokhu ngesikhathi esisodwa. Isihlalo sangasese singu-1. Igumbi lokwelapha lingaba ngaphezulu. Shiya amagumbi engenamuntu ukuze kube nokuvakasha ekhaya.",
+          "intro": "إدارة موارد, تقويم colours & groups",
+          "introFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "salesHistory": {
           "filterAll": "الكل",
@@ -13223,7 +13366,38 @@
           "submitFailedTitle": "Couldn't إرسال",
           "submitFailedFallback": "يُرجى المحاولة مرة أخرى أو التواصل مع دعم الشركاء.",
           "submitGenericError": "حدث خطأ ما.",
-          "supportFallback": "لا تعرف المعرّف؟ افتح تذكرة دعم للشركاء بدلاً من ذلك"
+          "supportFallback": "لا تعرف المعرّف؟ افتح تذكرة دعم للشركاء بدلاً من ذلك",
+          "flow": {
+            "intro": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+            "callEmergency": "Call emergency خدمات",
+            "noSeparateAccount": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "على من تُبلغ؟",
+            "fromBooking": "From a حجز",
+            "fromMessage": "From a رسالة",
+            "nameOnly": "By اسم",
+            "loadingPeople": "جاري تحميل your حجوزات and رسائل…",
+            "nameLabel": "Their اسم",
+            "namePlaceholder": "الاسم الكامل or business اسم",
+            "detailLabel": "When and whier",
+            "detailPlaceholder": "e.g. صالون in Sandton, 12 March",
+            "changePerson": "Kies someone else",
+            "emptyBookings": "لا recent حجوزات to report from.",
+            "emptyMessages": "لا recent رسائل to report from.",
+            "yourClient": "Jou kliënt",
+            "yourVisit": "Jou visit",
+            "whatTitle": "ماذا حدث؟",
+            "reportThisPerson": "verslag this person",
+            "reason": {
+              "harassment": "Teistering of afknouery",
+              "threats": "Dreigemente of geweld",
+              "scam": "Bedrogspul of bedrog",
+              "no_show_or_payment": "لا-show or دفع issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "cardMachineCollect": {
           "title": "آلة البطاقة",
@@ -13253,6 +13427,115 @@
           "yocoPendingSection": "Yoco قيد الانتظار",
           "paycloudSection": "0 عدم تطابق المبلغ",
           "unavailable": "قم بتمكين أجهزة البطاقات 1 أو 0 لاستخدام هذا التقرير."
+        },
+        "resetPassword": {
+          "newPasswordLabel": "New كلمة المرور",
+          "newPasswordPlaceholder": "At least {{count}} أحرف",
+          "confirmLabel": "تأكيد كلمة المرور",
+          "confirmPlaceholder": "Re-enter your new كلمة المرور",
+          "validationTitle": "Check your كلمة المرور",
+          "minLength": "At least {{count}} أحرف",
+          "policyMix": "يجب أن تجمع كلمة المرور بين أحرف وأرقام تستوفي قواعد الحساب.",
+          "mismatch": "كلمتا المرور غير متطابقتين",
+          "passwordsMatch": "كلمتا المرور متطابقتان",
+          "showPassword": "Show كلمة المرور",
+          "hidePassword": "Hide كلمة المرور",
+          "policyHintLettersDigits": "ضمّن أحرفًا وأرقامًا",
+          "policyHintMixed": "ضمّن أحرفًا كبيرة وصغيرة ورقمًا.",
+          "strength": "القوة: {{label}}",
+          "strengthTip": "الأطول، مع أرقام ورموز، أقوى",
+          "errorTitle": "Couldn't تحديث كلمة المرور",
+          "successTitle": "كلمة المرور محدّث",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
+        },
+        "security": {
+          "challengeTitle": "تأكيد it's you",
+          "challengeBody": "Qinisekisa your Ubuwena to qhubeka.",
+          "continue": "متابعة",
+          "cancel": "إلغاء",
+          "deviceVerifyTitle": "Qinisekisa this idivaysi",
+          "deviceVerifyBody": "Kudingeka siqinisekise le divayisi ngaphambi kokuba ukwazi ukuphatha ibhizinisi lakho.",
+          "mfaRequiredTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "mfaRequiredBody": "أدخل the code from your authenticator app to continue.",
+          "openSettings": "فتح security إعدادات",
+          "stepUpTitle": "Ukuqinisekisa okwengeziwe",
+          "stepUpBody": "Qinisekisa it's you to qhubeka this action.",
+          "verifyScreenTitle": "Gcina your Ibhizinisi secure",
+          "verifyScreenBody": "Ukuhlola okusheshayo okukodwa ngaphambi kokuba uqhubeke.",
+          "twoStepTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "twoStepRowDesc": "I-app ye-Authenticator, amakhodi okubuyisa namadivayisi athembekile",
+          "trustedDevicesTitle": "Trusted amadivaysi",
+          "trustedDevicesBody": "Amadivayisi owaqinisekisile e-akhawunti yakho yebhizinisi. Susa noma yimaphi ongawazi.",
+          "deviceApprovalTitle": "vuma a okusha sign-in",
+          "deviceApprovalBody": "Someone is trying to تسجيل الدخول on a new device.",
+          "checking": "Checking your Iseshini…",
+          "statusFailed": "Asikwazanga ukuhlola iseshini yakho.",
+          "tryAgain": "حاول مرة أخرى",
+          "signOut": "تسجيل الخروج",
+          "close": "إغلاق",
+          "verifyTotpTitle": "أدخل your authenticator code",
+          "verifyTotpBody": "Vula i-app yakho ye-authenticator bese ufaka ikhodi enamadijithi angu-6 ye-Beautonomi.",
+          "wrongTotp": "Lelo khodi alilona. Sebenzisa ikhodi yamanje evela ku-app yakho yokuqinisekisa.",
+          "useRecoveryLink": "Ulilahlekelwe yifoni yakho? Sebenzisa ikhodi yokuthola kabusha",
+          "recoveryTitle": "Use a recovery ikhodi",
+          "recoveryBody": "أدخل one of the recovery codes you saved when you set up two-step verification. This turns off two-step verification so you can set up a new authenticator.",
+          "recoverySubmit": "Use recovery ikhodi",
+          "recoveryNoCodes": "No recovery codes? التواصل مع الدعم from your account email to restore access.",
+          "backToAuthenticator": "رجوع to authenticator",
+          "deviceCodeTitle": "تأكيد it's you",
+          "deviceCodeBody": "Leli yidivayisi entsha ye-akhawunti yakho yebhizinisi. Sithumele ikhodi enamadijithi angu-6 ku-{{email}}.",
+          "deviceCodeHint": "Awukwazi ukuyithola? Hlola ugaxekile noma amaphromoshini. Sizokhumbula le divayisi ukuze ungaphinde ucelwe lapha.",
+          "resend": "إعادة إرسال الرمز",
+          "resendIn": "إعادة إرسال الرمز خلال {{seconds}} ث",
+          "smsTitle": "تأكيد with your هاتف",
+          "smsBody": "We'll text a 6-digit code to the رقم الهاتف on your account.",
+          "smsNoPhone": "There's no email or phone we can send a code to. التواصل مع الدعم to restore access.",
+          "smsSend": "أرسل لي رمزًا",
+          "sessionChallengeBody": "qeda verifying this Iseshini to qhubeka.",
+          "deviceTooNewTitle": "Not متاح on this device yet",
+          "deviceTooNewBody": "Ungakwenza lokhu {{when}}, noma kudivayisi oyisebenzisile ngaphambili.",
+          "deviceTooNewFallback": "حاول مرة أخرى from a device you've used before.",
+          "stepUpActionBody": "To {{action}}, تأكيد it's really you.",
+          "actionPayout": "Shintsha payout imininingwane",
+          "actionStripe": "Xhuma a i-akhawunti yokukhokhelwa",
+          "actionPassword": "change your كلمة المرور",
+          "actionTeam": "Shintsha your ithimba",
+          "methodTotp": "I-app ye-Authenticator",
+          "methodCode": "بريد إلكتروني code",
+          "methodPassword": "كلمة المرور",
+          "methodSms": "Text رسالة",
+          "smsSentBody": "أدخل the 6-digit code we texted to your phone.",
+          "passwordPlaceholder": "Your كلمة المرور",
+          "emailMeCode": "بريد إلكتروني me a code",
+          "codeSentTo": "أدخل the 6-digit code we sent to {{email}}.",
+          "sendNewCode": "Thumela a okusha ikhodi",
+          "twoStepOn": "On. You'll enter a code from your authenticator app when you تسجيل الدخول on a new device or make sensitive changes.",
+          "twoStepOff": "أضِف رمزًا من تطبيق مصادقة (Google Authenticator أو 1Password أو Authy) عند تسجيل الدخول.",
+          "recoveryLeft": "{{count}} recovery ikhodis left",
+          "setUp": "إعداد",
+          "turnOff": "Cisha ukuqinisekisa kwezinyathelo ezimbili",
+          "turnOffBody": "أدخل a code from your authenticator app to turn off two-step verification.",
+          "scanQr": "Skena le khodi ye-QR nge-app yakho yokuqinisekisa, noma ukopishe ukhiye ongezansi.",
+          "manualKey": "Setup key (tap to kopisha):",
+          "enterCode": "Bese ufaka ikhodi enamadijithi angu-6 eboniswayo.",
+          "regenerate": "Khiqiza okusha recovery ikhodis",
+          "disabledToast": "Ukuqinisekisa ngezinyathelo ezimbili kuvaliwe",
+          "codesTitle": "حفظ your recovery codes",
+          "codesBody": "If you lose your phone, each code lets you تسجيل الدخول once. They won't be shown again.",
+          "codesFailed": "Couldn't dala recovery ikhodis. Try geneisilinganiso them futhi.",
+          "copy": "نسخ",
+          "copied": "تم النسخ",
+          "share": "مشاركة",
+          "saved": "I've محفوظ them",
+          "noDevices": "لا trusted devices yet.",
+          "thisDevice": "هذا الجهاز",
+          "unknownDevice": "akwaziwa idivaysi",
+          "lastActive": "Last Iyasebenza {{date}}",
+          "remove": "إزالة",
+          "removeTitle": "إزالة this device?",
+          "removeCurrentBody": "Kuzodingeka uphinde uqinisekise le divayisi ngokuzayo.",
+          "removeOtherBody": "It will be signed out and will need a new رمز التحقق to get back in."
         }
       },
       "bookingActions": {
@@ -13760,31 +14043,31 @@
     },
     "preferencesScreen": {
       "title": "تفضيلات التطبيق",
-      "subtitle": "خصص لغتك وعملتك ومنطقتك الزمنية",
+      "subtitle": "اختر اللغة والعملة والمنطقة الزمنية",
       "saving": "جارٍ الحفظ...",
       "languageLabel": "اللغة",
       "currencyLabel": "العملة",
       "timezoneLabel": "المنطقة الزمنية",
-      "languageModal": "اختيار language",
-      "currencyModal": "اختيار currency",
-      "timezoneModal": "اختيار timezone",
+      "languageModal": "اختر اللغة",
+      "currencyModal": "اختر العملة",
+      "timezoneModal": "اختر المنطقة الزمنية",
       "selectFallback": "اختيار",
-      "savePrefError": "تعذر حفظ preference",
-      "savePrefRetry": "تعذر حفظ preference. يرجى المحاولة مرة أخرى.",
+      "savePrefError": "تعذر حفظ التفضيل",
+      "savePrefRetry": "تعذر حفظ التفضيل. حاول مرة أخرى.",
       "appearanceTitle": "المظهر",
-      "appearanceSubtitle": "اختر المظهر المفضل",
+      "appearanceSubtitle": "اختر السمة",
       "appearanceLight": "فاتح",
       "appearanceDark": "داكن",
       "appearanceSystem": "النظام",
-      "appearanceHintDark": "الوضع الداكن مفعّل. ستعتمد الشاشات الجديدة المظهر الداكن أثناء التنقل.",
-      "appearanceHintSystem": "وفق إعداد جهازك.",
+      "appearanceHintDark": "الوضع الداكن مفعّل. الشاشات الجديدة تستخدم السطح الداكن.",
+      "appearanceHintSystem": "يتبع إعداد جهازك.",
       "appearanceHintLight": "الوضع الفاتح مفعّل.",
       "marketTitle": "السوق",
-      "marketSubtitle": "اختر مضيف السوق الذي يستخدمه التطبيق للتوجيه",
-      "marketUpdatedTitle": "Market محدّث",
-      "marketUpdatedBody": "Tu Activo market is ahora {{host}}.",
-      "marketLanguageFallbackBody": "Ulimi lwakho lushintshelwe ku-{{language}} ngoba {{previousLanguage}} ayisekelwe kule makethe.",
-      "loadFailed": "تعذر load preferences"
+      "marketSubtitle": "اختر مضيف السوق الذي يستخدمه التطبيق",
+      "marketUpdatedTitle": "تم تحديث السوق",
+      "marketUpdatedBody": "سوقك النشط الآن هو {{host}}.",
+      "marketLanguageFallbackBody": "تم تبديل لغتك إلى {{language}} لأن {{previousLanguage}} غير مدعومة في هذا السوق.",
+      "loadFailed": "تعذر تحميل التفضيلات"
     },
     "accountBookingsScreen": {
       "loadFailed": "تعذر load حجوزات",
@@ -13935,7 +14218,23 @@
       "suggestionProvider": "مزود الخدمة",
       "suggestionCategory": "فئة",
       "promptDefault": "Introduce a buscar term or seleccionar a categoría to find profesionales",
-      "noMatchesForQuery": "لا matches for \"{{query}}\""
+      "noMatchesForQuery": "لا matches for \"{{query}}\"",
+      "nl": {
+        "interpreting": "Understanding your بحث…",
+        "sample1": "Naelkunste in Pinelands onder R150",
+        "sample2": "Braids near me غدًا morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} صالونات",
+        "removeChip": "إزالة {{label}}",
+        "placeNotFound": "تعذر find that place.",
+        "needsLocation": "إضافة a place to بحث near you.",
+        "customPrice": "Onder R{{price}}",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any وقت",
+        "fromPrice": "Van R{{price}}"
+      }
     },
     "chatScreen": {
       "messagePlaceholder": "رسالة...",
@@ -14471,7 +14770,8 @@
           "copyBothA11y": "Copy حجز number and ID",
           "bookingReference": "حجز reference",
           "copyFailedSelect": "تعذر نسخ. اختيار the text instead.",
-          "labelCopied": "{{label}} Copiado"
+          "labelCopied": "{{label}} Copiado",
+          "reportThisBooking": "Report this حجز"
         },
         "imageCropper": {
           "adjustPhoto": "ضبط الصورة",
@@ -14544,7 +14844,9 @@
           "titleOrders": "في انتظار الدفع",
           "showLess": "عرض أقل",
           "viewAll": "عرض الكل",
-          "retry": "تعذر تحميل كل الطلبات غير المدفوعة. حاول مرة أخرى."
+          "retry": "تعذر تحميل كل الطلبات غير المدفوعة. حاول مرة أخرى.",
+          "summary_one": "1 طلب awaiting دفع",
+          "summary_other": "{{count}} طلبات awaiting دفع"
         }
       },
       "tabs": {
@@ -15887,7 +16189,14 @@
           "repeatThisBooking": "Repeat this حجز",
           "turnOnRepeatingVisits": "تفعيل الزيارات المتكررة",
           "resourcesTitle": "الغرف والمعدات",
-          "resourcesBlocked": "غرفة أو معدة مطلوبة ممتلئة في هذا الوقت. اختر وقتاً آخر."
+          "resourcesBlocked": "غرفة أو معدة مطلوبة ممتلئة في هذا الوقت. اختر وقتاً آخر.",
+          "formDatePlaceholder": "YYYY-MM-DD",
+          "signPlaceholder": "Type your اسم to sign",
+          "resourcesTitleAtHome": "Imishini yalokhu kuvakasha",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhelini lakho, ngakho ayisetshenziswa indawo yesalon. Khetha imishini kuphela uma le sevisi idinga okuthile okuhamba nesitayilisi.",
+          "resourcesRequired": "مطلوب",
+          "resourcesUnavailable": "Not متاح at this وقت",
+          "resourcesCapacity": "Cap: {{count}}"
         },
         "bookingDetail": {
           "loadBookingNotFound": "حجز غير موجود. Please go رجوع and حاول مرة أخرى.",
@@ -15940,7 +16249,7 @@
           "couldNotSaveCalendarTitle": "تعذر حفظ",
           "couldNotSaveCalendarBody": "Calendar تعذر be محدّث.",
           "calendarSectionTitle": "إضافة this حجز to your تقويم",
-          "calendarSectionSubtitleNative": "احفظ الموعد في تطبيق المواعيد على هاتفك، عبر أبل أو جوجل أو سامسونج، أو افتح موعداً عبر الويب، أو شارك ملفاً لاستيراده في أي مكان.",
+          "calendarSectionSubtitleNative": "احفظ في تطبيق التقويم على هاتفك (تقويم Apple، Google على جهازك، Samsung Calendar، إلخ)، أو افتح تقويماً على الويب، أو شارك ملفاً للاستيراد.",
           "calendarSectionSubtitleWeb": "افتح التقويم أو Outlook في متصفحك، أو قم بمشاركة ملف تقويم (.ics) للتقويم والتطبيقات الأخرى.",
           "calendarPhoneAppCta": "هاتف calendar",
           "calendarGoogleCta": "تقويم Google",
@@ -16720,7 +17029,38 @@
           "submitFailedTitle": "Couldn't إرسال",
           "submitFailedFallback": "يرجى المحاولة مرة أخرى or التواصل مع الدعم.",
           "submitGenericError": "حدث خطأ ما.",
-          "supportFallback": "لا تعرف معرفهم؟ افتح تذكرة دعم بدلًا من ذلك"
+          "supportFallback": "لا تعرف معرفهم؟ افتح تذكرة دعم بدلًا من ذلك",
+          "flow": {
+            "intro": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+            "callEmergency": "Call emergency خدمات",
+            "noSeparateAccount": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "على من تُبلغ؟",
+            "fromBooking": "From a حجز",
+            "fromMessage": "From a رسالة",
+            "nameOnly": "By اسم",
+            "loadingPeople": "جاري تحميل your حجوزات and رسائل…",
+            "nameLabel": "Their اسم",
+            "namePlaceholder": "الاسم الكامل or business اسم",
+            "detailLabel": "When and whier",
+            "detailPlaceholder": "e.g. صالون in Sandton, 12 March",
+            "changePerson": "Kies someone else",
+            "emptyBookings": "لا recent حجوزات to report from.",
+            "emptyMessages": "لا recent رسائل to report from.",
+            "yourClient": "Jou kliënt",
+            "yourVisit": "Jou visit",
+            "whatTitle": "ماذا حدث؟",
+            "reportThisPerson": "verslag this person",
+            "reason": {
+              "harassment": "Teistering of afknouery",
+              "threats": "Dreigemente of geweld",
+              "scam": "Bedrogspul of bedrog",
+              "no_show_or_payment": "لا-show or دفع issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "blockedUsers": {
           "title": "المستخدمون المحظورون",
@@ -17591,7 +17931,11 @@
           "couldNotSaveAvatar": "تعذر حفظ avatar",
           "couldNotSaveDob": "تعذر حفظ تاريخ الميلاد",
           "couldNotSaveAddress": "تعذر حفظ عنوان",
-          "couldNotSavePreferences": "تعذر حفظ preferences"
+          "couldNotSavePreferences": "تعذر حفظ preferences",
+          "saveStylistTitle": "Usuvele unaye umklami wezingubo?",
+          "saveStylistHint": "Ongakukhetha — ziseshe bese uyazigcina ukuze kube lula ukuzithola kamuva.",
+          "saveStylistPlaceholder": "بحث by صالون or stylist اسم",
+          "saveStylistSkip": "You can Yeqa this."
         },
         "customRequestCreate": {
           "briefPlaceholder": "E.g. I need a bridal makeup look for my wedding in 2 weeks. I'd like a natural glow with soft pink tones...",
@@ -18240,7 +18584,10 @@
           "customShareVision": "مشاركة up to 6 inspiration images to مساعدة us understand your vision",
           "customCancel": "إلغاء",
           "customSending": "جارٍ إرسال الطلب...",
-          "customSend": "إرسال الطلب"
+          "customSend": "إرسال الطلب",
+          "openUntil": "مفتوح حتى {{time}}",
+          "closedOpens": "مغلق · يفتح {{day}} {{time}}",
+          "bookingProtectionCheckoutLine": "Ukukhokha online kungase kufake ukuvikelwa kwebhukhingi; umlungisi wakho usathola inani lesevisi elibhaliwe."
         },
         "reviews": {
           "loadFailed": "تعذر load",
@@ -18318,7 +18665,25 @@
           "noSlots": "لا توجد أوقات متاحة في هذا اليوم. حاول موعدًا آخر."
         },
         "resetPassword": {
-          "policyMix": "يجب أن تجمع كلمة المرور بين أحرف وأرقام تستوفي قواعد الحساب."
+          "policyMix": "يجب أن تجمع كلمة المرور بين أحرف وأرقام تستوفي قواعد الحساب.",
+          "newPasswordLabel": "New كلمة المرور",
+          "newPasswordPlaceholder": "At least {{count}} أحرف",
+          "confirmLabel": "تأكيد كلمة المرور",
+          "confirmPlaceholder": "Re-enter your new كلمة المرور",
+          "validationTitle": "Check your كلمة المرور",
+          "minLength": "At least {{count}} أحرف",
+          "mismatch": "كلمتا المرور غير متطابقتين",
+          "passwordsMatch": "كلمتا المرور متطابقتان",
+          "showPassword": "Show كلمة المرور",
+          "hidePassword": "Hide كلمة المرور",
+          "policyHintLettersDigits": "ضمّن أحرفًا وأرقامًا",
+          "policyHintMixed": "ضمّن أحرفًا كبيرة وصغيرة ورقمًا.",
+          "strength": "القوة: {{label}}",
+          "strengthTip": "الأطول، مع أرقام ورموز، أقوى",
+          "errorTitle": "Couldn't تحديث كلمة المرور",
+          "successTitle": "كلمة المرور محدّث",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
         }
       }
     },
@@ -19097,7 +19462,9 @@
         "productFallback": "المنتج",
         "guestFallback": "ضيف",
         "userFallback": "مستخدم",
-        "loadingEllipsis": "جاري التحميل…"
+        "loadingEllipsis": "جاري التحميل…",
+        "stylistReceives": "Your stylist receives",
+        "stylistReceivesFallback": "Your stylist"
       },
       "gate": {
         "title": "Vikela indawo yakho",
@@ -19850,7 +20217,8 @@
         "selected_one": "{{count}} resource selected",
         "selected_other": "{{count}} resources Seleccionado",
         "stepTitle": "Elegir resources",
-        "stepSubtitle": "Khetha noma yimaphi amagumbi noma okokusebenza okudingekayo ngesikhathi sakho sokuqokwa."
+        "stepSubtitle": "Khetha noma yimaphi amagumbi noma okokusebenza okudingekayo ngesikhathi sakho sokuqokwa.",
+        "stepSubtitleAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist."
       },
       "virtualWaitingRoom": {
         "title": "Virtual sala de espera",
@@ -19934,7 +20302,29 @@
         "service": "الخدمة",
         "provider": "مزود الخدمة",
         "category": "الفئة"
-      }
+      },
+      "nl": {
+        "fieldLabel": "بحث treatments and places",
+        "interpreting": "Understanding your بحث…",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} صالونات",
+        "removeChip": "إزالة {{label}}",
+        "placeNotFound": "تعذر find that place.",
+        "needsLocation": "إضافة a place to بحث near you.",
+        "customPrice": "Custom سعر",
+        "removePrice": "إزالة سعر",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any وقت",
+        "sample1": "Naelkunste in Pinelands onder R150",
+        "sample2": "Braids near me غدًا morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "fromPrice": "Van R{{price}}",
+        "tryHeading": "Try",
+        "recentHeading": "Recent",
+        "introHint": "New: بحث in your own words"
+      },
+      "fromPrice": "Van R{{price}}"
     },
     "layout": {
       "searchProvidersPlaceholder": "بحث for مزودو الخدمة...",
@@ -21972,7 +22362,8 @@
         "footerNote": "Le residi ikhiqizwa Beautonomi ukubhukha kanye namarekhodi okukhokha. Yigcine kumlando wakho wokukhokha womuntu siqu.",
         "chargePaid": "مدفوع",
         "chargePending": "قيد الانتظار",
-        "chargeUnpaid": "غير مدفوع"
+        "chargeUnpaid": "غير مدفوع",
+        "stylistReceives": "{{name}} receives"
       },
       "payments": {
         "breadcrumbAccount": "الحساب",
@@ -22447,25 +22838,25 @@
       "preferences": {
         "accountSettings": "إعدادات الحساب",
         "breadcrumbHome": "الرئيسية",
-        "title": "Izintandokazi zomhlaba wonke",
-        "loading": "جاري التحميل…",
-        "loadFailed": "تعذر load preferences",
-        "saveFailed": "تعذر حفظ preference",
-        "languageUpdated": "Language محدّث successfully",
-        "currencyUpdated": "Currency محدّث successfully",
-        "timezoneUpdated": "Timezone محدّث successfully",
+        "title": "التفضيلات العامة",
+        "loading": "جارٍ التحميل…",
+        "loadFailed": "تعذر تحميل التفضيلات",
+        "saveFailed": "تعذر حفظ التفضيل",
+        "languageUpdated": "تم تحديث اللغة",
+        "currencyUpdated": "تم تحديث العملة",
+        "timezoneUpdated": "تم تحديث المنطقة الزمنية",
         "english": "الإنجليزية",
         "edit": "تعديل",
         "saving": "جارٍ الحفظ…",
-        "selectLanguage": "اختيار preferred language",
-        "selectCurrency": "اختيار preferred currency",
-        "selectTimezone": "اختيار وقت zone",
+        "selectLanguage": "اختر اللغة",
+        "selectCurrency": "اختر العملة",
+        "selectTimezone": "اختر المنطقة الزمنية",
         "preferredLanguage": "اللغة المفضلة",
-        "preferredCurrency": "Preferred Moneda",
-        "timeZone": "وقت zone",
-        "sidebarTitle": "Tu global preferences",
-        "sidebarProvider": "Ulimi nendawo yesikhathi kuyasebenza ku-akhawunti yakho. Imali yokukhokha ilandela izilungiselelo zakho zokukhokha zomhlinzeki.",
-        "sidebarCustomer": "Ukushintsha uhlobo lwakho lwemali lubuyekeza indlela ozibona ngayo izintengo. Ungashintsha indlela ozithola ngayo izinkokhelo ezinkokhelweni zakho nasezinkokhelweni zakho."
+        "preferredCurrency": "العملة المفضلة",
+        "timeZone": "المنطقة الزمنية",
+        "sidebarTitle": "تفضيلاتك العامة",
+        "sidebarProvider": "تنطبق اللغة والمنطقة الزمنية على حسابك. عملة المدفوعات تتبع إعدادات المدفوعات.",
+        "sidebarCustomer": "تغيير العملة يغيّر طريقة عرض الأسعار. عند الدفع يبقى الخصم بعملة سوقك. تُضبط المبالغ التي تستلمها من المدفوعات."
       },
       "messages": {
         "title": "الرسائل",
@@ -22510,7 +22901,9 @@
         "returnStatus": "الإرجاع {{status}}",
         "tracking": "التتبع: {{number}}",
         "finishPaymentOnDetail": "افتح هذا الطلب لإكمال الدفع عبر الإنترنت.",
-        "paymentDueBadge": "الدفع مستحق"
+        "paymentDueBadge": "الدفع مستحق",
+        "paymentDueHeading": "Awaiting payment",
+        "paymentDueRetry": "Could not load every unpaid order. Try again."
       },
       "waitlist": {
         "loadFailed": "تعذر load waitlist",
@@ -22529,7 +22922,9 @@
         "statusContacted": "تم التواصل",
         "statusBooked": "محجوز",
         "statusCancelled": "ملغى",
-        "removed": "تمت الإزالة من قائمة الانتظار"
+        "removed": "تمت الإزالة من قائمة الانتظار",
+        "statusNotified": "Notified",
+        "statusExpired": "Expired"
       },
       "safety": {
         "emergencyNumber": "رقم الطوارئ: 112",
@@ -22912,7 +23307,9 @@
           "waitMinutes": "{{minutes}} د",
           "waitHours": "{{hours}}h {{minutes}}m",
           "pageTitle": "Virtual Waiting Room",
-          "pageSubtitle": "Monitor clients who have checked in and manage their service status"
+          "pageSubtitle": "Monitor clients who have checked in and manage their service status",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookingDialog": {
           "addressOutsideZones": "هذا العنوان خارج مناطق خدمتك النشطة.",
@@ -23908,7 +24305,8 @@
           "notes": "ملاحظات",
           "message": "رسالة",
           "book": "حجز",
-          "viewFullProfile": "عرض Full ملف شخصي"
+          "viewFullProfile": "عرض Full ملف شخصي",
+          "serviceNote": "Look / service note"
         },
         "dragDropCalendar": {
           "cannotPlace": "Cannot place موعد here",
@@ -23946,7 +24344,8 @@
           "assignLabel": "Assign Resource",
           "selectPlaceholder": "اختيار a resource",
           "assign": "تعيين",
-          "empty": "لا resources متاح"
+          "empty": "لا resources متاح",
+          "descriptionAtHome": "This visit is at the client, so a salon room is not held. Attach equipment that travels with the stylist, or a room if you want one."
         },
         "setDayOff": {
           "noStaff": "لا staff member selected",
@@ -24092,7 +24491,36 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "productsStillOpenAfterComplete": "{{count}} product order(s) still need pickup or delivery.",
+          "cardReferenceRequired": "A payment reference is required when recording manual card payments.",
+          "resendPayLink": "Resend pay link",
+          "inviteResendTooSoon": "A pay link was just sent. You can send another in a minute.",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "steps": {
+            "title": "Session steps",
+            "start": "Start the session",
+            "startDetail": "Checking in the first guest also starts the session.",
+            "startDone": "The session has started.",
+            "startAction": "Start session",
+            "checkIn": "Check in guests",
+            "checkInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+            "checkInDone": "All {{total}} guests are checked in.",
+            "checkInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+            "collect": "Collect payment",
+            "collectDetail": "{{amount}} is still due for the group.",
+            "collectDone": "The group is fully paid.",
+            "collectAction": "Collect payment",
+            "complete": "Complete the session",
+            "completeDetail": "Checking out the last guest also completes the session when the group is paid.",
+            "completeDone": "The session is complete.",
+            "completeDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+            "completeAction": "Complete session",
+            "receipt": "Send the receipt",
+            "receiptDetail": "Open the group receipt to share or print it.",
+            "receiptAction": "Open receipt"
+          }
         },
         "groupFinancials": {
           "title": "المالية",
@@ -24107,7 +24535,16 @@
           "travelFee": "رسوم التنقل",
           "outstanding": "مستحق",
           "productFallback": "منتج {{index}}",
-          "productQty": "{{name}} ×{{quantity}}"
+          "productQty": "{{name}} ×{{quantity}}",
+          "guests": "Guest payments",
+          "guestPaid": "Paid {{amount}}",
+          "guestRefunded": "Refunded {{amount}}",
+          "guestBalanceDue": "{{amount}} due",
+          "guestSettled": "Settled",
+          "guestInactive": "Cancelled",
+          "shareOwed": "Own share: {{amount}} owed",
+          "shareSettled": "Own share paid",
+          "shareClosed": "Own share closed"
         },
         "pageTitle": "الحجوزات",
         "pageSubtitle": "إدارة all your عميل حجزs and موعدs",
@@ -24209,7 +24646,14 @@
           "bookingsCount": "حجوزات ({{count}})",
           "closeOutEmptyNow": "No appointments need close-out right now.",
           "noMatchFilter": "لا حجوزات match this تصفية.",
-          "needCloseOut": "Need إغلاق اليوم"
+          "needCloseOut": "Need إغلاق اليوم",
+          "closeOutCompleted": "Appointment completed",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutCompleteFailed": "Could not complete this appointment",
+          "closeOutBalanceDue": "Balance due — open the booking to take payment before completing.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again.",
+          "closeOutConfirmTitle": "Mark as completed?",
+          "closeOutConfirmBody": "Service time will be recorded now."
         },
         "bulkActions": {
           "selectAll": "اختيار الكل",
@@ -24705,7 +25149,8 @@
           "resources": {
             "fallback": "Resource",
             "title": "مورد requirements",
-            "assignHint": "Assign resources after حجز if needed."
+            "assignHint": "Assign resources after حجز if needed.",
+            "assignHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
           },
           "audit": {
             "title": "Audit log",
@@ -24757,14 +25202,25 @@
             "title": "دفع summary",
             "balanceDue": "الرصيد المستحق",
             "paidInFull": "مدفوع بالكامل",
-            "statusLabel": "الحالة"
+            "statusLabel": "الحالة",
+            "platformFeeOnlineNote": "This platform fee was included in the online payment already collected. Cash or card only collects the balance still due."
           },
           "customFields": {
             "title": "Custom fields"
           },
           "completion": {
             "beforeCompleting": "قبل الإكمال",
-            "blockedItems": "Blocked: {{items}}"
+            "blockedItems": "Blocked: {{items}}",
+            "stillOpen": "Still open",
+            "handoverIntro": "Finish these steps, or choose Complete anyway if you're sure.",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set pickup",
+            "setDelivery": "Set delivery",
+            "prepareOrder": "Create product order",
+            "collectPayment": "Collect payment",
+            "viewCharges": "View charges",
+            "openBookingForPayment": "Open booking to collect payment"
           },
           "fallbacks": {
             "booking": "حجز",
@@ -24803,6 +25259,17 @@
             "yocoRecordCta": "تم استرداد المبلغ على الجهاز — قم بتسجيل المبلغ المسترد",
             "pendingCashTitle": "{{amount}} to return in person",
             "pendingCashBody": "The customer must confirm they received this refund in the app. Do not record another cash refund while this is pending."
+          },
+          "clientMemory": {
+            "title": "Last visit",
+            "serviceNote": "Look / service note",
+            "viewLook": "View look",
+            "noNote": "No note yet",
+            "edit": "Edit",
+            "save": "Save",
+            "cancel": "Cancel",
+            "noteSaved": "Note saved",
+            "noteSaveFailed": "Could not save note"
           }
         },
         "createPayment": {
@@ -24964,8 +25431,19 @@
         "scheduleCard": {
           "closeOutDue": "Due",
           "actions": {
-            "review_booking": "Review"
+            "review_booking": "Review",
+            "complete_service": "Complete"
           }
+        },
+        "tillPayment": {
+          "online": "Online",
+          "yoco": "Yoco",
+          "cardMachine": "Card machine",
+          "paystackTerminal": "Paystack terminal",
+          "wallet": "Wallet",
+          "giftCard": "Gift card",
+          "cash": "Cash",
+          "manualCard": "Manual card"
         }
       },
       "finance": {
@@ -25473,7 +25951,16 @@
           "bookingProtectionTitle": "Booking protection",
           "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings.",
           "pricesIncludeTax": "My service prices include VAT",
-          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended)."
+          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended).",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Appointment settings.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Appointment settings.",
+          "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.",
+          "bookingProtectionMoneyLine1": "You receive your listed service price. Clients pay a separate protection amount to Beautonomi.",
+          "bookingProtectionMoneyLine2": "Cash and card-machine takings stay in your till.",
+          "policyEverydayVisits": "Everyday visits",
+          "policyLongJobs": "Long jobs and house calls",
+          "policyMoreOptions": "More options"
         },
         "software": {
           "selectPlaceholder": "اختيار or type software اسم...",
@@ -25726,7 +26213,8 @@
           "minimumFeeInput": "Minimum fee ({{currency}})",
           "tierMaxKm": "Up to km",
           "tierFee": "Fee ({{currency}})",
-          "addTier": "إضافة tier"
+          "addTier": "إضافة tier",
+          "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit. You can change it anytime under Settings → Payments."
         },
         "submitLaunchFree": "Create my business",
         "submitLaunchPaid": "Create my business and continue to payment"
@@ -25894,7 +26382,8 @@
           "truncatedBookings": "Booking status counts may be incomplete for very high-volume accounts.",
           "truncatedLedger": "Period earnings may be incomplete for very high-volume accounts.",
           "bookingsCount": "حجوزات ({{count}})",
-          "saleCount": "Sale ({{count}})"
+          "saleCount": "Sale ({{count}})",
+          "channelMixNudge": "Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app."
         },
         "giftCardLedgerIssuance": "Gift card ledger issuance (all time)",
         "membershipSalesAllTime": "Membership sales (all time)"
@@ -26269,7 +26758,10 @@
           "infoAlert": "These إعدادات تطبيق to all new موعدs إنشاءd through the مزود الخدمة portal. Existing موعدs are لاt affected.",
           "lastUpdated": "Last تحديثd: {{date}}",
           "loadFailedTitle": "تعذر load إعدادات",
-          "retry": "إعادة المحاولة"
+          "retry": "إعادة المحاولة",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "When this is on, a second client can book a stylist who is already busy, and the booking is saved. When it is off, that second client is asked to choose another time. If you use a room, it still stops when it is full for the number of people it holds.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "common": {
           "saveChanges": "حفظ Changes",
@@ -26488,7 +26980,13 @@
             "paySecurely": "Pay securely",
             "unknownDays": "?",
             "dayCount": "يوم Count",
-            "targetingCategory": "Targeting Category"
+            "targetingCategory": "Targeting Category",
+            "benefitClockRunsWhilePaused": "Pausing hides the listing. The paid day still runs out.",
+            "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+            "daysRemaining_one": "{{count}} day remaining",
+            "daysRemaining_other": "{{count}} days remaining",
+            "dayBoostPaid_one": "{{count}} day boost · {{amount}} paid",
+            "dayBoostPaid_other": "{{count}} day boost · {{amount}} paid"
           },
           "ai": {
             "aiStudio": "استوديو الذكاء",
@@ -26763,7 +27261,8 @@
             "nameRequired": "اسم *",
             "capacity": "السعة",
             "capacityHint": "Number of people this resource can accommodate",
-            "capacityValue": "Capacity: {{count}}"
+            "capacityValue": "Capacity: {{count}}",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
           },
           "appointment-activity/waitlist": {
             "waitlistSettings": "Waitlist إعدادات",
@@ -28903,7 +29402,28 @@
             "statutoryManual": "Manual (enter on pay run)",
             "statutoryNone": "None (skip statutory)",
             "statutoryModeHint": "Controls whether PAYE and UIF are calculated automatically, entered manually, or skipped for this team member.",
-            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll."
+            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll.",
+            "modelCommissionOnly": "A percentage of the services and products they sell. No salary. For an employee, PAYE and UIF are calculated on that commission.",
+            "modelBasePlus": "A monthly salary plus a percentage of what they sell. The salary is reduced when employment dates cover only part of the pay period. Commission is what they earned in the period.",
+            "modelBaseOr": "They receive the monthly salary or the commission, whichever is higher that period.",
+            "modelThreshold": "Service and product percentages apply only to the sales above the target. Sales up to the target are not commissioned.",
+            "modelHourly": "Paid for the hours they work. Often used for assistants and juniors.",
+            "modelHourlyPlus": "Paid for hours worked, plus a percentage of what they sell.",
+            "modelSalary": "A monthly salary only. Commission is not added. A partial employment period reduces the salary.",
+            "boothRenterPayRun": "Booth renters are not included on a pay run or a payslip. They keep their own takings.",
+            "contractorTax": "Contractors stay on the pay run. PAYE and UIF are not calculated.",
+            "employeeTax": "Employees and apprentices are taxed on what the pay run pays them, including commission. PAYE is an estimate and UIF is the employee contribution. Apprentices use the same calculation, without a learnership allowance.",
+            "employmentStart": "Employment start",
+            "employmentEnd": "Employment end",
+            "contractorDates": "Leave the end date empty for an ongoing contract. A date inside a pay period limits pay. Contractors still get a payslip, without calculated PAYE or UIF.",
+            "employeeDates": "Leave the end date empty for an ongoing role. A date inside a pay period reduces a monthly salary. Commission is still what they earned in that period.",
+            "taxCalculate": "Calculate PAYE and UIF",
+            "taxEnter": "I'll enter PAYE and UIF",
+            "taxSkip": "Don't calculate PAYE or UIF",
+            "payPlanIntro": "This is where you set salary, hourly pay, commission, employment type, and tax. A pay run uses these settings. Commission and tips count on the day the client pays, not the appointment day. Payslips open after the run is approved.",
+            "payPlanIntroReadOnly": "This shows how pay is set. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays, not the appointment day. A manager does not get that access unless it is turned on.",
+            "payPlanOwnsRates": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. Tiers below are saved with it.",
+            "payPlanOwnsRatesNoLadder": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. This pay model does not use a commission ladder."
           },
           "team/notifications": {
             "staffNotifications": "Staff إشعارs",
@@ -29142,7 +29662,9 @@
             "createTitleHint": "Create a new time off type for your team",
             "paid": "مدفوع",
             "unpaid": "غير مدفوع",
-            "paidTimeOff": "Paid وقت off"
+            "paidTimeOff": "Paid وقت off",
+            "readOnlyCatalogNotice": "Paid vs unpaid is not configured here yet. Types are derived from time-off entries and cannot be created as a separate catalog.",
+            "derivedLabel": "Derived label"
           },
           "tips/distribution": {
             "failedToLoadTipDistributionSettings": "تعذر load tip distribution إعدادات",
@@ -29352,7 +29874,7 @@
           "placeholderCode": "SUMMER20",
           "newPromo": "New promo code",
           "percentOff": "{{value}}% off",
-          "amountOff": "{{amount}} off",
+          "amountOff": "خصم {{amount}}",
           "usedCount": "{{count}} uses",
           "hidden": "Hidden",
           "public": "Public",
@@ -29362,7 +29884,7 @@
           "startsOn": "Starts",
           "endsOn": "Ends",
           "noEndDate": "No end date",
-          "endsLabel": "Ends {{date}}",
+          "endsLabel": "ينتهي {{date}}",
           "usedCountMax": "{{count}} of {{max}} used",
           "statusActive": "Active",
           "statusScheduled": "Scheduled",
@@ -29445,7 +29967,14 @@
           "deductions": "Deductions (ضريبة, UIF, آخر)",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "freelancerSubtitle": "Payouts, not payslips",
+          "freelancerBody": "A freelancer account is paid through payouts. Payslips are for employees, apprentices, and contractors a salon pays. Upgrade to a salon account to run payroll.",
+          "totalDeductions": "Total deductions",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/payroll": {
           "failedToLoad": "تعذر load pay runs",
@@ -29466,7 +29995,13 @@
           "creating": "جارٍ الإنشاء...",
           "biweekly": "Biweekly",
           "semiMonthly": "Semi-monthly",
-          "custom": "Custom range"
+          "custom": "Custom range",
+          "howPeopleArePaid": "How people are paid",
+          "myPayslips": "My payslips",
+          "howItWorks": "Set how each person is paid, then create a pay run. Approve it before payslips can be opened. Mark it paid when the money has gone out. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner and anyone granted payroll access can do this. Other staff only see their own payslip.",
+          "staffHowItWorks": "Your payslips are in My earnings. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner, or a teammate granted payroll access, creates the pay run and approves it. You only see your own line.",
+          "freelancerTitle": "Payroll is for salon staff",
+          "freelancerBody": "A freelancer account is paid through payouts, not payslips. Employees, apprentices, and contractors get payslips after a salon pay run is approved. Upgrade to a salon account to run payroll."
         },
         "join": {
           "loading": "جاري التحميل…",
@@ -29642,7 +30177,15 @@
           "suggestedTopUp": "Suggested top-up {{amount}}",
           "csvClawback": "Commission clawback",
           "csvCarryForwardIn": "Carry-forward (in)",
-          "csvCarryForwardOut": "Carry-forward (out)"
+          "csvCarryForwardOut": "Carry-forward (out)",
+          "emp201Unavailable": "EMP201 is available after this pay run is approved.",
+          "emp201": "EMP201",
+          "draftNext": "Check each line, save, then approve. Payslips open after approval.",
+          "approvedNext": "Payslips are available. Mark paid when you have paid these amounts.",
+          "paidNext": "This pay run is paid. Each person can open their payslip from My earnings.",
+          "ownLineOnly": "You only see your own line. Your payslip opens after this pay run is approved.",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/time-clock": {
           "failedToLoadData": "تعذر load data",
@@ -29974,7 +30517,10 @@
           "withdrawOffer": "سحب العرض",
           "couldNotLoadDetails": "تعذر load offer details.",
           "duration": "المدة",
-          "priceLabel": "السعر"
+          "priceLabel": "السعر",
+          "statusNeedsSupport": "Needs support",
+          "statusDeclined": "Declined",
+          "statusPaymentInProgress": "Payment in progress"
         },
         "packages/[id]/edit": {
           "packageNotFound": "باقة غير موجود",
@@ -30119,7 +30665,12 @@
           "estimatedDeliveryDate": "Estimated delivery تاريخ (اختياري)",
           "partialWalletRefundHint": "Partial wallet refunds credit the customer's store balance only. Card and gift-card payments are not returned unless you refund the full order total.",
           "refundOnlineOnly": "This order was paid online. Store credit returns the card charge and any wallet or gift-card portion to the customer.",
-          "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person."
+          "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online. Fulfillment actions unlock after payment.",
+          "awaitingPaymentRowHint": "Waiting for the customer to finish online payment. Cancel this hold if they will pay in store instead.",
+          "refundedKept": "Refunded {{amount}}"
         },
         "team/shifts/dialog": {
           "overrideLocation": "Override موقع Operating ساعات",
@@ -32085,7 +32636,13 @@
           "descriptionOptional": "Description (اختياري)",
           "descriptionPlaceholder": "إضافة a short summary that helps clients understand what types of services are included in this category",
           "descriptionHint": "Help clients understand what types of services are included in this category",
-          "homePriceAdjustmentHint": "يُضاف إلى سعر هذه الخدمة للزيارات المنزلية. تُحصَّل رسوم التنقل بشكل منفصل."
+          "homePriceAdjustmentHint": "يُضاف إلى سعر هذه الخدمة للزيارات المنزلية. تُحصَّل رسوم التنقل بشكل منفصل.",
+          "rebookOptIn": {
+            "hint": "Rebook reminders are off for this service.",
+            "enable": "Enable",
+            "enabled": "Rebook reminders enabled",
+            "failed": "Could not enable reminders"
+          }
         },
         "serviceDialog": {
           "shortHair": "Short Hair",
@@ -32373,7 +32930,8 @@
           "contacted": "تم التواصل",
           "booked": "محجوز",
           "cancelled": "ملغى"
-        }
+        },
+        "viewBooking": "View booking"
       },
       "packagesPage": {
         "loadFailed": "تعذر load packages",
@@ -32594,7 +33152,8 @@
           "newAppointment": "New موعد",
           "newClient": "عميل جديد",
           "newSale": "بيع جديد",
-          "addToWaitlist": "إضافة to Waitlist"
+          "addToWaitlist": "إضافة to Waitlist",
+          "timeClock": "Time clock"
         },
         "quickActions": "Quick Actions",
         "openMenuAria": "فتح navigation menu",
@@ -33342,7 +33901,13 @@
         "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
         "nothingLeftToCollect": "Wallet or a gift card already covers this order. Nothing is left to collect in person.",
         "courierChargedAmount": "Bob Go charged (salon)",
-        "courierChargedWeight": "Charged weight (kg)"
+        "courierChargedWeight": "Charged weight (kg)",
+        "phone": "Phone",
+        "messageCustomer": "Message customer",
+        "openingMessage": "Opening chat…",
+        "messageFailed": "Could not open a chat with this customer.",
+        "awaitingPaymentHint": "This checkout is waiting for the customer to pay online. Fulfillment unlocks after payment.",
+        "refunded": "Refunded"
       },
       "appointmentEditSheet": {
         "updated": "حجز محدّث",
@@ -33421,7 +33986,35 @@
         "thanks": "شكرًا!",
         "ratingSavedBody": "Your rating was محفوظ.",
         "freshCaption": "Fresh {{service}} ✨",
-        "starA11y": "Star A11y"
+        "starA11y": "Star A11y",
+        "lockNextVisit": "Lock next visit",
+        "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+        "nextVisit": "Next visit",
+        "linkIncluded": "Their booking link is included when you send this.",
+        "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+        "linkCopied": "Booking link copied",
+        "shareFailed": "Could not share the booking link",
+        "whatsAppOpenFailed": "Couldn't open WhatsApp on this device. Send the message yourself.",
+        "editRebookMessage": "Edit message",
+        "shareRebookYourself": "I'll send it myself",
+        "clientPhoneForRebook": "Number for {{name}}'s next visit",
+        "rebookStatusTitle": "Rebook",
+        "rebookStatusWhatsApp": "Opened WhatsApp",
+        "rebookStatusSent": "Sent",
+        "rebookStatusOpened": "Opened",
+        "rebookStatusBooked": "Booked",
+        "rebookStatusExpired": "Expired",
+        "rebookStatusCancelled": "Cancelled",
+        "rebookRelease": "Release held time",
+        "rebookReleased": "Held time released",
+        "sendRebookWhatsApp": "WhatsApp {{name}}",
+        "sendRebookSms": "Text {{name}}",
+        "sendRebookEmail": "Email {{name}}",
+        "sendRebookPush": "Notify {{name}}",
+        "rebookOpenedWhatsAppTo": "Opened WhatsApp to {{destination}}",
+        "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device",
+        "rebookLinkSent": "Rebook link sent",
+        "rebookLoading": "Loading rebook…"
       },
       "qrCodeDisplay": {
         "defaultTitle": "Verification QR Code",
@@ -33937,7 +34530,8 @@
         "emailPlaceholder": "بريد إلكتروني@example.com",
         "moneyPlaceholder": "0.00",
         "removePhoto": "Remove photo",
-        "avatarUploadFailed": "Could not upload the photo. Try again."
+        "avatarUploadFailed": "Could not upload the photo. Try again.",
+        "payPlanOwnsPay": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan."
       },
       "expressBooking": {
         "loadFailed": "تعذر load express حجز links",
@@ -34295,7 +34889,17 @@
         "titlePlaceholder": "e.g. Client intake",
         "descriptionLabel": "Description (اختياري)",
         "descriptionPlaceholder": "Brief description of this form",
-        "fieldsCount": "Fields Count"
+        "fieldsCount": "Fields Count",
+        "typeLabel": "Form type",
+        "typeIntake": "Intake",
+        "typeConsent": "Consent",
+        "typeWaiver": "Waiver",
+        "requiredLabel": "Require every field",
+        "requiredHint": "Clients must complete every field on this form before the booking can be made.",
+        "activeLabel": "Active",
+        "activeHint": "Active forms are shown on every booking. Turn off to stop collecting this form without deleting it.",
+        "requiredBadge": "Required",
+        "inactiveBadge": "Inactive"
       },
       "getStartedPage": {
         "title": "Get Started",
@@ -34327,7 +34931,9 @@
         "setUp": "إعداد",
         "stepsToGo": "Steps To Go",
         "verificationRequiredToGoLive": "يلزم التحقق من الهوية للظهور للعملاء",
-        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings."
+        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings.",
+        "bookingLinkTitle": "Your booking link",
+        "bookingLinkBody": "Share this link so clients can hold their next slot in the app."
       },
       "shiftsPage": {
         "failedToLoad": "تعذر load shifts",
@@ -34481,7 +35087,10 @@
         "resourceWithType": "{{name}} ({{type}})",
         "addResource": "إضافة Resource",
         "capacityCol": "السعة",
-        "resourcesCount": "Resources Count"
+        "resourcesCount": "Resources Count",
+        "subtitleFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+        "emptyDescriptionFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+        "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more."
       },
       "catalogueProducts": {
         "loadFailed": "تعذر load منتجات",
@@ -35017,6 +35626,10 @@
         "firstAvailable": "First available stylist",
         "confirm": "Reassign and continue",
         "cancel": "Cancel"
+      },
+      "sessionVerify": {
+        "title": "Keep your business secure",
+        "body": "One quick check before you continue."
       }
     },
     "global": {
@@ -35701,7 +36314,8 @@
         "withdrawOffer": "سحب العرض",
         "couldNotLoadOfferDetails": "تعذر load offer details.",
         "statusNeedsSupport": "يحتاج إلى دعم",
-        "resumePayment": "Resume دفع"
+        "resumePayment": "Resume دفع",
+        "reportThisPerson": "verslag this person"
       },
       "customOfferModal": {
         "loadOfferFailed": "تعذر load offer",
@@ -36572,7 +37186,8 @@
         "googleFailed": "فشل تسجيل الدخول عبر Google",
         "appleFailed": "فشل تسجيل الدخول with Apple",
         "validPhoneWithCountry": "Introduce un número válido con código de país (p. ej. +27 82 345 6789).",
-        "loginFailed": "Login فشل. يرجى المحاولة مرة أخرى."
+        "loginFailed": "Login فشل. يرجى المحاولة مرة أخرى.",
+        "weakPassword": "That password has appeared in a data breach. Choose a different password."
       },
       "loggedInSuccess": "تم تسجيل الدخول بنجاح!",
       "codeSentValidMin": "تم إرسال الرمز. صالح لمدة {{minutes}} د تقريبًا.",
@@ -36679,7 +37294,9 @@
         "titleOrders": "في انتظار الدفع",
         "showLess": "عرض أقل",
         "viewAll": "عرض الكل",
-        "retry": "تعذر تحميل كل الطلبات غير المدفوعة. حاول مرة أخرى."
+        "retry": "تعذر تحميل كل الطلبات غير المدفوعة. حاول مرة أخرى.",
+        "summary_one": "1 order awaiting payment",
+        "summary_other": "{{count}} orders awaiting payment"
       }
     }
   },

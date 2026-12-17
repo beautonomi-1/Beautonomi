@@ -17,6 +17,7 @@ export const AGENT_WORKFORCE_KEYS = [
   "content-moderator",
   "admin-copilot",
   "support-assistant",
+  "search-understanding",
 ] as const;
 
 export type AgentWorkforceKey = (typeof AGENT_WORKFORCE_KEYS)[number];
@@ -175,6 +176,16 @@ export const AGENT_WORKFORCE_CONTRACTS: AgentWorkforceContract[] = [
     primaryActionTypes: [],
     requiredContext: ["support_ticket", "kb_snippets", "handling_mode", "feature_flags"],
     fallbackBehavior: "handoff_to_human_on_locale_or_safety",
+  },
+  {
+    key: "search-understanding",
+    mode: "operational",
+    adminRole: "admin_copilot",
+    trigger: "GET /api/public/search/interpret",
+    workflowTypes: ["search-understanding"],
+    primaryActionTypes: [],
+    requiredContext: ["tenant_id", "locale", "category_catalog"],
+    fallbackBehavior: "keyword_search_fallback",
   },
 ];
 

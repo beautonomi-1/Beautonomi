@@ -63,9 +63,15 @@ export function clearActiveProviderApiHintMemory(): void {
   memoryHint = null;
 }
 
-/** Default-headers fragment for createApiClient (only `/api/provider/*`). */
+/** Safety reports live under /api/me and /api/reports, but still depend on the open salon. */
+function needsActiveProviderHint(path: string): boolean {
+  const bare = path.split("?")[0] ?? path;
+  return bare.startsWith("/api/provider") || bare === "/api/reports" || bare.startsWith("/api/me/safety/");
+}
+
+/** Default-headers fragment for createApiClient. */
 export function activeProviderIdHeadersForPath(path: string): Record<string, string> {
-  if (!path.startsWith("/api/provider")) return {};
+  if (!needsActiveProviderHint(path)) return {};
   const id = getActiveProviderApiHint();
   if (!id) return {};
   return { [ACTIVE_PROVIDER_ID_HEADER]: id };

@@ -15,7 +15,7 @@ export function buildPreferencesPageInitial(
 ): PreferencesPageInitial {
   const languageCode = data?.preferred_language || "en";
   const currencyCode = data?.preferred_currency || tenantCurrency;
-  const timezoneCode = data?.timezone || tenantTimezone;
+  const storedTimezone = data?.timezone?.trim() || "";
 
   const languageOption: Pick<PreferenceOption, "code" | "name"> =
     loadedOptions.languages.find((l) => l.code === languageCode) ||
@@ -29,10 +29,12 @@ export function buildPreferencesPageInitial(
     { code: tenantCurrency, name: tenantCurrency };
 
   const timezoneOption: Pick<PreferenceOption, "code" | "name"> =
-    loadedOptions.timezones.find((t) => t.code === timezoneCode) ||
-    loadedOptions.timezones.find((t) => t.code === tenantTimezone) ||
-    loadedOptions.timezones.find((t) => t.code === "Africa/Johannesburg") ||
-    { code: tenantTimezone, name: tenantTimezone };
+    loadedOptions.timezones.find((t) => t.code === storedTimezone) ||
+    (storedTimezone
+      ? { code: storedTimezone, name: storedTimezone }
+      : loadedOptions.timezones.find((t) => t.code === tenantTimezone) ||
+        loadedOptions.timezones.find((t) => t.code === "Africa/Johannesburg") ||
+        { code: tenantTimezone, name: tenantTimezone });
 
   const preferences: Preferences = {
     language: { code: languageOption.code || "en", name: languageOption.name },

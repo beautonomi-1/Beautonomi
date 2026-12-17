@@ -93,6 +93,7 @@ export default function App() {
           <Route path="dashboard" element={<P.DashboardPage />} />
           <Route path="analytics" element={<P.AnalyticsPage />} />
           <Route path="analytics/geo" element={<P.AnalyticsGeoPage />} />
+          <Route path="analytics/search" element={<P.SearchAnalyticsPage />} />
           <Route path="gods-eye" element={<P.GodsEyePage />} />
           <Route path="reports" element={<P.ReportsHubPage />} />
           <Route path="reports/:reportKey" element={<P.ReportDetailPage />} />

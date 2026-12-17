@@ -11,6 +11,9 @@ import { fetcher } from "@/lib/http/fetcher";
 import { cn } from "@/lib/utils";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { translatePublicCategory } from "@/lib/i18n/translate-public-category";
+import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { TypingPlaceholder } from "@/components/search/typing-placeholder";
+import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
 
 export type SearchSuggestion = {
   type: "service" | "provider" | "category";
@@ -40,6 +43,8 @@ export function SearchQueryBarWithSuggestions({
   onApply,
 }: SearchQueryBarProps) {
   const { t, i18n } = useTranslation();
+  const nlEnabled = useFeatureFlag("search.natural_language");
+  const nlSamples = useNlSearchSamples();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { location: userLocation } = useUserLocation();
@@ -186,7 +191,7 @@ export function SearchQueryBarWithSuggestions({
               setOpen(false);
             }
           }}
-          placeholder={t("web.search.placeholder")}
+          placeholder={nlEnabled && !trimmed ? " " : t("web.search.placeholder")}
           className="ps-10 h-11 bg-white border-gray-200"
           aria-label={t("web.search.providersAriaLabel")}
           aria-autocomplete="list"
@@ -194,6 +199,9 @@ export function SearchQueryBarWithSuggestions({
           aria-controls="search-suggestions-list"
           autoComplete="off"
         />
+        {nlEnabled && !trimmed ? (
+          <TypingPlaceholder samples={nlSamples} active className="ps-10 h-11 text-base" />
+        ) : null}
         {loading ? (
           <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400" />
         ) : null}

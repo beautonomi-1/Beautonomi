@@ -80,18 +80,20 @@ describe("lifecycle-deadlines", () => {
     expect(expireAt.toISOString()).toBe("2026-06-10T11:45:00.000Z");
   });
 
-  it("counts SLA in business hours for overnight requests", () => {
-    // Wednesday 23:00 SAST request for Thursday 09:00 slot.
-    // SLA would be Thursday 11:00 SAST, but pre-slot cutoff (07:00 SAST) wins.
+  it("does not release an overnight request before the confirm-by time shown to the customer", () => {
+    // Wednesday 23:00 SAST request for Thursday 09:00 slot. The 07:00 SAST
+    // pre-slot cutoff is before the salon opens, so the customer is told
+    // 09:00 and the request is held until then.
     const createdAt = new Date("2026-06-10T21:00:00.000Z");
     const scheduledAt = new Date("2026-06-11T07:00:00.000Z");
-    const expireAt = computePendingExpireAt({
+    const decision = resolvePendingExpireDecision({
       createdAt,
       scheduledAt,
       workingHours: WEEKDAY_HOURS,
       timezone: "Africa/Johannesburg",
     });
-    expect(expireAt.toISOString()).toBe("2026-06-11T05:00:00.000Z");
+    expect(decision.expireAt.toISOString()).toBe(decision.displayConfirmAt.toISOString());
+    expect(decision.expireAt.toISOString()).toBe("2026-06-11T07:00:00.000Z");
   });
 
   it("labels overnight SLA expiry as sla when the business-hours bound wins", () => {

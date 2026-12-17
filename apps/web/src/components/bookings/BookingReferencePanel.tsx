@@ -24,6 +24,8 @@ type Props = {
   audience: BookingSupportAudience;
   /** Path only, e.g. `/help/submit-ticket` — category and booking refs are appended. */
   supportPath: string;
+  /** Opens the safety report with this booking already selected. */
+  reportHref?: string;
 };
 
 export function BookingReferencePanel({
@@ -34,6 +36,7 @@ export function BookingReferencePanel({
   outstandingBalance,
   audience,
   supportPath,
+  reportHref,
 }: Props) {
   const { t } = useTranslation();
   const number = String(bookingNumber ?? "").trim();
@@ -157,6 +160,11 @@ export function BookingReferencePanel({
             >
               {t("customer.mobile.components.bookingReferencePanel.contactSupport")}
             </Link>
+            {reportHref ? (
+              <Link href={reportHref} className="mt-3 block text-sm font-medium text-[#FF0077] underline">
+                {t("customer.mobile.components.bookingReferencePanel.reportThisBooking")}
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>

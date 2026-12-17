@@ -17,6 +17,10 @@ import { attachMapResize } from "@/lib/mapbox/attach-map-resize";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { SearchQueryBarWithSuggestions } from "./search-query-bar";
 import { translatePublicCategory } from "@/lib/i18n/translate-public-category";
+import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { useSearchInterpret } from "@/hooks/useSearchInterpret";
+import { SearchIntentBar } from "@/components/search/search-intent-bar";
+import { shouldInterpret, type SearchParamsRecord } from "@beautonomi/utils";
 
 function priceRangeOptions(t: (key: string) => string) {
   return [
@@ -42,6 +46,7 @@ function derivePriceRangeValue(priceMin?: string, priceMax?: string): string {
   if (priceMin === "0" && priceMax === "100") return "under-100";
   if (priceMin === "100" && priceMax === "500") return "100-500";
   if (priceMin === "500" && !priceMax) return "500-plus";
+  if (priceMax && !priceMin) return `custom-max-${priceMax}`;
   return "";
 }
 
@@ -94,8 +99,12 @@ export default function SearchResults({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const { location: userLocation } = useUserLocation();
-  const qFromUrl = searchParams.get("q") || searchParams.get("query") || "";
+  const qFromUrl =
+    searchParams.get("nlq") || searchParams.get("q") || searchParams.get("query") || "";
   const [queryInput, setQueryInput] = useState(qFromUrl);
+  const nlEnabled = useFeatureFlag("search.natural_language");
+  const { interpret } = useSearchInterpret();
+  const [interpreting, setInterpreting] = useState(false);
 
   const buildSearchApiQuery = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
@@ -117,9 +126,41 @@ export default function SearchResults({
   const applySearchQuery = () => {
     const params = new URLSearchParams(searchParams.toString());
     const trimmed = queryInput.trim();
+    if (nlEnabled && trimmed && shouldInterpret(trimmed)) {
+      params.delete("page");
+      if (searchParams.get("nl") === "1") {
+        for (const k of [
+          "category",
+          "subcategory",
+          "lat",
+          "lng",
+          "radius_km",
+          "place",
+          "price_min",
+          "price_max",
+          "at_home",
+          "date",
+          "time_preference",
+          "rating_min",
+          "sort_by",
+          "nl",
+          "nlq",
+        ]) {
+          params.delete(k);
+        }
+      }
+      params.set("q", trimmed);
+      params.delete("query");
+      params.set("interpret", "1");
+      router.push(`/search?${params.toString()}`);
+      return;
+    }
     if (trimmed) {
       params.set("q", trimmed);
       params.delete("query");
+      params.delete("nl");
+      params.delete("nlq");
+      params.delete("interpret");
     } else {
       params.delete("q");
       params.delete("query");
@@ -127,6 +168,72 @@ export default function SearchResults({
     params.delete("page");
     router.push(`/search?${params.toString()}`);
   };
+
+  useEffect(() => {
+    if (!nlEnabled || searchParams.get("interpret") !== "1") return;
+    const q = (searchParams.get("q") ?? "").trim();
+    if (!q) return;
+    let cancelled = false;
+    setInterpreting(true);
+    void (async () => {
+      const lat = searchParams.get("lat");
+      const lng = searchParams.get("lng");
+      const data = await interpret({
+        q,
+        locale: i18n.language,
+        lat: lat ? Number(lat) : userLocation?.latitude,
+        lng: lng ? Number(lng) : userLocation?.longitude,
+        category: searchParams.get("category") ?? undefined,
+      });
+      if (cancelled) return;
+      setInterpreting(false);
+      const base = new URLSearchParams(searchParams.toString());
+      base.delete("interpret");
+      base.delete("q");
+      base.delete("query");
+      if (data.interpreted && data.params) {
+        for (const [k, v] of Object.entries(data.params)) {
+          if (v) base.set(k, String(v));
+        }
+      } else {
+        base.set("q", q);
+      }
+      base.delete("page");
+      router.replace(`/search?${base.toString()}`);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, nlEnabled, interpret, i18n.language, userLocation, router]);
+
+  const intentParams = useMemo((): SearchParamsRecord => {
+    const p: SearchParamsRecord = {};
+    searchParams.forEach((v, k) => {
+      p[k] = v;
+    });
+    return p;
+  }, [searchParams]);
+
+  const pushIntentParams = (next: SearchParamsRecord) => {
+    const base = new URLSearchParams();
+    Object.entries(next).forEach(([k, v]) => {
+      if (v) base.set(k, String(v));
+    });
+    base.delete("page");
+    base.delete("interpret");
+    router.push(`/search?${base.toString()}`);
+  };
+
+  const intentBar =
+    searchParams.get("nl") === "1" ? (
+      <SearchIntentBar
+        params={intentParams}
+        total={results?.total}
+        onParamsChange={pushIntentParams}
+        showRelaxations={Boolean(results && results.providers.length === 0)}
+        onRelaxation={pushIntentParams}
+      />
+    ) : null;
 
   // Load categories on mount only when not provided by the server
   useEffect(() => {
@@ -163,15 +270,29 @@ export default function SearchResults({
     return options;
   }, [categories, t, i18n.language]);
 
-  const filterGroups = useMemo(
-    () =>
-      searchFilterGroups(t).map((group) =>
-        group.key === "category"
-          ? { ...group, options: categoryFilterOptions }
-          : group,
-      ),
-    [categoryFilterOptions, t],
-  );
+  const filterGroups = useMemo(() => {
+    const customMax = searchParams.get("price_max");
+    const customKey =
+      customMax && derivePriceRangeValue(undefined, customMax).startsWith("custom-max-")
+        ? derivePriceRangeValue(undefined, customMax)
+        : null;
+    return searchFilterGroups(t).map((group) => {
+      if (group.key === "category") return { ...group, options: categoryFilterOptions };
+      if (group.key === "price_range" && customKey) {
+        return {
+          ...group,
+          options: [
+            ...group.options,
+            {
+              label: t("web.search.nl.customPrice", { defaultValue: `Under R${customMax}` }),
+              value: customKey,
+            },
+          ],
+        };
+      }
+      return group;
+    });
+  }, [categoryFilterOptions, t, searchParams]);
 
   // Initialize filters from URL params
   useEffect(() => {
@@ -223,10 +344,13 @@ export default function SearchResults({
       }
     };
 
+    if (searchParams.get("interpret") === "1") return;
     if (!initialResults) {
       fetchResults();
     }
-  }, [searchParams, initialResults, buildSearchApiQuery]);
+  }, [searchParams, initialResults, buildSearchApiQuery, t]);
+
+  const distanceFromPlace = searchParams.get("place") ?? undefined;
 
   // Initialize Mapbox map when switching to map view (token from /api/public/directions-config)
   useEffect(() => {
@@ -272,11 +396,7 @@ export default function SearchResults({
 
           new mb.Marker({ color: "#FF0077" })
             .setLngLat(lngLat)
-            .setPopup(
-              new mb.Popup({ offset: 25 }).setHTML(
-                `<div style="padding:4px"><h3 style="font-weight:600;margin:0 0 4px">${provider.business_name || provider.name || "Provider"}</h3>${provider.address ? `<p style="margin:0;font-size:12px;color:#666">${provider.address}</p>` : ""}</div>`
-              )
-            )
+            .setPopup(new mb.Popup({ offset: 25 }).setText(provider.business_name || provider.name || "Provider"))
             .addTo(map);
         }
       });
@@ -306,7 +426,10 @@ export default function SearchResults({
     const normalizedValue = Array.isArray(value) ? value[0] ?? "" : value;
 
     if (key === "price_range") {
-      const bounds = PRICE_RANGE_TO_BOUNDS[normalizedValue] ?? {};
+      let bounds = PRICE_RANGE_TO_BOUNDS[normalizedValue] ?? {};
+      if (normalizedValue.startsWith("custom-max-")) {
+        bounds = { price_max: normalizedValue.replace("custom-max-", "") };
+      }
       const newFilters = { ...selectedFilters };
       delete newFilters.price_min;
       delete newFilters.price_max;
@@ -361,7 +484,7 @@ export default function SearchResults({
     router.push(`/search?${params.toString()}`);
   };
 
-  if (isLoading) {
+  if (interpreting || isLoading) {
     return (
       <div className="container mx-auto px-4 py-8">
         <SearchQueryBarWithSuggestions
@@ -369,7 +492,14 @@ export default function SearchResults({
           onQueryChange={setQueryInput}
           onApply={applySearchQuery}
         />
-        <LoadingTimeout loadingMessage={t("web.search.searching")} />
+        {intentBar}
+        <LoadingTimeout
+          loadingMessage={
+            interpreting
+              ? t("web.search.nl.interpreting", { defaultValue: "Understanding your search…" })
+              : t("web.search.searching")
+          }
+        />
       </div>
     );
   }
@@ -382,6 +512,7 @@ export default function SearchResults({
           onQueryChange={setQueryInput}
           onApply={applySearchQuery}
         />
+        {intentBar}
         <EmptyState
           title={t("web.search.failedTitle")}
           description={error}
@@ -402,6 +533,7 @@ export default function SearchResults({
           onQueryChange={setQueryInput}
           onApply={applySearchQuery}
         />
+        {intentBar}
         <FilterBar
           filters={filterGroups}
           selectedFilters={selectedFilters}
@@ -423,6 +555,7 @@ export default function SearchResults({
         onQueryChange={setQueryInput}
         onApply={applySearchQuery}
       />
+      {intentBar}
       {/* Filters and View Toggle */}
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex-1">
@@ -479,7 +612,7 @@ export default function SearchResults({
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
             {results.providers.map((provider) => (
-              <ProviderCard key={provider.id} provider={provider} />
+              <ProviderCard key={provider.id} provider={provider} distanceFromPlace={distanceFromPlace} />
             ))}
           </div>
 

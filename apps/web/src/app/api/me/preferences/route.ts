@@ -11,6 +11,7 @@ import {
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+import { isSelectableIanaTimeZone } from "@/lib/preferences/iana-timezone-options";
 
 // Any bundled locale (Wave A or B) is persistable — tourists keep German on .co.za.
 const preferenceLanguageSchema = z
@@ -22,7 +23,11 @@ const preferenceLanguageSchema = z
 const preferencesSchema = z.object({
   language: preferenceLanguageSchema.optional(),
   currency: z.string().trim().regex(/^[A-Za-z]{3}$/, "Invalid currency code").transform((v) => v.toUpperCase()).optional(),
-  timezone: z.string().trim().min(1).max(64).optional(),
+  timezone: z
+    .string()
+    .trim()
+    .refine((v) => isSelectableIanaTimeZone(v), { message: "Unsupported timezone" })
+    .optional(),
 });
 
 /**

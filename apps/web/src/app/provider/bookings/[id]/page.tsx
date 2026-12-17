@@ -2144,6 +2144,7 @@ function ProviderBookingDetail() {
           outstandingBalance={(booking as { outstanding_balance?: number }).outstanding_balance}
           audience="provider"
           supportPath="/provider/support-tickets/new"
+          reportHref={`/account-settings/safety/report-user?bookingId=${encodeURIComponent(bookingId)}`}
         />
 
         {booking.status === "cancelled" && (

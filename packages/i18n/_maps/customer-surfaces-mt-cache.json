@@ -3012,5 +3012,140 @@
     "hi": "व्यक्तिगत रूप से देय धनवापसी: {{currency}} {{amount}}",
     "id": "Pengembalian dana yang harus dibayar secara langsung: {{currency}} {{amount}}",
     "tr": "Şahsa yapılan geri ödeme: {{currency}} {{amount}}"
-  }
+  },
+  "Beautonomi v{{version}}": {},
+  "Tell us who you're reporting and what happened. If someone is in immediate danger, call emergency services first.": {
+    "af": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+    "zu": "Sitshele ukuthi ubika bani nokuthi kwenzekeni. Uma othile esengozini esheshayo, shayela abezimo eziphuthumayo kuqala.",
+    "xh": "Sixelele ukuba uxela bani kwaye kwenzeke ntoni. Ukuba umntu usengozini ekhawulezileyo, tsalela iinkonzo zikaxakeka kuqala.",
+    "st": "Re bolelle hore na u tlaleha mang le hore na ho etsahetse'ng. Haeba motho a le kotsing hanghang, letsetsa litšebeletso tsa tšohanyetso pele.",
+    "nso": "Re botše gore o bega mang le gore go diregile eng. Ge e ba motho a le kotsing ya kapejana, leletša ditirelo tša tšhoganetšo mogala pele.",
+    "tn": "Re bolelele gore o bega mang le gore go diragetseng. Fa mongwe a le mo kotsing ka bonako, leletsa ditirelo tsa tshoganyetso pele."
+  },
+  "If anyone is in immediate danger, call emergency services before submitting a report.": {
+    "af": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+    "zu": "Uma noma ubani esengozini, shayela abezimo eziphuthumayo ngaphambi kokuhambisa umbiko.",
+    "xh": "Ukuba nabani na usengozini ekhawulezileyo, tsalela iinkonzo zikaxakeka phambi kokuba ungenise ingxelo.",
+    "st": "Haeba mang kapa mang a le kotsing hanghang, letsetsa litšebeletso tsa tšohanyetso pele o fana ka tlaleho.",
+    "nso": "Ge e ba motho le ge e le ofe a le kotsing ya kapejana, leletša ditirelo tša tšhoganetšo mogala pele o romela pego.",
+    "tn": "Fa mongwe a le mo kotsing ka bonako, leletsa ditirelo tsa tshoganyetso pele o romela pegelo."
+  },
+  "We couldn't match this person to a user account. You can still report them by name below.": {
+    "af": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+    "zu": "Asikwazanga ukufanisa lo muntu ne-akhawunti yomsebenzisi. Usengawabika ngamagama ngezansi.",
+    "xh": "Asikwazanga ukuthelekisa lo mntu neakhawunti yomsebenzisi. Usenokuzixela ngamagama angezantsi.",
+    "st": "Ha rea ​​khona ho bapisa motho enoa le ak'haonte ea mosebelisi. U ntse u ka li tlaleha ka mabitso ka tlase.",
+    "nso": "Re be re sa kgone go swantšha motho yo le akhaonto ya mosediriši. O sa dutše o ka di bega ka maina ka mo tlase.",
+    "tn": "Ga re a kgona go tshwantshanya motho yono le akhaonto ya modirisi. O santse o ka di bega ka maina fa tlase."
+  },
+  "We couldn't find that booking or message on your account. Pick someone from your list or report by name.": {
+    "af": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+    "zu": "Asikwazanga ukuthola lokho kubhuka noma umlayezo ku-akhawunti yakho. Khetha othile ohlwini lwakho noma ubike ngegama.",
+    "xh": "Asikwazanga ukufumana oko kubhukishwa okanye umyalezo kwiakhawunti yakho. Khetha umntu kuluhlu lwakho okanye uchaze ngegama.",
+    "st": "Ha rea ​​fumana buka kapa molaetsa oo akhaonteng ea hau. Khetha motho lethathamong la hau kapa u tlalehe ka lebitso.",
+    "nso": "Re ile ra palelwa ke go hwetša peeletšo yeo goba molaetša akhaontong ya gago. Kgetha motho yo mongwe lenaneong la gago goba o bege ka leina.",
+    "tn": "Ga re a bona peeletso eo kgotsa molaetsa mo akhaontong ya gago. Tlhopha mongwe mo lenaaneng la gago kgotsa o bege ka leina."
+  },
+  "Couldn't load your recent bookings and messages. Try again in a moment.": {
+    "af": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+    "zu": "Ayikwazanga ukulayisha ukubhukha kwakho kwakamuva nemilayezo. Zama futhi ngemva kwesikhashana.",
+    "xh": "Ayikwazanga ukulayisha ubhukisho lwakho lwangoku kunye nemiyalezo. Zama kwakhona emzuzwini.",
+    "st": "E hlolehile ho kenya lipehelo tsa hau tsa morao-rao le melaetsa. Leka hape ka mor'a nakoana.",
+    "nso": "Ga se ya kgona go laetša dipeeletšo tša gago tša morago bjale le melaetša. Leka gape ka motsotswana.",
+    "tn": "Ga e kgone go laisa dipeeletso le melaetsa ya gago ya bosheng. Leka gape mo nakong e khutshwane."
+  },
+  "Harassment or bullying": {
+    "af": "Teistering of afknouery",
+    "zu": "Ukuhlukumeza noma ubuxhwanguxhwangu",
+    "xh": "Ukuxhatshazwa okanye ukuxhatshazwa",
+    "st": "Ho hlekefetsa kapa ho hlekefetsa",
+    "nso": "Tlhokofatšo goba bomphenyašilo",
+    "tn": "Go kgerisiwa kgotsa go kgerisiwa"
+  },
+  "Threats or violence": {
+    "af": "Dreigemente of geweld",
+    "zu": "Izinsongo noma udlame",
+    "xh": "Izigrogriso okanye ubundlobongela",
+    "st": "Litšokelo kapa pefo",
+    "nso": "Ditšhošetšo goba bošoro",
+    "tn": "Matshosetsi kgotsa tirisodikgoka"
+  },
+  "Scam or fraud": {
+    "af": "Bedrogspul of bedrog",
+    "zu": "Umkhonyovu noma ukukhwabanisa",
+    "xh": "Ubuqhophololo okanye ubuqhophololo",
+    "st": "Bomenemene kapa bomenemene",
+    "nso": "Bofora goba bofora",
+    "tn": "Tsietso kgotsa tsietso"
+  },
+  "Something else": {
+    "af": "Iets anders",
+    "zu": "Okunye",
+    "xh": "Enye into",
+    "st": "Ntho e nngwe hape",
+    "nso": "Se sengwe gape",
+    "tn": "Sengwe gape"
+  },
+  "From R{{price}}": {
+    "af": "Van R{{price}}",
+    "zu": "Kusukela ku-R{{price}}",
+    "xh": "Ukusuka kwi-R{{price}}",
+    "st": "Ho tloha ho R{{price}}",
+    "nso": "Go tšwa go R{{price}}",
+    "tn": "Go tswa mo R{{price}}"
+  },
+  "{{km}} km from {{place}}": {
+    "af": "{{km}} km vanaf {{place}}",
+    "zu": "{{km}} km ukusuka {{place}}",
+    "xh": "{{km}} km ukusuka {{place}}",
+    "st": "{{km}} km ho tloha {{place}}",
+    "nso": "{{km}} km ho tloha {{place}}",
+    "tn": "{{km}} km go tswa {{place}}"
+  },
+  "Showing {{summary}}": {
+    "af": "Wys tans {{summary}}",
+    "zu": "Ibonisa {{summary}}",
+    "xh": "Ukubonisa {{summary}}",
+    "st": "E bontša {{summary}}",
+    "nso": "Go bontšha {{summary}}",
+    "tn": "Go bontsha {{summary}}"
+  },
+  "{{count}} salons": {
+    "af": "{{count}} salonne",
+    "nso": "{{count}} di-salon"
+  },
+  "Under R{{price}}": {
+    "af": "Onder R{{price}}",
+    "zu": "Ngaphansi kuka-R{{price}}",
+    "xh": "Ngaphantsi kwe-R{{price}}",
+    "st": "Tlas'a R{{price}}",
+    "nso": "Ka tlase ga R{{price}}",
+    "tn": "Ka fa tlase ga R{{price}}"
+  },
+  "Widen area": {
+    "af": "Verbreed area",
+    "zu": "Yandisa indawo",
+    "xh": "Indawo ebanzi",
+    "st": "Atolosa sebaka",
+    "nso": "Katološa lefelo",
+    "tn": "Atolosa lefelo"
+  },
+  "{{caption}} — @{{name}} on Beautonomi": {
+    "af": "{{caption}} — @{{name}} op Beautonomi",
+    "zu": "{{caption}} - @{{name}} ku Beautonomi"
+  },
+  "@{{name}} on Beautonomi": {
+    "af": "@{{name}} op Beautonomi",
+    "zu": "@{{name}} ku Beautonomi"
+  },
+  "Beautonomi uses": {
+    "af": "Beautonomi gebruik",
+    "zu": "Beautonomi ukusetshenziswa"
+  },
+  "Lashes at my place": {
+    "st": "Lihlapa sebakeng sa ka",
+    "nso": "Lashes ka sebaka sa ka",
+    "tn": "Ditlhabo mo lefelong la me"
+  },
+  "Save into your phone’s calendar app (Apple Calendar, Google on your device, Samsung Calendar, etc.), open a web calendar, or share a file to import anywhere.": {}
 }

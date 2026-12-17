@@ -15,6 +15,12 @@ import { invalidateSetupStatusCache } from "@/lib/provider-portal/setup-status-u
 import LoadingTimeout from "@/components/ui/loading-timeout";
 import EmptyState from "@/components/ui/empty-state";
 import { CustomFieldsForm } from "@/components/custom-fields/CustomFieldsForm";
+import { ianaTimezonePreferenceOptions } from "@/lib/preferences/iana-timezone-options";
+
+const FALLBACK_TIMEZONES = ianaTimezonePreferenceOptions().map((row) => ({
+  code: row.code,
+  name: row.name,
+}));
 
 interface BusinessDetailsData {
   providerId?: string;
@@ -58,7 +64,7 @@ export default function BusinessDetailsSettings() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [timezones, setTimezones] = useState<string[]>([]);
+  const [timezones, setTimezones] = useState<Array<{ code: string; name: string }>>([]);
 
   useEffect(() => {
     loadData();
@@ -70,26 +76,15 @@ export default function BusinessDetailsSettings() {
       const response = await fetcher.get<{ data: Array<{ name: string; code: string }> }>(
         "/api/public/preference-options?type=timezone"
       );
-      // Extract IANA timezone codes from the response
-      const tzList = response.data?.map(t => t.code || t.name).filter((tz): tz is string => Boolean(tz && tz.trim() !== "")) || [
-        "Africa/Johannesburg",
-        "Africa/Cape_Town",
-        "Africa/Lagos",
-        "Africa/Nairobi",
-        "Africa/Cairo",
-        "UTC",
-      ];
-      setTimezones(tzList);
+      const tzList = (response.data ?? [])
+        .map((row) => ({
+          code: (row.code || row.name || "").trim(),
+          name: (row.name || row.code || "").trim(),
+        }))
+        .filter((row) => row.code);
+      setTimezones(tzList.length > 0 ? tzList : FALLBACK_TIMEZONES);
     } catch {
-      // Fallback to common timezones
-      setTimezones([
-        "Africa/Johannesburg",
-        "Africa/Cape_Town",
-        "Africa/Lagos",
-        "Africa/Nairobi",
-        "Africa/Cairo",
-        "UTC",
-      ]);
+      setTimezones(FALLBACK_TIMEZONES);
     }
   };
 
@@ -221,11 +216,20 @@ export default function BusinessDetailsSettings() {
                   <SelectValue placeholder={t("web.provider.settings.pages.appointment-activity/business-details.selectTimezone")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {timezones.filter(tz => tz && tz.trim() !== "").map((tz) => (
-                    <SelectItem key={tz} value={tz}>
-                      {tz}
-                    </SelectItem>
-                  ))}
+                  {(() => {
+                    const current = formData.timezone?.trim();
+                    const choices =
+                      current && !timezones.some((tz) => tz.code === current)
+                        ? [{ code: current, name: current }, ...timezones]
+                        : timezones;
+                    return choices
+                      .filter((tz) => tz.code.trim() !== "")
+                      .map((tz) => (
+                        <SelectItem key={tz.code} value={tz.code}>
+                          {tz.name}
+                        </SelectItem>
+                      ));
+                  })()}
                 </SelectContent>
               </Select>
             </div>

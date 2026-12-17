@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { DeviceEventEmitter } from "react-native";
 import { useApi } from "@/hooks/useApi";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 
@@ -18,6 +19,14 @@ type ProfileRow = {
  */
 export function useCustomerDisplayCurrency() {
   const { data, loading, error, refresh } = useApi<ProfileRow>("/api/me/profile");
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener("beautonomi:profile-preferences-changed", () => {
+      void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+
   const tenantDefaultCurrency = useMemo(() => getTenantDefaultCurrency(), []);
   const profilePreferredCurrency = useMemo(() => {
     const c = data?.preferred_currency?.trim();

@@ -6,19 +6,24 @@ import {
   handleApiError,
   requireAuthInApi,
   getProviderIdForUser,
+  userHasProviderAccessAdmin,
 } from "@/lib/supabase/api-helpers";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { slackNotifyUserReportCreated } from "@/lib/integrations/slack/ops-triggers";
-import { resolveReportedUserId } from "@/lib/safety/resolve-reported-user";
-import { USER_REPORT_TYPE_SAFETY_HUB } from "@/lib/safety/user-report-types";
+import {
+  resolveSafetyReportSubject,
+  type ResolvedSafetySubject,
+} from "@/lib/safety/resolve-safety-report-subject";
+import { buildUserReportInsert, USER_REPORT_TYPE_SAFETY_HUB } from "@/lib/safety/user-report-types";
 
 /**
  * POST /api/reports
  * Create a user report: customer reports provider, provider reports customer,
  * or safety-hub user report (harassment / abuse).
  * Body: report_type, description, and either provider_id (for customer_reported_provider),
- * reported_user_id (for provider_reported_customer or safety_report_user),
- * or reported_handle (for safety_report_user). Optional booking_id.
+ * reported_user_id (for provider_reported_customer), or a safety-hub subject:
+ * identity_source booking | conversation | name_only, plus reason_code.
+ * Legacy safety reports may still send reported_user_id or reported_handle.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -29,7 +34,7 @@ export async function POST(request: NextRequest) {
     const reportType = body.report_type;
     const description =
       typeof body.description === "string" ? body.description.trim() : "";
-    const bookingId =
+    let bookingId =
       typeof body.booking_id === "string" && body.booking_id
         ? body.booking_id
         : null;
@@ -42,24 +47,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let reportedUserId: string;
+    let reportedUserId: string | null = null;
     let customerReportProviderTenantId: string | null = null;
+    let safetySubject: ResolvedSafetySubject | null = null;
     if (reportType === USER_REPORT_TYPE_SAFETY_HUB) {
       const supabaseLookup = await getSupabaseAdmin();
-      const resolved = await resolveReportedUserId(supabaseLookup, {
-        reported_user_id:
-          typeof body.reported_user_id === "string" ? body.reported_user_id : undefined,
-        reported_handle:
-          typeof body.reported_handle === "string" ? body.reported_handle : undefined,
+      const resolved = await resolveSafetyReportSubject(supabaseLookup, {
+        reporterId: user.id,
+        body: body as Record<string, unknown>,
+        hasProviderAccess: (providerId) =>
+          userHasProviderAccessAdmin(supabaseLookup, user.id, providerId),
       });
-      if (!resolved) {
-        return errorResponse(
-          "reported_user_id or reported_handle is required for safety_report_user",
-          "VALIDATION_ERROR",
-          400,
-        );
+      if (resolved.ok === false) {
+        const code =
+          resolved.status === 403
+            ? "FORBIDDEN"
+            : resolved.status === 404
+              ? "NOT_FOUND"
+              : resolved.status === 500
+                ? "INTERNAL_ERROR"
+                : "VALIDATION_ERROR";
+        return errorResponse(resolved.message, code, resolved.status);
       }
-      reportedUserId = resolved;
+      safetySubject = resolved.value;
+      reportedUserId = resolved.value.reportedUserId;
+      if (resolved.value.bookingId) bookingId = resolved.value.bookingId;
     } else if (reportType === "customer_reported_provider") {
       const providerId =
         typeof body.provider_id === "string" ? body.provider_id.trim() : "";
@@ -135,19 +147,19 @@ export async function POST(request: NextRequest) {
 
     const supabase = await getSupabaseAdmin();
 
-    let reportTenantId: string | null = null;
+    let reportTenantId: string | null = safetySubject?.tenantId ?? null;
     let reporterProviderId: string | null = null;
-    if (bookingId) {
+    if (!reportTenantId && bookingId) {
       const { data: b } = await supabase
         .from("bookings")
         .select("tenant_id")
         .eq("id", bookingId)
         .maybeSingle();
       reportTenantId = (b as { tenant_id?: string } | null)?.tenant_id ?? null;
-    } else if (reportType === "customer_reported_provider") {
+    } else if (!reportTenantId && reportType === "customer_reported_provider") {
       reportTenantId = customerReportProviderTenantId;
-    } else {
-      reporterProviderId = await getProviderIdForUser(user.id);
+    } else if (!reportTenantId) {
+      reporterProviderId = await getProviderIdForUser(user.id, undefined, { request });
       if (reporterProviderId) {
         const { data: p } = await supabase
           .from("providers")
@@ -170,13 +182,17 @@ export async function POST(request: NextRequest) {
       .eq("id", user.id)
       .single();
 
-    const { data: reportedUser } = await supabase
-      .from("users")
-      .select("id, role")
-      .eq("id", reportedUserId)
-      .single();
+    let reportedUser: { id: string; role?: string | null } | null = null;
+    if (reportedUserId) {
+      const { data } = await supabase
+        .from("users")
+        .select("id, role")
+        .eq("id", reportedUserId)
+        .single();
+      reportedUser = data;
+    }
 
-    if (!reporter || !reportedUser) {
+    if (!reporter || (reportedUserId && !reportedUser)) {
       return errorResponse("User not found", "NOT_FOUND", 404);
     }
 
@@ -187,7 +203,7 @@ export async function POST(request: NextRequest) {
       // Any authenticated customer or provider may file a safety-hub user report.
     } else {
       if (!reporterProviderId) {
-        reporterProviderId = await getProviderIdForUser(user.id);
+        reporterProviderId = await getProviderIdForUser(user.id, undefined, { request });
       }
       if (!reporterProviderId) {
         return errorResponse(
@@ -196,7 +212,7 @@ export async function POST(request: NextRequest) {
           403
         );
       }
-      if (reportedUser.role !== "customer") {
+      if (reportedUser?.role !== "customer") {
         return errorResponse(
           "Reported user is not a customer",
           "VALIDATION_ERROR",
@@ -207,15 +223,25 @@ export async function POST(request: NextRequest) {
 
     const { data: row, error } = await supabase
       .from("user_reports")
-      .insert({
-        reporter_id: user.id,
-        reported_user_id: reportedUserId,
-        report_type: reportType,
-        description,
-        booking_id: bookingId,
-        tenant_id: reportTenantId,
-        status: "pending",
-      })
+      .insert(
+        buildUserReportInsert({
+          reporterId: user.id,
+          reportedUserId,
+          reportType,
+          description,
+          bookingId,
+          tenantId: reportTenantId,
+          safety: safetySubject
+            ? {
+                conversationId: safetySubject.conversationId,
+                reasonCode: safetySubject.reasonCode,
+                identitySource: safetySubject.identitySource,
+                subjectName: safetySubject.subjectName,
+                subjectDetail: safetySubject.subjectDetail,
+              }
+            : null,
+        }),
+      )
       .select("id, reporter_id, reported_user_id, report_type, description, status, created_at")
       .single();
 
@@ -227,6 +253,10 @@ export async function POST(request: NextRequest) {
         tenantId: reportTenantId,
         reportId: row.id,
         reportType: String(row.report_type),
+        subjectLine:
+          safetySubject?.identitySource === "name_only"
+            ? `Unmatched person: ${safetySubject.subjectName ?? "unknown"}`
+            : undefined,
       });
     }
 

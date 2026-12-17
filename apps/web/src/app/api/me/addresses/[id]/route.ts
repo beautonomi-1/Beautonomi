@@ -153,9 +153,7 @@ export async function PUT(
     };
     
     if (validationResult.data.access_codes !== undefined) {
-      updateData.access_codes = validationResult.data.access_codes
-        ? JSON.stringify(validationResult.data.access_codes)
-        : null;
+      updateData.access_codes = validationResult.data.access_codes ?? null;
     }
 
     const { data: address, error } = await (supabase

@@ -555,6 +555,10 @@ export const AdsCampaignDetailPage = lazy(() =>
 export const AnalyticsGeoPage = lazy(() =>
   import("@/routes/AnalyticsGeoPage").then((m) => ({ default: m.AnalyticsGeoPage }))
 );
+
+export const SearchAnalyticsPage = lazy(() =>
+  import("@/routes/SearchAnalyticsPage").then((m) => ({ default: m.default }))
+);
 export const ProviderOpsMyDayPage = lazy(() =>
   import("@/routes/provider-ops/ProviderOpsMyDayPage").then((m) => ({ default: m.ProviderOpsMyDayPage }))
 );

@@ -46,6 +46,7 @@ const ROSTER_BRAIN_DEFAULTS: Array<
   { key: "content-moderator", task_default: "classification", vision_enabled: true, max_cost_usd_per_run: 0.25 },
   { key: "admin-copilot", task_default: "copilot", vision_enabled: true, max_cost_usd_per_run: 0.25 },
   { key: "support-assistant", task_default: "drafting", vision_enabled: false, max_cost_usd_per_run: 0.25 },
+  { key: "search-understanding", task_default: "extraction", vision_enabled: false, max_cost_usd_per_run: 0.01 },
 ];
 
 /** Default routing: null preferred/fallback — routeModel + module policy pick catalog models. */

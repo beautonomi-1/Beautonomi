@@ -21242,5 +21242,89 @@
   "Refunds of online payments are issued as credit to your Beautonomi wallet. Payments made in person have no cancellation fee and are returned by the provider.": {
     "fr": "Les remboursements des paiements en ligne sont crédités sur votre portefeuille Beautonomi. Les paiements effectués en personne n'entraînent aucun frais d'annulation et sont restitués par le prestataire.",
     "ar": "تُضاف المبالغ المستردة من المدفوعات عبر الإنترنت إلى محفظة Beautonomi. المدفوعات الشخصية لا تخضع لرسوم إلغاء ويُعيدها مقدّم الخدمة."
+  },
+  "No recent bookings to report from.": {
+    "fr": "Non recent réservations to report from.",
+    "ar": "لا recent حجوزات to report from."
+  },
+  "No recent messages to report from.": {
+    "fr": "Non recent messages to report from.",
+    "ar": "لا recent رسائل to report from."
+  },
+  "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.": {
+    "fr": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to réessayer.",
+    "ar": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to حاول مرة أخرى."
+  },
+  "No active services yet. Add a service to your catalogue before creating a group booking.": {
+    "fr": "No active services yet. Add a service to your catalogue before creating a réservation de groupe.",
+    "ar": "No active services yet. Add a service to your catalogue before creating a حجز جماعي."
+  },
+  "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.": {
+    "fr": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's moyen de paiement.",
+    "ar": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's طريقة الدفع."
+  },
+  "Collect payment on the card machine when the guests arrive.": {
+    "fr": "Collect payment on the terminal de carte when the guests arrive.",
+    "ar": "Collect payment on the جهاز البطاقة when the guests arrive."
+  },
+  "Could not open WhatsApp. Send the message yourself.": {
+    "fr": "Impossible de ouvrir WhatsApp. Send the message yourself.",
+    "ar": "تعذر فتح WhatsApp. Send the رسالة yourself."
+  },
+  "Enter the code from your authenticator app to continue.": {
+    "fr": "Saisir the code from your authenticator app to continue.",
+    "ar": "أدخل the code from your authenticator app to continue."
+  },
+  "Someone is trying to sign in on a new device.": {
+    "fr": "Someone is trying to se connecter on a new device.",
+    "ar": "Someone is trying to تسجيل الدخول on a new device."
+  },
+  "Enter your authenticator code": {
+    "fr": "Saisir your authenticator code",
+    "ar": "أدخل your authenticator code"
+  },
+  "Enter one of the recovery codes you saved when you set up two-step verification. This turns off two-step verification so you can set up a new authenticator.": {
+    "fr": "Saisir one of the recovery codes you saved when you set up two-step verification. This turns off two-step verification so you can set up a new authenticator.",
+    "ar": "أدخل one of the recovery codes you saved when you set up two-step verification. This turns off two-step verification so you can set up a new authenticator."
+  },
+  "No recovery codes? Contact support from your account email to restore access.": {
+    "fr": "No recovery codes? Contacter l’assistance from your account email to restore access.",
+    "ar": "No recovery codes? التواصل مع الدعم from your account email to restore access."
+  },
+  "We'll text a 6-digit code to the phone number on your account.": {
+    "fr": "We'll text a 6-digit code to the numéro de téléphone on your account.",
+    "ar": "We'll text a 6-digit code to the رقم الهاتف on your account."
+  },
+  "There's no email or phone we can send a code to. Contact support to restore access.": {
+    "fr": "There's no email or phone we can send a code to. Contacter l’assistance to restore access.",
+    "ar": "There's no email or phone we can send a code to. التواصل مع الدعم to restore access."
+  },
+  "Try again from a device you've used before.": {
+    "fr": "Réessayer from a device you've used before.",
+    "ar": "حاول مرة أخرى from a device you've used before."
+  },
+  "Enter the 6-digit code we texted to your phone.": {
+    "fr": "Saisir the 6-digit code we texted to your phone.",
+    "ar": "أدخل the 6-digit code we texted to your phone."
+  },
+  "Enter the 6-digit code we sent to {{email}}.": {
+    "fr": "Saisir the 6-digit code we sent to {{email}}.",
+    "ar": "أدخل the 6-digit code we sent to {{email}}."
+  },
+  "On. You'll enter a code from your authenticator app when you sign in on a new device or make sensitive changes.": {
+    "fr": "On. You'll enter a code from your authenticator app when you se connecter on a new device or make sensitive changes.",
+    "ar": "On. You'll enter a code from your authenticator app when you تسجيل الدخول on a new device or make sensitive changes."
+  },
+  "Enter a code from your authenticator app to turn off two-step verification.": {
+    "fr": "Saisir a code from your authenticator app to turn off two-step verification.",
+    "ar": "أدخل a code from your authenticator app to turn off two-step verification."
+  },
+  "If you lose your phone, each code lets you sign in once. They won't be shown again.": {
+    "fr": "If you lose your phone, each code lets you se connecter once. They won't be shown again.",
+    "ar": "If you lose your phone, each code lets you تسجيل الدخول once. They won't be shown again."
+  },
+  "It will be signed out and will need a new verification code to get back in.": {
+    "fr": "It will be signed out and will need a new code de vérification to get back in.",
+    "ar": "It will be signed out and will need a new رمز التحقق to get back in."
   }
 }

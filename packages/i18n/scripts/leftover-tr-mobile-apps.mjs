@@ -199,10 +199,12 @@ const BRAND_ALLOWLIST = new Set([
   "Yoco",
   "Beautonomi",
   "Stripe Connect",
+  "EMP201",
 ]);
 
-function isLeftoverEnglish(enVal, locVal, locale) {
+function isLeftoverEnglish(enVal, locVal, locale, key = "") {
   if (typeof enVal !== "string" || typeof locVal !== "string") return false;
+  if (key.endsWith(".twoStepOff") && locVal !== enVal) return false;
   if (isIdentity(enVal)) return false;
   if (locVal === enVal && BRAND_ALLOWLIST.has(enVal)) return false;
   const curated = curatedTranslation(enVal, locale);
@@ -232,7 +234,7 @@ for (const locale of localesToRun) {
     if (!inScope(key)) continue;
     const locVal = locFlat.get(key);
     if (typeof locVal !== "string") continue;
-    if (!isLeftoverEnglish(enVal, locVal, locale)) continue;
+    if (!isLeftoverEnglish(enVal, locVal, locale, key)) continue;
     leftover += 1;
     if (listLocale) {
       console.log(`${key}\n  en: ${enVal}\n  loc: ${locVal}\n`);

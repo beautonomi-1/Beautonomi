@@ -15,6 +15,7 @@ import { bootstrapPreferredHomeTenantForAuthedUser } from "@/lib/tenant/assign-p
 import { syncUserAuthMetadataToPublicProfile } from "@/lib/auth/sync-user-auth-metadata";
 import type { User } from "@/types/beautonomi";
 import { isSupportedLanguageCode, normalizeLanguageCode } from "@/lib/i18n/config";
+import { isSelectableIanaTimeZone } from "@/lib/preferences/iana-timezone-options";
 import { phoneVerifiedResetPatch } from "@/lib/account/phone-verified-reset";
 
 /**
@@ -440,8 +441,20 @@ export async function PATCH(request: NextRequest) {
         updates.signup_source = normalized;
       }
     }
-    if (body.preferred_currency !== undefined) updates.preferred_currency = body.preferred_currency;
-    if (body.timezone !== undefined) updates.timezone = body.timezone;
+    if (body.preferred_currency !== undefined) {
+      const currency = String(body.preferred_currency ?? "").trim().toUpperCase();
+      if (currency && !/^[A-Z]{3}$/.test(currency)) {
+        throw new Error("Invalid preferred_currency");
+      }
+      updates.preferred_currency = currency || null;
+    }
+    if (body.timezone !== undefined) {
+      const tz = body.timezone == null ? "" : String(body.timezone).trim();
+      if (!tz || !isSelectableIanaTimeZone(tz)) {
+        throw new Error("Unsupported timezone");
+      }
+      updates.timezone = tz;
+    }
     if (body.preferred_home_tenant_id !== undefined) {
       const v = body.preferred_home_tenant_id;
       if (v === null || v === "") {

@@ -262,6 +262,7 @@ export const NAV_GROUPS: NavGroupConfig[] = [
       { title: "Notifications", href: "/admin/notifications/inbox", icon: Bell, section: ADMIN_SECTION_OVERVIEW },
       { title: "Analytics", href: "/admin/analytics", icon: BarChart3, section: ADMIN_SECTION_OVERVIEW, superadminOnly: true },
       { title: "Geo & Devices", href: "/admin/analytics/geo", icon: Globe2, section: ADMIN_SECTION_OVERVIEW, superadminOnly: true },
+      { title: "Search intelligence", href: "/admin/analytics/search", icon: BarChart3, section: ADMIN_SECTION_OVERVIEW, superadminOnly: true },
       { title: "Overview Reports", href: "/admin/reports", icon: FileText, section: ADMIN_SECTION_OVERVIEW },
     ],
   },

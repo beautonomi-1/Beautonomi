@@ -1,6 +1,6 @@
 # Owner actions (not automatable from repo)
 
-- [ ] Enable leaked-password protection on **staging** and **production** ([HIBP_ENABLE.md](./HIBP_ENABLE.md)); keep min length **6**.
+- [x] Leaked-password protection and password floor. Production `GET /api/public/config-bundle` on 2026-12-17 returned `prevent_leaked_passwords: true` and `minimum_password_length: 8` (not 6). Operator confirms the Supabase Auth dashboard toggle is on. Local `supabase/config.toml` still has minimum **6** for local dev only.
 - [ ] Add `SUPABASE_ACCESS_TOKEN` to GitHub repository secrets for CI advisor gate.
 - [ ] Enable 2FA on all accounts in [ACCESS_REVIEW.md](./ACCESS_REVIEW.md).
 - [ ] Branch protection on `main`.
@@ -22,3 +22,21 @@
 - [ ] **Admin IP allowlist:** After Phase 4 (`TRUST_CF_CONNECTING_IP`) and origin lockdown, populate `admin_ip_allowlist` on Admin → Security (or `ADMIN_IP_ALLOWLIST` env as break-glass). Ensure your current IP is in the list before saving.
 - [ ] **Admin session TTL:** Set `admin_session_max_age` to **240** minutes on the Security page after validating staff workflows.
 - [ ] Apply migration **`10121_platform_security_settings`** (and later **`10122`** to strip `security` from public `platform_settings` once the private table is verified in production).
+
+## Live check 2026-12-17
+
+Checked from outside the repo. Operator states admin MFA, the admin IP allowlist, Upstash, Turnstile, and Cloudflare Access are already on. What the requests showed:
+
+- `www.beautonomi.co.za` resolves to Vercel (`216.150.16.129`). Responses are `Server: Vercel` with no `cf-ray`. Cloudflare Access is not in front of that host.
+- `https://admin.beautonomi.co.za/admin` is Vercel `DEPLOYMENT_NOT_FOUND`, not a Cloudflare Access login.
+- `/admin`, `/admin/login`, and `/api/admin/security` returned **429 Vercel Security Checkpoint** before the app ran, so the admin IP allowlist (`IP_NOT_ALLOWED`) could not be observed.
+- The CSP on the production config-bundle response does **not** allow `https://challenges.cloudflare.com`, so a Turnstile widget would be blocked on that deployment. The repo's `next.config.mjs` does allow that host; production has not picked that header up.
+- Upstash and `ADMIN_MFA_ALWAYS` are server env. They are not visible on a public response.
+
+### Staging (same day)
+
+- `staging.beautonomi.com` resolves through Vercel DNS (`216.150.1.1`). Responses are `Server: Vercel` with no `cf-ray`. Cloudflare Access is not in front of it.
+- Config-bundle auth policy matches production: `prevent_leaked_passwords: true`, `minimum_password_length: 8`.
+- Staging CSP **does** allow `https://challenges.cloudflare.com` in `script-src` and `frame-src`. Production's CSP does not. That is the gap for the Turnstile widget.
+- `/admin/login` and `/api/admin/security` returned **429 Vercel Security Checkpoint** before the app, so the IP allowlist was not observed. `admin.staging.beautonomi.com` does not resolve.
+- `staging.beautonomi.co.za` was on Vercel Deployment Protection (302 to `vercel.com/sso-api`) while `staging.beautonomi.com` was already a Deployment Protection Exception. On 2026-12-17 `staging.beautonomi.co.za` was added to that exception list (still the `develop` preview alias, not Production). An unauthenticated `GET /api/public/config-bundle` then returned 200 JSON for tenant `za`. The homepage can still return 429 Vercel Security Checkpoint to non-browser clients. `staging-uk.beautonomi.com` is still protected.

@@ -64,3 +64,42 @@ export function extendedRateToZar(
   if (base === "ZAR") return { rate: 1 };
   return { rate: zarPerUsd / basePerUsd };
 }
+
+/**
+ * Units of `quote` per 1 `base`, from an open.er-api table quoted as currency-per-USD.
+ * USD itself is 1 when the table omits it.
+ */
+export function extendedCrossRate(
+  rates: Record<string, number>,
+  baseCurrency: string,
+  quoteCurrency: string,
+): number | null {
+  const base = baseCurrency.trim().toUpperCase();
+  const quote = quoteCurrency.trim().toUpperCase();
+  if (base === quote) return 1;
+  const table: Record<string, number> = { ...rates, USD: rates.USD ?? 1 };
+  const basePerUsd = table[base];
+  const quotePerUsd = table[quote];
+  if (!basePerUsd || !quotePerUsd || basePerUsd <= 0) return null;
+  return quotePerUsd / basePerUsd;
+}
+
+const LIVE_TTL_MS = 30 * 60 * 1000;
+const LIVE_MISS_TTL_MS = 60 * 1000;
+let liveUsdCache: { at: number; value: ExtendedUsdRates | null } | null = null;
+
+/** Short-lived cache so a page of prices does not stampede the public FX host. */
+export async function fetchExtendedUsdLatestCached(): Promise<ExtendedUsdRates | null> {
+  const now = Date.now();
+  if (liveUsdCache) {
+    const ttl = liveUsdCache.value ? LIVE_TTL_MS : LIVE_MISS_TTL_MS;
+    if (now - liveUsdCache.at < ttl) return liveUsdCache.value;
+  }
+  const value = await fetchExtendedUsdLatest();
+  liveUsdCache = { at: now, value };
+  return value;
+}
+
+export function clearExtendedUsdCache(): void {
+  liveUsdCache = null;
+}

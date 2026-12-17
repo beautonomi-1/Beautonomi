@@ -125,11 +125,6 @@ export async function POST(request: NextRequest) {
         .eq("user_id", user.id);
     }
 
-    // Prepare access_codes as JSONB
-    const accessCodesJson = validationResult.data.access_codes
-      ? JSON.stringify(validationResult.data.access_codes)
-      : null;
-
     const d = validationResult.data;
     const insertPayload: Record<string, unknown> = {
       user_id: user.id,
@@ -143,8 +138,8 @@ export async function POST(request: NextRequest) {
       latitude: latitude ?? null,
       longitude: longitude ?? null,
       is_default: d.is_default ?? false,
-      customer_managed_home: Boolean(d.is_default),
-      access_codes: accessCodesJson,
+      customer_managed_home: true,
+      access_codes: d.access_codes ?? null,
       apartment_unit: d.apartment_unit ?? null,
       building_name: d.building_name ?? null,
       floor_number: d.floor_number ?? null,
