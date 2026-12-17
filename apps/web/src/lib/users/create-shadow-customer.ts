@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizePhoneToE164 } from "@/lib/phone";
 import { createWalkInEmail, isShadowEmail } from "@/lib/users/shadow-email";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
+import { alignEmptyWalletCurrency, normalizeSignupCurrency } from "@/lib/auth/signup-wallet-currency";
 
 export type ShadowCustomerSource =
   | "provider_booking"
@@ -18,6 +21,8 @@ export interface CreateShadowCustomerInput {
   providerId?: string | null;
   shadowSource: ShadowCustomerSource;
   createdByUserId?: string | null;
+  /** Salon or tenant currency for the new wallet. Existing customers are left unchanged. */
+  walletCurrency?: string | null;
 }
 
 export interface CreateShadowCustomerResult {
@@ -107,11 +112,13 @@ export async function createOrResolveShadowCustomer(
     }
   }
 
+  const walletCurrency = await shadowWalletCurrency(supabaseAdmin, providerId, input.walletCurrency);
   const shadowMetadata = {
     is_shadow: true,
     shadow_source: shadowSource,
     created_by_provider_id: providerId ?? null,
     created_by_user_id: createdByUserId ?? null,
+    currency: walletCurrency,
   };
 
   if (!customerId) {
@@ -185,6 +192,7 @@ export async function createOrResolveShadowCustomer(
   }
 
   if (!matchedExisting) {
+    await alignEmptyWalletCurrency(supabaseAdmin, customerId, walletCurrency);
     // Only newly-created shadow accounts get their profile stamped here.
     // Matched existing users (possibly registered) must keep their own data.
     const profileUpdates: Record<string, unknown> = {
@@ -210,6 +218,21 @@ export async function createOrResolveShadowCustomer(
     matchedOn,
     isShadow: Boolean(finalUser?.is_shadow) || isShadowEmail(email),
   };
+}
+
+async function shadowWalletCurrency(
+  supabaseAdmin: SupabaseClient,
+  providerId: string | null | undefined,
+  explicit: string | null | undefined,
+): Promise<string> {
+  const passed = normalizeSignupCurrency(explicit);
+  if (passed) return passed;
+  if (providerId) {
+    const locale = await resolveProviderMoneyLocale(supabaseAdmin, providerId);
+    const resolved = normalizeSignupCurrency(locale.currency);
+    if (resolved) return resolved;
+  }
+  return LAST_RESORT_CURRENCY;
 }
 
 function isRealCustomerEmailForLookup(email: string): boolean {

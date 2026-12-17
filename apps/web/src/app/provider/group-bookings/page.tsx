@@ -35,12 +35,16 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useLocale } from "@/components/i18n/LocaleProvider";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { payPeriodYmdInTimezone } from "@/lib/payroll/pay-period-presets";
 
 function GroupBookingsPageInner() {
   const searchParams = useSearchParams();
   const { t } = useTranslation();
   const { formatLocale } = useLocale();
   const { hasPermission, isOwner } = usePermissions();
+  const { provider } = useProviderPortal();
+  const salonTimezone = provider?.timezone?.trim() || "";
   const canCreateGroupsPermission = isOwner || hasPermission("create_appointments");
   const [staffGroupBookingEnabled, setStaffGroupBookingEnabled] = useState<boolean | null>(null);
 
@@ -89,7 +93,7 @@ function GroupBookingsPageInner() {
         status: statusFilter !== "all" ? statusFilter : undefined,
       };
 
-      const today = new Date();
+      const today = salonCalendarNow(salonTimezone);
       const todayStr = formatLocalDate(today);
 
       if (dateRange === "today") {
@@ -117,7 +121,7 @@ function GroupBookingsPageInner() {
     } finally {
       setIsLoading(false);
     }
-  }, [page, statusFilter, dateRange, searchQuery]);
+  }, [page, statusFilter, dateRange, searchQuery, salonTimezone]);
 
   useEffect(() => { setHasMounted(true); }, []);
   useEffect(() => {
@@ -584,6 +588,15 @@ title={completed ? t("web.provider.groupBookingsPage.completedCannotCancel") : u
       </AlertDialog>
     </div>
   );
+}
+
+function salonCalendarNow(timeZone: string): Date {
+  if (!timeZone) return new Date();
+  try {
+    return new Date(`${payPeriodYmdInTimezone(new Date(), timeZone)}T12:00:00`);
+  } catch {
+    return new Date();
+  }
 }
 
 function formatLocalDate(date: Date) {

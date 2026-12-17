@@ -179,6 +179,35 @@ describe("recordProductOrderPayment", () => {
     expect(state.inserts.finance_transactions).toBeUndefined();
   });
 
+  it("stores a zero-decimal product payment in whole units", async () => {
+    const { supabase, state } = mockSupabase({
+      product_orders: [{ ...orderRow, total_amount: 150.4, platform_fee: 0, currency: "XOF" }],
+      payment_transactions: [],
+      finance_transactions: [],
+    });
+
+    await recordProductOrderPayment({
+      supabase,
+      productOrderId: "order-1",
+      reference: "paystack-xof",
+      amountMajor: 150.4,
+      feesMajor: 0.4,
+      source: "paystack_verify",
+      provider: "paystack",
+    });
+
+    expect(state.inserts.payment_transactions?.[0]?.[0]).toMatchObject({
+      amount: 150,
+      fees: 0,
+      net_amount: 150,
+      currency: "XOF",
+    });
+    const earnings = (state.inserts.finance_transactions?.[0] ?? []).find(
+      (row) => row.transaction_type === "provider_earnings",
+    );
+    expect(earnings).toMatchObject({ amount: 150, net: 150, currency: "XOF" });
+  });
+
   it("carves product-order tax into a tax ledger leg when tax_amount is set", async () => {
     const { supabase, state } = mockSupabase({
       product_orders: [{ ...orderRow, tax_amount: 13.04, total_amount: 100 }],

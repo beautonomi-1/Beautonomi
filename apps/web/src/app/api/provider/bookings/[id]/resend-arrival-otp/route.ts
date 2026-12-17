@@ -17,6 +17,7 @@ import { generateVerificationCode, getQRCodeExpiry, type QRCodeData } from "@/li
 import { getVerificationSettings } from "@/lib/platform-settings";
 import { NextResponse } from "next/server";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const RESEND_COOLDOWN_SECONDS = 90;
 
@@ -43,6 +44,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")

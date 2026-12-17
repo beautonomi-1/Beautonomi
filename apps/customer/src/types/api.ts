@@ -30,6 +30,7 @@ export interface PublicProviderCard {
   currency: string;
   description?: string | null;
   distance_km?: number | null;
+  matched_price?: number;
   supports_house_calls?: boolean;
   supports_salon?: boolean;
   /** Points/gamification badge (aligned with web). */

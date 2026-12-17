@@ -248,6 +248,13 @@ export function resolvePendingExpireDecision(
       lastChance.getTime() >= overnightOpenAt.getTime() ? lastChance : overnightOpenAt;
   }
 
+  // The clock shown to the customer is the release time. A pre-slot cutoff that
+  // falls before the salon opens must not cancel the request earlier than the
+  // "confirm by" time in the booking copy.
+  if (displayConfirmAt.getTime() > expireAt.getTime()) {
+    expireAt = displayConfirmAt;
+  }
+
   return {
     expireAt,
     reason,

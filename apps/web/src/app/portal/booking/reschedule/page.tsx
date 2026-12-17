@@ -8,12 +8,14 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, X } from "lucide-react";
 import { PortalBookingSkeleton } from "../../components/portal-skeleton";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatInTimeZone } from "date-fns-tz";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 
 interface TimeSlot {
   time: string;
   available: boolean;
   reason?: string;
+  starts_at?: string;
 }
 
 interface Booking {
@@ -21,6 +23,7 @@ interface Booking {
   booking_number: string;
   scheduled_at: string;
   location_type: 'at_salon' | 'at_home';
+  timezone?: string | null;
   customer_reschedule?: { allowed?: boolean; code?: string; hours_before?: number };
 }
 
@@ -29,7 +32,7 @@ export default function PortalReschedulePage() {
   const router = useRouter();
   const token = searchParams.get('token');
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [selectedDateYmd, setSelectedDateYmd] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [availability, setAvailability] = useState<TimeSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,10 +65,10 @@ export default function PortalReschedulePage() {
   }, [token]);
 
   useEffect(() => {
-    if (selectedDate && booking) {
+    if (selectedDateYmd && booking) {
       loadAvailability();
     }
-  }, [selectedDate, booking]);
+  }, [selectedDateYmd, booking]);
 
   const loadBooking = async () => {
     try {
@@ -73,7 +76,8 @@ export default function PortalReschedulePage() {
         `/api/portal/booking?token=${token}`
       );
       setBooking(response.data);
-      setSelectedDate(new Date(response.data.scheduled_at));
+      const salonTz = resolveTz(response.data.timezone);
+      setSelectedDateYmd(formatDateYmd(new Date(response.data.scheduled_at), salonTz));
       setError(null);
     } catch (err: any) {
       const msg = normalizeError(err instanceof Error ? err.message : "Failed to load booking");
@@ -85,10 +89,10 @@ export default function PortalReschedulePage() {
   };
 
   const loadAvailability = async () => {
-    if (!selectedDate || !booking) return;
+    if (!selectedDateYmd || !booking) return;
 
     try {
-      const dateStr = selectedDate.toISOString().split('T')[0];
+      const dateStr = selectedDateYmd;
       const travelQ =
         booking.location_type === "at_home"
           ? `&travelBuffer=${HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES}`
@@ -103,22 +107,40 @@ export default function PortalReschedulePage() {
   };
 
   const handleReschedule = async () => {
-    if (!selectedDate || !selectedTime || !booking) {
+    const chosen = availability.find((slot) => slot.available && slot.time === selectedTime);
+    if (!selectedDateYmd || !chosen?.starts_at || !booking) {
       toast.error("Please select a date and time");
       return;
     }
 
-    // Slot times from the portal availability API are in the server's timezone
-    // (UTC). Build the ISO timestamp using the same date string + slot HH:MM
-    // with an explicit "Z" suffix so the reschedule lands on the correct UTC time.
-    const dateStr = selectedDate.toISOString().split('T')[0];
-    const newDatetime = new Date(`${dateStr}T${selectedTime}:00Z`);
+    const newDatetime = new Date(chosen.starts_at);
+    if (!Number.isFinite(newDatetime.getTime())) {
+      toast.error("Please select a date and time");
+      return;
+    }
 
     setSubmitting(true);
     try {
-      await fetcher.post(`/api/portal/booking/reschedule?token=${token}`, {
-        new_datetime: newDatetime.toISOString(),
-      });
+      try {
+        await fetcher.post(`/api/portal/booking/reschedule?token=${token}`, {
+          new_datetime: newDatetime.toISOString(),
+        });
+      } catch (firstErr: unknown) {
+        const code = (firstErr as { code?: string })?.code;
+        if (code === "TRAVEL_FEE_CHANGED") {
+          const proceed = window.confirm(
+            (firstErr as { message?: string }).message ||
+              "The travel fee for this visit has changed. Reschedule at the new fee?",
+          );
+          if (!proceed) return;
+          await fetcher.post(`/api/portal/booking/reschedule?token=${token}`, {
+            new_datetime: newDatetime.toISOString(),
+            accept_travel_fee_change: true,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
       
       toast.success("Booking rescheduled successfully!");
       router.push(`/portal/booking?token=${token}`);
@@ -209,7 +231,7 @@ export default function PortalReschedulePage() {
           <div className="bg-gray-50 p-4 rounded-lg">
             <p className="text-sm text-gray-600 mb-1">Current Appointment</p>
             <p className="font-medium">
-              {formatDate(booking.scheduled_at)} at {formatTime(booking.scheduled_at)}
+              {formatInTimeZone(new Date(booking.scheduled_at), resolveTz(booking.timezone), "EEEE d MMMM yyyy 'at' HH:mm")}
             </p>
           </div>
 
@@ -220,15 +242,15 @@ export default function PortalReschedulePage() {
             </label>
             <input
               type="date"
-              value={selectedDate?.toISOString().split('T')[0] || ''}
-              onChange={(e) => setSelectedDate(new Date(e.target.value))}
-              min={new Date().toISOString().split('T')[0]}
+              value={selectedDateYmd}
+              onChange={(e) => setSelectedDateYmd(e.target.value)}
+              min={formatDateYmd(new Date(), resolveTz(booking.timezone))}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-transparent"
             />
           </div>
 
           {/* Time Selection */}
-          {selectedDate && (
+          {selectedDateYmd && (
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Select Time
@@ -266,7 +288,7 @@ export default function PortalReschedulePage() {
             </Button>
             <Button
               onClick={handleReschedule}
-              disabled={!selectedDate || !selectedTime || submitting}
+              disabled={!selectedDateYmd || !selectedTime || submitting}
               className="flex-1"
             >
               {submitting ? 'Rescheduling...' : 'Confirm Reschedule'}

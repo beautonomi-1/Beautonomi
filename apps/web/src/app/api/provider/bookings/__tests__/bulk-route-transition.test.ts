@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../bulk/route";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsBooking: vi.fn(async () => ({ allowed: true, scope: "all", staffId: null })),
+  };
+});
+
 const updateMock = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({

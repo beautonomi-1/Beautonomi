@@ -15,6 +15,7 @@ import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/repor
 import { sumLedgerEarningsByCustomer } from "@/lib/reports/client-ledger-metrics";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 import { addMoney, LAST_RESORT_CURRENCY, multiplyMoney, roundCurrency } from "@beautonomi/utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 const REVIEW_IN_CHUNK = 500;
 
@@ -70,7 +71,7 @@ async function fetchAllBookingsForScope(
       .select("id, customer_id, scheduled_at, total_amount, status")
       .eq("provider_id", providerId)
       .order("id", { ascending: true });
-    if (locationId) q = q.eq("location_id", locationId);
+    if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
     const { data, error } = await q.range(from, to);
     return { data: data as BookingRow[] | null, error };
   });

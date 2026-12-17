@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
-import { format, addDays, isSameDay, parseISO, isValid, startOfDay } from "date-fns";
+import { format, addDays, isSameDay, startOfDay } from "date-fns";
 import { useApiPost, useApi } from "@/hooks/useApi";
 import { useResponsive } from "@/hooks/useResponsive";
 import { useProvider } from "@/providers/ProviderContext";
@@ -108,6 +108,7 @@ interface ResourceRequirement {
   capacity?: number;
   is_active?: boolean;
   location_id?: string | null;
+  resource_type?: string | null;
 }
 
 interface Service {
@@ -441,6 +442,7 @@ export default function NewBookingScreen() {
     location_id?: string;
     recurring?: string;
     location_type?: string;
+    waitlist_entry_id?: string;
   }>();
   const { isTablet } = useResponsive();
   const { selectedLocationId: providerLocationId, provider: providerProfile } = useProvider();
@@ -473,13 +475,18 @@ export default function NewBookingScreen() {
       ? bundle.meta.active_market_country.trim().toUpperCase()
       : "ZA";
 
+  const [locationType, setLocationType] = useState<"at_salon" | "at_home">(() =>
+    params.location_type === "at_home" ? "at_home" : "at_salon",
+  );
+
   // --- API data ---
   const { data: services, loading: servicesLoading, error: servicesError, refresh: refreshServices } = useApi<Service[]>(
     "/api/provider/services?include_variants=true&include_offering_resources=true&include_addons=true",
   );
-  const teamUrl = selectedLocationId
-    ? `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}`
-    : "/api/provider/team";
+  const teamUrl =
+    locationType === "at_home" || !selectedLocationId
+      ? "/api/provider/team"
+      : `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}`;
   const {
     data: staffList,
     loading: staffListLoading,
@@ -566,8 +573,10 @@ export default function NewBookingScreen() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
     if (params.date) {
-      const parsed = parseISO(params.date);
-      if (isValid(parsed)) return parsed;
+      if (/^\d{4}-\d{2}-\d{2}/.test(params.date)) {
+        const parsed = new Date(`${params.date.slice(0, 10)}T12:00:00`);
+        if (!Number.isNaN(parsed.getTime())) return parsed;
+      }
     }
     return today;
   });
@@ -649,9 +658,10 @@ export default function NewBookingScreen() {
   }, [productsList, selectedProducts.length]);
 
   // --- Packages ---
-  const packagesUrl = selectedLocationId
-    ? `/api/provider/packages?location_id=${encodeURIComponent(selectedLocationId)}`
-    : "/api/provider/packages";
+  const packagesUrl =
+    locationType === "at_home" || !selectedLocationId
+      ? "/api/provider/packages"
+      : `/api/provider/packages?location_id=${encodeURIComponent(selectedLocationId)}`;
   const { data: packagesRaw } = useApi<{ packages: Package[] }>(packagesUrl);
   const packagesList = useMemo(
     () => (packagesRaw?.packages ?? []).filter((p) => p.is_active && p.items?.length > 0),
@@ -690,9 +700,6 @@ export default function NewBookingScreen() {
 
   // --- Appointment type ---
   const [isWalkIn, setIsWalkIn] = useState(params.walk_in === "true");
-  const [locationType, setLocationType] = useState<"at_salon" | "at_home">(() =>
-    params.location_type === "at_home" ? "at_home" : "at_salon",
-  );
   useEffect(() => {
     if (params.location_type === "at_home") setLocationType("at_home");
   }, [params.location_type]);
@@ -1454,12 +1461,16 @@ export default function NewBookingScreen() {
         const title = svc.variant_name ? `${svc.title} · ${svc.variant_name}` : svc.title;
         return {
           serviceTitle: title,
-          requirements: svc.resource_requirements ?? [],
+          requirements: (svc.resource_requirements ?? []).filter((requirement) => {
+            if (locationType !== "at_home") return true;
+            const type = (requirement.resource_type ?? "room").toLowerCase();
+            return type !== "room" && type !== "chair" && type !== "";
+          }),
         };
       })
       .filter((line): line is NonNullable<typeof line> => line != null);
-    return aggregateOfferingResources(lines, selectedLocationId);
-  }, [services, selectedServices, selectedLocationId]);
+    return aggregateOfferingResources(lines, locationType === "at_home" ? null : selectedLocationId);
+  }, [services, selectedServices, selectedLocationId, locationType]);
 
   // Auto-clear promo code when cart items change so stale discount doesn't apply
   useEffect(() => {
@@ -1483,12 +1494,22 @@ export default function NewBookingScreen() {
       date: d,
       duration_minutes: dur,
       staff_ids: staffIds.join(","),
-      location_id: selectedLocationId ?? "",
+      location_id: locationType === "at_home" ? undefined : selectedLocationId ?? "",
       service_ids: serviceIds.join(","),
       mode,
       travel_buffer: travelBuffer,
+      ...(locationType === "at_home" && addressLatitude != null && addressLongitude != null
+        ? {
+            latitude: addressLatitude,
+            longitude: addressLongitude,
+            address_line1: addressLine1 || undefined,
+            city: addressCity || undefined,
+            country: addressCountry || undefined,
+            postal_code: addressPostalCode || undefined,
+          }
+        : {}),
     };
-  }, [selectedDate, summary.totalMinutes, selectedServices, selectedLocationId, locationType, atHomeTravelBufferMinutes]);
+  }, [selectedDate, summary.totalMinutes, selectedServices, selectedLocationId, locationType, atHomeTravelBufferMinutes, addressLatitude, addressLongitude, addressLine1, addressCity, addressCountry, addressPostalCode]);
 
   const {
     rows: timePickerRows,
@@ -2020,7 +2041,7 @@ export default function NewBookingScreen() {
         duration_minutes: String(summary.totalMinutes),
       });
       if (staffIds.length > 0) params.set("staff_ids", staffIds.join(","));
-      if (selectedLocationId) params.set("location_id", selectedLocationId);
+      if (locationType !== "at_home" && selectedLocationId) params.set("location_id", selectedLocationId);
       // §Provider-audit 2026-04: include offerings so the server can
       // pre-flight required resources (rooms, chairs, equipment) and warn
       // before we open the review modal.
@@ -2196,6 +2217,9 @@ export default function NewBookingScreen() {
       status: params.status || params.defaultStatus || undefined,
       referral_source_id: referralSourceId.trim() || undefined,
       booking_source: isWalkIn ? "walk_in" : "provider",
+      ...(typeof params.waitlist_entry_id === "string" && params.waitlist_entry_id
+        ? { waitlist_entry_id: params.waitlist_entry_id }
+        : {}),
       payment_method: paymentMethod,
       payment_option: paymentOption,
       ...(paymentOption === "deposit" ? {
@@ -2297,6 +2321,9 @@ export default function NewBookingScreen() {
           location_type: locationType,
           payment_method: paymentMethod,
           referral_source_id: referralSourceId.trim() || undefined,
+          ...(typeof params.waitlist_entry_id === "string" && params.waitlist_entry_id
+            ? { waitlist_entry_id: params.waitlist_entry_id }
+            : {}),
           metadata: {
             duration_minutes: summary.totalMinutes,
             price: summary.total,
@@ -3346,7 +3373,7 @@ export default function NewBookingScreen() {
                     <Text style={twStyle("ms-2 text-sm font-semibold text-teal-900")}>{nb("roomsEquipment")}</Text>
                   </View>
                   <Text style={twStyle("mb-3 text-xs leading-4 text-teal-900/90")}>
-                    {nb("resourcesHint")}
+                    {locationType === "at_home" ? nb("resourcesHintAtHome") : nb("resourcesHint")}
                   </Text>
                   {aggregatedBookingResources.map((r) => (
                     <View

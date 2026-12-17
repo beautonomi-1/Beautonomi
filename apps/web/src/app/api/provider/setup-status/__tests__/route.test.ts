@@ -284,6 +284,35 @@ describe("GET /api/provider/setup-status", () => {
     expect(personal).toBeUndefined();
   });
 
+  it("adds non-required house-call-readiness when map coordinates are missing", async () => {
+    const res = await callRoute(emptyFixture());
+    const step = res.data.steps.find((s: any) => s.id === "house-call-readiness");
+    expect(step).toBeDefined();
+    expect(step.completed).toBe(false);
+    expect(step.required).toBe(false);
+    expect(step.link).toBe("/provider/settings/locations");
+  });
+
+  it("omits house-call-readiness when an active location has coordinates", async () => {
+    const fixture = emptyFixture({
+      locations: [
+        {
+          id: "loc-1",
+          is_active: true,
+          address_line1: "123 Main",
+          city: "Cape Town",
+          country: "ZA",
+          latitude: -33.9,
+          longitude: 18.4,
+          working_hours: [{ day: "mon" }],
+        },
+      ],
+    });
+    const res = await callRoute(fixture);
+    const step = res.data.steps.find((s: any) => s.id === "house-call-readiness");
+    expect(step).toBeUndefined();
+  });
+
   // §provider-launch (2026-06): Paystack Terminal is feature-gated and must not
   // appear in onboarding (the hub / get-started), even when the flag is enabled.
   it("never includes Paystack Terminal steps in onboarding (even when enabled)", async () => {

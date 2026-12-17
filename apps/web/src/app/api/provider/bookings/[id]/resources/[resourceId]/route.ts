@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
@@ -10,6 +9,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { isBookingResourceLocked } from "@beautonomi/utils";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * DELETE /api/provider/bookings/[id]/resources/[resourceId]
@@ -23,12 +23,15 @@ export async function DELETE(
     const permissionCheck = await requirePermission("edit_appointments", request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
     const adminSupabase = getSupabaseAdmin();
+    const supabase = adminSupabase;
     const { id: bookingId, resourceId } = await params;
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

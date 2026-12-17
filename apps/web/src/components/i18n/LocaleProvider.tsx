@@ -18,6 +18,9 @@ import { useCookieConsent } from "@/providers/CookieConsentProvider";
 import { DISPLAY_CURRENCY_STORAGE_KEY, parseDisplayCurrencyCookie } from "@/lib/locale/display-currency-cookie";
 import { parseLanguageCookie } from "@/lib/locale/locale-cookie";
 import { persistClientLanguage } from "@/lib/locale/persist-client-language";
+import { persistClientDisplayCurrency } from "@/lib/locale/persist-client-display-currency";
+import { useAuth } from "@/providers/AuthProvider";
+import { fetcher } from "@/lib/http/fetcher";
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
@@ -67,6 +70,8 @@ function acquireI18n(language: string): I18nInstance {
 
 export function LocaleProvider({ children, initial }: LocaleProviderProps) {
   const { isReady, allowsFunctional } = useCookieConsent();
+  const { user, isLoading: authLoading } = useAuth();
+  const syncedDisplayCurrencyForUser = useRef<string | null>(null);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- instance is created once per mount
   const i18nInstance = useMemo(() => acquireI18n(initial.language), []);
@@ -214,6 +219,43 @@ export function LocaleProvider({ children, initial }: LocaleProviderProps) {
     const resolved = normalizeCurrencyCode(stored);
     setDisplayCurrency((current) => (current === resolved ? current : resolved));
   }, [isReady, allowsFunctional]);
+
+  // Same browser keeps the display-currency cookie. A new browser has no cookie,
+  // so the saved account preference is what should show prices.
+  useEffect(() => {
+    if (!isReady || authLoading || !user?.id) return;
+    if (typeof window === "undefined") return;
+    if (parseDisplayCurrencyCookie(document.cookie)) return;
+    if (syncedDisplayCurrencyForUser.current === user.id) return;
+    syncedDisplayCurrencyForUser.current = user.id;
+    let cancelled = false;
+    void fetcher
+      .get<{ data?: { preferences?: { currency?: string | null } } }>("/api/me/preferences", {
+        cache: "no-store",
+        staleTimeMs: 0,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const raw = res.data?.preferences?.currency;
+        if (!raw) return;
+        const code = normalizeCurrencyCode(raw);
+        if (allowsFunctional) {
+          persistClientDisplayCurrency(code);
+        } else {
+          window.dispatchEvent(
+            new CustomEvent("beautonomi:preferred-display-currency-changed", {
+              detail: { currency: code },
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        syncedDisplayCurrencyForUser.current = null;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, authLoading, user?.id, allowsFunctional]);
 
   return (
     <I18nextProvider i18n={i18nInstance}>

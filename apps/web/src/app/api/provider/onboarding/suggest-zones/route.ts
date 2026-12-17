@@ -32,7 +32,8 @@ export async function POST(request: NextRequest) {
     const { data: platformZones, error: zonesError } = await supabase
       .from("platform_zones")
       .select("*")
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .eq("status", "active");
 
     if (zonesError) {
       throw zonesError;

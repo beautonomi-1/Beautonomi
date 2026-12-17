@@ -33,7 +33,7 @@ import {
   revokeStaffUserSessionsIfOrphaned,
 } from "@/lib/provider/staff-offboarding";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { parseStaffJobPreset, resolveStaffJobPreset } from "@/lib/provider/staff-job-presets";
+import { applyTakesAppointments, parseStaffJobPreset, resolveStaffJobPreset } from "@/lib/provider/staff-job-presets";
 
 const updateStaffSchema = z.object({
   name: z.string().optional(),
@@ -42,6 +42,7 @@ const updateStaffSchema = z.object({
   avatar_url: z.string().url().optional().nullable(),
   role: z.string().optional(),
   job: z.enum(["stylist", "senior", "front_desk", "manager"]).optional(),
+  takes_appointments: z.boolean().optional(),
   is_active: z.boolean().optional(),
   mobileReady: z.boolean().optional(),
   commission_rate: z.number().min(0).max(100).optional().nullable(),
@@ -486,12 +487,17 @@ export async function PATCH(
 
     if (jobPreset) {
       const preset = resolveStaffJobPreset(jobPreset);
+      const bookable = applyTakesAppointments(preset, d.takes_appointments);
+      const permissions =
+        jobPreset === "front_desk" && d.takes_appointments === true
+          ? { ...preset.permissions, view_own_earnings: true }
+          : preset.permissions;
       updateData.role = preset.dbRole;
-      updateData.permissions = preset.permissions;
+      updateData.permissions = permissions;
       updateData.role_id = null;
       updateData.work_hours_enabled = preset.work_hours_enabled;
-      updateData.is_service_provider = preset.is_service_provider;
-      updateData.enable_in_online_booking = preset.enable_in_online_booking;
+      updateData.is_service_provider = bookable.is_service_provider;
+      updateData.enable_in_online_booking = bookable.enable_in_online_booking;
     }
     if (d.name !== undefined) updateData.name = d.name;
     if (d.email !== undefined) updateData.email = d.email;

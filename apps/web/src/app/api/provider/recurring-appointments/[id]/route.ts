@@ -2,13 +2,31 @@ import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { CALENDAR_SCOPE_FORBIDDEN_CODE, getCalendarScopeForUser } from "@/lib/auth/calendar-scope";
 import { checkRecurringAppointmentFeatureAccess } from "@/lib/subscriptions/feature-access";
 import {
   ADVANCED_RECURRENCE_UPGRADE,
   getUpgradeMessage,
 } from "@/lib/subscriptions/subscription-upgrade-copy";
 import { isAdvancedRecurrenceRule } from "@/lib/recurring/advanced-rrule";
+import { quoteHouseCallSeriesMetadata } from "@/lib/recurring/quote-series-house-call";
 import { z } from "zod";
+
+async function denyOwnCalendarSeries(
+  userId: string,
+  seriesStaffId: string | null,
+  request: NextRequest,
+) {
+  const { scope, staffId } = await getCalendarScopeForUser(userId, request);
+  if (scope === "own" && staffId && seriesStaffId !== staffId) {
+    return errorResponse(
+      "This series is assigned to another team member. Your calendar access is limited to your own appointments.",
+      CALENDAR_SCOPE_FORBIDDEN_CODE,
+      403,
+    );
+  }
+  return null;
+}
 
 const updateRecurringSchema = z.object({
   recurrence_rule: z.string().min(1).optional(),
@@ -64,7 +82,7 @@ export async function PATCH(
     // Verify appointment belongs to provider
     const { data: appointment, error: fetchError } = await supabase
       .from("recurring_appointments")
-      .select("id, provider_id, recurrence_rule")
+      .select("id, provider_id, staff_id, recurrence_rule, location_type, metadata")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -72,6 +90,12 @@ export async function PATCH(
     if (fetchError || !appointment) {
       return notFoundResponse("Recurring appointment not found");
     }
+    const ownSeriesDenied = await denyOwnCalendarSeries(
+      user.id,
+      appointment.staff_id as string | null,
+      request,
+    );
+    if (ownSeriesDenied) return ownSeriesDenied;
 
     const body = await request.json();
     const validated = updateRecurringSchema.parse(body);
@@ -89,10 +113,27 @@ export async function PATCH(
       }
     }
 
+    const updatePayload: Record<string, unknown> = { ...validated };
+    if (validated.metadata && (appointment as { location_type?: string }).location_type === "at_home") {
+      const quotedSeries = await quoteHouseCallSeriesMetadata({
+        supabase,
+        providerId,
+        locationType: "at_home",
+        metadata: {
+          ...((appointment as { metadata?: Record<string, unknown> | null }).metadata ?? {}),
+          ...validated.metadata,
+        },
+      });
+      if (quotedSeries.ok === false) {
+        return errorResponse(quotedSeries.message, quotedSeries.code, quotedSeries.status);
+      }
+      updatePayload.metadata = quotedSeries.metadata;
+    }
+
     const { data: updated, error } = await supabase
       .from("recurring_appointments")
       .update({
-        ...validated,
+        ...updatePayload,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
@@ -150,7 +191,7 @@ export async function DELETE(
     // Verify appointment belongs to provider
     const { data: appointment, error: fetchError } = await supabase
       .from("recurring_appointments")
-      .select("id, provider_id, customer_id, service_id, recurrence_rule")
+      .select("id, provider_id, staff_id, customer_id, service_id, recurrence_rule")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -158,6 +199,12 @@ export async function DELETE(
     if (fetchError || !appointment) {
       return notFoundResponse("Recurring appointment not found");
     }
+    const ownSeriesDenied = await denyOwnCalendarSeries(
+      user.id,
+      appointment.staff_id as string | null,
+      request,
+    );
+    if (ownSeriesDenied) return ownSeriesDenied;
 
     if (!deleteSeries) {
       return errorResponse(

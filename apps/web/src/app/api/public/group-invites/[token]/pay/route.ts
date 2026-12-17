@@ -102,7 +102,10 @@ export async function POST(
     if (["cancelled", "completed", "no_show"].includes(String(b.status ?? ""))) {
       return errorResponse("This group booking is closed.", "BOOKING_CLOSED", 409);
     }
-    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId);
+    const shareCurrency = String(
+      invite.currency ?? (booking as { currency?: string }).currency ?? LAST_RESORT_CURRENCY,
+    );
+    const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingId, shareCurrency);
     const outstanding = computeBookingOutstandingDisplay({
       totalAmount: Number(b.total_amount ?? 0),
       totalPaid: Number(b.total_paid ?? 0),
@@ -112,6 +115,7 @@ export async function POST(
       unpaidAdditionalCharges: 0,
       paymentStatus: (b.payment_status as string | null) ?? null,
       pendingWalletGiftAmount: pendingWalletGift,
+      currency: shareCurrency,
     });
     if (outstanding + 0.01 < remaining) {
       return errorResponse(

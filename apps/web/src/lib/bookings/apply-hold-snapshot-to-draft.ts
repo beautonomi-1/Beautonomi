@@ -34,6 +34,8 @@ export function applyPublicBookingHoldSnapshotToDraft(
   draft.location_type = lt === "at_salon" ? "at_salon" : "at_home";
   if (lt === "at_salon") {
     draft.location_id = holdRow.location_id as string | null;
+  } else {
+    draft.location_id = undefined;
   }
 
   const meta = holdRow.metadata as Record<string, unknown> | null;

@@ -118,10 +118,12 @@ export default function ProviderCustomRequestsPage() {
     load();
   }, [selectedLocationId]);
 
-  const loadOfferRefs = async () => {
+  const loadOfferRefs = async (houseCall = false) => {
     const [staffRes, locationsRes] = await Promise.allSettled([
       fetcher.get<{ data: Array<{ id: string; name: string }> }>(
-        selectedLocationId ? `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}` : "/api/provider/team",
+        houseCall || !selectedLocationId
+          ? "/api/provider/team"
+          : `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}`,
       ),
       fetcher.get<{ data: Array<{ id: string; name: string }> }>("/api/provider/locations"),
     ]);
@@ -148,7 +150,7 @@ export default function ProviderCustomRequestsPage() {
         if (!Number.isFinite(preferred.getTime()) || preferred.getTime() < Date.now()) preferred.setHours(preferred.getHours() + 1, 0, 0, 0);
         setScheduledAt(preferred.toISOString().slice(0, 16));
         setOfferOpen(true);
-        void loadOfferRefs();
+        void loadOfferRefs(req.location_type === "at_home");
         return;
       }
     }
@@ -164,7 +166,7 @@ export default function ProviderCustomRequestsPage() {
     const preferred = req.preferred_start_at ? new Date(req.preferred_start_at) : new Date();
     if (!Number.isFinite(preferred.getTime()) || preferred.getTime() < Date.now()) preferred.setHours(preferred.getHours() + 1, 0, 0, 0);
     setScheduledAt(preferred.toISOString().slice(0, 16));
-    void loadOfferRefs();
+    void loadOfferRefs(req.location_type === "at_home");
   };
 
   const declineRequest = async (requestId: string) => {

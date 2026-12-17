@@ -11,6 +11,7 @@ import { z } from "zod";
 import { payrollDisabledMessage, userCanManagePayroll } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
 import { computeNetPay } from "@/lib/payroll/net-pay";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 const updateItemSchema = z.object({
   manual_deductions: z.number().min(0).optional(),
@@ -64,9 +65,10 @@ export async function GET(
       callerStaffId = callerStaff.id;
     }
 
-    let itemsQuery = supabaseAdmin
-      .from("provider_pay_run_items")
-      .select(`
+    const items = await fetchAllPaged<any>(async (from, to) => {
+      let page = supabaseAdmin
+        .from("provider_pay_run_items")
+        .select(`
         id,
         staff_id,
         gross_pay,
@@ -84,22 +86,29 @@ export async function GET(
         carry_forward_out,
         notes
       `)
-      .eq("pay_run_id", id)
-      .order("staff_id");
+        .eq("pay_run_id", id)
+        .order("staff_id", { ascending: true });
+      if (callerStaffId) page = page.eq("staff_id", callerStaffId);
+      const { data, error } = await page.range(from, to);
+      return { data, error };
+    });
 
-    if (callerStaffId) {
-      itemsQuery = itemsQuery.eq("staff_id", callerStaffId);
+    const staffIds = items.map((i: { staff_id: string }) => i.staff_id);
+    const staffList: { id: string; users?: { full_name?: string } | null }[] = [];
+    for (const slice of chunkIds(staffIds)) {
+      staffList.push(
+        ...(await fetchAllPaged<{ id: string; users?: { full_name?: string } | null }>(async (from, to) => {
+          const { data, error } = await supabaseAdmin
+            .from("provider_staff")
+            .select("id, users(full_name)")
+            .eq("provider_id", providerId)
+            .in("id", slice)
+            .order("id", { ascending: true })
+            .range(from, to);
+          return { data: data as never, error };
+        })),
+      );
     }
-
-    const { data: items, error: itemsError } = await itemsQuery;
-
-    if (itemsError) throw itemsError;
-
-    const staffIds = (items || []).map((i: any) => i.staff_id);
-    const { data: staffList } = await supabaseAdmin
-      .from("provider_staff")
-      .select("id, users(full_name)")
-      .in("id", staffIds);
 
     const staffMap = new Map(
       (staffList || []).map((s: any) => [s.id, (s.users as any)?.full_name || "Unknown"])
@@ -167,7 +176,17 @@ export async function DELETE(
       return handleApiError(new Error("Only draft pay runs can be deleted"), "INVALID_STATE", 400);
     }
 
-    await supabaseAdmin.from("provider_pay_runs").delete().eq("id", id);
+    const { data: deleted, error: deleteError } = await supabaseAdmin
+      .from("provider_pay_runs")
+      .delete()
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .eq("status", "draft")
+      .select("id");
+    if (deleteError) throw deleteError;
+    if (!deleted?.length) {
+      return handleApiError(new Error("Only draft pay runs can be deleted"), "INVALID_STATE", 400);
+    }
     return successResponse({ deleted: true });
   } catch (error) {
     return handleApiError(error, "Failed to delete pay run");
@@ -235,7 +254,7 @@ export async function PATCH(
         if (notes !== undefined) updateData.notes = notes;
 
         if (Object.keys(updateData).length > 0) {
-          const { data: existing } = await supabaseAdmin
+          const { data: existing, error: existingError } = await supabaseAdmin
             .from("provider_pay_run_items")
             .select(
               "gross_pay, manual_deductions, tax_deduction, uif_contribution, carry_forward_in",
@@ -244,7 +263,7 @@ export async function PATCH(
             .eq("pay_run_id", id)
             .single();
 
-          if (!existing) {
+          if (existingError || !existing) {
             return handleApiError(new Error("Pay run line not found"), "NOT_FOUND", 400);
           }
           const ex = existing as {
@@ -270,11 +289,16 @@ export async function PATCH(
           updateData.carry_forward_out =
             net.nextCarryForward !== 0 ? Math.abs(net.nextCarryForward) : 0;
 
-          await supabaseAdmin
+          const { data: saved, error: saveError } = await supabaseAdmin
             .from("provider_pay_run_items")
             .update(updateData)
             .eq("id", item_id)
-            .eq("pay_run_id", id);
+            .eq("pay_run_id", id)
+            .select("id");
+          if (saveError) throw saveError;
+          if (!saved?.length) {
+            return handleApiError(new Error("Pay run line not found"), "NOT_FOUND", 400);
+          }
         }
       }
     }

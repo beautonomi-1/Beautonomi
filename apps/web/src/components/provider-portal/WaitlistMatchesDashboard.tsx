@@ -12,7 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 import { fetcher } from "@/lib/http/fetcher";
 import { toast } from "sonner";
 import { useTranslation } from "@beautonomi/i18n";
@@ -178,7 +179,7 @@ export default function WaitlistMatchesDashboard({ providerId: _providerId }: Wa
                     {match.preferred_date && (
                       <div className="flex items-center gap-2 text-sm text-gray-600">
                         <Calendar className="w-4 h-4" />
-                        <span>{format(parseISO(match.preferred_date), "MMM d, yyyy")}</span>
+                        <span>{format(calendarDayFromYmd(match.preferred_date), "MMM d, yyyy")}</span>
                       </div>
                     )}
                     {match.preferred_time_start && match.preferred_time_end && (
@@ -211,7 +212,7 @@ export default function WaitlistMatchesDashboard({ providerId: _providerId }: Wa
                           >
                             <CheckCircle2 className="w-4 h-4 text-green-600" />
                             <span>
-                              {t("web.provider.waitlistMatches.slotWith", { date: format(parseISO(slot.date), "MMM d"), time: slot.time, staff: slot.staff_name })}
+                              {t("web.provider.waitlistMatches.slotWith", { date: format(calendarDayFromYmd(slot.date), "MMM d"), time: slot.time, staff: slot.staff_name })}
                             </span>
                           </div>
                         ))}

@@ -58,7 +58,11 @@ export function buildRebookContextParams(context?: RebookContext): {
 } {
   if (!context) return {};
   const params: { location_id?: string; location_type?: string } = {};
-  if (typeof context.locationId === "string" && context.locationId.length > 0) {
+  if (
+    context.locationType !== "at_home" &&
+    typeof context.locationId === "string" &&
+    context.locationId.length > 0
+  ) {
     params.location_id = context.locationId;
   }
   if (context.locationType === "at_home" || context.locationType === "at_salon") {

@@ -35,7 +35,7 @@ export async function POST(
 
     const { data: payRun } = await supabaseAdmin
       .from("provider_pay_runs")
-      .select("id, status")
+      .select("id, status, approved_at")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -49,21 +49,43 @@ export async function POST(
       );
     }
 
-    await supabaseAdmin
-      .from("staff_earnings_lines")
-      .update({ pay_run_id: null })
-      .eq("provider_id", providerId)
-      .eq("pay_run_id", id);
-
-    const { error } = await supabaseAdmin
+    const { data: reverted, error } = await supabaseAdmin
       .from("provider_pay_runs")
       .update({
         status: "draft",
         approved_at: null,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .eq("status", "approved")
+      .select("id");
 
     if (error) throw error;
+    if (!reverted?.length) {
+      return handleApiError(
+        new Error("Only approved pay runs can be reverted to draft"),
+        "INVALID_STATE",
+        400,
+      );
+    }
+
+    const { error: unlockError } = await supabaseAdmin
+      .from("staff_earnings_lines")
+      .update({ pay_run_id: null })
+      .eq("provider_id", providerId)
+      .eq("pay_run_id", id);
+
+    if (unlockError) {
+      await supabaseAdmin
+        .from("provider_pay_runs")
+        .update({
+          status: "approved",
+          approved_at: (payRun as { approved_at?: string | null }).approved_at ?? null,
+        })
+        .eq("id", id)
+        .eq("provider_id", providerId);
+      throw unlockError;
+    }
 
     return successResponse({ status: "draft" });
   } catch (error) {

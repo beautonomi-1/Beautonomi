@@ -6,6 +6,7 @@ import { checkOtpSendRateLimit } from "@/lib/rate-limit/otp-send";
 import { jsonRateLimited } from "@/lib/rate-limit/rate-limit-response";
 import { hashIpForLog, logAuthMetric } from "@/lib/auth/auth-metrics";
 import { getClientIp } from "@/lib/rate-limit/otp-send";
+import { signupWalletCurrencyFromRequest } from "@/lib/auth/signup-wallet-currency";
 
 const GENERIC_SEND_ERROR = "Unable to send a verification code. Please try again.";
 
@@ -53,10 +54,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = await getSupabaseServer(request);
+    const signupCurrency = await signupWalletCurrencyFromRequest(request);
     if (email) {
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: true },
+        options: { shouldCreateUser: true, data: { currency: signupCurrency } },
       });
       if (error) {
         return NextResponse.json({ error: GENERIC_SEND_ERROR }, { status: 400 });
@@ -64,7 +66,7 @@ export async function POST(request: NextRequest) {
     } else {
       const { error } = await supabase.auth.signInWithOtp({
         phone,
-        options: { channel: "sms", shouldCreateUser: true },
+        options: { channel: "sms", shouldCreateUser: true, data: { currency: signupCurrency } },
       });
       if (error) {
         return NextResponse.json({ error: GENERIC_SEND_ERROR }, { status: 400 });

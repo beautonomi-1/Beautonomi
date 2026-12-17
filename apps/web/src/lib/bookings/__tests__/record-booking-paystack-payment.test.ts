@@ -61,6 +61,42 @@ describe("recordBookingPaystackPayment", () => {
     expect(insert.select).not.toHaveBeenCalled();
   });
 
+  it("stores a zero-decimal charge currency and rounds the amount to that unit", async () => {
+    let inserted: Record<string, unknown> | null = null;
+    const supabase = {
+      from() {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          maybeSingle: async () => ({ data: null, error: null }),
+          insert(row: Record<string, unknown>) {
+            inserted = row;
+            return {
+              select() {
+                return { maybeSingle: async () => ({ data: { id: "bp-new" }, error: null }) };
+              },
+            };
+          },
+        };
+      },
+    };
+
+    const result = await recordBookingPaystackPayment(supabase as never, {
+      bookingId: "booking-1",
+      reference: "ref-xof",
+      amountMajor: 150.4,
+      source: "test",
+      currency: "XOF",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(inserted).toMatchObject({ currency: "XOF", amount: 150 });
+  });
+
   it("rejects successful charges without a provider identifier", async () => {
     const { supabase } = makeSupabaseMock();
 

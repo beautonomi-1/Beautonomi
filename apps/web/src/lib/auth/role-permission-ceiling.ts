@@ -8,6 +8,7 @@
 
 import type { PermissionRequestContext, StaffPermissions } from "./permissions";
 import { getStaffPermissions, isProviderOwner } from "./permissions";
+import { grantedStaffPermissionBooleans } from "./staff-permissions-payload";
 
 export async function findRolePermissionsAboveCeiling(
   user: { id: string; role?: string },
@@ -20,8 +21,9 @@ export async function findRolePermissionsAboveCeiling(
 
   const editorPerms = await getStaffPermissions(user.id, undefined, request);
   const disallowed: string[] = [];
-  for (const [key, value] of Object.entries(requested ?? {})) {
-    if (value !== true) continue;
+  // Judge the permissions that will actually be stored, including legacy aliases
+  // and manage_finance implied by edit_settings.
+  for (const key of Object.keys(grantedStaffPermissionBooleans(requested))) {
     if (editorPerms[key as keyof StaffPermissions] !== true) {
       disallowed.push(key);
     }

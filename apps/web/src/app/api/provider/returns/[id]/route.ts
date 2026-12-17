@@ -8,7 +8,8 @@ import {
   errorResponse,
   handleApiError,
 } from "@/lib/supabase/api-helpers";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission, requirePermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { z } from "zod";
@@ -87,10 +88,9 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateSchema.parse(body);
     const isMoneyAction = parsed.action === "process_refund";
-    const permissionCheck = await requirePermission(
-      isMoneyAction ? "process_payments" : "view_sales",
-      request,
-    );
+    const permissionCheck = isMoneyAction
+      ? await requirePermission("process_payments", request)
+      : await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

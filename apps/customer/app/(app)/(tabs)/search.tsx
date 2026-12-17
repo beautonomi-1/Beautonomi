@@ -18,7 +18,12 @@ import { useSelectedAddress } from "@/providers/SelectedAddressProvider";
 import { translatePublicCategoryLabel, useTranslation } from "@beautonomi/i18n";
 import { captureError } from "@/lib/sentry";
 import { trackSearch } from "@/lib/analytics";
+import { interpretSearchQuery } from "@/lib/search-interpret";
+import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { shouldInterpret, type SearchParamsRecord } from "@beautonomi/utils";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { SearchIntentBar } from "@/components/SearchIntentBar";
+import { TypingPlaceholder } from "@/components/TypingPlaceholder";
 
 type Suggestion = {
   type: "service" | "provider" | "category";
@@ -34,10 +39,16 @@ type Suggestion = {
   place_label?: string;
 };
 
-const SearchResultRow = memo(function SearchResultRow({ provider }: { provider: PublicProviderCard }) {
+const SearchResultRow = memo(function SearchResultRow({
+  provider,
+  distanceFromPlace,
+}: {
+  provider: PublicProviderCard;
+  distanceFromPlace?: string;
+}) {
   return (
     <View style={{ marginBottom: 16 }}>
-      <ProviderCard provider={provider} />
+      <ProviderCard provider={provider} distanceFromPlace={distanceFromPlace} />
     </View>
   );
 });
@@ -47,7 +58,21 @@ export default function SearchScreen() {
   const { contentPadding } = useResponsive();
   const listPaddingBottom = useTabContentPaddingBottom();
   const { t, i18n } = useTranslation();
-  const params = useLocalSearchParams<{ q?: string; category?: string }>();
+  const params = useLocalSearchParams<{
+    q?: string;
+    category?: string;
+    interpret?: string;
+    nl?: string;
+    nlq?: string;
+    place?: string;
+    lat?: string;
+    lng?: string;
+    radius_km?: string;
+    price_max?: string;
+    price_min?: string;
+  }>();
+  const nlEnabled = useFeatureFlag("search.natural_language");
+  const [intentParams, setIntentParams] = useState<SearchParamsRecord>({});
   const [query, setQuery] = useState(params.q ?? "");
   const [category, setCategory] = useState<string>(params.category ?? "");
   const [results, setResults] = useState<SearchResult | null>(null);
@@ -56,14 +81,28 @@ export default function SearchScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-  const searchRef = useRef<((isRefresh?: boolean, queryOverride?: string, categoryOverride?: string) => Promise<void>) | null>(null);
+  const searchRef = useRef<
+    | ((
+        isRefresh?: boolean,
+        queryOverride?: string,
+        categoryOverride?: string,
+        intentOverride?: SearchParamsRecord,
+      ) => Promise<void>)
+    | null
+  >(null);
   const { selectedAddress } = useSelectedAddress();
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
   const [noSuggestionMatches, setNoSuggestionMatches] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [interpreting, setInterpreting] = useState(false);
   const suggestionDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nlSamples = [
+    t("customer.searchScreen.nl.sample1"),
+    t("customer.searchScreen.nl.sample2"),
+    t("customer.searchScreen.nl.sample3"),
+  ];
 
   // Sync from nav params when they change (e.g. coming from InlineSearch)
   useEffect(() => {
@@ -84,17 +123,29 @@ export default function SearchScreen() {
   }, []);
 
   const search = useCallback(
-    async (isRefresh = false, queryOverride?: string, categoryOverride?: string) => {
+    async (
+      isRefresh = false,
+      queryOverride?: string,
+      categoryOverride?: string,
+      intentOverride?: SearchParamsRecord,
+    ) => {
       const q = queryOverride !== undefined ? queryOverride : query;
       const cat = categoryOverride !== undefined ? categoryOverride : category;
+      const intent = intentOverride ?? intentParams;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setError(null);
       setSearched(true);
       try {
         const searchParams = new URLSearchParams();
-        if (q.trim()) searchParams.set("query", q.trim());
-        if (cat) searchParams.set("category", cat);
+        if (intent.nl === "1") {
+          Object.entries(intent).forEach(([k, v]) => {
+            if (v && k !== "nlq" && k !== "interpret") searchParams.set(k, v === "1" && k === "nl" ? "1" : String(v));
+          });
+        } else {
+          if (q.trim()) searchParams.set("query", q.trim());
+          if (cat) searchParams.set("category", cat);
+        }
         searchParams.set("limit", "20");
         searchParams.set("page", "1");
         if (
@@ -125,7 +176,7 @@ export default function SearchScreen() {
         setRefreshing(false);
       }
     },
-    [query, category, selectedAddress, t]
+    [query, category, selectedAddress, t, intentParams]
   );
   searchRef.current = search;
 
@@ -135,10 +186,60 @@ export default function SearchScreen() {
 
   // When landing with params from InlineSearch (or deep link), run search so results show without tapping Search
   useEffect(() => {
-    const hasParams = (params.q != null && String(params.q).trim() !== "") || (params.category != null && String(params.category).trim() !== "");
-    if (!hasParams) return;
+    if (params.interpret === "1" && nlEnabled && params.q) {
+      let cancelled = false;
+      setInterpreting(true);
+      void (async () => {
+        const data = await interpretSearchQuery({
+          q: String(params.q).trim(),
+          locale: i18n.language,
+          category: params.category ? String(params.category) : undefined,
+          lat: selectedAddress?.latitude,
+          lng: selectedAddress?.longitude,
+        });
+        if (cancelled) return;
+        setInterpreting(false);
+        if (data.interpreted && data.params) {
+          setIntentParams(data.params);
+          setQuery(data.params.nlq ?? String(params.q));
+          if (data.params.category) setCategory(data.params.category);
+          void searchRef.current?.(false, data.params.q, data.params.category, data.params);
+        } else {
+          void searchRef.current?.(false, String(params.q).trim(), params.category ? String(params.category) : undefined);
+        }
+      })();
+      return () => {
+        cancelled = true;
+        setInterpreting(false);
+      };
+    }
+    const hasParams =
+      (params.q != null && String(params.q).trim() !== "") ||
+      (params.category != null && String(params.category).trim() !== "");
+    if (!hasParams || params.interpret === "1") return;
     searchRef.current?.(false, params.q ? String(params.q).trim() : undefined, params.category ? String(params.category) : undefined);
-  }, [params.q, params.category]);
+  }, [params.q, params.category, params.interpret, nlEnabled, i18n.language, selectedAddress?.latitude, selectedAddress?.longitude]);
+
+  useEffect(() => {
+    if (params.nl === "1") {
+      const p: SearchParamsRecord = {};
+      Object.entries(params).forEach(([k, v]) => {
+        if (v != null && typeof v === "string") p[k] = v;
+      });
+      setIntentParams(p);
+    }
+  }, [params.nl]);
+
+  const pushIntentParams = useCallback((next: SearchParamsRecord) => {
+    setIntentParams(next);
+    router.replace({
+      pathname: "/(app)/(tabs)/search",
+      params: Object.fromEntries(Object.entries(next).filter(([, v]) => v != null && v !== "")),
+    });
+    void searchRef.current?.(false, next.q, next.category, next);
+  }, []);
+
+  const distanceFromPlace = intentParams.place ?? params.place ?? undefined;
 
   const onRefresh = () => search(true);
 
@@ -243,7 +344,9 @@ export default function SearchScreen() {
   }, [category]);
 
   const renderProviderItem = useCallback(
-    ({ item }: { item: PublicProviderCard }) => <SearchResultRow provider={item} />,
+    ({ item }: { item: PublicProviderCard }) => (
+      <SearchResultRow provider={item} distanceFromPlace={distanceFromPlace} />
+    ),
     [],
   );
 
@@ -318,9 +421,24 @@ export default function SearchScreen() {
             <Text style={{ fontSize: 16, fontWeight: "500", color: Colors.gray[700], marginStart: 8 }}>{t("common.back")}</Text>
           </TouchableOpacity>
           <Text style={{ fontSize: 24, fontWeight: "700", color: Colors.gray[900], marginBottom: 16 }}>{t("customer.searchScreen.title")}</Text>
+          {intentParams.nl === "1" ? (
+            <SearchIntentBar
+              params={intentParams}
+              total={results?.total}
+              onParamsChange={pushIntentParams}
+              showRelaxations={Boolean(results && results.providers.length === 0)}
+            />
+          ) : null}
+          {interpreting ? (
+            <View style={{ marginBottom: 12 }}>
+              <ActivityIndicator size="small" color={Colors.primary} />
+              <Text style={{ marginTop: 4, color: Colors.gray[600] }}>{t("customer.searchScreen.nl.interpreting")}</Text>
+            </View>
+          ) : null}
+          <View style={{ position: "relative", marginBottom: 16 }}>
           <TextInput
             style={{ borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[300], backgroundColor: Colors.gray[50], paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: Colors.gray[900] }}
-            placeholder={t("customer.searchScreen.placeholder")}
+            placeholder={nlEnabled && !query.trim() ? " " : t("customer.searchScreen.placeholder")}
             placeholderTextColor={Colors.gray[400]}
             value={query}
             onChangeText={onQueryChange}
@@ -329,12 +447,21 @@ export default function SearchScreen() {
             }}
             onSubmitEditing={() => {
               setShowSuggestions(false);
+              if (nlEnabled && query.trim() && shouldInterpret(query.trim())) {
+                router.push({
+                  pathname: "/(app)/(tabs)/search",
+                  params: { q: query.trim(), interpret: "1", ...(category ? { category } : {}) },
+                });
+                return;
+              }
               search();
             }}
             returnKeyType="search"
             accessibilityLabel={t("customer.searchScreen.placeholder")}
             accessibilityHint="Type a provider name or service to search"
           />
+          {nlEnabled && !query.trim() ? <TypingPlaceholder samples={nlSamples} active /> : null}
+          </View>
           {/*
             §Customer-launch (audit 2026-04): the /api/public/search/suggestions
             endpoint and state were already wired, but the dropdown UI had never

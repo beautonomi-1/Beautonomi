@@ -98,6 +98,7 @@ class MapboxService {
     country?: string;
     types?: string[];
     limit?: number;
+    language?: string;
   }): Promise<GeocodeResult[]> {
     const params = new URLSearchParams({
       access_token: this.config.accessToken,
@@ -121,6 +122,9 @@ class MapboxService {
     }
     if (options?.limit) {
       params.append("limit", options.limit.toString());
+    }
+    if (options?.language?.trim()) {
+      params.append("language", options.language.trim().split("-")[0]!);
     }
 
     const response = await fetch(

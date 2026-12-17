@@ -105,6 +105,9 @@ export async function createBookingRecord(
     total_amount: v.totalAmount,
     currency: v.currency,
     payment_status: "pending" as const,
+    // Read by create_booking_with_locking only. Not a bookings column.
+    // A salon that allows overlap (processing time, braids, groups) is not rejected at insert.
+    allow_double_booking: v.allowOverride,
     special_requests: draft.special_requests || null,
     loyalty_points_earned: 0,
     promotion_id: v.promotionId,
@@ -140,14 +143,18 @@ export async function createBookingRecord(
   // booking (same path as provider-created bookings), so two customers cannot both
   // take the last unit between the pre-check and the insert.
   const resourceIds = v.allResourceIds.length > 0 ? v.allResourceIds : null;
+  // The database function that is already applied rejects any staff overlap.
+  // When the salon has allowed a second client, skip that staff lock and still
+  // send the room window, so a full room is refused inside the same save.
+  const skipStaffLock = v.allowOverride === true;
   const { data: bookingId, error: bookingError } = await adminSupabase.rpc(
     "create_booking_with_locking",
     {
       p_booking_data: bookingData,
       p_booking_services: v.bookingServicesData,
-      p_staff_id: draft.services[0].staff_id || null,
-      p_start_at: v.selectedDatetime.toISOString(),
-      p_end_at: v.bookingEnd.toISOString(),
+      p_staff_id: skipStaffLock ? null : draft.services[0].staff_id || null,
+      p_start_at: skipStaffLock ? null : v.selectedDatetime.toISOString(),
+      p_end_at: skipStaffLock ? null : v.bookingEnd.toISOString(),
       p_entitlement_id: entitlementId,
       p_entitlement_customer_id: entitlementId ? v.customerId : null,
       p_resource_ids: resourceIds,
@@ -208,6 +215,50 @@ export async function createBookingRecord(
       "CREATE_ERROR",
       500
     );
+  }
+
+  const extraRoomSeats = Object.entries(v.resourceSeatCounts ?? {}).flatMap(([resourceId, count]) => {
+    const extra = Math.max(0, Number(count) - 1);
+    return Array.from({ length: extra }, () => ({
+      booking_id: String(bookingId),
+      resource_id: resourceId,
+      scheduled_start_at: v.selectedDatetime.toISOString(),
+      scheduled_end_at: v.bookingEnd.toISOString(),
+    }));
+  });
+  if (extraRoomSeats.length > 0) {
+    const { checkResourceAvailability } = await import("@/lib/resources/assignment");
+    const partyStillFits = await checkResourceAvailability(
+      adminSupabase,
+      Object.keys(v.resourceSeatCounts).filter((resourceId) => Number(v.resourceSeatCounts[resourceId] ?? 0) > 1),
+      v.selectedDatetime,
+      v.bookingEnd,
+      String(bookingId),
+      undefined,
+      v.resourceSeatCounts,
+    );
+    if (!partyStillFits.available) {
+      await adminSupabase.from("bookings").delete().eq("id", bookingId);
+      return handleApiError(
+        new Error("Required resources are not available"),
+        "A room or piece of equipment needed for this booking is no longer available at this time. Please select another time.",
+        "RESOURCE_UNAVAILABLE",
+        409,
+      );
+    }
+    const { error: extraSeatError } = await adminSupabase
+      .from("booking_resources")
+      .insert(extraRoomSeats);
+    if (extraSeatError) {
+      await adminSupabase.from("bookings").delete().eq("id", bookingId);
+      console.warn("[create booking] extra room seats failed", extraSeatError);
+      return handleApiError(
+        extraSeatError,
+        "A room or piece of equipment needed for this booking is no longer available at this time. Please select another time.",
+        "RESOURCE_UNAVAILABLE",
+        409,
+      );
+    }
   }
 
   const releaseVisit = async (id: string, reason: string) => {

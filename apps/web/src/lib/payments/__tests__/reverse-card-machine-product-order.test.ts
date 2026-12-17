@@ -282,5 +282,82 @@ describe("reverseCardMachineSettlement (product_order)", () => {
       expect.objectContaining({ p_amount: 60 }),
     );
   });
+
+  it("claws only the earnings and fee still left after an earlier refund", async () => {
+    const providerId = "prov-1";
+    const orderId = "order-1";
+    const reference = "yoco-ref-1";
+    const inserted: unknown[] = [];
+
+    fromMock.mockImplementation((table: string) => {
+      if (table === "product_orders") {
+        return makeChain({
+          data: {
+            id: orderId,
+            provider_id: providerId,
+            payment_status: "paid",
+            payment_reference: reference,
+            payment_method: "yoco",
+            customer_id: "cust-1",
+            tenant_id: "tenant-1",
+            currency: "ZAR",
+            order_number: "ORD-1",
+            total_amount: 100,
+            wallet_amount: 20,
+            gift_card_amount: 40,
+            gift_card_id: "gc-1",
+            status: "delivered",
+          },
+          error: null,
+        });
+      }
+      if (table === "payment_transactions") {
+        return makeChain({ data: { amount: 40, status: "success" }, error: null });
+      }
+      if (table === "finance_transactions") {
+        const rows = [
+          { transaction_type: "provider_earnings", refund_component: null, net: 54, amount: 54, description: "earn" },
+          { transaction_type: "platform_fee", refund_component: null, net: 6, amount: 6, description: "fee" },
+          { transaction_type: "refund", refund_component: "provider_earnings", net: -20, amount: 20, description: "earlier" },
+          { transaction_type: "refund", refund_component: "platform_fee", net: -2, amount: 2, description: "earlier fee" },
+        ];
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              in: vi.fn(async () => ({ data: rows, error: null })),
+            })),
+          })),
+          insert: vi.fn(async (payload: unknown) => {
+            inserted.push(payload);
+            return { error: null };
+          }),
+        };
+      }
+      return makeChain({ data: null, error: null });
+    });
+
+    voidProductOrderGiftCardMock.mockResolvedValue("restored");
+
+    const res = await reverseCardMachineSettlement({} as never, {
+      paymentProvider: "yoco",
+      paymentId: "yoco-payment-1",
+      providerId,
+      entityType: "product_order",
+      entityId: orderId,
+      origProviderPaymentId: reference,
+      voidReference: "void-1",
+      reversalKind: "refund",
+    });
+
+    expect(res.reversed).toBe(true);
+    expect(inserted).toHaveLength(1);
+    const clawRows = inserted[0] as Array<{ refund_component?: string; amount?: number; net?: number }>;
+    expect(clawRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ refund_component: "provider_earnings", amount: 34, net: -34 }),
+        expect.objectContaining({ refund_component: "platform_fee", amount: 4, net: -4 }),
+      ]),
+    );
+  });
 });
 

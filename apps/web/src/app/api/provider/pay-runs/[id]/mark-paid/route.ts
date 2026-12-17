@@ -74,7 +74,7 @@ export async function POST(
     const paidAt = parsedBody.paid_at ?? new Date().toISOString();
     const paymentReference = parsedBody.payment_reference?.trim() || null;
 
-    const { error: updateError } = await supabaseAdmin
+    const { data: paid, error: updateError } = await supabaseAdmin
       .from("provider_pay_runs")
       .update({
         status: "paid",
@@ -83,9 +83,19 @@ export async function POST(
         paid_by: user.id,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("provider_id", providerId)
+      .eq("status", "approved")
+      .select("id");
 
     if (updateError) throw updateError;
+    if (!paid?.length) {
+      return handleApiError(
+        new Error("Only approved pay runs can be marked as paid"),
+        "INVALID_STATE",
+        400,
+      );
+    }
 
     void notifyPayRunStaff(supabaseAdmin, id, "staff_pay_run_paid", {
       periodStart: payRun.pay_period_start as string,

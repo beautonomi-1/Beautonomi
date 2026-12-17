@@ -22,6 +22,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { CalendarLink, CalendarProvider } from "@/lib/provider-portal/types";
 import { providerApi } from "@/lib/provider-portal/api";
 import { toast } from "sonner";
+import {
+  salonExpiryEndIsoFromYmd,
+  salonExpiryYmdFromIso,
+} from "@/lib/dates/salon-expiry-day";
+import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { copyTextToClipboard } from "@/lib/browser/clipboard";
 import { useTranslation } from "@beautonomi/i18n";
 
@@ -40,13 +46,14 @@ export function CalendarLinkDialog({
 }: CalendarLinkDialogProps) {
   const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
+  const [salonTz, setSalonTz] = useState(DEFAULT_BOOKING_DISPLAY_TIMEZONE);
 
   const [formData, setFormData] = useState({
     name: link?.name || "",
     calendar_type: link?.calendar_type || "public",
     provider: link?.provider || "google",
     expires_at: link?.expires_at
-      ? new Date(link.expires_at).toISOString().split("T")[0]
+      ? salonExpiryYmdFromIso(link.expires_at, DEFAULT_BOOKING_DISPLAY_TIMEZONE)
       : "",
     is_active: link?.is_active ?? true,
     show_client_names: link?.settings?.show_client_names ?? true,
@@ -56,14 +63,19 @@ export function CalendarLinkDialog({
   });
 
   useEffect(() => {
+    if (!open) return;
+    void providerApi.getProvider().then((p) => {
+      setSalonTz(normalizeProviderTimezone(p?.timezone) ?? DEFAULT_BOOKING_DISPLAY_TIMEZONE);
+    });
+  }, [open]);
+
+  useEffect(() => {
     if (open && link) {
       setFormData({
         name: link.name,
         calendar_type: link.calendar_type,
         provider: link.provider,
-        expires_at: link.expires_at
-          ? new Date(link.expires_at).toISOString().split("T")[0]
-          : "",
+        expires_at: link.expires_at ? salonExpiryYmdFromIso(link.expires_at, salonTz) : "",
         is_active: link.is_active,
         show_client_names: link.settings.show_client_names,
         show_service_details: link.settings.show_service_details,
@@ -83,7 +95,7 @@ export function CalendarLinkDialog({
         include_cancelled: false,
       });
     }
-  }, [open, link]);
+  }, [open, link, salonTz]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,7 +106,7 @@ export function CalendarLinkDialog({
         name: formData.name,
         calendar_type: formData.calendar_type as any,
         provider: formData.provider as CalendarProvider,
-        expires_at: formData.expires_at ? new Date(formData.expires_at).toISOString() : undefined,
+        expires_at: salonExpiryEndIsoFromYmd(formData.expires_at, salonTz),
         is_active: formData.is_active,
         settings: {
           show_client_names: formData.show_client_names,

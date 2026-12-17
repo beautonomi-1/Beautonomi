@@ -45,20 +45,25 @@ export async function rescheduleBookingServicesSequential(
 ): Promise<void> {
   const { data: rows, error: fetchErr } = await supabase
     .from("booking_services")
-    .select("id, duration_minutes")
+    .select("id, duration_minutes, scheduled_start_at")
     .eq("booking_id", bookingId)
     .order("scheduled_start_at", { ascending: true });
 
   if (fetchErr) throw fetchErr;
   if (!rows?.length) return;
 
-  let cursor = new Date(anchorStartIso).getTime();
-  if (!Number.isFinite(cursor)) {
+  const newAnchor = new Date(anchorStartIso).getTime();
+  if (!Number.isFinite(newAnchor)) {
     throw new Error("Invalid anchorStartIso for rescheduleBookingServicesSequential");
   }
+  let cursor = newAnchor;
 
   const applyStaffToAllRows =
     options !== undefined && Object.prototype.hasOwnProperty.call(options, "staffId");
+
+  const previousStart = rows[0]?.scheduled_start_at
+    ? new Date(String(rows[0].scheduled_start_at)).getTime()
+    : Number.NaN;
 
   for (const row of rows) {
     const dur = Math.max(1, Number(row.duration_minutes) || 60);
@@ -74,6 +79,40 @@ export async function rescheduleBookingServicesSequential(
     const { error: upErr } = await supabase.from("booking_services").update(patch).eq("id", row.id);
     if (upErr) throw upErr;
     cursor += dur * 60 * 1000;
+  }
+
+  if (Number.isFinite(previousStart)) {
+    await shiftBookingResourcesByDelta(supabase, bookingId, newAnchor - previousStart);
+  }
+}
+
+/**
+ * Move every room or equipment row by the same amount as the appointment.
+ * A buffer already stored on the row stays the same length.
+ */
+export async function shiftBookingResourcesByDelta(
+  supabase: SupabaseClient,
+  bookingId: string,
+  deltaMs: number,
+): Promise<void> {
+  if (!Number.isFinite(deltaMs) || deltaMs === 0) return;
+  const { data, error } = await supabase
+    .from("booking_resources")
+    .select("id, scheduled_start_at, scheduled_end_at")
+    .eq("booking_id", bookingId);
+  if (error) throw error;
+  for (const row of data ?? []) {
+    const start = new Date(String(row.scheduled_start_at)).getTime();
+    const end = new Date(String(row.scheduled_end_at)).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const { error: updateError } = await supabase
+      .from("booking_resources")
+      .update({
+        scheduled_start_at: new Date(start + deltaMs).toISOString(),
+        scheduled_end_at: new Date(end + deltaMs).toISOString(),
+      })
+      .eq("id", row.id);
+    if (updateError) throw updateError;
   }
 }
 

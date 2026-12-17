@@ -11,6 +11,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { getTenantMoneyFormatter } from "@/lib/money/tenant-intl-format";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 // Provider mobile boot blocks on this (post-portal). Give it headroom to avoid 504s.
 export const maxDuration = 30;
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
     }
 
     const tenantId = (provider as { tenant_id?: string | null }).tenant_id ?? null;
-    const { currency, locale } = await getTenantMoneyFormatter(tenantId);
+    const { locale } = await getTenantMoneyFormatter(tenantId);
 
     const { data: locations } = await supabase
       .from("provider_locations")
@@ -68,10 +69,12 @@ export async function GET(request: NextRequest) {
       .limit(1)
       .maybeSingle();
 
+    const moneyLocale = await resolveProviderMoneyLocale(admin, providerId);
     const response = {
       ...provider,
+      timezone: moneyLocale.timezone,
       avatar_url: (provider as any).avatar_url ?? (provider as any).thumbnail_url ?? null,
-      currency,
+      currency: moneyLocale.currency,
       locale,
       is_verified: Boolean((provider as any).is_verified),
       verification_status: (latestVerification as { status?: string | null } | null)?.status ?? "none",

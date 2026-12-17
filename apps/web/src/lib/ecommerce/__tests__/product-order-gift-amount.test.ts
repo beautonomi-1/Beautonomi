@@ -14,6 +14,17 @@ describe("plannedProductOrderGiftAmount", () => {
     ).toBe(100);
   });
 
+  it("holds a zero-decimal gift in whole units", () => {
+    expect(
+      plannedProductOrderGiftAmount({
+        requested: null,
+        orderTotal: 150.4,
+        cardBalance: 150.6,
+        currency: "XOF",
+      }),
+    ).toBe(150);
+  });
+
   it("respects an explicit requested amount", () => {
     expect(
       plannedProductOrderGiftAmount({ requested: 10, orderTotal: 100, cardBalance: 50 }),

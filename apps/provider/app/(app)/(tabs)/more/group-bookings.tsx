@@ -23,7 +23,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useProviderStackBack } from "@/lib/provider-tab-navigation";
-import { addDays, format as formatDateFns, isSameDay, parseISO, startOfDay } from "date-fns";
+import { addDays, format as formatDateFns, isSameDay, startOfDay } from "date-fns";
+import { payPeriodCalendarDate, payPeriodYmdInTimezone } from "@/lib/pay-period-presets";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useBookingAvailableSlots } from "@/hooks/useBookingAvailableSlots";
 import { useGroupBookingPaymentRealtime } from "@/hooks/useGroupBookingPaymentRealtime";
@@ -417,6 +418,7 @@ type ServiceRow = {
     required?: boolean;
     is_active?: boolean;
     location_id?: string | null;
+    resource_type?: string | null;
   }>;
 };
 type TeamRow = { id: string; name?: string; is_active?: boolean };
@@ -479,6 +481,12 @@ type EditingGroupContext = {
   staffId: string | null;
   locationId: string | null;
   locationType: "at_salon" | "at_home";
+  addressLine1?: string | null;
+  addressCity?: string | null;
+  addressCountry?: string | null;
+  addressPostalCode?: string | null;
+  addressLatitude?: number | null;
+  addressLongitude?: number | null;
 };
 
 function statusStyle(s: string) {
@@ -667,6 +675,27 @@ function GroupBookingsScrollHeader({
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM_RE = /^\d{2}:\d{2}$/;
+
+/** Salon calendar day at local noon. A missing or invalid zone keeps the phone's day. */
+function groupSalonToday(timeZone: string | null | undefined): Date {
+  const zone = timeZone?.trim();
+  if (!zone) return startOfDay(new Date());
+  try {
+    return payPeriodCalendarDate(payPeriodYmdInTimezone(new Date(), zone));
+  } catch {
+    return startOfDay(new Date());
+  }
+}
+
+function groupSalonYmd(timeZone: string | null | undefined): string {
+  const zone = timeZone?.trim();
+  if (!zone) return formatDateFns(new Date(), "yyyy-MM-dd");
+  try {
+    return payPeriodYmdInTimezone(new Date(), zone);
+  } catch {
+    return formatDateFns(new Date(), "yyyy-MM-dd");
+  }
+}
 
 function SelectChip({
   label,
@@ -1216,7 +1245,8 @@ export default function GroupBookingsScreen() {
     refresh: refreshProducts,
   } = useApi<unknown>("/api/provider/products?limit=200", { enabled: productsRequested });
   const [teamLocationOverride, setTeamLocationOverride] = useState<string | null>(null);
-  const teamLocationId = teamLocationOverride ?? selectedLocationId;
+  const [houseCallRoster, setHouseCallRoster] = useState(false);
+  const teamLocationId = houseCallRoster ? null : teamLocationOverride ?? selectedLocationId;
   const teamUrl = teamLocationId
     ? `/api/provider/team?location_id=${encodeURIComponent(teamLocationId)}`
     : "/api/provider/team";
@@ -1235,9 +1265,10 @@ export default function GroupBookingsScreen() {
   // `successResponse` helper, so `useApi` unwraps the outer `data` and we
   // access `.packages` here. Filtered to active packages with at least one
   // item to avoid showing broken catalog entries.
-  const packagesUrl = selectedLocationId
-    ? `/api/provider/packages?location_id=${encodeURIComponent(selectedLocationId)}`
-    : "/api/provider/packages";
+  const packagesUrl =
+    houseCallRoster || !selectedLocationId
+      ? "/api/provider/packages"
+      : `/api/provider/packages?location_id=${encodeURIComponent(selectedLocationId)}`;
   const { data: packagesRaw } = useApi<{ packages?: PackageRow[] }>(packagesUrl);
   const services = useMemo(() => (Array.isArray(servicesRaw) ? servicesRaw : []), [servicesRaw]);
   const productsList = useMemo(
@@ -1419,6 +1450,12 @@ export default function GroupBookingsScreen() {
 
   // Staff chips must reflect the salon picked in the sheet, not only the header location.
   useEffect(() => {
+    const createHouseCall = showCreate && createForm.locationType === "at_home";
+    const editHouseCall = showEdit && editingGroupContext?.locationType === "at_home";
+    const detailHouseCall =
+      !showCreate && !showEdit && selectedGroup?.location_type === "at_home";
+    const houseCall = createHouseCall || editHouseCall || detailHouseCall;
+    setHouseCallRoster(houseCall);
     const sheetLocation =
       showCreate && createForm.locationType === "at_salon" && createForm.locationId
         ? createForm.locationId
@@ -1426,7 +1463,15 @@ export default function GroupBookingsScreen() {
     setTeamLocationOverride(
       sheetLocation && sheetLocation !== selectedLocationId ? sheetLocation : null,
     );
-  }, [showCreate, createForm.locationType, createForm.locationId, selectedLocationId]);
+  }, [
+    showCreate,
+    showEdit,
+    createForm.locationType,
+    createForm.locationId,
+    selectedLocationId,
+    editingGroupContext?.locationType,
+    selectedGroup?.location_type,
+  ]);
 
   const createStaffOptions = useMemo(
     () => staffEligibleForService(createForm.serviceId, services, teamMembers),
@@ -1459,13 +1504,18 @@ export default function GroupBookingsScreen() {
   const createFormServiceResources = useMemo(() => {
     if (!createForm.serviceId) return [];
     const svc = services.find((s) => s.id === createForm.serviceId);
-    if (!svc?.resource_requirements?.length) return [];
+    const requirements = (svc?.resource_requirements ?? []).filter((requirement) => {
+      if (createForm.locationType !== "at_home") return true;
+      const type = (requirement.resource_type ?? "room").toLowerCase();
+      return type !== "room" && type !== "chair" && type !== "";
+    });
+    if (!svc || requirements.length === 0) return [];
     const title = serviceLabel(svc, gb("variant"));
     return aggregateOfferingResources(
-      [{ serviceTitle: title, requirements: svc.resource_requirements }],
-      createForm.locationId || selectedLocationId,
+      [{ serviceTitle: title, requirements }],
+      createForm.locationType === "at_home" ? null : createForm.locationId || selectedLocationId,
     );
-  }, [createForm.serviceId, createForm.locationId, services, selectedLocationId, gb]);
+  }, [createForm.serviceId, createForm.locationId, createForm.locationType, services, selectedLocationId, gb]);
 
   const productCategoryOptions = useMemo(() => {
     const categories = new Map<string, string>();
@@ -1522,17 +1572,18 @@ export default function GroupBookingsScreen() {
   const openGroupFetchRef = useRef<string | null>(null);
   const [groupDetailLoading, setGroupDetailLoading] = useState(false);
 
+  const salonToday = useMemo(() => groupSalonToday(providerTz), [providerTz]);
   const createDateOptions = useMemo(
-    () => Array.from({ length: 21 }, (_, i) => addDays(startOfDay(new Date()), i)),
-    []
+    () => Array.from({ length: 21 }, (_, i) => addDays(salonToday, i)),
+    [salonToday]
   );
   const editDateOptions = useMemo(() => {
     const base =
       editForm.date && YMD_RE.test(editForm.date)
-        ? parseISO(`${editForm.date}T00:00:00`)
-        : new Date();
-    return Array.from({ length: 21 }, (_, i) => addDays(startOfDay(base), i));
-  }, [editForm.date]);
+        ? payPeriodCalendarDate(editForm.date)
+        : salonToday;
+    return Array.from({ length: 21 }, (_, i) => addDays(base, i));
+  }, [editForm.date, salonToday]);
 
   const statusParam = filter !== "all" ? `&status=${filter}` : "";
   const {
@@ -1776,8 +1827,20 @@ export default function GroupBookingsScreen() {
       service_ids: createSlotParams.serviceIds.length > 0 ? createSlotParams.serviceIds.join(",") : undefined,
       mode: createForm.locationType === "at_home" ? "mobile" : "salon",
       travel_buffer: createForm.locationType === "at_home" ? 30 : 0,
+      ...(createForm.locationType === "at_home" &&
+      createForm.addressLatitude != null &&
+      createForm.addressLongitude != null
+        ? {
+            latitude: createForm.addressLatitude,
+            longitude: createForm.addressLongitude,
+            address_line1: createForm.addressLine1 || undefined,
+            city: createForm.addressCity || undefined,
+            country: createForm.addressCountry || undefined,
+            postal_code: createForm.addressPostalCode || undefined,
+          }
+        : {}),
     };
-  }, [createForm.locationType, createSlotParams]);
+  }, [createForm.locationType, createForm.addressLatitude, createForm.addressLongitude, createForm.addressLine1, createForm.addressCity, createForm.addressCountry, createForm.addressPostalCode, createSlotParams]);
 
   const { rows: createSlotRows, loading: createSlotsLoading, slotsData: createSlotsData } =
     useBookingAvailableSlots(createSlotQuery, { enabled: !!createSlotQuery });
@@ -1803,9 +1866,21 @@ export default function GroupBookingsScreen() {
       service_ids: editSlotParams.serviceIds.length > 0 ? editSlotParams.serviceIds.join(",") : undefined,
       mode: editingGroupContext?.locationType === "at_home" ? "mobile" : "salon",
       travel_buffer: editingGroupContext?.locationType === "at_home" ? 30 : 0,
+      ...(editingGroupContext?.locationType === "at_home" &&
+      editingGroupContext.addressLatitude != null &&
+      editingGroupContext.addressLongitude != null
+        ? {
+            latitude: editingGroupContext.addressLatitude,
+            longitude: editingGroupContext.addressLongitude,
+            address_line1: editingGroupContext.addressLine1 ?? undefined,
+            city: editingGroupContext.addressCity ?? undefined,
+            country: editingGroupContext.addressCountry ?? undefined,
+            postal_code: editingGroupContext.addressPostalCode ?? undefined,
+          }
+        : {}),
       exclude_group_booking_id: editingGroupId || undefined,
     };
-  }, [showEdit, editSlotParams, editingGroupContext?.locationType, editingGroupId]);
+  }, [showEdit, editSlotParams, editingGroupContext, editingGroupId]);
 
   const { rows: editSlotRows, loading: editSlotsLoading, slotsData: editSlotsData } =
     useBookingAvailableSlots(editSlotQuery, { enabled: !!editSlotQuery });
@@ -2040,6 +2115,12 @@ export default function GroupBookingsScreen() {
     locationId?: string | null;
     serviceId?: string | null;
     locationType?: "at_salon" | "at_home";
+    latitude?: number | null;
+    longitude?: number | null;
+    addressLine1?: string | null;
+    city?: string | null;
+    country?: string | null;
+    postalCode?: string | null;
   }): Promise<string | null> {
     const scheduledAt = buildZonedIsoForWallClock(args.date, args.time.substring(0, 5), providerTz);
     if (!Number.isFinite(Date.parse(scheduledAt))) {
@@ -2055,6 +2136,14 @@ export default function GroupBookingsScreen() {
     if (args.locationType !== "at_home" && args.locationId)
       params.set("location_id", args.locationId);
     if (args.serviceId) params.set("offering_ids", args.serviceId);
+    if (args.locationType === "at_home" && args.latitude != null && args.longitude != null) {
+      params.set("latitude", String(args.latitude));
+      params.set("longitude", String(args.longitude));
+      if (args.addressLine1) params.set("address_line1", args.addressLine1);
+      if (args.city) params.set("city", args.city);
+      if (args.country) params.set("country", args.country);
+      if (args.postalCode) params.set("postal_code", args.postalCode);
+    }
     if (editingGroupId) params.set("exclude_group_booking_id", editingGroupId);
     const res = await api.get<{ available?: boolean; conflicts?: string[] }>(
       `/api/provider/bookings/check-availability?${params.toString()}`
@@ -2430,6 +2519,12 @@ export default function GroupBookingsScreen() {
       staffId: group.team_member_id ?? null,
       locationId: group.location_id ?? null,
       locationType: group.location_type === "at_home" ? "at_home" : "at_salon",
+      addressLine1: group.address_line1,
+      addressCity: group.address_city,
+      addressCountry: group.address_country,
+      addressPostalCode: group.address_postal_code,
+      addressLatitude: group.address_latitude,
+      addressLongitude: group.address_longitude,
     });
     setSelectedGroup(null);
     setShowEdit(true);
@@ -2495,6 +2590,12 @@ export default function GroupBookingsScreen() {
         locationId: editingGroupContext?.locationId,
         serviceId: editingGroupContext?.serviceId,
         locationType: editingGroupContext?.locationType,
+        latitude: editingGroupContext?.addressLatitude,
+        longitude: editingGroupContext?.addressLongitude,
+        addressLine1: editingGroupContext?.addressLine1,
+        city: editingGroupContext?.addressCity,
+        country: editingGroupContext?.addressCountry,
+        postalCode: editingGroupContext?.addressPostalCode,
       }).finally(() => setVerifyingEditSlot(false));
       if (availabilityError) {
         Alert.alert(gb("timeNotAvailable"), availabilityError);
@@ -2548,7 +2649,7 @@ export default function GroupBookingsScreen() {
     const requestedDate =
       typeof params.default_date === "string" && YMD_RE.test(params.default_date)
         ? params.default_date
-        : formatDateFns(now, "yyyy-MM-dd");
+        : groupSalonYmd(providerTz);
     const requestedTime =
       typeof params.default_time === "string" && HHMM_RE.test(params.default_time)
         ? params.default_time
@@ -3055,6 +3156,12 @@ export default function GroupBookingsScreen() {
             : createForm.locationId || selectedLocationId || null,
         serviceId: createForm.serviceId,
         locationType: createForm.locationType,
+        latitude: createForm.addressLatitude,
+        longitude: createForm.addressLongitude,
+        addressLine1: createForm.addressLine1,
+        city: createForm.addressCity,
+        country: createForm.addressCountry,
+        postalCode: createForm.addressPostalCode,
       });
       if (createAvailabilityError) {
         fail(createAvailabilityError, "time");
@@ -5387,7 +5494,7 @@ export default function GroupBookingsScreen() {
                   <Text
                     style={twStyle(`text-[10px] ${isActive ? "text-gray-300" : "text-gray-500"}`)}
                   >
-                    {isSameDay(d, new Date()) ? gb("today") : formatDateFns(d, "EEE")}
+                    {isSameDay(d, salonToday) ? gb("today") : formatDateFns(d, "EEE")}
                   </Text>
                   <Text
                     style={twStyle(
@@ -6298,7 +6405,9 @@ export default function GroupBookingsScreen() {
                     {t("provider.mobile.screens.newBooking.roomsEquipment")}
                   </Text>
                   <Text style={twStyle("mb-2 text-[11px] leading-4 text-teal-900/90")}>
-                    {t("provider.mobile.screens.newBooking.resourcesHint")}
+                    {createForm.locationType === "at_home"
+                      ? t("provider.mobile.screens.newBooking.resourcesHintAtHome")
+                      : t("provider.mobile.screens.newBooking.resourcesHint")}
                   </Text>
                   {createFormServiceResources.map((r) => (
                     <Text key={r.resource_id} style={twStyle("text-xs text-gray-800")}>
@@ -6466,7 +6575,7 @@ export default function GroupBookingsScreen() {
                   <Text
                     style={twStyle(`text-[10px] ${isActive ? "text-gray-300" : "text-gray-500"}`)}
                   >
-                    {isSameDay(d, new Date()) ? gb("today") : formatDateFns(d, "EEE")}
+                    {isSameDay(d, salonToday) ? gb("today") : formatDateFns(d, "EEE")}
                   </Text>
                   <Text
                     style={twStyle(

@@ -11,6 +11,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { resendNotification } from "@/lib/notifications/appointment-notifications";
 import type { NotificationType } from "@/lib/notifications/appointment-notifications";
 import { insertNotification } from "@/lib/notifications/insert-notification";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/notify-resend
@@ -31,6 +32,8 @@ export async function POST(
     if (!providerId) return notFoundResponse("Provider not found");
 
     const { id } = await params;
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
     const body = await request.json();
     const type = body.type as NotificationType;
 

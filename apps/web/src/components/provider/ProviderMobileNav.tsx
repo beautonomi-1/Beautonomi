@@ -65,6 +65,7 @@ interface NavItem {
   href: string;
   badge?: boolean;
   permission?: keyof StaffPermissions;
+  anyPermissions?: Array<keyof StaffPermissions>;
   featureFlag?: "payment_yoco" | "payment_paystack_virtual_terminal" | typeof FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS;
 }
 
@@ -122,16 +123,16 @@ const navigationSections: NavSection[] = [
   {
     titleKey: "web.provider.sidebar.sections.orders",
     items: [
-      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.orders", href: "/provider/ecommerce/orders", permission: "view_sales" },
-      { icon: Undo2, labelKey: "web.provider.sidebar.items.returns", href: "/provider/ecommerce/returns", permission: "view_sales" },
+      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.orders", href: "/provider/ecommerce/orders", anyPermissions: ["view_sales", "create_sales", "process_payments"] },
+      { icon: Undo2, labelKey: "web.provider.sidebar.items.returns", href: "/provider/ecommerce/returns", anyPermissions: ["view_sales", "create_sales", "process_payments"] },
     ],
   },
   {
     titleKey: "web.provider.sidebar.sections.business",
     items: [
-      { icon: Tag, labelKey: "web.provider.sidebar.items.sales", href: "/provider/sales", permission: "view_sales", featureFlag: FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS },
-      { icon: Wallet, labelKey: "web.provider.sidebar.items.finance", href: "/provider/finance", permission: "view_sales" },
-      { icon: PiggyBank, labelKey: "web.provider.sidebar.items.bankAccounts", href: "/provider/settings/payout-accounts", permission: "view_sales" },
+      { icon: Tag, labelKey: "web.provider.sidebar.items.sales", href: "/provider/sales", anyPermissions: ["view_sales", "create_sales", "process_payments"], featureFlag: FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS },
+      { icon: Wallet, labelKey: "web.provider.sidebar.items.finance", href: "/provider/finance", permission: "manage_finance" },
+      { icon: PiggyBank, labelKey: "web.provider.sidebar.items.bankAccounts", href: "/provider/settings/payout-accounts", permission: "edit_settings" },
       { icon: CreditCard, labelKey: "web.provider.sidebar.items.paymentMethods", href: "/provider/settings/payments", permission: "edit_settings" },
       { icon: CreditCard, labelKey: "web.provider.sidebar.items.yoco", href: "/provider/settings/sales/yoco-integration", permission: "edit_settings", featureFlag: "payment_yoco" },
       { icon: QrCode, labelKey: "web.provider.sidebar.items.paystackTerminal", href: "/provider/settings/sales/paystack-terminal", permission: "edit_settings", featureFlag: "payment_paystack_virtual_terminal" },
@@ -141,7 +142,7 @@ const navigationSections: NavSection[] = [
       { icon: Trophy, labelKey: "web.provider.sidebar.items.rewardsBadges", href: "/provider/gamification" },
       { icon: Grid3x3, labelKey: "web.provider.sidebar.items.catalogue", href: "/provider/catalogue", permission: "view_products" },
       { icon: Sparkles, labelKey: "web.provider.sidebar.items.packages", href: "/provider/packages", permission: "view_services" },
-      { icon: TicketCheck, labelKey: "web.provider.sidebar.items.memberships", href: "/provider/settings/services/memberships", permission: "view_services" },
+      { icon: TicketCheck, labelKey: "web.provider.sidebar.items.memberships", href: "/provider/settings/services/memberships", permission: "edit_services" },
     ],
   },
   {
@@ -149,7 +150,7 @@ const navigationSections: NavSection[] = [
     items: [
       { icon: Store, labelKey: "web.provider.sidebar.items.ecommerce", href: "/provider/ecommerce", permission: "view_products" },
       { icon: Store, labelKey: "web.provider.sidebar.items.products", href: "/provider/ecommerce/products", permission: "view_products" },
-      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.walkInSale", href: "/provider/ecommerce/walk-in", permission: "view_sales" },
+      { icon: ShoppingBag, labelKey: "web.provider.sidebar.items.walkInSale", href: "/provider/ecommerce/walk-in", anyPermissions: ["view_sales", "create_sales", "process_payments"] },
       { icon: Truck, labelKey: "web.provider.sidebar.items.shipping", href: "/provider/ecommerce/shipping", permission: "edit_settings" },
     ],
   },
@@ -164,7 +165,7 @@ const navigationSections: NavSection[] = [
       { icon: Star, labelKey: "web.provider.sidebar.items.reviews", href: "/provider/reviews", permission: "view_reviews" },
       { icon: MessageSquare, labelKey: "web.provider.sidebar.items.messages", href: "/provider/messaging", permission: "view_messages" },
       { icon: Megaphone, labelKey: "web.provider.sidebar.items.marketing", href: "/provider/marketing/automations", permission: "manage_marketing" },
-      { icon: Megaphone, labelKey: "web.provider.sidebar.items.paidAds", href: "/provider/settings/ads", permission: "edit_settings" },
+      { icon: Megaphone, labelKey: "web.provider.sidebar.items.paidAds", href: "/provider/settings/ads", permission: "manage_marketing" },
       { icon: Link2, labelKey: "web.provider.sidebar.items.bookingLinks", href: "/provider/express-booking", permission: "edit_settings" },
     ],
   },
@@ -252,6 +253,10 @@ export function ProviderMobileNav() {
               return false;
             }
             if (!passesNavFeatureFlag(item)) return false;
+            if (item.anyPermissions?.length) {
+              if (permissionsLoading) return true;
+              return item.anyPermissions.some((key) => hasPermission(key));
+            }
             if (!item.permission) return true;
             if (permissionsLoading) return true;
             return hasPermission(item.permission);

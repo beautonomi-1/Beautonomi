@@ -10,6 +10,7 @@ import {
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { inferProviderTimezoneFromLocation } from "@/lib/regions/infer-provider-timezone";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 /**
  * GET /api/provider/settings/business-details
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest) {
     const result = {
       providerId,
       businessName: provider.business_name || "",
-      timezone: extendedSettings?.timezone || "Africa/Johannesburg",
+      timezone: (await resolveProviderMoneyLocale(getSupabaseAdmin(), providerId)).timezone,
       timeFormat: extendedSettings?.time_format || "24h",
       weekStart: extendedSettings?.week_start || "monday",
       appointmentColorSource: extendedSettings?.appointment_color_source || "service",

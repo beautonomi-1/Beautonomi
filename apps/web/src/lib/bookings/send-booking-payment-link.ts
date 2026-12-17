@@ -25,6 +25,7 @@ export interface SendBookingPaymentLinkInput {
     walletAmount?: number;
     giftCardAmount?: number;
     paymentStatus?: string | null;
+    currency?: string | null;
   };
 }
 
@@ -70,9 +71,11 @@ export async function sendBookingPaymentLink(
     }
   }
 
+  const linkCurrency = input.amounts.currency ?? undefined;
   const pendingWalletGift = await sumPendingWalletGiftBookingPayments(
     supabaseAdmin,
     input.bookingId,
+    linkCurrency,
   );
   const amountDue = computeBookingOutstandingDisplay({
     totalAmount: totalAmountForLink,
@@ -83,6 +86,7 @@ export async function sendBookingPaymentLink(
     unpaidAdditionalCharges: 0,
     paymentStatus: input.amounts.paymentStatus ?? undefined,
     pendingWalletGiftAmount: pendingWalletGift,
+    currency: linkCurrency,
   });
 
   if (amountDue <= 0) {

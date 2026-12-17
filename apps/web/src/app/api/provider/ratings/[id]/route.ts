@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { z } from "zod";
@@ -24,7 +24,7 @@ export async function PATCH(
       return permissionCheck.response!;
     }
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
 
     if (!providerId) {
@@ -55,6 +55,7 @@ export async function PATCH(
       .from("provider_client_ratings")
       .update(updateData)
       .eq("id", id)
+      .eq("provider_id", providerId)
       .select("id, rating, comment, updated_at")
       .single();
 
@@ -89,7 +90,7 @@ export async function DELETE(
       return permissionCheck.response!;
     }
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const providerId = await getProviderIdForUser(user.id, supabase);
 
     if (!providerId) {
@@ -114,7 +115,8 @@ export async function DELETE(
     const { error: deleteError } = await supabase
       .from("provider_client_ratings")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .eq("provider_id", providerId);
 
     if (deleteError) throw deleteError;
 

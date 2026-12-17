@@ -17,6 +17,7 @@ import { MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import { RECOGNIZED_REVENUE_TYPES } from "@/lib/reports/provider-revenue-semantics";
 import { getProviderReportContext, reportDateKey, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 const RECENT_LIMIT = 25;
 
@@ -59,7 +60,7 @@ async function fetchAllCancelledLight(
       .gte("scheduled_at", params.fromIso)
       .lte("scheduled_at", params.toIso)
       .order("id", { ascending: true });
-    if (params.locationId) q = q.eq("location_id", params.locationId);
+    if (params.locationId) q = q.or(dashboardBookingLocationOrFilter(params.locationId));
     const { data, error } = await q.range(from, to);
     return { data: data as LightCancelRow[] | null, error };
   });
@@ -108,7 +109,7 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", toIso);
 
     if (locationId) {
-      allBookingsCountQuery = allBookingsCountQuery.eq("location_id", locationId);
+      allBookingsCountQuery = allBookingsCountQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { count: allBookingsCount } = await allBookingsCountQuery;
@@ -184,7 +185,7 @@ export async function GET(request: NextRequest) {
       .limit(RECENT_LIMIT);
 
     if (locationId) {
-      recentQuery = recentQuery.eq("location_id", locationId);
+      recentQuery = recentQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: recentRows, error: recentErr } = await recentQuery;

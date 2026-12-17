@@ -22,6 +22,7 @@
       "channel": "development"
     },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "ios": {
         "simulator": false,
@@ -33,7 +34,12 @@
       },
       "env": {
         "APP_ENV": "preview",
-        "EXPO_PUBLIC_APP_URL": "https://www.beautonomi.com",
+        "EXPO_PUBLIC_APP_URL": "https://staging.beautonomi.com",
+        "EXPO_PUBLIC_WEB_API_TENANT_HOST": "staging.beautonomi.co.za",
+        "EXPO_PUBLIC_GLOBAL_ENTRY_HOST": "staging.beautonomi.com",
+        "EXPO_PUBLIC_DEFAULT_MARKET_HOST": "staging.beautonomi.co.za",
+        "EXPO_PUBLIC_MARKET_HOST_OPTIONS": "staging.beautonomi.co.za|South Africa",
+        "EXPO_PUBLIC_MARKET_OVERRIDE_TTL_HOURS": "24",
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
       "channel": "preview"

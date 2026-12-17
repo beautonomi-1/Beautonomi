@@ -7,7 +7,7 @@
  * takings are not moved automatically.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMoney, percentOf, subtractMoney } from "@beautonomi/utils";
+import { addMoney, percentOf, roundCurrency, subtractMoney } from "@beautonomi/utils";
 import {
   lineUpBookingStockWithSavedStatus,
   restoreBookingRetailStock,
@@ -77,7 +77,9 @@ export function classifyRescheduleCarryOver(input: {
   reservedGiftAmount: number;
   inPersonAmount: number;
   entitlementId?: string | null;
+  currency?: string | null;
 }): RescheduleCarryOver {
+  const currency = String(input.currency || "ZAR").trim().toUpperCase();
   if (input.groupBookingId) {
     return {
       ok: false,
@@ -93,8 +95,9 @@ export function classifyRescheduleCarryOver(input: {
         "This booking was paid in person. Reschedule it from the booking page so the payment stays on the same appointment, or ask the provider to refund the in-person amount first.",
     };
   }
-  const credit = roundCurrency2(
-    Math.max(0, subtractMoney(input.collected, Math.max(0, input.reservedGiftAmount))),
+  const credit = roundCurrency(
+    Math.max(0, subtractMoney(input.collected, Math.max(0, input.reservedGiftAmount), currency)),
+    currency,
   );
   return { ok: true, credit, entitlementId: input.entitlementId ?? null };
 }
@@ -108,9 +111,11 @@ export function rescheduleCollectedAfterGiftStillDue(params: {
   collected: number;
   reservedGiftAmount: number;
   settlementError: string | null | undefined;
+  currency?: string | null;
 }): number {
+  const currency = String(params.currency || "ZAR").trim().toUpperCase();
   const held = giftValueStillDueAmount(String(params.settlementError ?? "")) ?? 0;
-  const extraHeld = Math.max(0, subtractMoney(held, Math.max(0, params.reservedGiftAmount)));
+  const extraHeld = Math.max(0, subtractMoney(held, Math.max(0, params.reservedGiftAmount), currency));
   if (extraHeld <= 0.009) return params.collected;
   return refundableExcludingGiftStillDue(params.collected, giftValueStillDueMessage(extraHeld));
 }
@@ -146,7 +151,7 @@ export async function loadRescheduleCarryOver(
   const { data, error } = await admin
     .from("bookings")
     .select(
-      "id, customer_id, group_booking_id, total_paid, total_refunded, wallet_amount, gift_card_amount, customer_package_entitlement_id, tenant_id, status, cancellation_settlement_error",
+      "id, customer_id, group_booking_id, total_paid, total_refunded, wallet_amount, gift_card_amount, customer_package_entitlement_id, tenant_id, status, cancellation_settlement_error, currency",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -164,7 +169,9 @@ export async function loadRescheduleCarryOver(
     tenant_id?: string | null;
     status?: string;
     cancellation_settlement_error?: string | null;
+    currency?: string | null;
   };
+  const visitCurrency = String(row.currency || "ZAR").trim().toUpperCase();
   if (row.customer_id !== customerId) {
     return { ok: false, code: "NOT_FOUND", message: "You can only reschedule your own bookings." };
   }
@@ -176,18 +183,20 @@ export async function loadRescheduleCarryOver(
     sumNonTerminalInPersonCollected(payments),
     payments
       .filter((p) => isTerminalMachinePayment(p) && (p.status === "completed" || p.status === "partially_refunded"))
-      .reduce((s, p) => addMoney(s, Math.max(0, Number(p.amount ?? 0))), 0),
+      .reduce((s, p) => addMoney(s, Math.max(0, Number(p.amount ?? 0)), visitCurrency), 0),
+    visitCurrency,
   );
   const { data: reservedRows } = await admin
     .from("gift_card_redemptions")
     .select("amount")
     .eq("booking_id", bookingId)
     .eq("status", "reserved");
-  const reservedGiftAmount = roundCurrency2(
+  const reservedGiftAmount = roundCurrency(
     ((reservedRows ?? []) as Array<{ amount?: number | string | null }>).reduce(
-      (s, r) => addMoney(s, Math.max(0, Number(r.amount ?? 0))),
+      (s, r) => addMoney(s, Math.max(0, Number(r.amount ?? 0)), visitCurrency),
       0,
     ),
+    visitCurrency,
   );
   const collected = rescheduleCollectedAfterGiftStillDue({
     collected: computeEffectiveCollectedAmount({
@@ -201,6 +210,7 @@ export async function loadRescheduleCarryOver(
     }),
     reservedGiftAmount,
     settlementError: row.cancellation_settlement_error,
+    currency: visitCurrency,
   });
   return classifyRescheduleCarryOver({
     groupBookingId: row.group_booking_id,
@@ -208,6 +218,7 @@ export async function loadRescheduleCarryOver(
     reservedGiftAmount,
     inPersonAmount: inPerson,
     entitlementId: row.customer_package_entitlement_id,
+    currency: visitCurrency,
   });
 }
 
@@ -289,6 +300,7 @@ export async function borrowPackageSessionForReschedule(
 async function sumCompletedCancellationCredits(
   admin: SupabaseClient,
   bookingId: string,
+  currency: string,
 ): Promise<number | null> {
   const { data, error } = await admin
     .from("booking_refunds")
@@ -297,10 +309,11 @@ async function sumCompletedCancellationCredits(
     .eq("refund_method", "store_credit")
     .eq("status", "completed");
   if (error) return null;
-  return roundCurrency2(
+  return roundCurrency(
     ((data ?? []) as Array<{ amount?: number | string | null; reason?: string | null }>)
       .filter((r) => String(r.reason ?? "").startsWith("Cancellation refund"))
-      .reduce((s, r) => addMoney(s, Math.max(0, Number(r.amount ?? 0))), 0),
+      .reduce((s, r) => addMoney(s, Math.max(0, Number(r.amount ?? 0)), currency), 0),
+    currency,
   );
 }
 
@@ -378,8 +391,9 @@ async function postRescheduleCreditLedger(
     tenantId: financeTenantId,
     providerId: b.provider_id ?? null,
   });
-  const commission = rate > 0 ? percentOf(base, rate) : 0;
-  const earnings = subtractMoney(base, commission);
+  const bookingCurrency = b.currency?.trim() || "ZAR";
+  const commission = rate > 0 ? percentOf(base, rate, bookingCurrency) : 0;
+  const earnings = subtractMoney(base, commission, bookingCurrency);
   const bookingNumber = b.booking_number ?? bookingId;
   const now = new Date().toISOString();
   const shared = {
@@ -387,7 +401,7 @@ async function postRescheduleCreditLedger(
     provider_id: b.provider_id ?? null,
     tenant_id: financeTenantId,
     source_payment_id: legId,
-    currency: b.currency?.trim() || "ZAR",
+    currency: bookingCurrency,
     created_at: now,
   };
   const { error } = await admin.from("finance_transactions").insert([
@@ -621,12 +635,13 @@ export async function finalizeRescheduleCarryOver(
     return { ok: false, reason: "old_refund_pending" };
   }
 
-  const pending = roundCurrency2(Math.max(0, Number(row.reschedule_credit_pending ?? 0)));
+  const carryCurrency = String(row.currency || "ZAR").trim().toUpperCase();
+  const pending = roundCurrency(Math.max(0, Number(row.reschedule_credit_pending ?? 0)), carryCurrency);
   let applied = 0;
   if (pending > 0.009 && row.customer_id) {
-    const credited = await sumCompletedCancellationCredits(admin, oldId);
+    const credited = await sumCompletedCancellationCredits(admin, oldId, carryCurrency);
     if (credited === null) return { ok: false, reason: "credit_lookup_failed" };
-    applied = roundCurrency2(Math.min(pending, credited));
+    applied = roundCurrency(Math.min(pending, credited), carryCurrency);
   }
 
   if (applied > 0.009) {
@@ -670,7 +685,7 @@ export async function finalizeRescheduleCarryOver(
       });
       await admin
         .from("bookings")
-        .update({ wallet_amount: addMoney(Number(row.wallet_amount ?? 0), applied) })
+        .update({ wallet_amount: addMoney(Number(row.wallet_amount ?? 0), applied, carryCurrency) })
         .eq("id", row.id);
     }
 

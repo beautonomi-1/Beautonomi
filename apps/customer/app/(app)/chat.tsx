@@ -1296,6 +1296,17 @@ export default function ChatScreen() {
           }),
       });
     }
+    const conversationParam = Array.isArray(id) ? id[0] : id;
+    if (conversationParam) {
+      actions.push({
+        text: t("customer.mobile.screens.reportUser.flow.reportThisPerson"),
+        onPress: () =>
+          router.push({
+            pathname: "/(app)/safety/report-user",
+            params: { conversationId: conversationParam },
+          }),
+      });
+    }
     actions.push({
       text: t("customer.mobile.screens.safetyHub.title"),
       onPress: () => router.push("/(app)/safety"),
@@ -1307,6 +1318,7 @@ export default function ChatScreen() {
     toggleChatPin,
     t,
     blockTargetUserId,
+    id,
     providerBlocked,
     confirmBlockUser,
     chatTitle,

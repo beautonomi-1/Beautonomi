@@ -94,7 +94,19 @@ export function requestHasAuthSessionCookie(request: NextRequest): boolean {
  * generated or verified without one).
  */
 export function csrfCheck(request: NextRequest): NextResponse | null {
-  if (!SECRET) return null;
+  if (!SECRET) {
+    if (process.env.NODE_ENV === "production") {
+      if (SAFE_METHODS.has(request.method)) return null;
+      const authHeader = request.headers.get("authorization");
+      if (authHeader?.startsWith("Bearer ")) return null;
+      if (!requestHasAuthSessionCookie(request)) return null;
+      return NextResponse.json(
+        { error: "CSRF protection is not configured", code: "CSRF_MISCONFIGURED" },
+        { status: 503 },
+      );
+    }
+    return null;
+  }
   if (SAFE_METHODS.has(request.method)) return null;
 
   const authHeader = request.headers.get("authorization");

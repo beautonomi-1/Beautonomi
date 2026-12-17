@@ -12,6 +12,7 @@ import {
   lineUpBookingStockWithSavedStatus,
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-session-after-cancel";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
 
 const bulkActionSchema = z.object({
   booking_ids: z.array(z.string().uuid()).min(1, "At least one booking ID is required"),
@@ -134,6 +135,7 @@ export async function POST(request: NextRequest) {
             );
             continue;
           }
+          await releaseFinishedVisitTail(bookingsAdmin, bid, new Date(now));
         } else {
           try {
             await deductBookingRetailStock(bookingsAdmin, bid);

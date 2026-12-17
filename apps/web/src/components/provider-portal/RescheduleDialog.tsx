@@ -16,6 +16,11 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
+
+function calendarDay(value: string): Date {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 import { cn } from "@/lib/utils";
 import type { Appointment } from "@/lib/provider-portal/types";
 import { providerApi } from "@/lib/provider-portal/api";
@@ -39,7 +44,7 @@ export function RescheduleDialog({
   const prefix = "web.provider.rescheduleDialog";
   const [isLoading, setIsLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(
-    new Date(appointment.scheduled_date)
+    calendarDay(appointment.scheduled_date)
   );
   const [selectedTime, setSelectedTime] = useState<string>(appointment.scheduled_time);
   const [reason, setReason] = useState("");
@@ -76,7 +81,7 @@ export function RescheduleDialog({
           <div>
             <Label>{t(`${prefix}.currentDateTime`)}</Label>
             <p className="text-sm text-gray-600 mt-1">
-              {format(new Date(appointment.scheduled_date), "PPP")} {t(`${prefix}.at`)} {appointment.scheduled_time}
+              {format(calendarDay(appointment.scheduled_date), "PPP")} {t(`${prefix}.at`)} {appointment.scheduled_time}
             </p>
           </div>
 

@@ -238,6 +238,7 @@ interface OnboardingData {
   tips_enabled?: boolean;
   booking_policy?: {
     preset: Exclude<BookingPolicyPresetId, "custom">;
+    allow_double_booking?: boolean;
   };
   include_in_search_engines?: boolean;
 
@@ -1114,6 +1115,7 @@ export default function ProviderOnboarding() {
         tips_enabled: formData.tips_enabled ?? true,
         booking_policy: {
           preset: formData.booking_policy?.preset ?? DEFAULT_BOOKING_POLICY_PRESET,
+          allow_double_booking: formData.booking_policy?.allow_double_booking === true,
         },
         include_in_search_engines: formData.include_in_search_engines !== false, // Default to true
         selected_plan_id: formData.selected_plan_id || null,
@@ -3358,7 +3360,14 @@ function Step4PaymentSetup({
               <button
                 key={presetId}
                 type="button"
-                onClick={() => updateData({ booking_policy: { preset: presetId } })}
+                onClick={() =>
+                  updateData({
+                    booking_policy: {
+                      preset: presetId,
+                      allow_double_booking: data.booking_policy?.allow_double_booking === true,
+                    },
+                  })
+                }
                 className={`w-full rounded-[1.5rem] border p-5 text-start transition-all duration-200 ${
                   isSelected
                     ? "border-slate-900 bg-slate-900/5 shadow-sm"
@@ -3387,7 +3396,14 @@ function Step4PaymentSetup({
                   <button
                     key={presetId}
                     type="button"
-                    onClick={() => updateData({ booking_policy: { preset: presetId } })}
+                    onClick={() =>
+                  updateData({
+                    booking_policy: {
+                      preset: presetId,
+                      allow_double_booking: data.booking_policy?.allow_double_booking === true,
+                    },
+                  })
+                }
                     className={`w-full rounded-[1.5rem] border p-5 text-start transition-all duration-200 ${
                       isSelected
                         ? "border-slate-900 bg-slate-900/5 shadow-sm"
@@ -3400,6 +3416,35 @@ function Step4PaymentSetup({
                 );
               })
             : null}
+        </div>
+        <div className="mt-4 flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+          <input
+            id="onboarding-allow-double-booking"
+            type="checkbox"
+            checked={data.booking_policy?.allow_double_booking === true}
+            onChange={(e) =>
+              updateData({
+                booking_policy: {
+                  preset: selectedPreset,
+                  allow_double_booking: e.target.checked,
+                },
+              })
+            }
+            className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+          />
+          <label htmlFor="onboarding-allow-double-booking" className="text-sm text-gray-700">
+            <span className="font-medium text-gray-900 block">
+              {t("web.provider.onboarding.payment.allowDoubleBooking")}
+            </span>
+            <span className="text-gray-600">
+              {data.business_type === "mobile"
+                ? t("web.provider.onboarding.payment.allowDoubleBookingHintFreelancer")
+                : t("web.provider.onboarding.payment.allowDoubleBookingHint")}
+            </span>
+            {data.business_type !== "mobile" ? (
+              <span className="mt-2 block text-gray-600">{t("web.provider.onboarding.payment.roomCapacityHint")}</span>
+            ) : null}
+          </label>
         </div>
       </div>
 

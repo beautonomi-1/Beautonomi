@@ -122,7 +122,11 @@ export async function GET(
       if (
         !owner &&
         user.role !== "superadmin" &&
-        !(await hasPermission(user.id, "view_sales", undefined, request))
+        !(
+          (await hasPermission(user.id, "view_sales", undefined, request)) ||
+          (await hasPermission(user.id, "create_sales", undefined, request)) ||
+          (await hasPermission(user.id, "process_payments", undefined, request))
+        )
       ) {
         return forbiddenResponse("You do not have permission to view product order receipts");
       }

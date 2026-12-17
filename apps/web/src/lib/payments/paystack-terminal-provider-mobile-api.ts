@@ -4,6 +4,7 @@
  * when dedicated `/api/provider/paystack/*` paths are unavailable on production.
  */
 import { subtractMoney, addMoney } from "@beautonomi/utils";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
 
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -224,8 +225,21 @@ export async function requestPaystackTerminalSetupMobile(request: NextRequest) {
   const destinations = destinationTarget
     ? [{ target: destinationTarget, name: destinationName }]
     : [];
-  const currency = (provider as { currency?: string | null } | null)?.currency ?? "ZAR";
   const tenantId = (provider as { tenant_id?: string | null } | null)?.tenant_id ?? null;
+  const providerCurrency = (provider as { currency?: string | null } | null)?.currency ?? null;
+  let tenantDefaults: { default_currency?: string | null } | null = null;
+  if (tenantId && !providerCurrency?.trim()) {
+    const { data: tenant } = await admin
+      .from("tenants")
+      .select("default_currency")
+      .eq("id", tenantId)
+      .maybeSingle();
+    tenantDefaults = tenant as { default_currency?: string | null } | null;
+  }
+  const currency = providerMoneyLocaleFromParts(
+    { currency: providerCurrency },
+    tenantDefaults,
+  ).currency;
 
   const { data: existingRequest } = await (admin
     .from("provider_paystack_virtual_terminal_setup_requests") as any)
@@ -965,7 +979,6 @@ export async function allocatePaystackTerminalPaymentMobile(
       invoiceId: entityId,
       amount: requestedAmount,
       paymentReference: payment.paystack_reference,
-      paymentDate: now.slice(0, 10),
       createdBy: user.id,
       metadata: { source: "paystack_terminal_mobile_allocation" },
     });

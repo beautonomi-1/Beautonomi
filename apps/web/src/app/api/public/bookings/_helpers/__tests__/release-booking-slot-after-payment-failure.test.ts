@@ -106,6 +106,33 @@ describe("releaseBookingSlotAfterPaymentFailure", () => {
     });
   });
 
+  it("restores loyalty on the service amount and keeps the travel fee outside VAT", async () => {
+    const { computeVat } = await import("@beautonomi/utils");
+    const { billAfterLoyaltyReturned } = await import("../release-booking-slot-after-payment-failure");
+    const tax = computeVat({ baseAmount: 190, ratePercent: 15, inclusive: false, currency: "ZAR" }).taxAmount;
+    const bill = billAfterLoyaltyReturned(
+      {
+        loyalty_discount_amount: 10,
+        total_amount: 190 + 80 + tax,
+        tax_amount: tax,
+        tax_rate: 15,
+        tax_inclusive: false,
+        tip_amount: 0,
+        service_fee_amount: 0,
+        platform_fee_amount: 0,
+        travel_fee: 80,
+      },
+      "ZAR",
+    );
+    const restoredTax = computeVat({ baseAmount: 200, ratePercent: 15, inclusive: false, currency: "ZAR" }).taxAmount;
+    expect(bill).toEqual({
+      total_amount: 200 + 80 + restoredTax,
+      tax_amount: restoredTax,
+      platform_fee_amount: 0,
+      service_fee_amount: 0,
+    });
+  });
+
   it("puts the products back before the visit is cancelled", async () => {
     const { restoreBookingRetailStock } = await import("@/lib/bookings/deduct-booking-retail-stock");
     const { releaseBookingSlotAfterPaymentFailure } = await import(

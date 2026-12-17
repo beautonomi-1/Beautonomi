@@ -25,6 +25,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { user } = await requireRoleInApi(["customer", "superadmin"], request);
     const supabase = await getSupabaseServer(request);
+    const adminSupabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const tenantRegion = await getTenantRegionConfig(tenantId);
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         ? Math.max(0, Math.floor(Number(loyaltyPointsRaw) || 0))
         : 0;
 
-    const { data: offerRow, error: offerError } = await supabase
+    const { data: offerRow, error: offerError } = await adminSupabase
       .from("custom_offers")
       .select(
         "*, request:custom_requests(id, customer_id, provider_id, preferred_start_at, location_type, status, expires_at)",
@@ -70,7 +71,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!req || req.customer_id !== user.id) return notFoundResponse("Offer not found");
 
     if (req.provider_id) {
-      const { data: provRow } = await supabase
+      const { data: provRow } = await adminSupabase
         .from("providers")
         .select("tenant_id")
         .eq("id", req.provider_id)
@@ -91,7 +92,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
 
     const travelFee = Number(offer.travel_fee ?? 0) >= 0 ? Number(offer.travel_fee ?? 0) : 0;
-    const adminSupabase = getSupabaseAdmin();
     const pricing = await computeCustomOfferPricing(supabase, {
       offerPrice: Number(offer.price || 0),
       travelFee,
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       tipAmount,
       promotionCode: promotionCode ?? null,
       locationType: req.location_type === "at_home" ? "at_home" : "at_salon",
-      locationId: offer.location_id ?? null,
+      locationId: req.location_type === "at_home" ? null : offer.location_id ?? null,
       loyaltyPointsRequested: fullCheckoutEnabled ? loyaltyPointsToRedeem : 0,
     });
 
@@ -111,7 +111,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return handleApiError(new Error(pricing.error), pricing.error);
     }
 
-    const { data: providerRow } = await supabase
+    const { data: providerRow } = await adminSupabase
       .from("providers")
       .select("requires_deposit, deposit_percentage")
       .eq("id", req.provider_id ?? "")

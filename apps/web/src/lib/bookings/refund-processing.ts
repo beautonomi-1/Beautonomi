@@ -22,8 +22,9 @@ export interface RefundResult {
   error?: string;
 }
 
-export function roundCurrency2(n: number): number {
-  return roundCurrency(n);
+export function roundCurrency2(n: number, currency?: string | null): number {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return roundCurrency(n, /^[A-Z]{3}$/.test(code) ? code : undefined);
 }
 
 /**
@@ -34,13 +35,16 @@ export function roundCurrency2(n: number): number {
 export function computeCancellationRefundAmount(
   bookingTotal: number,
   policy: CancellationPolicy,
-  isLateCancellation: boolean
+  isLateCancellation: boolean,
+  currency?: string | null,
 ): number {
+  const code = String(currency ?? "").trim().toUpperCase();
+  const moneyCode = /^[A-Z]{3}$/.test(code) ? code : "ZAR";
   const total = Math.max(0, Number(bookingTotal) || 0);
   if (total <= 0) return 0;
 
   if (!isLateCancellation) {
-    return roundCurrency2(total);
+    return roundCurrency2(total, moneyCode);
   }
 
   let pct: number | null =
@@ -62,20 +66,20 @@ export function computeCancellationRefundAmount(
   }
 
   pct = Math.min(100, Math.max(0, pct));
-  let refund = percentOf(total, pct);
+  let refund = percentOf(total, pct, moneyCode);
 
   const feeRaw = Number(policy.fee_amount ?? 0);
   if (refund <= 0 && feeRaw > 0) {
     const feeType = policy.fee_type === "percentage" ? "percentage" : "fixed";
     if (feeType === "percentage") {
-      refund = subtractMoney(total, percentOf(total, Math.min(100, Math.max(0, feeRaw))));
+      refund = subtractMoney(total, percentOf(total, Math.min(100, Math.max(0, feeRaw)), moneyCode), moneyCode);
     } else {
-      refund = Math.max(0, subtractMoney(total, feeRaw));
+      refund = Math.max(0, subtractMoney(total, feeRaw, moneyCode));
     }
   }
 
   refund = Math.min(total, Math.max(0, refund));
-  return roundCurrency2(refund);
+  return roundCurrency2(refund, moneyCode);
 }
 
 export function describeCancellationRefund(
@@ -166,12 +170,13 @@ async function processBookingRefundInner(
     let refundAmount = computeCancellationRefundAmount(
       bookingTotal,
       policy,
-      options.isLateCancellation
+      options.isLateCancellation,
+      currency,
     );
 
     if (options.maxWalletCredit !== undefined) {
       const cap = Math.max(0, Number(options.maxWalletCredit) || 0);
-      refundAmount = roundCurrency2(Math.min(refundAmount, cap));
+      refundAmount = roundCurrency2(Math.min(refundAmount, cap), currency);
     }
 
     if (refundAmount <= 0) {

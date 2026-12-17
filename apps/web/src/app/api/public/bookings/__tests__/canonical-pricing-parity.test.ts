@@ -79,9 +79,10 @@ function publicDecompose(p: PricingInputs): Decomposed {
   const afterPromo = Math.max(0, prePromo - promo);
   const afterMembership = Math.max(0, afterPromo - membership);
   const afterLoyalty = Math.max(0, afterMembership - loyalty - manual);
+  const serviceBase = Math.max(0, afterLoyalty - travel);
 
   const { taxAmount, platformFeeAmount, totalAmount } = computeTaxPlatformTipTotal({
-    baseAfterMembershipAndLoyalty: afterLoyalty,
+    baseAfterMembershipAndLoyalty: serviceBase,
     tipAmount: tip,
     tax: { taxRatePercent: p.taxRatePercent ?? 0, taxIncluded: p.taxIncluded ?? false },
     platformFeePercentage: p.platformFeePct ?? 0,
@@ -99,7 +100,7 @@ function publicDecompose(p: PricingInputs): Decomposed {
     tax_amount: r2(taxAmount),
     platform_fee_amount: r2(platformFeeAmount),
     tip_amount: r2(tip),
-    total_amount: r2(totalAmount),
+    total_amount: r2(totalAmount + travel),
   };
 }
 
@@ -206,6 +207,10 @@ const SCENARIOS: Array<{ name: string; inputs: PricingInputs }> = [
   {
     name: "package booking (R150 service - R30 package discount)",
     inputs: { servicesSubtotal: 150, packageDiscount: 30 },
+  },
+  {
+    name: "tax exclusive 15% on service plus travel",
+    inputs: { servicesSubtotal: 200, travelFee: 80, taxRatePercent: 15, taxIncluded: false },
   },
   {
     name: "tax exclusive 15% on R200",

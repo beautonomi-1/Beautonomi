@@ -28,6 +28,7 @@ import {
 } from "@/lib/reports/revenue-helpers";
 import { DASHBOARD_REVENUE_TRANSACTION_TYPES } from "@/lib/reports/constants";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 function sumMapValues(m: Map<string, number>): number {
   return Array.from(m.values()).reduce((s, v) => addMoney(s, v), 0);
@@ -179,7 +180,7 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", currentToDate.toISOString());
 
     if (locationId) {
-      currentBookingsQuery = currentBookingsQuery.eq("location_id", locationId);
+      currentBookingsQuery = currentBookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: currentBookings } = await currentBookingsQuery;
@@ -193,7 +194,7 @@ export async function GET(request: NextRequest) {
       .lte("scheduled_at", previousToDate.toISOString());
 
     if (locationId) {
-      previousBookingsQuery = previousBookingsQuery.eq("location_id", locationId);
+      previousBookingsQuery = previousBookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: previousBookings } = await previousBookingsQuery;

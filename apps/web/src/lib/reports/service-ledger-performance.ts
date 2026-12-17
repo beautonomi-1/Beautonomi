@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 import { LEDGER_FULL_PROVIDER_NET_TYPES } from "@/lib/reports/constants";
 import { getProviderRevenue } from "@/lib/reports/revenue-helpers";
@@ -60,7 +61,7 @@ export async function buildServiceLedgerPerformance(
   }
 
   if (locationId) {
-    bookingsQuery = bookingsQuery.eq("location_id", locationId);
+    bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
   }
 
   const { data: bookings, error } = await bookingsQuery;

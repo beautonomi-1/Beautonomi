@@ -84,9 +84,10 @@ export async function buildGroupInviteView(
     }
   }
 
-  const amountDue = roundCurrency(Number(participant?.amount_due ?? invite.amount_due ?? 0));
-  const amountPaid = roundCurrency(Number(participant?.amount_paid ?? 0));
-  const remaining = Math.max(0, subtractMoney(amountDue, amountPaid));
+  const shareCurrency = invite.currency ?? undefined;
+  const amountDue = roundCurrency(Number(participant?.amount_due ?? invite.amount_due ?? 0), shareCurrency);
+  const amountPaid = roundCurrency(Number(participant?.amount_paid ?? 0), shareCurrency);
+  const remaining = Math.max(0, subtractMoney(amountDue, amountPaid, shareCurrency));
   const shareStatus = participant?.participant_payment_status ?? null;
   const expired = Boolean(invite.expires_at && new Date(invite.expires_at).getTime() < Date.now());
   const open =

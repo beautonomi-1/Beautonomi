@@ -25,7 +25,6 @@ export async function initiatePaycloudRefund(params: {
   terminalId?: string | null;
 }): Promise<InitiatePaycloudRefundResult> {
   const { supabase, providerId, paymentId, amount: rawRequestedAmount, processedBy, notifyUrl } = params;
-  const requestedAmount = normalizePaycloudMajorAmount(rawRequestedAmount);
 
   const { data: payment } = await supabase
     .from("provider_paycloud_payments")
@@ -37,6 +36,7 @@ export async function initiatePaycloudRefund(params: {
   if (!payment) {
     return { ok: false, code: "NOT_FOUND", message: "Payment not found", status: 404 };
   }
+  const requestedAmount = normalizePaycloudMajorAmount(rawRequestedAmount, payment.currency);
   if (payment.status !== "successful") {
     return {
       ok: false,

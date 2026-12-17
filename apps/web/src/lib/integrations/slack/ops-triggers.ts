@@ -98,6 +98,7 @@ export function slackNotifyUserReportCreated(params: {
   tenantId: string;
   reportId: string;
   reportType: string;
+  subjectLine?: string;
 }) {
   void tryNotifySlackEvent({
     tenantId: params.tenantId,
@@ -107,7 +108,11 @@ export function slackNotifyUserReportCreated(params: {
     entityType: "user_report",
     entityId: params.reportId,
     title: "New user report",
-    detailLines: [`Type: ${params.reportType}`, "Action: review in Admin → User reports"],
+    detailLines: [
+      `Type: ${params.reportType}`,
+      params.subjectLine,
+      "Action: review in Admin → User reports",
+    ].filter((line): line is string => Boolean(line)),
     actionUrl: "/user-reports",
   });
 }
@@ -926,5 +931,28 @@ export function slackNotifyWalletCreditFailed(params: {
     actionUrl: "/refunds?status=needs_action",
   }).catch((err) => {
     console.error("[slack] wallet_credit_failed notify error", err);
+  });
+}
+
+/** Platform security policy changed (MFA, IP allowlist, session TTL). */
+export function slackNotifySecurityPolicyChanged(params: {
+  actorUserId: string;
+  actorRole: string | null;
+  changedFields: string[];
+}) {
+  return tryNotifySlackEvent({
+    tenantId: null,
+    environment: eventEnv(),
+    eventKey: SLACK_EVENT_KEYS.SECURITY_POLICY_CHANGED,
+    dedupeKey: `security-policy:${params.actorUserId}:${Date.now()}`,
+    entityType: "platform_security_settings",
+    entityId: params.actorUserId,
+    title: "Platform security policy updated",
+    detailLines: [
+      `Actor: ${params.actorRole ?? "unknown"} (${params.actorUserId.slice(0, 8)}…)`,
+      `Changed: ${params.changedFields.join(", ")}`,
+      "Review immediately in Admin → Security",
+    ],
+    actionUrl: "/security",
   });
 }

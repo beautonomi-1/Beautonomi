@@ -26,12 +26,21 @@ async function clearSupabaseSessionBounded(): Promise<void> {
 export interface SignInCredentials {
   email: string;
   password: string;
+  captchaToken?: string;
+}
+
+export class SignInCaptchaRequiredError extends Error {
+  captchaRequired = true;
+  constructor(message = "Complete the security check and try again.") {
+    super(message);
+    this.name = "SignInCaptchaRequiredError";
+  }
 }
 
 /**
  * Same contract as apps/web sign-in: POST /api/auth/sign-in then setSession on Supabase client.
  */
-export async function signInWithPassword({ email, password }: SignInCredentials) {
+export async function signInWithPassword({ email, password, captchaToken }: SignInCredentials) {
   const trimmedEmail = email.trim();
   const supabase = getSupabaseBrowserClient();
   const controller = new AbortController();
@@ -41,7 +50,11 @@ export async function signInWithPassword({ email, password }: SignInCredentials)
     res = await fetch("/api/auth/sign-in", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: trimmedEmail, password }),
+      body: JSON.stringify({
+        email: trimmedEmail,
+        password,
+        ...(captchaToken ? { captcha_token: captchaToken } : {}),
+      }),
       credentials: "include",
       signal: controller.signal,
     });
@@ -51,10 +64,18 @@ export async function signInWithPassword({ email, password }: SignInCredentials)
 
   const json = (await res.json().catch(() => ({}))) as {
     error?: string;
-    data?: { session?: { access_token: string; refresh_token: string }; user?: unknown };
+    captcha_required?: boolean;
+    data?: {
+      session?: { access_token: string; refresh_token: string } | null;
+      session_in_cookies?: boolean;
+      user?: unknown;
+    };
   };
   const message = typeof json?.error === "string" ? json.error : "Sign-in failed. Please try again.";
   if (!res.ok) {
+    if (json?.captcha_required === true) {
+      throw new SignInCaptchaRequiredError(message);
+    }
     throw new Error(message);
   }
 
@@ -65,12 +86,18 @@ export async function signInWithPassword({ email, password }: SignInCredentials)
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       });
-    } catch (err: any) {
-      if (err.message?.includes("Lock") && err.message?.includes("stole it")) {
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : "";
+      if (errMsg.includes("Lock") && errMsg.includes("stole it")) {
         console.warn("Ignored lock error on setSession", err);
       } else {
         throw err;
       }
+    }
+  } else if (json?.data?.session_in_cookies && supabase) {
+    const { data: sessData, error: sessErr } = await supabase.auth.getSession();
+    if (sessErr || !sessData.session) {
+      throw new Error("Sign-in failed. Please try again.");
     }
   }
 
@@ -78,7 +105,6 @@ export async function signInWithPassword({ email, password }: SignInCredentials)
 }
 
 export async function signOut() {
-  // Clear server-side session cookies first (sign-in uses Next.js server cookies).
   try {
     await fetch("/api/auth/sign-out", { method: "POST", credentials: "include" });
   } catch {

@@ -379,6 +379,25 @@ describe("navigateFromNotification", () => {
     });
   });
 
+  it("opens the held waitlist booking when payment is requested", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000888";
+    navigateFromNotification({
+      id: "n-waitlist-held",
+      type: "booking_confirmation",
+      title: "Appointment held from the waitlist",
+      message: "Payment is still due",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      action_url: `/account-settings/bookings/${bookingId}`,
+      data: { booking_id: bookingId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId },
+    });
+  });
+
   it("routes provider_en_route_home to tracking focus", () => {
     const bookingId = "00000000-0000-4000-8000-000000000777";
     navigateFromNotification({

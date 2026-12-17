@@ -35,6 +35,7 @@ import {
   normalizeSaleItemsServerSide,
 } from "@/lib/provider-sales/normalize-sale-input";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
 import {
   captureSaleGiftCard,
   reserveSaleGiftCard,
@@ -225,7 +226,8 @@ export async function GET(request: NextRequest) {
         created_at,
         customer_id,
         staff_id,
-        location_id
+        location_id,
+        currency
       `),
         ).range(from, to);
         return { data, error };
@@ -328,7 +330,12 @@ export async function GET(request: NextRequest) {
       row.amount_due =
         String(sale.payment_status || "").toLowerCase() === "refunded"
           ? 0
-          : saleCardAmountStillDue(Number(sale.total_amount ?? 0), giftPaid, cardTaken);
+          : saleCardAmountStillDue(
+              Number(sale.total_amount ?? 0),
+              giftPaid,
+              cardTaken,
+              (sale as { currency?: string | null }).currency,
+            );
       if (giftPaid > 0.009) row.gift_card_amount = giftPaid;
     }
     const mergedCount = mergedSales.length;
@@ -626,6 +633,27 @@ export async function POST(request: NextRequest) {
       Boolean(giftCardCodeInput?.trim()) || Number(giftCardAmountInput || 0) > 0;
     const hasTip = serverTip > 0;
 
+    const { data: providerCurrencyRow } = await supabase
+      .from("providers")
+      .select("currency, tenant_id")
+      .eq("id", providerId)
+      .maybeSingle();
+    const storedSaleCurrency = (providerCurrencyRow as { currency?: string | null } | null)?.currency;
+    const saleTenantId = (providerCurrencyRow as { tenant_id?: string | null } | null)?.tenant_id ?? null;
+    let saleTenantMoney: { default_currency?: string | null } | null = null;
+    if (saleTenantId && !(storedSaleCurrency ?? "").trim()) {
+      const { data: tenant } = await getSupabaseAdmin()
+        .from("tenants")
+        .select("default_currency")
+        .eq("id", saleTenantId)
+        .maybeSingle();
+      saleTenantMoney = tenant as { default_currency?: string | null } | null;
+    }
+    const saleCurrency = providerMoneyLocaleFromParts(
+      { currency: storedSaleCurrency },
+      saleTenantMoney,
+    ).currency;
+
     // Product-only POS sales → walk_in product_orders (Part I migration path).
     if (
       isProductOnlyLegacySale(saleItemsInput) &&
@@ -653,11 +681,15 @@ export async function POST(request: NextRequest) {
 
       const calculatedSubtotal = serverSubtotal;
       const discountNum = serverDiscount;
-      const taxableSubtotal = Math.max(0, subtractMoney(calculatedSubtotal, discountNum));
+      const taxableSubtotal = Math.max(0, subtractMoney(calculatedSubtotal, discountNum, saleCurrency));
       const { taxAmount: calculatedTax, taxRatePercent: serverTaxRate, inclusive } =
-        await computeProviderSaleTax(supabase, providerId, taxableSubtotal, "ZAR");
+        await computeProviderSaleTax(supabase, providerId, taxableSubtotal, saleCurrency);
       const tipNum = serverTip;
-      const calculatedTotal = addMoney(addMoney(taxableSubtotal, inclusive ? 0 : calculatedTax), tipNum);
+      const calculatedTotal = addMoney(
+        addMoney(taxableSubtotal, inclusive ? 0 : calculatedTax, saleCurrency),
+        tipNum,
+        saleCurrency,
+      );
 
       const { orderId, orderNumber } = await createWalkInOrderFromLegacySale({
         supabase,
@@ -719,11 +751,15 @@ export async function POST(request: NextRequest) {
     // Totals are always server-computed (F3-06).
     const calculatedSubtotal = serverSubtotal;
     const discountNum = serverDiscount;
-    const taxableForVat = Math.max(0, subtractMoney(calculatedSubtotal, discountNum));
+    const taxableForVat = Math.max(0, subtractMoney(calculatedSubtotal, discountNum, saleCurrency));
     const { taxAmount: calculatedTax, taxRatePercent: serverTaxRate, inclusive } =
-      await computeProviderSaleTax(supabase, providerId, taxableForVat, "ZAR");
+      await computeProviderSaleTax(supabase, providerId, taxableForVat, saleCurrency);
     const tipNum = serverTip;
-    const serverGross = addMoney(addMoney(taxableForVat, inclusive ? 0 : calculatedTax), tipNum);
+    const serverGross = addMoney(
+      addMoney(taxableForVat, inclusive ? 0 : calculatedTax, saleCurrency),
+      tipNum,
+      saleCurrency,
+    );
     // Gift-card legs are payments against this gross. A client total that adds
     // inclusive VAT, or subtracts the gift card, is not the amount owed.
     const calculatedTotal = serverGross;
@@ -795,14 +831,6 @@ export async function POST(request: NextRequest) {
       await supabase.from("sales").delete().eq("id", sale.id);
     };
 
-    const { data: providerCurrencyRow } = await supabase
-      .from("providers")
-      .select("currency")
-      .eq("id", providerId)
-      .maybeSingle();
-    const saleCurrency =
-      (providerCurrencyRow as { currency?: string | null } | null)?.currency?.trim() || "ZAR";
-
     const paymentLegs = Array.isArray(paymentLegsInput) ? paymentLegsInput : null;
     const giftCode =
       typeof giftCardCodeInput === "string" ? giftCardCodeInput.trim().toUpperCase() : "";
@@ -843,7 +871,7 @@ export async function POST(request: NextRequest) {
 
       if (paymentLegs && paymentLegs.length > 0) {
         const legSum = paymentLegs.reduce(
-          (sum: number, leg: { amount?: unknown }) => addMoney(sum, Number(leg.amount ?? 0)),
+          (sum: number, leg: { amount?: unknown }) => addMoney(sum, Number(leg.amount ?? 0), saleCurrency),
           0,
         );
         if (Math.abs(legSum - calculatedTotal) > 0.02) {

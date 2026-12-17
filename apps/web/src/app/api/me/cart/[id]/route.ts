@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   requireRoleInApi,
   successResponse,
@@ -42,7 +43,7 @@ export async function PATCH(
     if (cartErr || !cartItem) {
       return errorResponse("Cart item not found", "NOT_FOUND", 404);
     }
-    const { data: cartProvider } = await supabase
+    const { data: cartProvider } = await getSupabaseAdmin()
       .from("providers")
       .select("id")
       .eq("id", cartItem.provider_id)
@@ -115,7 +116,7 @@ export async function DELETE(
     if (!item) {
       return errorResponse("Cart item not found", "NOT_FOUND", 404);
     }
-    const { data: provider } = await supabase
+    const { data: provider } = await getSupabaseAdmin()
       .from("providers")
       .select("id")
       .eq("id", item.provider_id)

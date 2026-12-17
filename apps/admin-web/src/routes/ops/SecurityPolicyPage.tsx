@@ -12,6 +12,7 @@ import { AdminPanel } from "@/components/ui/AdminPanel";
 import { PermissionDenied } from "@/components/ui/PermissionDenied";
 import { AdminPageSkeleton } from "@/components/admin/AdminPageSkeleton";
 import { AdminRetryBlock } from "@/components/admin/AdminRetryBlock";
+import { useAdminSession } from "@/providers/AdminSessionProvider";
 
 interface SecuritySettings {
   password_policy?: {
@@ -99,6 +100,8 @@ function Toggle({
 
 export function SecurityPolicyPage() {
   const { allowed, denied } = useAdminSectionPage(ADMIN_SECTION_OPERATIONS, "Operations access is required.");
+  const { bootstrap } = useAdminSession();
+  const canEditSecurity = bootstrap?.isSuperadmin === true;
   useAdminDocumentTitle("Security");
   const qc = useQueryClient();
 
@@ -124,6 +127,7 @@ export function SecurityPolicyPage() {
     field: string,
     value: unknown
   ) {
+    if (!canEditSecurity) return;
     setDraft((prev) => ({
       ...prev,
       [section]: { ...((prev?.[section] as Record<string, unknown>) ?? {}), [field]: value },
@@ -132,6 +136,7 @@ export function SecurityPolicyPage() {
   }
 
   function updateTop<K extends keyof SecuritySettings>(field: K, value: SecuritySettings[K]) {
+    if (!canEditSecurity) return;
     setDraft((prev) => ({
       ...prev,
       [field]: value,
@@ -182,6 +187,11 @@ export function SecurityPolicyPage() {
 
   return (
     <div className="space-y-6">
+      {!canEditSecurity ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          Only superadmins can change security policy. You can view current settings below.
+        </p>
+      ) : null}
       <AdminPageHeader
         title="Security"
         description="Platform security policy, session controls, and audit activity."
@@ -205,7 +215,7 @@ export function SecurityPolicyPage() {
             )}
             <button
               type="button"
-              disabled={!dirty || saveMut.isPending}
+              disabled={!canEditSecurity || !dirty || saveMut.isPending}
               onClick={() => {
                 if (!draft) return;
                 saveMut.mutate({

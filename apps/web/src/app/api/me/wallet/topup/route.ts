@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
 
     const { data: userRow } = await supabase
       .from("users")
-      .select("email, preferred_currency")
+      .select("email")
       .eq("id", user.id)
       .single();
 
@@ -41,10 +41,9 @@ export async function POST(request: NextRequest) {
     if (marketGuard) return marketGuard;
 
     const tenantRegion = tenantId ? await getTenantRegionConfig(tenantId) : null;
-    const currency =
-      (userRow as any)?.preferred_currency ||
-      tenantRegion?.defaultCurrency ||
-      LAST_RESORT_CURRENCY;
+    // The amount the customer typed is in the market currency shown on the wallet.
+    // preferred_currency is a browse display preference and must not change the charge.
+    const currency = tenantRegion?.defaultCurrency || LAST_RESORT_CURRENCY;
 
     // Create pending topup row first (we'll update with reference + payment_url)
     const { data: topup, error: topupError } = await (supabase.from("wallet_topups") as any)

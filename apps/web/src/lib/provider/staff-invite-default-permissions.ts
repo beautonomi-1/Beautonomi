@@ -38,6 +38,7 @@ export function getDefaultStaffPermissionsForDbRole(
         rate_clients: true,
         view_client_ratings: true,
         view_own_earnings: true,
+        manage_payroll: true,
       };
     case "manager":
       return {
@@ -72,6 +73,7 @@ export function getDefaultStaffPermissionsForDbRole(
         rate_clients: true,
         view_client_ratings: true,
         view_own_earnings: true,
+        manage_payroll: true,
       };
     case "employee":
     default:
@@ -107,6 +109,7 @@ export function getDefaultStaffPermissionsForDbRole(
         rate_clients: false,
         view_client_ratings: false,
         view_own_earnings: true,
+        manage_payroll: false,
       };
   }
 }
@@ -145,5 +148,6 @@ export function getReceptionistPresetPermissions(): StaffPermissions {
     rate_clients: false,
     view_client_ratings: false,
     view_own_earnings: false,
+    manage_payroll: false,
   };
 }

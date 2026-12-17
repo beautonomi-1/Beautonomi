@@ -32,6 +32,7 @@ interface DashboardData {
   revenue_today: number;
   revenue_growth: number;
   available_balance: number;
+  salon_money_visible?: boolean;
   pending_payments_count: number;
   appointments_today: number;
   appointments_this_week: number;
@@ -187,6 +188,8 @@ export default function ActivityScreen() {
               {act("appointmentsToday")}
             </Text>
           </View>
+          {stats.salon_money_visible === true ? (
+          <>
           <View
             style={[
               twStyle("min-w-[45%] flex-1 rounded-2xl border border-gray-100 bg-white p-4"),
@@ -234,6 +237,8 @@ export default function ActivityScreen() {
               {act("availableToWithdraw")}
             </Text>
           </View>
+          </>
+          ) : null}
           <View style={twStyle("min-w-[45%] flex-1 rounded-2xl border border-gray-100 bg-white p-4")}>
             <View style={twStyle("flex-row items-center")}>
               <View style={twStyle("h-10 w-10 items-center justify-center rounded-xl bg-rose-50")}>

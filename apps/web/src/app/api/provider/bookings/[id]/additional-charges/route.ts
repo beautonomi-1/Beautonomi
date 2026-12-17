@@ -1,12 +1,12 @@
 import { addMoney } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
 import { resolveAdditionalChargeSettlementPlan } from "@/lib/bookings/resolve-additional-charge-settlement";
 import { additionalChargeAmountStillDue } from "@/lib/bookings/display-invariants";
 import { sumAdditionalChargeTenderLegs } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * GET /api/provider/bookings/[id]/additional-charges
@@ -21,11 +21,14 @@ export async function GET(
 ) {
   try {
     const { user } = await requireRoleInApi(["provider_owner", "provider_staff", "superadmin"], request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

@@ -97,4 +97,39 @@ describe("loadPublicCalendarParityBookings", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].scheduled_start_at).toBe("2026-06-09T22:30:00.000Z");
   });
+
+  it("leaves a salon-branch block off a house-call time list", async () => {
+    const db = makeSupabaseStub({});
+    const admin = makeSupabaseStub({
+      staff_time_off: [],
+      staff_days_off: [],
+      availability_blocks: [
+        {
+          id: "branch-only",
+          staff_id: null,
+          location_id: "loc-1",
+          start_at: "2026-06-10T08:00:00.000Z",
+          end_at: "2026-06-10T09:00:00.000Z",
+        },
+        {
+          id: "whole-business",
+          staff_id: null,
+          location_id: null,
+          start_at: "2026-06-10T10:00:00.000Z",
+          end_at: "2026-06-10T11:00:00.000Z",
+        },
+      ],
+    });
+
+    const rows = await loadPublicCalendarParityBookings(db as never, admin as never, {
+      providerId: "provider-a",
+      date: "2026-06-10",
+      atHome: true,
+      slotStaffId: "staff-a",
+      staffIdsForTimeOff: [],
+      providerTimeZone: "Africa/Johannesburg",
+    });
+
+    expect(rows.map((row) => row.id)).toEqual(["parity-ab-whole-business"]);
+  });
 });

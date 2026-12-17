@@ -10,6 +10,7 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const BUCKET = "booking-documents";
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
@@ -41,6 +42,9 @@ export async function POST(
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookError } = await supabase
       .from("bookings")

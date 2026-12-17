@@ -23,7 +23,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { formatDate } from "@/lib/format";
-import { formatLocalYmd } from "@/lib/reportDateRanges";
+import { resolveReportTimezone } from "@/lib/reportDateRanges";
+import { useProvider } from "@/providers/ProviderContext";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 
@@ -56,31 +58,19 @@ interface TimeCard {
   notes?: string | null;
 }
 
-function isoToLocalHhMm(iso: string | null | undefined): string {
+function isoToSalonHhMm(iso: string | null | undefined, tz: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "";
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
+  return formatInTimeZone(d, tz, "HH:mm");
 }
 
-function localHhMmToIso(hhmm: string, dateYmd: string): string | null {
+function salonHhMmToIso(hhmm: string, dateYmd: string, tz: string): string | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
-  if (!m) return null;
-  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateYmd);
-  if (!dm) return null;
-  const d = new Date(
-    Number(dm[1]),
-    Number(dm[2]) - 1,
-    Number(dm[3]),
-    Number(m[1]),
-    Number(m[2]),
-    0,
-    0,
-  );
-  if (!Number.isFinite(d.getTime())) return null;
-  return d.toISOString();
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) return null;
+  const instant = fromZonedTime(`${dateYmd}T${m[1]}:${m[2]}:00`, tz);
+  if (!Number.isFinite(instant.getTime())) return null;
+  return instant.toISOString();
 }
 
 const TAB_OPTION_KEYS = [
@@ -96,6 +86,8 @@ const CARD_FILTER_KEYS = [
 
 export default function TimeClockScreen() {
   const { t } = useTranslation();
+  const { provider } = useProvider();
+  const salonTz = resolveReportTimezone(provider?.timezone);
   const tc = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.screens.timeClock.${key}`, opts) as string,
@@ -169,7 +161,7 @@ export default function TimeClockScreen() {
 
   const stats = useMemo(() => {
     if (!timeCards) return { active: 0, totalStaff: 0, today: 0, totalHours: 0 };
-    const today = formatLocalYmd(new Date());
+    const today = formatInTimeZone(new Date(), salonTz, "yyyy-MM-dd");
     // §Provider-audit 2026-04 (round 7): "Hours Today" previously summed
     // `total_hours` across every card the API returned (often multi-week),
     // so the stat card was effectively meaningless. Filter to today's
@@ -181,7 +173,7 @@ export default function TimeClockScreen() {
       today: todaysCards.length,
       totalHours: todaysCards.reduce((s, t) => s + (t.total_hours ?? 0), 0),
     };
-  }, [timeCards, staff]);
+  }, [timeCards, staff, salonTz]);
 
   async function handlePinClock() {
     if (pin.length !== 4) {
@@ -210,8 +202,8 @@ export default function TimeClockScreen() {
   function openEditCard(card: TimeCard) {
     setEditingCard(card);
     setEditForm({
-      clockIn: isoToLocalHhMm(card.clock_in_at),
-      clockOut: isoToLocalHhMm(card.clock_out_at),
+      clockIn: isoToSalonHhMm(card.clock_in_at, salonTz),
+      clockOut: isoToSalonHhMm(card.clock_out_at, salonTz),
       notes: card.notes ?? "",
     });
   }
@@ -228,7 +220,7 @@ export default function TimeClockScreen() {
 
     const body: Record<string, unknown> = {};
     if (trimmedIn) {
-      const iso = localHhMmToIso(trimmedIn, editingCard.date);
+      const iso = salonHhMmToIso(trimmedIn, editingCard.date, salonTz);
       if (!iso) {
         Alert.alert(tc("invalidClockInTitle"), tc("invalidClockInBody"));
         return;
@@ -236,7 +228,7 @@ export default function TimeClockScreen() {
       body.clock_in_time = iso;
     }
     if (trimmedOut) {
-      const iso = localHhMmToIso(trimmedOut, editingCard.date);
+      const iso = salonHhMmToIso(trimmedOut, editingCard.date, salonTz);
       if (!iso) {
         Alert.alert(tc("invalidClockOutTitle"), tc("invalidClockOutBody"));
         return;
@@ -416,7 +408,7 @@ export default function TimeClockScreen() {
                         }`)}>
                           {card.status === "clocked_in"
                             ? tc("statusActive")
-                            : card.total_hours
+                            : card.total_hours != null
                               ? tc("hoursShort", { hours: card.total_hours.toFixed(1) })
                               : tc("statusDone")}
                         </Text>

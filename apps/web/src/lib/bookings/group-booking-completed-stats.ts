@@ -19,15 +19,35 @@ export type CompletedGroupBookingAggregateStats = {
 export async function computeCompletedGroupBookingStats(
   admin: SupabaseClient,
   providerId: string,
+  onlyGroupIds?: string[] | null,
 ): Promise<CompletedGroupBookingAggregateStats> {
-  const { data: completedRows, error } = await admin
-    .from("group_bookings")
-    .select("id, total_price, booking_participants(booking_id)")
-    .eq("provider_id", providerId)
-    .eq("status", "completed");
-  if (error) throw error;
+  if (onlyGroupIds && onlyGroupIds.length === 0) {
+    return {
+      completed_count: 0,
+      session_booked_gross: 0,
+      participant_booked_gross: 0,
+      recognized_earnings: 0,
+    };
+  }
+  const selectCompleted = () =>
+    admin
+      .from("group_bookings")
+      .select("id, total_price, booking_participants(booking_id)")
+      .eq("provider_id", providerId)
+      .eq("status", "completed");
+  const completedRows = onlyGroupIds
+    ? await fetchInIdChunks(
+        onlyGroupIds,
+        (slice) => selectCompleted().in("id", slice),
+        { throwOnError: true },
+      )
+    : await (async () => {
+        const { data, error } = await selectCompleted();
+        if (error) throw error;
+        return data ?? [];
+      })();
 
-  const rows = completedRows ?? [];
+  const rows = completedRows;
   let sessionBookedGross = 0;
   const bookingIds = new Set<string>();
   for (const row of rows) {

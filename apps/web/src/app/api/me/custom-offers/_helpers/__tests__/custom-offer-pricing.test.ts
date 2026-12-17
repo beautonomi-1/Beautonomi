@@ -107,7 +107,8 @@ describe("computeCustomOfferPricing", () => {
     expect(res.result.subtotal).toBe(100);
     expect(res.result.travelFee).toBe(25);
     expect(res.result.commissionBase).toBe(100);
-    expect(res.result.totalAmount).toBeGreaterThan(125);
+    expect(res.result.taxAmount).toBeCloseTo(15, 1);
+    expect(res.result.totalAmount).toBeCloseTo(145, 1);
   });
 
   it("computes exclusive tax and platform fee on subtotal after discounts", async () => {

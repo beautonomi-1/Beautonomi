@@ -169,17 +169,22 @@ export const GRC_COLLECTORS: GrcCollector[] = [
     key: "platform-security-settings",
     title: "Platform security settings",
     schedule: "daily",
-    run: async (admin) => {
-      const { data, error } = await admin.from("platform_settings").select("settings, updated_at").eq("is_active", true).order("updated_at", { ascending: false }).limit(1).maybeSingle();
-      if (error) throw new Error(error.message);
-      const security = ((data as { settings?: Record<string, unknown> } | null)?.settings?.security ?? {}) as Record<string, unknown>;
-      const twoFactor = (security.two_factor ?? {}) as { enabled?: boolean; required_for_admins?: boolean };
-      const mfaEnforced = twoFactor.enabled === true && twoFactor.required_for_admins !== false;
+    run: async () => {
+      const { loadPlatformSecuritySettings } = await import("@/lib/security/platform-security-settings");
+      const { settings } = await loadPlatformSecuritySettings({ bypassCache: true });
+      const mfaEnforced =
+        settings.two_factor.enabled === true && settings.two_factor.required_for_admins !== false;
       return {
         status: mfaEnforced ? "pass" : "fail",
-        summary: { admin_mfa_enforced: mfaEnforced, admin_session_max_age: security.admin_session_max_age ?? null, ip_allowlist_entries: Array.isArray(security.admin_ip_allowlist) ? security.admin_ip_allowlist.length : 0 },
-        details: { security: redactSecrets(security), settings_updated_at: (data as { updated_at?: string } | null)?.updated_at ?? null },
-        message: mfaEnforced ? "Admin MFA is enforced in platform settings." : "Admin MFA is not enforced in platform settings.",
+        summary: {
+          admin_mfa_enforced: mfaEnforced,
+          admin_session_max_age: settings.admin_session_max_age,
+          ip_allowlist_entries: settings.admin_ip_allowlist.length,
+        },
+        details: { security: redactSecrets(settings as unknown as Record<string, unknown>) },
+        message: mfaEnforced
+          ? "Admin MFA is enforced in platform settings."
+          : "Admin MFA is not enforced in platform settings.",
       };
     },
   },

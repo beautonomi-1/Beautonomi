@@ -34,8 +34,8 @@ export function computeNetPay(input: NetPayInput): NetPayResult {
 
   const raw = addMoney(subtractMoney(gross, deductions, currency), carry, currency);
   if (raw >= 0) {
-    return { netPay: roundCurrency(raw), nextCarryForward: 0 };
+    return { netPay: roundCurrency(raw, currency), nextCarryForward: 0 };
   }
-  return { netPay: 0, nextCarryForward: roundCurrency(raw) };
+  return { netPay: 0, nextCarryForward: roundCurrency(raw, currency) };
 }
 

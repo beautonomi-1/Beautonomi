@@ -78,6 +78,27 @@ describe("promo lifecycle — canonical reasons + no stale state", () => {
     expect(r.message).toBeTruthy();
   });
 
+  it("does not describe a database failure as an invalid code", async () => {
+    const chain: Record<string, (...args: unknown[]) => unknown> = {};
+    chain.select = () => chain;
+    chain.eq = () => chain;
+    chain.is = () => chain;
+    chain.maybeSingle = async () => ({
+      data: null,
+      error: { message: "permission denied for table provider_staff" },
+    });
+    const supabase = {
+      from: () => chain,
+    } as unknown as SupabaseClient;
+    await expect(
+      validatePromoCode(supabase, {
+        code: "SUMMER20",
+        amount: 200,
+        providerId: PROVIDER_ID,
+      }),
+    ).rejects.toThrow(/permission denied for table provider_staff/);
+  });
+
   it("expired code → valid=false; canonical reason; no discount persists", async () => {
     const supabase = makeSupabaseMock({
       id: "p-1",

@@ -11,6 +11,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { getBookingsAdminClient } from "@/lib/bookings/bookings-admin-write";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { notifyCustomerRunningLateAck } from "@/lib/notifications/notification-service";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/acknowledge-late
@@ -29,6 +30,9 @@ export async function POST(
     const supabase = await getSupabaseServer(request);
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error } = await supabase
       .from("bookings")

@@ -1,0 +1,169 @@
+{
+  "audit_id": "SEC-RESCORE-2026-12-17",
+  "generated_at": "2026-12-17T13:47:23.101Z",
+  "domain": "security_identity_privacy",
+  "evidence_mode": "local_static_only",
+  "prior": [
+    {
+      "audit_id": "AUDIT-2026-07-11",
+      "final_score": 65,
+      "note": "local static review, challenger -3"
+    },
+    {
+      "audit_id": "AUDIT-2026-07-22",
+      "final_score": 72,
+      "note": "includes user-attested staging tenant isolation; not re-verified here"
+    }
+  ],
+  "raw_score": 72,
+  "challenger_adjustment": -3,
+  "challenger_reason": "Production toggles (Upstash, Turnstile, HIBP, admin MFA always-on, Cloudflare Access, populated IP allowlist, tested restore) are not visible from the repository.",
+  "final_score": 69,
+  "score_change_vs_2026_07_11": 4,
+  "score_change_vs_2026_07_22": -3,
+  "confidence": "medium",
+  "recommendation": "not_strong_against_live_attacks_until_owner_actions_and_service_role_boundary",
+  "components": [
+    {
+      "id": "authn_session",
+      "max": 20,
+      "earned": 15,
+      "reason": "CSRF fail-closed is in code. Sign-in, payment, payout, and OTP limits fail closed without Upstash; whether Upstash is set in production is not visible from outside. Production config-bundle serves minimum length 8 and prevent_leaked_passwords true. Turnstile is in the repo, but the live CSP does not allow challenges.cloudflare.com."
+    },
+    {
+      "id": "authorization",
+      "max": 25,
+      "earned": 20,
+      "reason": "1434/1536 non-public routes have an auth, cron, or webhook-signature guard (93%). Provider service-role routes missing a tenant guard: 4. 69% of API routes use the service-role client, so row-level security does not backstop them."
+    },
+    {
+      "id": "payments",
+      "max": 15,
+      "earned": 15,
+      "reason": "Paystack HMAC-SHA512 with a timing-safe compare and an idempotent lease. Paycloud verifies a signature before lookup. Payout accounts have a cooling-off window. Payment webhooks are not explicitly CSRF-exempt; cookie-less server calls still skip the CSRF check."
+    },
+    {
+      "id": "admin_hardening",
+      "max": 15,
+      "earned": 10,
+      "reason": "Admin MFA, session policy, and a superadmin-only user-security guard are in code. The IP allowlist does nothing while empty and fails open if the settings read fails. Cloudflare Access and ADMIN_MFA_ALWAYS are still unchecked owner actions."
+    },
+    {
+      "id": "browser_transport",
+      "max": 10,
+      "earned": 8,
+      "reason": "HSTS, nosniff, and frame-ancestors are set. The enforced script policy still allows unsafe-inline and unsafe-eval. Nonce CSP stays report-only until CSP_ENFORCE_NONCE is turned on."
+    },
+    {
+      "id": "resilience_assurance",
+      "max": 15,
+      "earned": 4,
+      "reason": "16 of 17 security owner actions are still open, including leaked-password protection, secret rotation, a tested restore, and an external penetration test."
+    }
+  ],
+  "signals": {
+    "api_routes": 1642,
+    "sensitive_routes": 1536,
+    "sensitive_guarded": 1434,
+    "sensitive_coverage": 0.9336,
+    "admin_unguarded": 32,
+    "provider_routes": 527,
+    "provider_service_role_missing_tenant_guard": 4,
+    "cron_routes": 84,
+    "cron_without_verify": 0,
+    "service_role_routes": 1136,
+    "service_role_share": 0.6918,
+    "owner_actions_open": 16,
+    "owner_actions_done": 1,
+    "csrf_fail_closed_in_production": true,
+    "csrf_shares_cron_secret": true,
+    "cron_timing_safe": true,
+    "cron_user_agent_does_not_block": true,
+    "rate_limit_fail_closed_signin_payment_payout_otp": true,
+    "csp_enforced_unsafe_eval": true,
+    "csp_nonce_report_only": true,
+    "hsts": true,
+    "paystack_hmac_timing_safe": true,
+    "paystack_idempotent_lease": true,
+    "payments_webhook_not_explicit_csrf_exempt": true,
+    "paycloud_signature_before_lookup": true,
+    "payout_cooling_off": true,
+    "admin_mfa_code": true,
+    "admin_ip_fail_open": true,
+    "admin_ip_empty_disables": true,
+    "user_security_guard": true,
+    "password_floor_documented_as_6": true,
+    "leaked_password_protection_unchecked": false,
+    "external_pentest_unchecked": true,
+    "backup_restore_unchecked": true,
+    "platform_security_settings_migration": true,
+    "incident_runbook": true,
+    "secrets_register": true,
+    "production_password_policy_strict": true
+  },
+  "production_probe": {
+    "observed_at": "2026-12-17T13:44:18Z",
+    "host": "https://www.beautonomi.co.za",
+    "auth_policy": {
+      "prevent_leaked_passwords": true,
+      "minimum_password_length": 8,
+      "password_requirements": "none",
+      "source": "/api/public/config-bundle"
+    },
+    "dns": "www.beautonomi.co.za -> 216.150.16.129 (Vercel). No cf-ray. Server: Vercel.",
+    "cloudflare_access_observed": false,
+    "admin_host": "https://admin.beautonomi.co.za/admin -> 404 DEPLOYMENT_NOT_FOUND",
+    "admin_paths": "429 Vercel Security Checkpoint before the app. IP_NOT_ALLOWED was not returned.",
+    "csp_allows_turnstile_host": false,
+    "upstash_observed": false,
+    "admin_mfa_forced_observed": false,
+    "operator_attested": [
+      "admin_mfa",
+      "admin_ip_allowlist",
+      "upstash",
+      "turnstile",
+      "cloudflare_access"
+    ],
+    "operator_attested_note": "Operator states these are on. Score credit is limited to what the live requests confirmed. Cloudflare Access and the Turnstile CSP host were not present on this deploy."
+  },
+  "samples": {
+    "admin_unguarded": [
+      "/api/admin/grc/actions/[action]",
+      "/api/admin/grc/assignments",
+      "/api/admin/grc/assignments/[id]",
+      "/api/admin/grc/audit-packs",
+      "/api/admin/grc/audit-packs/[id]/download",
+      "/api/admin/grc/directory",
+      "/api/admin/grc/evidence/note",
+      "/api/admin/grc/evidence",
+      "/api/admin/grc/evidence/upload-url",
+      "/api/admin/grc/evidence/[id]/download",
+      "/api/admin/grc/findings/import",
+      "/api/admin/grc/my-work"
+    ],
+    "cron_without_verify": [],
+    "provider_missing_tenant_guard": [
+      "/api/provider/notification-preferences",
+      "/api/provider/onboarding/invite/redeem",
+      "/api/provider/staff/join/accept",
+      "/api/provider/travel-fees/platform-limits"
+    ],
+    "other_unguarded": [
+      "/api/auth/account-link",
+      "/api/auth/app-review/verify-otp",
+      "/api/auth/claim/start",
+      "/api/auth/mfa-policy",
+      "/api/auth/otp/send",
+      "/api/auth/otp/verify",
+      "/api/auth/sign-in",
+      "/api/auth/sign-out",
+      "/api/auth/sign-out-global",
+      "/api/availability",
+      "/api/bookings/at-home/calculate-distance",
+      "/api/bookings/at-home/check-availability",
+      "/api/csrf",
+      "/api/custom-fields/definitions",
+      "/api/custom-fields/values"
+    ]
+  }
+}

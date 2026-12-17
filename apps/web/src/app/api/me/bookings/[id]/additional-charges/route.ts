@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
-import { requireRoleInApi, successResponse, notFoundResponse, handleApiError } from "@/lib/supabase/api-helpers";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { requireRoleInApi, successResponse, notFoundResponse, handleApiError, userHasProviderAccessAdmin } from "@/lib/supabase/api-helpers";
 
 /**
  * GET /api/me/bookings/[id]/additional-charges
@@ -13,11 +13,10 @@ export async function GET(
 ) {
   try {
     const { user } = await requireRoleInApi(['customer', 'provider_owner', 'provider_staff', 'superadmin'], request);
-    const supabase = await getSupabaseServer(request);
     const { id } = await params;
 
     // Verify booking belongs to customer (or user is provider/admin)
-    const { data: booking, error: bookingError } = await supabase
+    const { data: booking, error: bookingError } = await getSupabaseAdmin()
       .from("bookings")
       .select("id, customer_id, provider_id")
       .eq("id", id)
@@ -27,33 +26,21 @@ export async function GET(
       return notFoundResponse("Booking not found");
     }
 
-    // Check access: customer can only see their own bookings
-    // Providers/admins can see their provider's bookings
-    const isCustomer = user.role === 'customer' && booking.customer_id === user.id;
-    const isProvider = ['provider_owner', 'provider_staff'].includes(user.role);
-    const isAdmin = user.role === 'superadmin';
+    // Service role bypasses row policies, so access is decided here.
+    // Customer: this booking is theirs. Salon: owner or active staff of this salon. Admin: support.
+    const isAdmin = user.role === "superadmin";
+    const isCustomer = booking.customer_id === user.id;
+    const isProvider =
+      !isAdmin &&
+      !isCustomer &&
+      (await userHasProviderAccessAdmin(getSupabaseAdmin(), user.id, booking.provider_id));
 
     if (!isCustomer && !isProvider && !isAdmin) {
       return notFoundResponse("Booking not found");
     }
 
-    // If provider, verify they own the booking
-    if (isProvider && !isAdmin) {
-      const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
-      const { data: provider } = await getSupabaseAdmin()
-        .from("providers")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("id", booking.provider_id)
-        .single();
-
-      if (!provider) {
-        return notFoundResponse("Booking not found");
-      }
-    }
-
     // Get additional charges
-    const { data: charges, error: chargesError } = await supabase
+    const { data: charges, error: chargesError } = await getSupabaseAdmin()
       .from("additional_charges")
       .select("*")
       .eq("booking_id", id)

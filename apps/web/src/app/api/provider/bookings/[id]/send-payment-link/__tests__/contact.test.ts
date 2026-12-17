@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsBooking: vi.fn(async () => ({ allowed: true, scope: "all", staffId: null })),
+  };
+});
+
 const mockRequirePermission = vi.fn();
 const mockHasPermission = vi.fn();
 const mockGetProviderIdForUser = vi.fn();

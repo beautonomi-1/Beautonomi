@@ -1,11 +1,22 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, getProviderIdForUser, successResponse, errorResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { isMissingRelationError, migrationRequiredResponse } from "@/lib/supabase/migration-required";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { getTenantLocaleTagFromRegionConfig } from "@/lib/locale/tenant-locale";
 import { hasPermission, isProviderOwner } from "@/lib/auth/permissions";
 import { getProviderStaffIdForUser } from "@/lib/auth/provider-team-roster-access";
+import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
+import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { isStaffTimeTrackingEnabledForProvider } from "@/lib/time-clock/feature-gate";
+import { assertKioskPinRateLimit } from "@/lib/time-clock/kiosk-rate-limit";
+import {
+  clockInStaffMember,
+  findStaffByKioskPin,
+  ClockInServiceError,
+} from "@/lib/time-clock/clock-in-service";
+import { isValidKioskPin } from "@/lib/time-clock/pin";
 
 type StaffTimeCardRow = {
   id: string;
@@ -37,10 +48,14 @@ export async function GET(request: NextRequest) {
       return successResponse([]);
     }
 
+    // Historical cards stay readable when the killswitch is off so payroll can still total them.
+    // Clock-in mutations are gated in POST.
+
     // Build query
+    const ownerAccount = await isProviderOwner(user.id, request);
     const canSeeAll =
       user.role === "superadmin" ||
-      (await isProviderOwner(user.id, request)) ||
+      ownerAccount ||
       (await hasPermission(user.id, "manage_team", undefined, request));
     let ownStaffId: string | null = null;
     if (!canSeeAll) {
@@ -48,27 +63,37 @@ export async function GET(request: NextRequest) {
       if (!ownStaffId) return successResponse([]);
     }
 
-    let query = supabase
-      .from("staff_time_cards")
-      .select(`
-        *,
-        staff:staff_id(id, name)
-      `)
-      .eq("provider_id", providerId)
-      .order("date", { ascending: false })
-      .order("clock_in_time", { ascending: false });
-    if (ownStaffId) {
-      query = query.eq("staff_id", ownStaffId);
+    const cardClient = canSeeAll && !ownerAccount ? getSupabaseAdmin() : supabase;
+    let timeCards: StaffTimeCardRow[] = [];
+    try {
+      timeCards = await fetchAllPaged<StaffTimeCardRow>(async (from, to) => {
+        let page = cardClient
+          .from("staff_time_cards")
+          .select(`
+            *,
+            staff:staff_id(id, name)
+          `)
+          .eq("provider_id", providerId)
+          .order("id", { ascending: true });
+        if (ownStaffId) page = page.eq("staff_id", ownStaffId);
+        if (dateFrom) page = page.gte("date", dateFrom);
+        if (dateTo) page = page.lte("date", dateTo);
+        const { data, error } = await page.range(from, to);
+        return { data, error };
+      });
+    } catch (error) {
+      if (isMissingRelationError(error)) {
+        return migrationRequiredResponse("Staff time tracking");
+      }
+      throw error;
     }
-
-    if (dateFrom) {
-      query = query.gte("date", dateFrom);
-    }
-    if (dateTo) {
-      query = query.lte("date", dateTo);
-    }
-
-    const { data: timeCards, error } = await query;
+    timeCards.sort((a, b) => {
+      const byDate = String(b.date ?? "").localeCompare(String(a.date ?? ""));
+      if (byDate !== 0) return byDate;
+      const byIn = String(b.clock_in_time ?? "").localeCompare(String(a.clock_in_time ?? ""));
+      if (byIn !== 0) return byIn;
+      return String(a.id).localeCompare(String(b.id));
+    });
 
     const { data: provRow } = await supabase
       .from("providers")
@@ -79,13 +104,8 @@ export async function GET(request: NextRequest) {
       (provRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
     );
     const intlLocale = getTenantLocaleTagFromRegionConfig(tenantRegion);
-
-    if (error) {
-      if (isMissingRelationError(error)) {
-        return migrationRequiredResponse("Staff time tracking");
-      }
-      throw error;
-    }
+    const { timezone } = await getProviderReportContext(cardClient, providerId);
+    const clockFace = { hour: "2-digit" as const, minute: "2-digit" as const, timeZone: timezone };
 
     // §Provider-audit 2026-04 (round 7): return raw ISO alongside the
     // locale-formatted string. The mobile "Edit time card" sheet prefilled
@@ -97,12 +117,12 @@ export async function GET(request: NextRequest) {
       team_member_id: card.staff_id,
       team_member_name: card.staff?.name || "Unknown",
       date: card.date,
-      clock_in_time: card.clock_in_time ? new Date(card.clock_in_time).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' }) : null,
-      clock_out_time: card.clock_out_time ? new Date(card.clock_out_time).toLocaleTimeString(intlLocale, { hour: '2-digit', minute: '2-digit' }) : null,
+      clock_in_time: card.clock_in_time ? new Date(card.clock_in_time).toLocaleTimeString(intlLocale, clockFace) : null,
+      clock_out_time: card.clock_out_time ? new Date(card.clock_out_time).toLocaleTimeString(intlLocale, clockFace) : null,
       clock_in_at: card.clock_in_time ?? null,
       clock_out_at: card.clock_out_time ?? null,
       notes: card.notes ?? null,
-      total_hours: card.total_hours || null,
+      total_hours: card.total_hours ?? null,
       status: card.clock_out_time ? "clocked_out" : "clocked_in",
     }));
 
@@ -124,7 +144,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { pin } = body;
 
-    if (!pin || pin.length !== 4) {
+    if (!isValidKioskPin(pin)) {
       return errorResponse("Invalid PIN", "INVALID_PIN", 400);
     }
 
@@ -134,67 +154,42 @@ export async function POST(request: NextRequest) {
       return errorResponse("Provider not found", "PROVIDER_NOT_FOUND", 404);
     }
 
-    // Find staff member by PIN
-    const { getSupabaseAdmin } = await import("@/lib/supabase/admin");
-    const { data: staff, error: staffError } = await getSupabaseAdmin()
-      .from("provider_staff")
-      .select("id, name, time_clock_enabled")
-      .eq("provider_id", providerId)
-      .eq("time_clock_pin", pin)
-      .eq("time_clock_enabled", true)
-      .single();
+    if (!(await isStaffTimeTrackingEnabledForProvider(supabase, providerId))) {
+      return errorResponse("Time clock is disabled", "FEATURE_DISABLED", 403);
+    }
 
-    if (staffError || !staff) {
+    const rate = await assertKioskPinRateLimit(request, providerId);
+    if (rate.blocked) {
+      return errorResponse(
+        "Too many PIN attempts. Try again later.",
+        "RATE_LIMITED",
+        429,
+        { retryAfterSeconds: rate.retryAfterSeconds },
+      );
+    }
+
+    const admin = getSupabaseAdmin();
+    const staff = await findStaffByKioskPin(admin, providerId, pin);
+
+    if (!staff) {
       return errorResponse("Invalid PIN", "INVALID_PIN", 401);
     }
 
-    // Check if already clocked in
-    const { getProviderPayrollTimezone } = await import("@/lib/payroll/provider-payroll-context");
-    const { calendarDayInTimezone } = await import("@/lib/payroll/period-bounds");
-    const tz = await getProviderPayrollTimezone(supabase, providerId);
-    const today = calendarDayInTimezone(new Date(), tz);
-    const { data: activeTimeCard } = await supabase
-      .from("staff_time_cards")
-      .select("id")
-      .eq("staff_id", staff.id)
-      .eq("date", today)
-      .is("clock_out_time", null)
-      .maybeSingle();
-
-    if (activeTimeCard) {
-      return errorResponse("Already clocked in", "ALREADY_CLOCKED_IN", 400);
-    }
-
-    // Create time card entry
-    const now = new Date();
-    const { data: timeCard, error: insertError } = await supabase
-      .from("staff_time_cards")
-      .insert({
-        staff_id: staff.id,
-        provider_id: providerId,
-        date: today,
-        clock_in_time: now.toISOString(),
-        clock_out_time: null,
-      })
-      .select()
-      .single();
-
-    if (insertError) {
-      if (isMissingRelationError(insertError)) {
+    try {
+      const timeCard = await clockInStaffMember(admin, providerId, staff.id);
+      return successResponse({
+        ...timeCard,
+        team_member_name: staff.name,
+      });
+    } catch (err) {
+      if (err instanceof ClockInServiceError && err.code === "ALREADY_CLOCKED_IN") {
+        return errorResponse(err.message, err.code, 400);
+      }
+      if (isMissingRelationError(err)) {
         return migrationRequiredResponse("Staff time tracking");
       }
-      throw insertError;
+      throw err;
     }
-
-    return successResponse({
-      id: timeCard.id,
-      staff_id: staff.id,
-      team_member_name: staff.name,
-      date: today,
-      clock_in_time: timeCard.clock_in_time,
-      clock_out_time: null,
-      status: "clocked_in",
-    });
   } catch (error) {
     return handleApiError(error, "Failed to clock in with PIN");
   }

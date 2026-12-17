@@ -15,7 +15,8 @@ import {
   Line,
   ReferenceLine,
 } from "recharts";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 
 export type OccupancyDateRow = {
   date: string;
@@ -29,7 +30,7 @@ export function OccupancyMinutesChart({ rows }: { rows: OccupancyDateRow[] }) {
   const data = useMemo(
     () =>
       rows.map((r) => ({
-        label: format(parseISO(r.date), "MMM d"),
+        label: format(calendarDayFromYmd(r.date), "MMM d"),
         Available: r.totalAvailable,
         Booked: r.totalBooked,
       })),
@@ -63,7 +64,7 @@ export function OccupancyPercentChart({ rows }: { rows: OccupancyDateRow[] }) {
   const data = useMemo(
     () =>
       rows.map((r) => ({
-        label: format(parseISO(r.date), "MMM d"),
+        label: format(calendarDayFromYmd(r.date), "MMM d"),
         pct: r.occupancyPercent === null ? undefined : r.occupancyPercent,
       })),
     [rows],

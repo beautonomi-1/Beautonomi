@@ -2,6 +2,7 @@ import { addMoney, subtractMoney } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireRoleInApi, getProviderIdForUser, handleApiError, successResponse, badRequestResponse } from "@/lib/supabase/api-helpers";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * GET /api/provider/bookings/[id]/payments
@@ -20,6 +21,9 @@ export async function GET(
     if (!providerId) {
       return badRequestResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Verify booking belongs to provider
     const { data: booking, error: bookingError } = await supabase

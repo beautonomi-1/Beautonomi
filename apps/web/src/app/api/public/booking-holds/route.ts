@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { normalizePublicStaffIdForDatabase, resolveAtHomeAdjustmentForOffering, addMoney } from "@beautonomi/utils";
-import { checkBookingSnapshotSegmentConflicts } from "@/lib/bookings/conflict-check";
+import { canOverrideDoubleBooking, checkBookingSnapshotSegmentConflicts } from "@/lib/bookings/conflict-check";
 import { withRouteMetrics } from "@/lib/monitoring/route-metrics";
 import { applyRateLimitHeaders } from "@/lib/rate-limit/headers";
 import {
@@ -31,12 +31,17 @@ import { requirePublicTenant } from "@/lib/tenant/require-public-tenant";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import {
+  addressMatchesQuoteToken,
+  verifyAtHomeTravelQuoteToken,
+} from "@/lib/travel/at-home-travel-quote-token";
 import { zPublicBookingStaffIdOptional } from "@/lib/public-booking/zod-public-staff-id";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
 import { holdGridDurationMinutesFromSnapshot } from "@/lib/booking-slot-math/blocked-window-minutes";
 import { assertPublicSlotBookable } from "@/lib/provider-booking/assert-public-slot-bookable";
 import { withNoStore } from "@/lib/http/no-store";
+import { resolveDefaultSalonLocationId } from "@/lib/bookings/resolve-default-salon-location";
 
 const PUBLIC_BOOKING_HOLDS_ENDPOINT = "POST /api/public/booking-holds";
 
@@ -81,8 +86,11 @@ const createHoldSchema = z.object({
   previous_hold_id: z.guid().optional().nullable(),
   exclude_booking_id: z.guid().optional().nullable(),
   resource_ids: z.array(z.guid()).optional(),
+  /** One inner list per person. A group hold asks the room for a seat per person. */
+  participant_services: z.array(z.array(z.guid())).max(30).optional(),
   /** Must match the travel buffer used by availability for at-home slots. */
   availability_travel_buffer_minutes: z.coerce.number().int().min(0).max(360).optional(),
+  travel_quote_token: z.string().min(10).optional().nullable(),
   /** `service_packages.id` — stored on hold metadata for checkout / edit-booking restore */
   package_id: z.guid().optional().nullable(),
   primary_package_id: z.guid().optional().nullable(),
@@ -109,20 +117,6 @@ type HoldOverlapScopeArgs = {
   nowIso: string;
 };
 
-async function resolveDefaultSalonLocationId(
-  supabase: SupabaseClient,
-  providerId: string,
-): Promise<string | null> {
-  const { data } = await supabase
-    .from("provider_locations")
-    .select("id, is_primary")
-    .eq("provider_id", providerId)
-    .eq("is_active", true)
-    .or("location_type.eq.at_salon,location_type.is.null")
-    .order("is_primary", { ascending: false });
-  return (data?.[0] as { id?: string } | undefined)?.id ?? null;
-}
-
 async function expireStaleOverlappingHoldsForScope(args: HoldOverlapScopeArgs): Promise<void> {
   // Expire ALL past-due holds for this provider in the overlapping time range,
   // regardless of staff_id. This prevents stale holds from a different staff
@@ -140,9 +134,11 @@ async function expireStaleOverlappingHoldsForScope(args: HoldOverlapScopeArgs): 
   }
 }
 
-type HoldOverlapResult = { id: string; guest_fingerprint_hash: string | null }[];
+type HoldOverlapRow = { id: string; guest_fingerprint_hash: string | null };
 
-async function findActiveHoldOverlapsForScope(args: HoldOverlapScopeArgs): Promise<HoldOverlapResult> {
+async function findActiveHoldOverlapsForScope(
+  args: HoldOverlapScopeArgs,
+): Promise<{ holds: HoldOverlapRow[]; queryFailed: boolean }> {
   const query = args.staffId
     ? args.supabase
         .from("booking_holds")
@@ -167,9 +163,9 @@ async function findActiveHoldOverlapsForScope(args: HoldOverlapScopeArgs): Promi
   const { data, error } = await query;
   if (error) {
     console.error("[booking-holds] overlap query failed:", error.message);
-    return [];
+    return { holds: [], queryFailed: true };
   }
-  return (data as HoldOverlapResult) ?? [];
+  return { holds: (data as HoldOverlapRow[]) ?? [], queryFailed: false };
 }
 
 /** Hold creation is per-session; responses are `Cache-Control: no-store` (never edge-cached). */
@@ -258,6 +254,7 @@ async function handlePost(request: NextRequest) {
           previous_hold_id,
           exclude_booking_id,
           resource_ids,
+          participant_services,
           availability_travel_buffer_minutes,
           package_id: bodyPackageId,
           primary_package_id: bodyPrimaryPackageId,
@@ -265,6 +262,49 @@ async function handlePost(request: NextRequest) {
         } = parsed.data;
         const packageIdForHold =
           (bodyPackageId?.trim() || bodyPrimaryPackageId?.trim()) || undefined;
+
+        let houseCallTravel: Awaited<ReturnType<typeof calculateTravelFeeForHold>> | null = null;
+        if (location_type === "at_home") {
+          if (address?.latitude == null || address?.longitude == null) {
+            return handleApiError(
+              new Error("address with coordinates is required for at_home holds"),
+              "A validated service address is required for house call bookings.",
+              "VALIDATION_ERROR",
+              400,
+            );
+          }
+          houseCallTravel = await calculateTravelFeeForHold(getSupabaseAdmin(), provider_id, {
+            latitude: address.latitude,
+            longitude: address.longitude,
+            line1: address.line1,
+            city: address.city,
+            country: address.country,
+            postal_code: address.postal_code,
+          });
+          if (!houseCallTravel.withinServiceArea) {
+            const code = houseCallTravel.errorCode ?? "OUTSIDE_SERVICE_AREA";
+            const messages: Record<string, string> = {
+              PROVIDER_LOCATION_NOT_FOUND:
+                "House calls aren't set up for this provider yet.",
+              MOBILE_SERVICES_DISABLED:
+                "This provider does not offer house call services.",
+              DISTANCE_LIMIT:
+                "This address is too far for house call bookings from this provider.",
+              OUTSIDE_SERVICE_AREA:
+                "This address is outside the provider's service area.",
+            };
+            const message =
+              (code && messages[code]) ||
+              "This address is outside the provider's service area.";
+            const status =
+              code === "SERVICE_UNAVAILABLE" || code === "PROVIDER_LOCATION_NOT_FOUND"
+                ? code === "SERVICE_UNAVAILABLE"
+                  ? 503
+                  : 404
+                : 400;
+            return errorResponse(message, code, status);
+          }
+        }
 
         const startDate = new Date(start_at);
         const endDate = new Date(end_at);
@@ -292,10 +332,10 @@ async function handlePost(request: NextRequest) {
         if (marketGuard) return marketGuard;
 
         const location_id =
-          bodyLocationId ||
-          (location_type === "at_salon"
-            ? await resolveDefaultSalonLocationId(supabase, provider_id)
-            : null);
+          location_type === "at_home"
+            ? null
+            : bodyLocationId ||
+              (await resolveDefaultSalonLocationId(supabase, provider_id));
 
         const nowIso = new Date().toISOString();
 
@@ -409,7 +449,7 @@ async function handlePost(request: NextRequest) {
         const { data: offerings, error: offeringsError } = await supabase
           .from("offerings")
           .select(
-            "id, title, provider_id, duration_minutes, buffer_minutes, price, currency, is_active, at_home_price_adjustment, supports_at_home, online_booking_enabled, service_type, parent_service_id"
+            "id, title, provider_id, duration_minutes, buffer_minutes, processing_minutes, finishing_minutes, price, currency, is_active, at_home_price_adjustment, supports_at_home, supports_at_salon, online_booking_enabled, service_type, parent_service_id"
           )
           .in("id", offeringIds);
 
@@ -461,6 +501,16 @@ async function handlePost(request: NextRequest) {
               "At-home not supported",
               "VALIDATION_ERROR",
               400
+            );
+          }
+          if (
+            location_type === "at_salon" &&
+            off.supports_at_salon === false
+          ) {
+            return errorResponse(
+              "This service is only offered as a house call.",
+              "SERVICE_NOT_AT_SALON",
+              400,
             );
           }
         }
@@ -538,6 +588,8 @@ async function handlePost(request: NextRequest) {
           }
         }
 
+        const allowStaffOverlap = await canOverrideDoubleBooking(supabase as SupabaseClient, provider_id);
+
         await expireStaleOverlappingHoldsForScope({
           supabase,
           providerId: provider_id,
@@ -555,17 +607,24 @@ async function handlePost(request: NextRequest) {
           endAtIso: endDate.toISOString(),
           nowIso,
         });
-        if (scopeOverlaps.length > 0) {
+        if (scopeOverlaps.queryFailed) {
+          return errorResponse(
+            "Could not verify slot availability. Please try again.",
+            "HOLD_OVERLAP_UNAVAILABLE",
+            503,
+          );
+        }
+        if (scopeOverlaps.holds.length > 0) {
           // If all overlapping holds belong to this same guest, cancel them and proceed
           if (
             guest_fingerprint_hash &&
-            scopeOverlaps.every((h) => h.guest_fingerprint_hash === guest_fingerprint_hash)
+            scopeOverlaps.holds.every((h) => h.guest_fingerprint_hash === guest_fingerprint_hash)
           ) {
             await supabase
               .from("booking_holds")
               .update({ hold_status: "cancelled" })
-              .in("id", scopeOverlaps.map((h) => h.id));
-          } else {
+              .in("id", scopeOverlaps.holds.map((h) => h.id));
+          } else if (!allowStaffOverlap) {
             return bookingHoldSlotUnavailableResponse("SLOT_TAKEN_BY_HOLD");
           }
         }
@@ -628,14 +687,18 @@ async function handlePost(request: NextRequest) {
             Number(o.buffer_minutes ?? 0),
           ])
         );
+        const offeringProcessingMinutesById = new Map<string, number>(
+          Array.from(offeringById.entries()).map(([id, o]) => [id, Number(o.processing_minutes ?? 0)])
+        );
+        const offeringFinishingMinutesById = new Map<string, number>(
+          Array.from(offeringById.entries()).map(([id, o]) => [id, Number(o.finishing_minutes ?? 0)])
+        );
 
         const rawProviderTz = (provider as { timezone?: string | null }).timezone;
         const providerTz =
           normalizeProviderTimezone(rawProviderTz) ?? DEFAULT_BOOKING_DISPLAY_TIMEZONE;
         const travelBufferMinsForHold =
-          location_type === "at_home"
-            ? Number(availability_travel_buffer_minutes ?? 0)
-            : 0;
+          location_type === "at_home" ? Number(houseCallTravel?.bufferMinutes ?? 0) : 0;
 
         const allSnapshotStaffNull = bookingServicesSnapshot.every((s) => !s.staff_id);
         if (allSnapshotStaffNull) {
@@ -648,6 +711,7 @@ async function handlePost(request: NextRequest) {
             supabaseAdmin: supabase as SupabaseClient,
             providerId: provider_id,
             locationId: locationIdForCalendarPick,
+            atHome: location_type === "at_home",
             bookingServicesData: bookingServicesSnapshot.map((s) => ({
               offering_id: s.offering_id,
               staff_id: s.staff_id,
@@ -696,9 +760,10 @@ async function handlePost(request: NextRequest) {
           provider_id,
           bookingServicesSnapshot,
           offeringBufferMinutesById,
-          exclude_booking_id || undefined
+          exclude_booking_id || undefined,
+          { processing: offeringProcessingMinutesById, finishing: offeringFinishingMinutesById },
         );
-        if (conflictResult.hasConflict) {
+        if (conflictResult.hasConflict && !allowStaffOverlap) {
           return bookingHoldSlotUnavailableResponse("CONFLICT_SNAPSHOT");
         }
 
@@ -720,6 +785,21 @@ async function handlePost(request: NextRequest) {
                 .filter((id): id is string => Boolean(id)),
             ),
           ];
+          let holdOfferingIds = offeringIds;
+          let holdSeatCounts: Record<string, number> | undefined;
+          if (participant_services && participant_services.length > 1) {
+            const { getActiveOfferingResourceLinks, seatCountsForParticipantOfferings, linksForVisitMode } =
+              await import("@/lib/resources/assignment");
+            const partyOfferingIds = [...new Set(participant_services.flat())];
+            holdSeatCounts = seatCountsForParticipantOfferings(
+              participant_services,
+              linksForVisitMode(
+                await getActiveOfferingResourceLinks(supabase, partyOfferingIds),
+                location_type,
+              ),
+            );
+            holdOfferingIds = [...new Set([...offeringIds, ...partyOfferingIds])];
+          }
           const slotEval = await assertPublicSlotBookable(supabase as SupabaseClient, {
             providerId: provider_id,
             scheduledAt: startDate,
@@ -730,7 +810,8 @@ async function handlePost(request: NextRequest) {
             mode: location_type === "at_home" ? "mobile" : "salon",
             travelBufferRaw:
               location_type === "at_home" ? String(travelBufferMinsForHold) : "0",
-            resourceOfferingIds: offeringIds,
+            resourceOfferingIds: holdOfferingIds,
+            resourceSeatCounts: holdSeatCounts,
           });
           if (!slotEval.ok) {
             console.warn(
@@ -753,6 +834,7 @@ async function handlePost(request: NextRequest) {
             const cal = await isProviderCalendarWindowBlocked(supabase, {
               providerId: provider_id,
               locationId: locationIdForCalendar,
+              atHome: location_type === "at_home",
               staffId: line.staff_id ?? null,
               startAt: segStart,
               endAt: effectiveEnd,
@@ -823,45 +905,77 @@ async function handlePost(request: NextRequest) {
               .from("booking_holds")
               .update({ hold_status: "cancelled" })
               .in("id", overlappingHolds.map((h) => h.id));
-          } else {
+          } else if (!allowStaffOverlap) {
             return bookingHoldSlotUnavailableResponse("SLOT_TAKEN_BY_HOLD");
           }
         }
 
-        // Location validation — at_home address is optional for holds (collected
-        // later in the flow); travel fee is simply skipped when absent.
         if (location_type === "at_salon" && !location_id) {
-          return handleApiError(
-            new Error("location_id is required for at_salon bookings"),
-            "location_id is required for at_salon",
-            "VALIDATION_ERROR",
-            400
+          return errorResponse(
+            "This provider doesn't offer salon appointments. Choose a house call instead.",
+            "SALON_NOT_OFFERED",
+            400,
           );
         }
 
         let holdMetadata: Record<string, unknown> = {};
-        if (location_type === "at_home" && address && address.latitude != null && address.longitude != null) {
-          try {
-            const travelResult = await calculateTravelFeeForHold(supabase, provider_id, {
-              latitude: address.latitude,
-              longitude: address.longitude,
-              line1: address.line1,
-              city: address.city,
-              country: address.country,
-              postal_code: address.postal_code,
-            });
-            holdMetadata = {
-              travel_fee: travelResult.withinServiceArea ? travelResult.travelFee : 0,
-              travel_distance_km: travelResult.distanceKm,
-            };
-          } catch {
-            holdMetadata = { travel_fee: 0, travel_distance_km: 0 };
+        const travelQuoteToken =
+          typeof parsed.data.travel_quote_token === "string"
+            ? parsed.data.travel_quote_token.trim()
+            : "";
+
+        if (location_type === "at_home" && houseCallTravel) {
+          if (travelQuoteToken) {
+            try {
+              const verified = verifyAtHomeTravelQuoteToken(travelQuoteToken);
+              if (!verified.valid || verified.payload.providerId !== provider_id) {
+                return errorResponse("Invalid travel quote. Please re-validate your address.", "INVALID_TRAVEL_QUOTE", 400);
+              }
+              const matches = addressMatchesQuoteToken(
+                {
+                  line1: address!.line1,
+                  city: address!.city,
+                  state: address!.state ?? "",
+                  country: address!.country,
+                  postalCode: address!.postal_code ?? "",
+                  coordinates: { latitude: address!.latitude!, longitude: address!.longitude! },
+                },
+                verified.payload,
+              );
+              if (!matches) {
+                return errorResponse(
+                  "Address no longer matches the travel quote. Please re-validate.",
+                  "TRAVEL_QUOTE_ADDRESS_MISMATCH",
+                  400,
+                );
+              }
+            } catch {
+              return errorResponse(
+                "Travel quote verification is unavailable.",
+                "SERVICE_UNAVAILABLE",
+                503,
+              );
+            }
           }
+          holdMetadata = {
+            travel_fee: houseCallTravel.travelFee,
+            travel_distance_km: houseCallTravel.distanceKm,
+            travel_time_minutes: houseCallTravel.travelTimeMinutes ?? null,
+            travel_buffer_minutes: houseCallTravel.bufferMinutes ?? null,
+            availability_travel_buffer_minutes: houseCallTravel.bufferMinutes ?? null,
+            travel_zone_id: houseCallTravel.zoneId ?? null,
+            travel_quote_token: travelQuoteToken || null,
+            travel_quote_computed_at: new Date().toISOString(),
+          };
         }
         if (resource_ids && resource_ids.length > 0) {
           holdMetadata = { ...holdMetadata, resource_ids };
         }
-        if (location_type === "at_home" && availability_travel_buffer_minutes != null) {
+        if (
+          location_type === "at_home" &&
+          availability_travel_buffer_minutes != null &&
+          holdMetadata.availability_travel_buffer_minutes == null
+        ) {
           holdMetadata = {
             ...holdMetadata,
             availability_travel_buffer_minutes,
@@ -883,25 +997,48 @@ async function handlePost(request: NextRequest) {
 
         const expiresAt = new Date(Date.now() + HOLD_EXPIRY_MINUTES * 60 * 1000);
 
-        const { data: hold, error: insertError } = await supabase
+        const holdInsert: Record<string, unknown> = {
+          provider_id,
+          staff_id: holdStaffIdForDb,
+          booking_services_snapshot: bookingServicesSnapshot,
+          start_at,
+          end_at,
+          location_type,
+          location_id: location_id || null,
+          address_snapshot: address || null,
+          hold_status: "active",
+          expires_at: expiresAt.toISOString(),
+          created_by_user_id: null,
+          guest_fingerprint_hash: guest_fingerprint_hash || null,
+          metadata: holdMetadata,
+        };
+        // Exclusive holds omit this column so a database that has not added it
+        // can still save a checkout. A second client sets it false so the
+        // exclusion constraint leaves that hold out.
+        if (allowStaffOverlap) holdInsert.blocks_staff = false;
+
+        let { data: hold, error: insertError } = await supabase
           .from("booking_holds")
-          .insert({
-            provider_id,
-            staff_id: holdStaffIdForDb,
-            booking_services_snapshot: bookingServicesSnapshot,
-            start_at: start_at,
-            end_at: end_at,
-            location_type,
-            location_id: location_id || null,
-            address_snapshot: address || null,
-            hold_status: "active",
-            expires_at: expiresAt.toISOString(),
-            created_by_user_id: null,
-            guest_fingerprint_hash: guest_fingerprint_hash || null,
-            metadata: holdMetadata,
-          })
+          .insert(holdInsert as never)
           .select("id, expires_at")
           .single();
+
+        const missingBlocksStaffColumn =
+          allowStaffOverlap &&
+          insertError &&
+          /blocks_staff/i.test(
+            `${(insertError as { message?: string }).message ?? ""} ${(insertError as { details?: string }).details ?? ""}`,
+          );
+        if (missingBlocksStaffColumn) {
+          delete holdInsert.blocks_staff;
+          const retried = await supabase
+            .from("booking_holds")
+            .insert(holdInsert as never)
+            .select("id, expires_at")
+            .single();
+          hold = retried.data;
+          insertError = retried.error;
+        }
 
         if (insertError) {
           // DB exclusion constraint: only one active non-expired hold per (staff|provider) and time range

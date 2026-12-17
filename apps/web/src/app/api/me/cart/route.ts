@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   requireRoleInApi,
   successResponse,
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       ["customer", "provider_owner", "provider_staff", "superadmin"],
       request,
     );
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
 
     const { data: items, error } = await (supabase.from("cart_items") as any)
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     );
     const body = await request.json();
     const parsed = addSchema.parse(body);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
 
     // Validate the product exists and is available
@@ -176,6 +176,7 @@ export async function POST(request: NextRequest) {
       const { data, error } = await (supabase.from("cart_items") as any)
         .update({ quantity: newQty })
         .eq("id", existing.id)
+        .eq("user_id", user.id)
         .select()
         .single();
       if (error) throw error;
@@ -211,7 +212,7 @@ export async function DELETE(request: NextRequest) {
       ["customer", "provider_owner", "provider_staff", "superadmin"],
       request,
     );
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const { data: tenantProviders } = await supabase
       .from("providers")

@@ -225,7 +225,7 @@ export async function insertCustomerRecurringSeriesFromPaidBooking(params: {
       end_date: null,
       preferred_time: prefHhmm,
       location_type: locationType,
-      location_id: b.location_id,
+      location_id: locationType === "at_home" ? null : b.location_id,
       payment_method: paymentMethod,
       is_active: true,
       last_booking_date: startYmd,

@@ -67,8 +67,10 @@ function blockAppliesToStaffSlot(
 
 function blockAppliesToLocation(
   blockLocationId: string | null | undefined,
-  locationId: string | null | undefined
+  locationId: string | null | undefined,
+  atHome?: boolean,
 ): boolean {
+  if (atHome) return !blockLocationId;
   if (!locationId) return true;
   if (!blockLocationId) return true;
   return blockLocationId === locationId;
@@ -85,13 +87,15 @@ export async function loadPublicCalendarParityBookings(
     providerId: string;
     date: string;
     locationId?: string | null;
+    /** A visit at the client ignores a block tied to one salon branch. */
+    atHome?: boolean;
     /** Resolved staff column (may be synthetic `provider-{uuid}`). */
     slotStaffId: string | null;
     staffIdsForTimeOff: string[];
     providerTimeZone?: string | null;
   }
 ): Promise<BookingService[]> {
-  const { providerId, date, locationId, slotStaffId, staffIdsForTimeOff, providerTimeZone } = args;
+  const { providerId, date, locationId, atHome, slotStaffId, staffIdsForTimeOff, providerTimeZone } = args;
   const out: BookingService[] = [];
   const client = privilegedCalendarClient(admin);
 
@@ -111,7 +115,7 @@ export async function loadPublicCalendarParityBookings(
   } else {
     for (const blk of blocks || []) {
       if (!blockAppliesToStaffSlot(blk.staff_id as string | null, slotStaffId)) continue;
-      if (!blockAppliesToLocation(blk.location_id as string | null, locationId ?? null)) continue;
+      if (!blockAppliesToLocation(blk.location_id as string | null, locationId ?? null, atHome)) continue;
       out.push(
         syntheticBooking({
           key: `ab-${blk.id}`,

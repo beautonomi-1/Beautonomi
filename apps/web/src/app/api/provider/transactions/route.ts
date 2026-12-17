@@ -6,6 +6,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import {
@@ -35,7 +36,7 @@ function parseTypeFilter(raw: string | null): ProviderTxnUiType | "all" {
 
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requireAnyPermission(["view_sales", "view_reports", "process_payments"], request);
+    const permissionCheck = await requireAnyPermission([...BOOKS_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

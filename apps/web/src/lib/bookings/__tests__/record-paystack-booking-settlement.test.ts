@@ -3,7 +3,9 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { recordPaystackBookingSettlement } from "../record-paystack-booking-settlement";
+import { recordBookingPaystackPayment } from "../record-booking-paystack-payment";
 import { recordBookingOnlineChargeLedger } from "../record-booking-online-charge-ledger";
+import { resolvePaystackFeeMajor } from "@/lib/payments/resolve-paystack-fee";
 
 vi.mock("../record-booking-paystack-payment", () => ({
   recordBookingPaystackPayment: vi.fn(async () => ({
@@ -65,6 +67,39 @@ describe("recordPaystackBookingSettlement", () => {
         commissionMode: "provider_collected",
         feesMajor: 3.5,
       }),
+    );
+  });
+
+  it("prices the Paystack fee and the payment row in the booking currency", async () => {
+    const supabase = {
+      from() {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          maybeSingle: async () => ({ data: { currency: "XOF" }, error: null }),
+        };
+      },
+    };
+
+    await recordPaystackBookingSettlement(supabase as never, {
+      bookingId: "b1",
+      reference: "ref-1",
+      amountMajor: 5000,
+      feesSmallestOrMajor: 150,
+      recordPayment: { source: "test" },
+    });
+
+    expect(recordBookingPaystackPayment).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({ currency: "XOF" }),
+    );
+    expect(resolvePaystackFeeMajor).toHaveBeenCalledWith(
+      supabase,
+      expect.objectContaining({ currency: "XOF", feesSmallestOrMajor: 150 }),
     );
   });
 });

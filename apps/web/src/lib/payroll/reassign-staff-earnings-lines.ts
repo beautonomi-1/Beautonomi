@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMoney, roundCurrency } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { insertStaffEarningsLinesIgnoreDuplicates } from "./insert-staff-earnings-lines";
 
 export type EarningsLineRow = {
@@ -33,6 +34,7 @@ export type ReassignEarningsParams = {
   toStaffId: string;
   actorUserId?: string | null;
   reason?: string | null;
+  currency?: string | null;
 };
 
 /**
@@ -43,7 +45,10 @@ export type ReassignEarningsParams = {
  */
 export function planEarningsReassignment(
   lines: EarningsLineRow[],
-  params: Pick<ReassignEarningsParams, "fromStaffId" | "toStaffId" | "actorUserId" | "reason" | "bookingServiceId">,
+  params: Pick<
+    ReassignEarningsParams,
+    "fromStaffId" | "toStaffId" | "actorUserId" | "reason" | "bookingServiceId" | "currency"
+  >,
 ): { reversals: Record<string, unknown>[]; newLines: Record<string, unknown>[]; skipped: number } {
   const reversals: Record<string, unknown>[] = [];
   const newLines: Record<string, unknown>[] = [];
@@ -56,16 +61,16 @@ export function planEarningsReassignment(
     if (params.bookingServiceId && l.booking_service_id && l.booking_service_id !== params.bookingServiceId) continue;
     const key = `${l.source_finance_transaction_id}:${l.kind === "reversal" ? String((l as any).metadata?.reversed_kind ?? "commission") : l.kind}`;
     const cur = netByKey.get(key) ?? { net: 0, sample: l, base: 0 };
-    cur.net = addMoney(cur.net, Number(l.amount ?? 0));
+    cur.net = addMoney(cur.net, Number(l.amount ?? 0), params.currency ?? undefined);
     if (l.kind !== "reversal") {
       cur.sample = l;
-      cur.base = addMoney(cur.base, Number(l.base_amount ?? 0));
+      cur.base = addMoney(cur.base, Number(l.base_amount ?? 0), params.currency ?? undefined);
     }
     netByKey.set(key, cur);
   }
 
   for (const [, entry] of netByKey) {
-    const amount = roundCurrency(entry.net);
+    const amount = roundCurrency(entry.net, params.currency ?? undefined);
     if (amount <= 0) {
       skipped++;
       continue;
@@ -99,7 +104,7 @@ export function planEarningsReassignment(
       tenant_id: s.tenant_id,
       source_finance_transaction_id: s.source_finance_transaction_id,
       kind: s.kind,
-      base_amount: entry.base,
+      base_amount: roundCurrency(entry.base, params.currency ?? undefined),
       rate: s.rate,
       amount,
       rate_source: "reassign",
@@ -141,7 +146,9 @@ export async function reassignStaffEarningsLines(
   const { data, error } = await query;
   if (error) throw error;
 
-  const plan = planEarningsReassignment((data ?? []) as EarningsLineRow[], params);
+  const currency =
+    params.currency ?? (await resolveProviderMoneyLocale(admin, params.providerId)).currency;
+  const plan = planEarningsReassignment((data ?? []) as EarningsLineRow[], { ...params, currency });
   if (plan.reversals.length === 0) {
     return { reversed: 0, created: 0, skipped: plan.skipped, netMoved: 0 };
   }
@@ -155,11 +162,14 @@ export async function reassignStaffEarningsLines(
     plan.newLines as unknown as Array<Record<string, unknown>>,
   );
 
-  const netMoved = plan.newLines.reduce((s, l) => addMoney(s, Number((l as { amount: number }).amount)), 0);
+  const netMoved = plan.newLines.reduce(
+    (s, l) => addMoney(s, Number((l as { amount: number }).amount), currency),
+    0,
+  );
   return {
     reversed,
     created,
     skipped: plan.skipped,
-    netMoved: roundCurrency(netMoved),
+    netMoved: roundCurrency(netMoved, currency),
   };
 }

@@ -247,6 +247,7 @@ const onboardingSchema = z.object({
   booking_policy: z
     .object({
       preset: z.enum(["no_penalty", "flexible", "standard", "strict"]),
+      allow_double_booking: z.boolean().optional(),
     })
     .optional()
     .default({ preset: "standard" }),
@@ -610,6 +611,27 @@ export async function POST(request: NextRequest) {
             "CANCELLATION_POLICY_ERROR",
             500,
             policyErr,
+          ),
+        );
+      }
+    }
+
+    {
+      const { error: doubleBookingErr } = await supabaseAdmin.from("provider_settings").upsert(
+        {
+          provider_id: providerId,
+          allow_double_booking_manual: booking_policy?.allow_double_booking === true,
+        },
+        { onConflict: "provider_id" },
+      );
+      if (doubleBookingErr) {
+        console.error("Onboarding double-booking setting failed:", doubleBookingErr);
+        return failWithRollback(
+          errorResponse(
+            "Failed to save booking settings",
+            "BOOKING_SETTINGS_ERROR",
+            500,
+            doubleBookingErr,
           ),
         );
       }

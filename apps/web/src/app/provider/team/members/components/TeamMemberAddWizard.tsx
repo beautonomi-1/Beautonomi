@@ -127,7 +127,7 @@ export function TeamMemberAddWizard({
     });
   }, [staffLimit, tl]);
 
-  const bookableJob = takesAppointments && job !== "front_desk";
+  const bookableJob = takesAppointments;
 
   async function submit() {
     if (staffLimit && !staffLimit.canProceed) {
@@ -155,7 +155,7 @@ export function TeamMemberAddWizard({
         mobile: phone.trim(),
         job,
         public_title: publicTitle.trim() || null,
-        takes_appointments: job === "front_desk" ? false : takesAppointments,
+        takes_appointments: takesAppointments,
         location_ids: branchIds,
         service_ids: bookableJob ? serviceIds : [],
         commission_rate: commissionEnabled ? Math.round(commissionPercent) : null,
@@ -196,7 +196,14 @@ export function TeamMemberAddWizard({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{ready ? tl("readyTitle") : tl("title")}</DialogTitle>
+          <DialogTitle>
+            {ready ? tl("readyTitle") : tl("title")}
+          </DialogTitle>
+          {!ready ? (
+            <p className="text-xs text-muted-foreground">
+              {tl("stepLabel", { current: step + 1, total: 4 })}
+            </p>
+          ) : null}
         </DialogHeader>
 
         {ready ? (
@@ -294,9 +301,8 @@ export function TeamMemberAddWizard({
                 </div>
                 <div className="flex items-center gap-2">
                   <Switch
-                    checked={job === "front_desk" ? false : takesAppointments}
+                    checked={takesAppointments}
                     onCheckedChange={setTakesAppointments}
-                    disabled={job === "front_desk"}
                   />
                   <Label>{tl("takesAppointments")}</Label>
                 </div>
@@ -318,9 +324,7 @@ export function TeamMemberAddWizard({
                     </Button>
                   ))}
                 </div>
-                {job === "front_desk" ? (
-                  <p className="text-xs text-muted-foreground">{tl("frontDeskHint")}</p>
-                ) : null}
+                <p className="text-xs text-muted-foreground">{tl(`jobAccess_${job}`)}</p>
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <Switch checked={commissionEnabled} onCheckedChange={setCommissionEnabled} />

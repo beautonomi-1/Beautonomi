@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DollarSign, ChevronDown, ChevronUp } from "lucide-react";
 import { format } from "date-fns";
+import { payPeriodCalendarDate } from "@/lib/payroll/pay-period-presets";
 import { toast } from "sonner";
 import { fetcher } from "@/lib/http/fetcher";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
@@ -172,7 +173,7 @@ export default function MyEarningsPage() {
                   <div className="flex items-center gap-3">
                     <div>
                       <p className="font-medium">
-                        {format(new Date(stub.pay_period_start), "MMM d")} – {format(new Date(stub.pay_period_end), "MMM d, yyyy")}
+                        {format(payPeriodCalendarDate(stub.pay_period_start), "MMM d")} – {format(payPeriodCalendarDate(stub.pay_period_end), "MMM d, yyyy")}
                       </p>
                       <p className="text-xs text-gray-500">{t("web.provider.pages.team/my-earnings.netLabel", { amount: fmtMoney(Number(stub.net_pay)) })}</p>
                     </div>

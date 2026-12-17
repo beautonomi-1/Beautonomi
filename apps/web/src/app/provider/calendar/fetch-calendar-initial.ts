@@ -192,7 +192,7 @@ export async function fetchCalendarInitial(searchParams: {
     const bookingsParams = new URLSearchParams();
     bookingsParams.set("start_date", dateFrom);
     bookingsParams.set("end_date", dateTo);
-    bookingsParams.set("limit", "500");
+    bookingsParams.set("limit", "1000");
 
     const timeBlocksParams = new URLSearchParams();
     timeBlocksParams.set("date_from", dateFrom);
@@ -233,7 +233,7 @@ export async function fetchCalendarInitial(searchParams: {
       ),
     ]);
 
-    const bookingsPayload = (await bookingsRes.json()) as { data?: any[] } | null;
+    let bookingsPayload = (await bookingsRes.json()) as { data?: any[] } | null;
 
     if (!bookingsRes.ok) {
       return {
@@ -278,7 +278,33 @@ export async function fetchCalendarInitial(searchParams: {
       };
     }
 
-    const bookings = bookingsPayload?.data || [];
+    const firstBookingPage = bookingsPayload?.data || [];
+    const bookings = [...firstBookingPage];
+    if (bookingsRes.ok && firstBookingPage.length >= 1000) {
+      for (let offset = 1000; offset < 1_000_000; offset += 1000) {
+        const pageParams = new URLSearchParams(bookingsParams);
+        pageParams.set("offset", String(offset));
+        const pageRes = await getProviderBookings(
+          await createNextRequestFromHeaders(`/api/provider/bookings?${pageParams.toString()}`),
+        );
+        const pagePayload = (await pageRes.json()) as { data?: any[] } | null;
+        if (!pageRes.ok) {
+          return {
+            cacheKey,
+            dateFrom,
+            dateTo,
+            appointments: [],
+            teamMembers: [],
+            timeBlocks: [],
+            availabilityBlocks: [],
+            error: apiMessage(pagePayload),
+          };
+        }
+        const pageRows = pagePayload?.data || [];
+        bookings.push(...pageRows);
+        if (pageRows.length < 1000) break;
+      }
+    }
     const apptsPage = transformBookingRowsToAppointments(
       bookings,
       {
@@ -286,7 +312,7 @@ export async function fetchCalendarInitial(searchParams: {
         date_to: dateTo,
         expand_for_calendar: true,
       },
-      { page: 1, limit: 500 },
+      { page: 1, limit: 1000, fetchAll: true },
     );
 
     const blocksPayload = (await blocksRes.json()) as { data?: any[] } | null;

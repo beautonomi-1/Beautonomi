@@ -35,7 +35,7 @@ import { subscriptionPaymentFailedAccessNote } from "@/lib/iap/apple/billing-act
 import { recordLoyaltyRedemption } from "@/lib/loyalty/record-redemption";
 import { recordPromotionUsage } from "@/lib/promotions/record-promotion-usage";
 import { getTenantRegionConfig } from "@/lib/regions/config";
-import { multiplyMoney, addMoney, percentOf, subtractMoney } from "@beautonomi/utils";
+import { multiplyMoney, addMoney, percentOf, roundCurrency, subtractMoney } from "@beautonomi/utils";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { resolveCommissionPercentageForBooking } from "@/lib/finance/resolve-commission-percentage-for-booking";
@@ -706,8 +706,11 @@ export async function processSuccessfulPayment(
         const { loadSuccessfulProductOrderCardCharges, priorProductOrderCardPayments, productOrderPaystackChargeIsAllowed } =
           await import("@/lib/payments/resolve-paystack-initialize-amount");
         const recordedCharges = await loadSuccessfulProductOrderCardCharges(supabase, productOrderId);
+        const orderCurrency = String(
+          (poBeforeRow as { currency?: string | null }).currency || paystackCurrency || "ZAR",
+        ).toUpperCase();
         const priorCharges = recordedCharges.ok
-          ? priorProductOrderCardPayments(recordedCharges.rows, String(reference))
+          ? priorProductOrderCardPayments(recordedCharges.rows, String(reference), orderCurrency)
           : null;
         const chargeAllowed =
           priorCharges != null &&
@@ -718,6 +721,7 @@ export async function processSuccessfulPayment(
             priorCardPayments: priorCharges.priorCardPayments,
             amountMajor,
             referenceAlreadyRecorded: priorCharges.referenceAlreadyRecorded,
+            currency: orderCurrency,
           });
         if (!chargeAllowed) {
           const psPaid = ps === "paid";
@@ -1733,6 +1737,7 @@ export async function processSuccessfulPayment(
           tenant_id: financeTenantId,
           transaction_type: "promotion_discount",
           amount: promoDiscount,
+          currency: bookingPaystackCurrency,
           fees: 0,
           commission: 0,
           net: -promoDiscount,
@@ -1782,6 +1787,7 @@ export async function processSuccessfulPayment(
         tenant_id: financeTenantId,
         transaction_type: transactionType,
         amount,
+        currency: bookingPaystackCurrency,
         fees: 0,
         commission: 0,
         net: -amount,
@@ -2249,6 +2255,7 @@ async function handleSubscriptionRenewalChargeFailed(
     amount: convertFromSmallestUnit(amountSmallest, paystackCurrency),
     fees: convertFromSmallestUnit(feesSmallest, paystackCurrency),
     net_amount: convertFromSmallestUnit(amountSmallest - feesSmallest, paystackCurrency),
+    currency: paystackCurrency,
     status: "failed",
     provider: paymentProvider,
     transaction_type: "provider_subscription_payment",
@@ -3197,7 +3204,7 @@ async function handleGiftCardOrderSuccess(
     orderData.currency || (await lastResortCurrencyFromTenantId(giftOrderFinanceTenantId));
   const value = Number(orderData.amount || 0);
   const quantity = Number(orderData.quantity || metadata.quantity || 1);
-  const totalAmount = Number(orderData.total_amount || multiplyMoney(value, quantity));
+  const totalAmount = Number(orderData.total_amount || multiplyMoney(value, quantity, currency));
   const paystackCurrency = paystackChargeCurrency(payload, orderData.currency);
   const feesMajor = convertFromSmallestUnit(_fees || 0, paystackCurrency);
 
@@ -3209,6 +3216,7 @@ async function handleGiftCardOrderSuccess(
       feesMajor,
       providerId: orderData.provider_id ?? null,
       tenantId: giftOrderFinanceTenantId,
+      currency,
     });
     return;
   }
@@ -3244,6 +3252,7 @@ async function handleGiftCardOrderSuccess(
     amount: totalAmount,
     fees: convertFromSmallestUnit(_fees || 0, paystackCurrency),
     net_amount: totalAmount,
+    currency: paystackCurrency,
     status: "success",
     provider: paymentProvider,
     transaction_type: "charge",
@@ -3268,6 +3277,7 @@ async function handleGiftCardOrderSuccess(
         feesMajor,
         providerId: orderData.provider_id ?? null,
         tenantId: giftOrderFinanceTenantId,
+        currency,
         orderMetadata: (orderData.metadata as Record<string, unknown> | null) ?? null,
       });
       return;
@@ -3407,6 +3417,7 @@ async function handleGiftCardOrderSuccess(
     feesMajor,
     providerId: orderData.provider_id ?? null,
     tenantId: giftOrderFinanceTenantId,
+    currency,
   });
 
   // Notify purchaser (best-effort)
@@ -3653,6 +3664,7 @@ async function handleMembershipOrderSuccess(
     kind: isAutoRenewal ? "membership_renewal" : "membership_order",
     tenantIdHint: membershipFinanceTenantIdHint,
     paymentProvider: payload.paymentProvider ?? "paystack",
+    currency: paystackCurrency,
   });
   if (!membershipPayment.recorded && !membershipPayment.alreadyRecorded) {
     throw new Error("membership payment was not recorded");
@@ -3966,6 +3978,7 @@ async function handleProviderSubscriptionOrderSuccess(
         providerId,
         tenantId: (merchantRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
         amountMajor: convertFromSmallestUnit(Number(amount || 0), paystackChargeCurrency(payload)),
+        currency: paystackChargeCurrency(payload),
       });
     }
     await supabase
@@ -4252,6 +4265,7 @@ async function handleSubscriptionRenewalChargeSuccess(
       tenantId: (merchantRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
       providerId: merchantRow?.provider_id ?? null,
       amountMajor: convertFromSmallestUnit(Number(amount || 0), currency),
+      currency,
     });
     console.log(
       `[subscription] returned Paystack renewal ${reference} — ${merchantRow?.billing_provider} is merchant for ${subscriptionCode}`,
@@ -4280,6 +4294,7 @@ async function handleSubscriptionRenewalChargeSuccess(
         tenantId: (byCustomer as { tenant_id?: string | null }).tenant_id ?? null,
         providerId: byCustomer.provider_id,
         amountMajor: convertFromSmallestUnit(Number(amount || 0), currency),
+      currency,
       });
       await trackInboundPaystackSubscription({
         supabase,
@@ -4484,6 +4499,7 @@ async function handleCustomerCardVerificationSuccess(
     metadata.set_as_default === "true" ||
     String(metadata.set_as_default ?? "").toLowerCase() === "true";
 
+  const verificationCurrency = paystackChargeCurrency(payload);
   const {
     amountInCurrency,
     feesInCurrency,
@@ -4492,7 +4508,7 @@ async function handleCustomerCardVerificationSuccess(
     supabase,
     amount,
     fees,
-    paystackChargeCurrency(payload),
+    verificationCurrency,
     null,
     paymentProvider,
   );
@@ -4578,6 +4594,7 @@ async function handleCustomerCardVerificationSuccess(
     amount: amountInCurrency,
     fees: feesInCurrency,
     net_amount: netAmount,
+    currency: verificationCurrency,
     status: "success",
     provider: paymentProvider,
     transaction_type: "charge",
@@ -4638,6 +4655,7 @@ async function handleSubscriptionAuthorizationSuccess(
         providerId,
         tenantId: (merchantRow as { tenant_id?: string | null } | null)?.tenant_id ?? null,
         amountMajor: convertFromSmallestUnit(Number(amount || 0), paystackCurrency),
+        currency: paystackCurrency,
       });
     }
     await supabase
@@ -5747,6 +5765,7 @@ async function handleAdditionalChargeSuccess(
     }
   }
 
+  const additionalChargeCurrency = paystackChargeCurrency(payload, bookingData.currency);
   const {
     amountInCurrency,
     feesInCurrency,
@@ -5755,17 +5774,24 @@ async function handleAdditionalChargeSuccess(
     supabase,
     amount,
     fees,
-    paystackChargeCurrency(payload, bookingData.currency),
+    additionalChargeCurrency,
     typeof (payload as { channel?: string }).channel === "string"
       ? (payload as { channel?: string }).channel
       : null,
     paymentProvider,
   );
-  const chargeAmountMajor = Number((charge as { amount?: number }).amount ?? 0);
+  const chargeAmountMajor = roundCurrency(
+    Number((charge as { amount?: number }).amount ?? 0),
+    additionalChargeCurrency,
+  );
   const totalEconomicAmount =
     chargeAmountMajor > 0
       ? chargeAmountMajor
-      : addMoney(addMoney(amountInCurrency, walletAmountFromMeta), giftCardAmountFromMeta);
+      : addMoney(
+          addMoney(amountInCurrency, walletAmountFromMeta, additionalChargeCurrency),
+          giftCardAmountFromMeta,
+          additionalChargeCurrency,
+        );
 
   const commissionRate = await resolveCommissionPercentageForBooking(supabase, {
     bookingId,
@@ -5773,8 +5799,8 @@ async function handleAdditionalChargeSuccess(
     providerId,
   });
   const platformCommission =
-    commissionRate > 0 ? percentOf(totalEconomicAmount, commissionRate) : 0;
-  const providerEarnings = subtractMoney(totalEconomicAmount, platformCommission);
+    commissionRate > 0 ? percentOf(totalEconomicAmount, commissionRate, additionalChargeCurrency) : 0;
+  const providerEarnings = subtractMoney(totalEconomicAmount, platformCommission, additionalChargeCurrency);
 
   const { error: paymentTxInsertError } = await supabase.from("payment_transactions").insert({
     booking_id: bookingId,
@@ -5782,6 +5808,7 @@ async function handleAdditionalChargeSuccess(
     amount: amountInCurrency,
     fees: feesInCurrency,
     net_amount: netAmount,
+    currency: additionalChargeCurrency,
     status: "success",
     provider: paymentProvider,
     transaction_type: "additional_charge",
@@ -5817,7 +5844,11 @@ async function handleAdditionalChargeSuccess(
 
   await supabase.from("bookings")
     .update({
-      total_amount: addMoney(Number(bookingData.total_amount ?? 0), Number((charge as { amount?: number }).amount ?? 0)),
+      total_amount: addMoney(
+        Number(bookingData.total_amount ?? 0),
+        chargeAmountMajor,
+        additionalChargeCurrency,
+      ),
       updated_at: new Date().toISOString(),
     })
     .eq("id", bookingId);
@@ -5848,6 +5879,7 @@ async function handleAdditionalChargeSuccess(
     source_payment_id: walletTenderId ?? giftTenderId,
     transaction_type: "additional_charge_payment",
     amount: totalEconomicAmount,
+    currency: additionalChargeCurrency,
     fees: feesInCurrency,
     commission: platformCommission,
     net: platformCommission,
@@ -5876,6 +5908,7 @@ async function handleAdditionalChargeSuccess(
     fees: 0,
     commission: 0,
     net: providerEarnings,
+    currency: additionalChargeCurrency,
     description: `Provider earnings (additional charge) for booking ${bookingData.booking_number}`,
     created_at: addlFinanceNow,
   });
@@ -5888,6 +5921,7 @@ async function handleAdditionalChargeSuccess(
       source_payment_id: walletTenderId,
       transaction_type: "wallet_payment",
       amount: walletAmountFromMeta,
+      currency: additionalChargeCurrency,
       fees: 0,
       commission: 0,
       net: walletAmountFromMeta,
@@ -5903,6 +5937,7 @@ async function handleAdditionalChargeSuccess(
       source_payment_id: giftTenderId,
       transaction_type: "gift_card_payment",
       amount: giftCardAmountFromMeta,
+      currency: additionalChargeCurrency,
       fees: 0,
       commission: 0,
       net: giftCardAmountFromMeta,
@@ -5915,6 +5950,7 @@ async function handleAdditionalChargeSuccess(
       tenant_id: additionalChargeFinanceTenantId,
       transaction_type: "gift_card_liability_reduction",
       amount: giftCardAmountFromMeta,
+      currency: additionalChargeCurrency,
       fees: 0,
       commission: 0,
       net: -giftCardAmountFromMeta,
@@ -5944,6 +5980,7 @@ async function handleAdditionalChargeSuccess(
     await supabase.from("booking_payments").insert({
       booking_id: bookingId,
       amount: amountInCurrency,
+      currency: additionalChargeCurrency,
       payment_method: "card",
       payment_provider: paymentProvider,
       payment_provider_id: reference,
@@ -6043,6 +6080,7 @@ async function handleAdditionalChargeFailed(
     amount: 0,
     fees: 0,
     net_amount: 0,
+    currency: String(metadata?.currency || bookingData.currency || "ZAR").trim().toUpperCase(),
     status: "failed",
     provider: paymentProvider,
     transaction_type: "additional_charge",

@@ -41,6 +41,28 @@ describe("product order tender splits", () => {
     expect(allowsInPersonProductOrderRefund({})).toBe(false);
   });
 
+  it("refunds a zero-decimal order in whole units", () => {
+    const cash = {
+      total_amount: 150.4,
+      wallet_amount: 0.4,
+      gift_card_amount: 0,
+      payment_method: "cash",
+      currency: "XOF",
+    };
+    expect(computeInPersonCollectibleAmount(cash)).toBe(150);
+    expect(computeProductOrderCancelWalletCredit(cash, 0)).toBe(0);
+    expect(computeInPersonProductOrderRefundDue(cash)).toBe(150);
+    const card = {
+      total_amount: 150.4,
+      wallet_amount: 0,
+      gift_card_amount: 0,
+      payment_method: "paystack",
+      currency: "XOF",
+    };
+    expect(computeProductOrderCancelWalletCredit(card, 0)).toBe(150);
+    expect(computeProductOrderCancelWalletCredit(card, 150.4)).toBe(0);
+  });
+
   it("does not wallet-credit cash the provider already collected", () => {
     const order = {
       total_amount: 150,

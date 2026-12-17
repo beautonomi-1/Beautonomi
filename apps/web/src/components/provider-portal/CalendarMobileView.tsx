@@ -1163,7 +1163,7 @@ export function CalendarMobileView({
                         slotIdx % 2 === 1 && !isOutside ? "bg-gray-100/60" : !isOutside ? "bg-white" : null,
                         isOutside
                           ? cn(
-                              "cursor-not-allowed border-s-[5px] border-s-amber-500",
+                              "cursor-pointer border-s-[5px] border-s-amber-500",
                               !highContrast &&
                                 "bg-[repeating-linear-gradient(135deg,#f3f4f6_0px,#f3f4f6_6px,#e5e7eb_6px,#e5e7eb_12px)]",
                               highContrast && "bg-gray-900/25",
@@ -1176,15 +1176,15 @@ export function CalendarMobileView({
                         <div
                           className="relative z-10"
                           role="button"
-                          tabIndex={isOutside ? -1 : 0}
+                          tabIndex={0}
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (!isOutside && defaultStaffIdForSlot) {
+                            if (defaultStaffIdForSlot) {
                               onTimeSlotClick(day, time, defaultStaffIdForSlot);
                             }
                           }}
                           onKeyDown={(e) => {
-                            if ((e.key === "Enter" || e.key === " ") && !isOutside && defaultStaffIdForSlot) {
+                            if ((e.key === "Enter" || e.key === " ") && defaultStaffIdForSlot) {
                               e.preventDefault();
                               e.stopPropagation();
                               onTimeSlotClick(day, time, defaultStaffIdForSlot);
@@ -1554,7 +1554,7 @@ export function CalendarMobileView({
                         slotIdx % 2 === 1 && !isNonWorking && !staffOff ? "bg-gray-100/60" : !isNonWorking && !staffOff ? "bg-white" : null,
                         isNonWorking
                           ? cn(
-                              "cursor-not-allowed border-s-[5px] border-s-amber-500",
+                              "cursor-pointer border-s-[5px] border-s-amber-500",
                               !highContrast &&
                                 "bg-[repeating-linear-gradient(135deg,#f3f4f6_0px,#f3f4f6_6px,#e5e7eb_6px,#e5e7eb_12px)]",
                               highContrast && "bg-gray-900/25",
@@ -1757,15 +1757,13 @@ export function CalendarMobileView({
                         <div
                           className="relative z-10"
                           role="button"
-                          tabIndex={isNonWorking ? -1 : 0}
+                          tabIndex={0}
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (!isNonWorking) {
-                              onTimeSlotClick(selectedDate, time, member.id);
-                            }
+                            onTimeSlotClick(selectedDate, time, member.id);
                           }}
                           onKeyDown={(e) => {
-                            if ((e.key === "Enter" || e.key === " ") && !isNonWorking) {
+                            if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
                               e.stopPropagation();
                               onTimeSlotClick(selectedDate, time, member.id);
@@ -1899,7 +1897,7 @@ export function CalendarMobileView({
                   preferences.compactMode ? "min-h-[56px] sm:min-h-[72px]" : "min-h-[64px] sm:min-h-[80px]",
                   isNonWorking
                     ? cn(
-                        "cursor-not-allowed border-s-[5px] border-s-amber-500",
+                        "cursor-pointer border-s-[5px] border-s-amber-500",
                         !highContrast &&
                           "bg-[repeating-linear-gradient(135deg,#f3f4f6_0px,#f3f4f6_6px,#e5e7eb_6px,#e5e7eb_12px)]",
                         highContrast && "bg-gray-900/20",
@@ -1934,19 +1932,16 @@ export function CalendarMobileView({
                     {/* Appointment Area */}
                     <div 
                       role="button"
-                      tabIndex={isNonWorking ? -1 : 0}
+                      tabIndex={0}
                       className={cn(
-                        "flex-1 relative py-1.5 sm:py-2 ps-1.5 sm:ps-2 pe-0 min-w-0",
+                        "flex-1 relative py-1.5 sm:py-2 ps-1.5 sm:ps-2 pe-0 min-w-0 cursor-pointer",
                         preferences.compactMode ? "min-h-[56px] sm:min-h-[72px]" : "min-h-[64px] sm:min-h-[80px]",
-                        !isNonWorking && "cursor-pointer",
                       )}
                       onClick={() => {
-                        if (!isNonWorking) {
-                          onTimeSlotClick(selectedDate, time, selectedStaff.id);
-                        }
+                        onTimeSlotClick(selectedDate, time, selectedStaff.id);
                       }}
                       onKeyDown={(e) => {
-                        if ((e.key === "Enter" || e.key === " ") && !isNonWorking) {
+                        if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           onTimeSlotClick(selectedDate, time, selectedStaff.id);
                         }

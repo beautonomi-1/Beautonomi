@@ -9,6 +9,7 @@ import {
   loadAgentOperationalState,
 } from "../config-loader";
 import { assertAgentReadAllowed } from "../safety-gate";
+import { finalizeAgentRun } from "../actions/agent-run-lifecycle";
 import { readSystemHealth } from "../tools/implementations";
 
 export async function runOpsSentinelWorkflow(params: { tenantId: string; environment: string }) {
@@ -71,10 +72,7 @@ export async function runOpsSentinelWorkflow(params: { tenantId: string; environ
     })),
   };
 
-  await supabase
-    .from("agent_runs")
-    .update({ status: "completed", ended_at: new Date().toISOString() })
-    .eq("id", runId);
+  await finalizeAgentRun(runId, { status: "completed" });
 
   return { runId, summary, shadowMode: agentModule.shadowMode };
 }

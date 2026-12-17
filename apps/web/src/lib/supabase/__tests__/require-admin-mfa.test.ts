@@ -24,25 +24,39 @@ function adminRequest() {
   });
 }
 
-/** platform_settings admin client returning a given two_factor policy. */
+/** Canonical security policy, as stored on platform_security_settings. */
 function mockPolicy(twoFactor: { enabled: boolean; required_for_admins: boolean }) {
   mockGetSupabaseAdmin.mockReturnValue({
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          order: vi.fn(() => ({
-            limit: vi.fn(() => ({
-              maybeSingle: vi.fn().mockResolvedValue({
-                data: { settings: { security: { two_factor: twoFactor } } },
-                error: null,
+    from: vi.fn((table: string) => {
+      if (table === "platform_security_settings") {
+        return {
+          select: () => ({
+            is: () => ({
+              limit: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: { id: "sec-1", security: { two_factor: twoFactor } },
+                  error: null,
+                }),
               }),
-            })),
-          })),
-        })),
-      })),
-      // insert path used by writeAuditLog (stubbed module above, but keep safe)
-      insert: vi.fn().mockResolvedValue({ error: null }),
-    })),
+            }),
+          }),
+        };
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            is: () => ({
+              order: () => ({
+                limit: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
+            }),
+          }),
+        }),
+        insert: vi.fn().mockResolvedValue({ error: null }),
+      };
+    }),
   });
 }
 
@@ -69,6 +83,7 @@ describe("requireAdminMfaIfRequired — DB policy is authoritative", () => {
     vi.resetModules();
     vi.clearAllMocks();
     delete process.env.VERCEL_ENV;
+    delete process.env.ADMIN_MFA_ALWAYS;
     process.env.NODE_ENV = "test";
   });
 

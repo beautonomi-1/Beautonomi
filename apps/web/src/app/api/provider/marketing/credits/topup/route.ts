@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
 
     const { data: userRow } = await supabase
       .from("users")
-      .select("email, preferred_currency")
+      .select("email")
       .eq("id", user.id)
       .single();
 
@@ -57,10 +57,8 @@ export async function POST(request: NextRequest) {
 
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const tenantRegion = tenantId ? await getTenantRegionConfig(tenantId) : null;
-    const currency =
-      (userRow as { preferred_currency?: string | null })?.preferred_currency ||
-      tenantRegion?.defaultCurrency ||
-      LAST_RESORT_CURRENCY;
+    // amount_zar is denominated in the market currency. Display preference must not reprice it.
+    const currency = tenantRegion?.defaultCurrency || LAST_RESORT_CURRENCY;
 
     const amountZar = Number(body.amount_zar);
     const reference = `marketing_topup_${providerId}_${Date.now()}`;

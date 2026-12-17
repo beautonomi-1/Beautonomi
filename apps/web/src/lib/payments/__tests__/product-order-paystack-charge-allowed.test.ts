@@ -13,6 +13,29 @@ describe("productOrderAmountStillDue", () => {
       productOrderAmountStillDue({ total: 100, wallet: 20, gift: 0, priorCardPayments: 60 }),
     ).toBe(20);
   });
+
+  it("charges a zero-decimal order in whole units and accepts that payment", () => {
+    expect(
+      productOrderAmountStillDue({
+        total: 150.4,
+        wallet: 0.4,
+        gift: 0,
+        priorCardPayments: 0,
+        currency: "XOF",
+      }),
+    ).toBe(150);
+    expect(
+      productOrderPaystackChargeIsAllowed({
+        total: 150.4,
+        wallet: 0,
+        gift: 0,
+        priorCardPayments: 0,
+        amountMajor: 150,
+        referenceAlreadyRecorded: false,
+        currency: "XOF",
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("amountStillDueForProductOrder", () => {

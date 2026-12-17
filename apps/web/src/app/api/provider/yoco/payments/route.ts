@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
-import { requirePermission } from "@/lib/auth/requirePermission";
+import { requireAnyPermission, requirePermission } from "@/lib/auth/requirePermission";
+import { TILL_PERMISSIONS } from "@/lib/auth/role-operations";
 import { unauthorizedResponse } from "@/lib/auth/requireRole";
 import { getProviderIdForUser } from "@/lib/supabase/api-helpers";
 import { checkYocoFeatureAccess } from "@/lib/subscriptions/feature-access";
@@ -1027,7 +1028,7 @@ export async function POST(request: Request) {
  */
 export async function GET(request: Request) {
   try {
-    const auth = await requirePermission("view_sales", request);
+    const auth = await requireAnyPermission([...TILL_PERMISSIONS], request);
     if (!auth.authorized) {
       return auth.response ?? unauthorizedResponse("Authentication required");
     }

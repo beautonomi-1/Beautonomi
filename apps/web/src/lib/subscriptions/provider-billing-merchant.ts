@@ -9,6 +9,40 @@ import { savedCardRenewalPeriodAnchorMs } from "@/lib/subscriptions/dunning-retr
 import { disableSubscriptionByCode } from "@/lib/payments/paystack-complete";
 import { createRefund } from "@/lib/payments/paystack-complete";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function threeLetterCurrency(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function returnedPaystackCurrency(
+  supabase: SupabaseClient,
+  input: { currency?: string | null; tenantId?: string | null; providerId?: string | null },
+): Promise<string> {
+  const hinted = threeLetterCurrency(input.currency);
+  if (hinted) return hinted;
+  try {
+    const tenantId = await resolveTenantIdForFinanceLedger(supabase, {
+      tenant_id: input.tenantId ?? null,
+      provider_id: input.providerId ?? null,
+    });
+    if (tenantId) {
+      const { data } = await supabase
+        .from("tenants")
+        .select("default_currency")
+        .eq("id", tenantId)
+        .maybeSingle();
+      const tenantCurrency = threeLetterCurrency(
+        (data as { default_currency?: string | null } | null)?.default_currency,
+      );
+      if (tenantCurrency) return tenantCurrency;
+    }
+  } catch (err) {
+    console.warn("[returnPaystackCharge] currency lookup failed; using fallback", err);
+  }
+  return LAST_RESORT_CURRENCY;
+}
 
 export type ProviderSubscriptionRow = {
   provider_id?: string;
@@ -915,6 +949,7 @@ export async function returnPaystackChargeForOtherMerchant(
     tenantId?: string | null;
     providerId?: string | null;
     amountMajor?: number;
+    currency?: string | null;
     invoiceCode?: string | null;
   },
 ): Promise<void> {
@@ -940,6 +975,7 @@ export async function returnPaystackChargeForOtherMerchant(
     if (!paystackChargeAlreadyReturned(error)) throw error;
   }
   const amount = Number(input.amountMajor ?? 0);
+  const returnedCurrency = await returnedPaystackCurrency(supabase, input);
   const refundedAt = new Date().toISOString();
   if (status) {
     const { error: markError } = await supabase
@@ -962,6 +998,7 @@ export async function returnPaystackChargeForOtherMerchant(
     amount,
     fees: 0,
     net_amount: amount,
+    currency: returnedCurrency,
     status: "refunded",
     provider: "paystack",
     transaction_type: "provider_subscription_payment",

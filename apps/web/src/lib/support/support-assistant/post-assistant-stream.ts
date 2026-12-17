@@ -51,6 +51,13 @@ async function streamAssistantReplyForText(params: {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
+    if (msg === "CLARIFY_CONTEXT") {
+      const assistantMessage = (e as Error & { assistantMessage?: unknown }).assistantMessage;
+      return new Response(
+        JSON.stringify({ data: { assistantMessage, handoff: false, clarify: true } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
     if (msg === "LOCALE_ESCALATION") {
       return errorResponse(
         "Connecting you to a specialist who can help in your language.",

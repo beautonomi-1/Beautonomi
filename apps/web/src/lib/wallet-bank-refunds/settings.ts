@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { percentOf, roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { fromMinorUnits, percentOf, roundCurrency, subtractMoney, toMinorUnits } from "@beautonomi/utils";
 
 export type WalletBankRefundFeeType = "fixed" | "percentage";
 
@@ -26,11 +26,21 @@ const DEFAULTS: WalletBankRefundSettings = {
 export function computeWalletBankRefundFee(
   amount: number,
   settings: Pick<WalletBankRefundSettings, "fee_type" | "fee_value">,
+  currency?: string | null,
 ): { fee: number; net: number } {
+  const code = currency ?? undefined;
   const value = Math.max(0, Number(settings.fee_value) || 0);
-  const raw = settings.fee_type === "percentage" ? percentOf(amount, value) : roundCurrency(value);
-  const fee = roundCurrency(Math.min(raw, amount));
-  return { fee, net: subtractMoney(amount, fee) };
+  const raw = settings.fee_type === "percentage" ? percentOf(amount, value, code) : roundCurrency(value, code);
+  const fee = roundCurrency(Math.min(raw, amount), code);
+  return { fee, net: subtractMoney(amount, fee, code) };
+}
+
+/** Largest amount in this currency that does not exceed the balance. */
+export function floorWalletAmount(amount: number, currency?: string | null): number {
+  const code = currency ?? undefined;
+  const rounded = roundCurrency(Math.max(0, amount), code);
+  if (rounded <= amount + 1e-9) return rounded;
+  return fromMinorUnits(Math.max(0, toMinorUnits(rounded, code) - 1), code);
 }
 
 function readFromPlatformSettings(settings: Record<string, unknown> | null | undefined): Partial<WalletBankRefundSettings> {

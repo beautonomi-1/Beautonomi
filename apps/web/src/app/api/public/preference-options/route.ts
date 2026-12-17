@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { handleApiError, successResponse } from "@/lib/supabase/api-helpers";
 import { getTenantScopedCurrencyPreferenceOptions } from "@/lib/preferences/tenant-currency-options";
+import { ianaTimezonePreferenceOptions } from "@/lib/preferences/iana-timezone-options";
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,6 +12,10 @@ export async function GET(request: NextRequest) {
     if (type === "currency") {
       const rows = await getTenantScopedCurrencyPreferenceOptions(request);
       return successResponse(rows);
+    }
+
+    if (type === "timezone") {
+      return successResponse(ianaTimezonePreferenceOptions());
     }
 
     const supabase = await getSupabaseServer();
@@ -37,7 +42,10 @@ export async function GET(request: NextRequest) {
       throw error;
     }
 
-    return successResponse(data || []);
+    const rows = (data || []).filter((row) => row.type !== "timezone");
+    // A typed request (language, currency, …) must not also receive time zones.
+    if (type) return successResponse(rows);
+    return successResponse([...rows, ...ianaTimezonePreferenceOptions()]);
   } catch (error) {
     return handleApiError(error, "Failed to fetch preference options");
   }

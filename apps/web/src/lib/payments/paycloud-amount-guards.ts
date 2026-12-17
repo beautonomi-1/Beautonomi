@@ -10,7 +10,7 @@ import {
   sumSuccessfulSaleCardTakenBySaleIds,
 } from "@/lib/gift-cards/sale-gift-card";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
-import { addMoney, subtractMoney } from "@beautonomi/utils";
+import { addMoney, roundCurrency, subtractMoney } from "@beautonomi/utils";
 
 export async function computeExpectedAmountForEntity(
   supabase: SupabaseClient,
@@ -43,6 +43,7 @@ export async function computeExpectedAmountForEntity(
             .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0)), 0)
         : 0;
       const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabase, entityId);
+      const bookingCurrency = booking.currency ?? "ZAR";
       const remaining = computeWalletGiftCoverageOutstanding({
         totalAmount: Number(booking.total_amount ?? 0),
         totalPaid: Number(booking.total_paid ?? 0),
@@ -51,6 +52,7 @@ export async function computeExpectedAmountForEntity(
         giftCardAmount: Number(booking.gift_card_amount ?? 0),
         unpaidAdditionalCharges: unpaidAdditional,
         pendingWalletGiftAmount: pendingWalletGift,
+        currency: bookingCurrency,
       });
       const depositQuote = computePaycloudBookingChargeAmount({
         outstanding: remaining,
@@ -59,12 +61,13 @@ export async function computeExpectedAmountForEntity(
         totalPaid: Number(booking.total_paid ?? 0),
         unpaidAdditionalCharges: unpaidAdditional,
         pendingWalletGiftAmount: pendingWalletGift,
+        currency: bookingCurrency,
       });
       const depositAmount = depositQuote.depositAmount;
-      const serviceOutstanding = Math.max(0, subtractMoney(remaining, unpaidAdditional));
+      const serviceOutstanding = Math.max(0, subtractMoney(remaining, unpaidAdditional, bookingCurrency));
       return {
         amount: remaining,
-        currency: booking.currency ?? "ZAR",
+        currency: bookingCurrency,
         bookingLocationId: booking.location_id,
         depositAmount,
         fullOutstanding: remaining,
@@ -87,7 +90,7 @@ export async function computeExpectedAmountForEntity(
         const unpaidAdditional = Array.isArray((booking as any).additional_charges)
           ? (booking as any).additional_charges
               .filter((c: any) => c?.status !== "paid" && c?.status !== "rejected")
-              .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0)), 0)
+              .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0), currency), 0)
           : 0;
         const bookingId = String((booking as { id?: string }).id ?? "");
         const pendingWalletGift = bookingId
@@ -101,14 +104,15 @@ export async function computeExpectedAmountForEntity(
           giftCardAmount: Number(booking.gift_card_amount ?? 0),
           unpaidAdditionalCharges: unpaidAdditional,
           pendingWalletGiftAmount: pendingWalletGift,
-        }));
+          currency,
+        }), currency);
       }
       return { amount: total, currency, bookingLocationId: null };
     }
     case "sale": {
       const { data: sale } = await supabase
         .from("sales")
-        .select("total_amount, payment_status")
+        .select("total_amount, payment_status, currency")
         .eq("id", entityId)
         .eq("provider_id", providerId)
         .maybeSingle();
@@ -117,9 +121,17 @@ export async function computeExpectedAmountForEntity(
       const giftPaid = await sumSaleGiftCardPaid(supabase, entityId);
       const cardTaken =
         (await sumSuccessfulSaleCardTakenBySaleIds(supabase, [entityId])).get(entityId) ?? 0;
+      const saleCurrency =
+        String((sale as { currency?: string | null }).currency ?? "").trim().toUpperCase() ||
+        LAST_RESORT_CURRENCY;
       return {
-        amount: saleCardAmountStillDue(Number(sale.total_amount ?? 0), giftPaid, cardTaken),
-        currency: LAST_RESORT_CURRENCY,
+        amount: saleCardAmountStillDue(
+          Number(sale.total_amount ?? 0),
+          giftPaid,
+          cardTaken,
+          saleCurrency,
+        ),
+        currency: saleCurrency,
       };
     }
     case "product_order": {
@@ -154,16 +166,18 @@ export async function computeExpectedAmountForEntity(
       if (!booking || booking.provider_id !== providerId) return null;
       if (charge.status === "paid" || charge.status === "rejected") return null;
       const bookingId = String((charge as { booking_id?: string }).booking_id ?? "");
+      const chargeCurrency = String(charge.currency ?? booking.currency ?? "ZAR");
       const held = bookingId
-        ? await sumAdditionalChargeTenderLegs(supabase, bookingId, String(charge.id))
+        ? await sumAdditionalChargeTenderLegs(supabase, bookingId, String(charge.id), chargeCurrency)
         : { wallet: 0, gift: 0 };
       const stillDue = additionalChargeAmountStillDue(
         Number(charge.amount ?? 0),
-        addMoney(held.wallet, held.gift),
+        addMoney(held.wallet, held.gift, chargeCurrency),
+        chargeCurrency,
       );
       return {
         amount: stillDue,
-        currency: charge.currency ?? booking.currency ?? "ZAR",
+        currency: chargeCurrency,
         bookingLocationId: booking.location_id ?? null,
       };
     }
@@ -197,17 +211,27 @@ export function paycloudTerminalTipAmount(input: {
 export function computeAmountMatchStatus(
   expected: number,
   captured: number,
-  extras?: { tipAmount?: number | null; cashbackAmount?: number | null },
+  extras?: { tipAmount?: number | null; cashbackAmount?: number | null; currency?: string | null },
 ): "exact" | "over" | "under" | "mismatch" {
   // Tips/cashback are authorized on top of the base order. PayCloud reports may
   // return the base order_amount or the full paid_amount, so any combination of
   // expected ± authorized extras is an exact capture — not an exception.
-  const tip = Math.max(0, Number(extras?.tipAmount ?? 0));
-  const cashback = Math.max(0, Number(extras?.cashbackAmount ?? 0));
-  const acceptable = [expected, addMoney(expected, tip), addMoney(expected, cashback), addMoney(addMoney(expected, tip), cashback)];
-  if (acceptable.some((value) => Math.abs(captured - value) < 0.01)) return "exact";
-  if (captured > addMoney(addMoney(expected, tip), cashback)) return "over";
-  if (captured < expected * 0.99) return "under";
+  const currency = extras?.currency ?? undefined;
+  const asMoney = (value: number) =>
+    currency ? roundCurrency(Math.max(0, value), currency) : Math.max(0, Number(value) || 0);
+  const expectedAmount = asMoney(expected);
+  const capturedAmount = asMoney(captured);
+  const tip = asMoney(Number(extras?.tipAmount ?? 0));
+  const cashback = asMoney(Number(extras?.cashbackAmount ?? 0));
+  const acceptable = [
+    expectedAmount,
+    addMoney(expectedAmount, tip, currency),
+    addMoney(expectedAmount, cashback, currency),
+    addMoney(addMoney(expectedAmount, tip, currency), cashback, currency),
+  ];
+  if (acceptable.some((value) => Math.abs(capturedAmount - value) < 0.01)) return "exact";
+  if (capturedAmount > addMoney(addMoney(expectedAmount, tip, currency), cashback, currency)) return "over";
+  if (capturedAmount < expectedAmount * 0.99) return "under";
   return "mismatch";
 }
 

@@ -146,6 +146,47 @@ export async function getPaystackSecretKey(options?: {
   return envKey;
 }
 
+/**
+ * Paystack webhook signing secret (`whsec_…`) from platform/tenant secrets — not the API secret key.
+ */
+export async function getPaystackWebhookSigningSecret(options?: {
+  tenantId?: string | null;
+}): Promise<string | null> {
+  const tenantId = normalizeTenantId(options?.tenantId);
+  try {
+    const supabase = getSupabaseAdmin();
+    if (tenantId) {
+      const { data: tenantSecrets } = await (supabase.from("tenant_secrets") as any)
+        .select("paystack_webhook_secret")
+        .eq("tenant_id", tenantId)
+        .maybeSingle();
+      const tenantWh = (tenantSecrets as { paystack_webhook_secret?: string } | null)?.paystack_webhook_secret;
+      if (tenantWh?.trim()) return tenantWh.trim();
+
+      const { data: tenantPlatform } = await (supabase.from("platform_secrets") as any)
+        .select("paystack_webhook_secret")
+        .eq("tenant_id", tenantId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const platformWh = (tenantPlatform as { paystack_webhook_secret?: string } | null)?.paystack_webhook_secret;
+      if (platformWh?.trim()) return platformWh.trim();
+    }
+    const { data: globalSecrets } = await (supabase.from("platform_secrets") as any)
+      .select("paystack_webhook_secret")
+      .is("tenant_id", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const globalWh = (globalSecrets as { paystack_webhook_secret?: string } | null)?.paystack_webhook_secret;
+    if (globalWh?.trim()) return globalWh.trim();
+  } catch {
+    // ignore
+  }
+  const envWh = process.env.PAYSTACK_WEBHOOK_SECRET?.trim();
+  return envWh || null;
+}
+
 export async function initializePaystackTransaction(params: PaystackInitParams) {
   const secretKey = await getPaystackSecretKey({ tenantId: params.tenantId });
 

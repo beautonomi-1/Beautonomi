@@ -266,13 +266,6 @@ export default function MoreScreen() {
   };
   const { data: meProfile, refresh: refreshMeProfile } = useApi<MeProfileLite>("/api/me/profile", { staleTimeMs: 45_000 });
   const { provider } = useProvider();
-  const { data: financeSummary, refresh: refreshFinanceSummary } = useApi<FinanceSummaryData>("/api/provider/finance?range=month", { staleTimeMs: 30_000, timeoutMs: MONEY_SURFACE_TIMEOUT_MS });
-  const { data: payoutAccounts, loading: payoutAccountsLoading, refresh: refreshPayoutAccounts } = useApi<PayoutAccountSummary[]>("/api/provider/payout-accounts", { staleTimeMs: 30_000, timeoutMs: MONEY_SURFACE_TIMEOUT_MS });
-  const { data: payoutUiOptions, refresh: refreshPayoutOptions } = useApi<{
-    payout_rail?: "paystack" | "stripe";
-    stripe_connect?: { onboarding_complete?: boolean; external_account_last4?: string | null } | null;
-  }>("/api/provider/payout-accounts/options", { staleTimeMs: 60_000 });
-  const { data: payoutSchedule, refresh: refreshPayoutSchedule } = useApi<PayoutScheduleData>("/api/provider/payouts/next-date", { staleTimeMs: 60_000, timeoutMs: MONEY_SURFACE_TIMEOUT_MS });
   const { data: teamAccess } = useApi<TeamAccessData>("/api/provider/team-access", { staleTimeMs: 60_000 });
   const { data: permissionData } = useApi<{ isOwner?: boolean; permissions?: Record<string, boolean> }>(
     "/api/provider/permissions",
@@ -281,10 +274,25 @@ export default function MoreScreen() {
   const isBusinessOwner = permissionData?.isOwner === true;
   const canEditSettings =
     isBusinessOwner || permissionData?.permissions?.edit_settings === true;
+  const bankingEnabled = permissionData != null && canEditSettings;
+  const { data: payoutAccounts, loading: payoutAccountsLoading, refresh: refreshPayoutAccounts } = useApi<PayoutAccountSummary[]>("/api/provider/payout-accounts", { staleTimeMs: 30_000, timeoutMs: MONEY_SURFACE_TIMEOUT_MS, enabled: bankingEnabled });
+  const { data: payoutUiOptions, refresh: refreshPayoutOptions } = useApi<{
+    payout_rail?: "paystack" | "stripe";
+    stripe_connect?: { onboarding_complete?: boolean; external_account_last4?: string | null } | null;
+  }>("/api/provider/payout-accounts/options", { staleTimeMs: 60_000, enabled: bankingEnabled });
+  const { data: payoutSchedule, refresh: refreshPayoutSchedule } = useApi<PayoutScheduleData>("/api/provider/payouts/next-date", { staleTimeMs: 60_000, timeoutMs: MONEY_SURFACE_TIMEOUT_MS, enabled: bankingEnabled });
   const canViewBilling =
     isBusinessOwner ||
     permissionData?.permissions?.manage_finance === true ||
     permissionData?.permissions?.edit_settings === true;
+  const { data: financeSummary, refresh: refreshFinanceSummary } = useApi<FinanceSummaryData>(
+    "/api/provider/finance?range=month",
+    {
+      staleTimeMs: 30_000,
+      timeoutMs: MONEY_SURFACE_TIMEOUT_MS,
+      enabled: permissionData != null && canViewBilling,
+    },
+  );
   const canProcessPayments =
     teamAccess?.can_process_payments === true ||
     permissionData?.permissions?.process_payments === true;
@@ -295,19 +303,35 @@ export default function MoreScreen() {
   const canViewSales =
     isBusinessOwner ||
     permissionData?.permissions?.view_sales === true ||
-    permissionData?.permissions?.create_sales === true;
+    permissionData?.permissions?.create_sales === true ||
+    permissionData?.permissions?.process_payments === true;
   const canViewReports =
     isBusinessOwner || permissionData?.permissions?.view_reports === true;
   const canManageMarketing =
-    isBusinessOwner || teamAccess?.can_manage_marketing === true;
+    isBusinessOwner ||
+    teamAccess?.can_manage_marketing === true ||
+    permissionData?.permissions?.manage_marketing === true;
+  const canEditServices =
+    isBusinessOwner || permissionData?.permissions?.edit_services === true;
+  const canViewTeam =
+    isBusinessOwner ||
+    permissionData?.permissions?.view_team === true ||
+    permissionData?.permissions?.manage_team === true;
+  const canViewBooks = canViewBilling || canViewReports;
 
   const filteredQuickActions = QUICK_ACTIONS.filter((action) => {
     const route = action.route;
     if (route.includes("billing")) {
       return canViewBilling;
     }
-    if (route.includes("settings/ads")) {
+    if (route.includes("settings/ads") || route.includes("promotions")) {
       return canManageMarketing;
+    }
+    if (route.includes("express-booking")) {
+      return canEditSettings;
+    }
+    if (route.includes("membership")) {
+      return canEditServices;
     }
     if (
       route.includes("payment-setup") ||
@@ -318,7 +342,7 @@ export default function MoreScreen() {
       return canEditSettings;
     }
     if (route.includes("money") || route.includes("payouts") || route.includes("finance")) {
-      return canRequestPayouts || canEditSettings;
+      return canViewBooks || canRequestPayouts;
     }
     if (route.includes("reports")) {
       return canViewReports;
@@ -778,7 +802,9 @@ export default function MoreScreen() {
         ) : null}
 
         {/* Highlight ads + memberships above the fold (also listed under “Grow your business”) */}
+        {canManageMarketing || canEditServices ? (
         <View style={{ marginBottom: 16, flexDirection: "row", gap: 12 }}>
+          {canManageMarketing ? (
           <TouchableOpacity
             onPress={() => handleMenuPress("/(app)/(tabs)/more/settings/ads")}
             activeOpacity={0.75}
@@ -813,6 +839,8 @@ export default function MoreScreen() {
             <Text style={{ fontSize: 16, fontWeight: "700", color: "#78350f" }}>{t("provider.mobile.screens.moreTab.adsCardCta")}</Text>
             <Text style={{ marginTop: 4, fontSize: 12, color: "#a16207", lineHeight: 16 }}>{t("provider.mobile.screens.moreTab.adsCardSubtitle")}</Text>
           </TouchableOpacity>
+          ) : null}
+          {canEditServices ? (
           <TouchableOpacity
             onPress={() => handleMenuPress("/(app)/(tabs)/more/membership-plans")}
             activeOpacity={0.75}
@@ -847,7 +875,9 @@ export default function MoreScreen() {
             <Text style={{ fontSize: 16, fontWeight: "700", color: "#4c1d95" }}>{t("provider.mobile.screens.moreTab.sellMembershipsCta")}</Text>
             <Text style={{ marginTop: 4, fontSize: 12, color: "#6d28d9", lineHeight: 16 }}>{t("provider.mobile.screens.moreTab.sellMembershipsSubtitle")}</Text>
           </TouchableOpacity>
+          ) : null}
         </View>
+        ) : null}
 
         {/* Quick actions - customer-style 2x2 grid (shortens perceived page length) */}
         <View style={{ marginBottom: 20, flexDirection: "row", flexWrap: "wrap" }}>
@@ -1131,9 +1161,23 @@ export default function MoreScreen() {
                       if (route.includes("billing")) {
                         return canViewBilling;
                       }
+                      if (route.includes("settings/ads") || route.includes("promotions")) {
+                        return canManageMarketing;
+                      }
+                      if (route.includes("membership")) {
+                        return canEditServices;
+                      }
+                      if (
+                        route.includes("resources-forms") ||
+                        route.includes("locations-operating") ||
+                        route.includes("travel-fees") ||
+                        route.includes("cancellation") ||
+                        route.includes("express-booking")
+                      ) {
+                        return canEditSettings;
+                      }
                       if (
                         route.includes("payment-setup") ||
-                        route.includes("settings/ads") ||
                         route.includes("payout-accounts") ||
                         route.includes("yoco-devices") ||
                         route.includes("card-machines") ||
@@ -1146,10 +1190,13 @@ export default function MoreScreen() {
                         route.includes("payouts") ||
                         route.includes("finance")
                       ) {
-                        return canRequestPayouts || canEditSettings;
+                        return canViewBooks || canRequestPayouts;
                       }
                       if (route.includes("reports")) {
                         return canViewReports;
+                      }
+                      if (route.includes("/team") && !route.includes("team-pay")) {
+                        return canViewTeam;
                       }
                       if (route.includes("team-pay")) {
                         if (provider?.business_type === "freelancer") return false;

@@ -198,6 +198,7 @@ export default function LoginModal({
   const [emailOtpResending, setEmailOtpResending] = useState(false);
   const [captchaRequired, setCaptchaRequired] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | undefined>();
+  const [captchaKey, setCaptchaKey] = useState(0);
   const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(null);
   const rateLimitSecondsLeft = useRateLimitCooldown(rateLimitUntil);
   const authSubmitBlocked = rateLimitSecondsLeft > 0;
@@ -205,7 +206,11 @@ export default function LoginModal({
   const noteModalAuthFailure = (err: unknown) => {
     const until = rateLimitUntilFromError(err);
     if (until) setRateLimitUntil(until);
-    if (err instanceof AuthOtpError && err.captchaRequired) setCaptchaRequired(true);
+    if (err instanceof AuthOtpError && err.captchaRequired) {
+      setCaptchaRequired(true);
+      setCaptchaToken(undefined);
+      setCaptchaKey((k) => k + 1);
+    }
     if (err instanceof AuthRateLimitError) {
       setRateLimitUntil(Date.now() + err.retryAfterSeconds * 1000);
     }
@@ -689,6 +694,8 @@ export default function LoginModal({
         (error as { captchaRequired?: boolean }).captchaRequired
       ) {
         setCaptchaRequired(true);
+        setCaptchaToken(undefined);
+        setCaptchaKey((k) => k + 1);
       }
 
       // Check for specific error types
@@ -1258,7 +1265,7 @@ export default function LoginModal({
           ) : null}
           {captchaRequired ? (
             <div className="mb-4">
-              <AuthTurnstile onToken={setCaptchaToken} />
+              <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
             </div>
           ) : null}
           {/* Error Message */}

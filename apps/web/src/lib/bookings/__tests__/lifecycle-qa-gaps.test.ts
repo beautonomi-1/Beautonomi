@@ -172,6 +172,55 @@ describe("close-out calendar scope", () => {
     expect(filterBookingsByCalendarScope(rows, "own", "s1").map((r) => r.id)).toEqual(["mine"]);
     expect(filterBookingsByCalendarScope(rows, "all", "s1")).toHaveLength(2);
   });
+
+  it("hides group appointments that are not hosted by or assigned to own-scope staff", async () => {
+    const { filterGroupsByCalendarScope } = await import("@/lib/auth/calendar-scope");
+    const groups = [
+      { id: "hosted", staff_id: "s1" },
+      { id: "assigned-child", staff_id: "s2" },
+      { id: "someone-else", staff_id: "s2" },
+    ];
+    const assigned = new Set(["assigned-child"]);
+    expect(filterGroupsByCalendarScope(groups, "own", "s1", assigned).map((g) => g.id)).toEqual([
+      "hosted",
+      "assigned-child",
+    ]);
+    expect(filterGroupsByCalendarScope(groups, "all", "s1", assigned)).toHaveLength(3);
+    expect(filterGroupsByCalendarScope(groups, "own", null, assigned)).toHaveLength(3);
+  });
+
+  it("pins shared calendar links to own-scope staff and hides salon-wide links from them", async () => {
+    const { calendarLinkSettingsForScope, calendarLinkVisibleToStaff } = await import(
+      "@/lib/auth/calendar-scope"
+    );
+    expect(calendarLinkSettingsForScope({ location_id: "loc-1" }, "own", "s1")).toEqual({
+      location_id: "loc-1",
+      calendar_staff_id: "s1",
+    });
+    expect(
+      calendarLinkSettingsForScope({ calendar_staff_id: "s2" }, "own", "s1").calendar_staff_id,
+    ).toBe("s1");
+    expect(calendarLinkSettingsForScope({ location_id: "loc-1" }, "all", null)).toEqual({
+      location_id: "loc-1",
+    });
+    expect(calendarLinkVisibleToStaff({ calendar_staff_id: "s1" }, "own", "s1")).toBe(true);
+    expect(calendarLinkVisibleToStaff({ location_id: "loc-1" }, "own", "s1")).toBe(false);
+    expect(calendarLinkVisibleToStaff({ location_id: "loc-1" }, "all", null)).toBe(true);
+    expect(calendarLinkVisibleToStaff({}, "own", null)).toBe(true);
+  });
+
+  it("lets own-calendar staff see salon closures but only change their own blocks", async () => {
+    const { timeBlockMutableByStaff, timeBlockVisibleToStaff } = await import("@/lib/auth/calendar-scope");
+    expect(timeBlockVisibleToStaff("s1", "own", "s1")).toBe(true);
+    expect(timeBlockVisibleToStaff(null, "own", "s1")).toBe(true);
+    expect(timeBlockVisibleToStaff("s2", "own", "s1")).toBe(false);
+    expect(timeBlockVisibleToStaff("s2", "all", "s1")).toBe(true);
+    expect(timeBlockVisibleToStaff("s2", "own", null)).toBe(true);
+    expect(timeBlockMutableByStaff("s1", "own", "s1")).toBe(true);
+    expect(timeBlockMutableByStaff(null, "own", "s1")).toBe(false);
+    expect(timeBlockMutableByStaff("s2", "own", "s1")).toBe(false);
+    expect(timeBlockMutableByStaff(null, "all", null)).toBe(true);
+  });
 });
 
 describe("running late window", () => {

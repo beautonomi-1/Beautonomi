@@ -3,6 +3,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { addDays } from "date-fns";
 import { percentOf, sumMoney } from "@beautonomi/utils";
 import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import {
+  invoiceLedgerWindow,
+  providerMoneyLocaleFromParts,
+} from "@/lib/invoices/provider-money-locale";
 import { insertWithInvoiceNumber } from "@/lib/invoices/insert-with-invoice-number";
 import {
   buildProviderInvoiceLineItems,
@@ -79,7 +83,7 @@ export async function generateProviderInvoice(
 
   const { data: providerData, error: providerError } = await getSupabaseAdmin()
     .from("providers")
-    .select("id, business_name, billing_email, billing_address, timezone, currency")
+    .select("id, business_name, billing_email, billing_address, timezone, currency, tenant_id")
     .eq("id", providerId)
     .single();
 
@@ -112,11 +116,28 @@ export async function generateProviderInvoice(
     return { invoice: null, skipped: "already_collected" };
   }
 
-  const currency = (providerData as { currency?: string | null }).currency ?? "ZAR";
+  const providerRow = providerData as {
+    timezone?: string | null;
+    currency?: string | null;
+    tenant_id?: string | null;
+  };
+  let tenantRow: { default_timezone?: string | null; default_currency?: string | null } | null = null;
+  const providerCurrency = (providerRow.currency ?? "").trim();
+  const providerTimezone = (providerRow.timezone ?? "").trim();
+  if (providerRow.tenant_id && (!providerCurrency || !providerTimezone)) {
+    const { data: tenant } = await getSupabaseAdmin()
+      .from("tenants")
+      .select("default_timezone, default_currency")
+      .eq("id", providerRow.tenant_id)
+      .maybeSingle();
+    tenantRow = tenant as { default_timezone?: string | null; default_currency?: string | null } | null;
+  }
+  const moneyLocale = providerMoneyLocaleFromParts(providerRow, tenantRow);
+  const currency = moneyLocale.currency;
 
   // F2-42: lines come from the period's ledger rows; totals are computed from
   // the lines (never from a hard-coded zero subtotal).
-  const periodEndExclusive = formatDateYmd(addDays(new Date(`${periodEnd}T12:00:00.000Z`), 1), "UTC");
+  const ledgerWindow = invoiceLedgerWindow(periodStart, periodEnd, moneyLocale.timezone);
   const { data: ledgerData, error: ledgerError } = await supabase
     .from("finance_transactions")
     .select("id, transaction_type, amount, booking_id, created_at, description, metadata")
@@ -125,8 +146,8 @@ export async function generateProviderInvoice(
       "transaction_type",
       invoiceType === "transaction_fee" ? [...PROVIDER_FEE_LEDGER_TYPES] : ["adjustment", "platform_fee", "commission", "other"],
     )
-    .gte("created_at", `${periodStart}T00:00:00.000Z`)
-    .lt("created_at", `${periodEndExclusive}T00:00:00.000Z`)
+    .gte("created_at", ledgerWindow.fromIso)
+    .lte("created_at", ledgerWindow.toIso)
     .order("created_at", { ascending: true });
   if (ledgerError) throw ledgerError;
   const ledgerRows = (ledgerData ?? []) as InvoiceLedgerRow[];
@@ -180,7 +201,7 @@ export async function generateProviderInvoice(
   const taxAmount = percentOf(subtotal, taxRate);
   const totalAmount = sumMoney(subtotal, taxAmount);
 
-  const invoiceTz = resolveTz((providerData as { timezone?: string | null }).timezone);
+  const invoiceTz = resolveTz(moneyLocale.timezone);
   const issueDate = formatDateYmd(new Date(), invoiceTz);
   const year = parseInt(issueDate.slice(0, 4), 10);
   // 30 calendar days from issue date in provider timezone

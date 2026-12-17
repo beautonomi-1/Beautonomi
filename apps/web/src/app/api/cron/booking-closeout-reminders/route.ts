@@ -28,6 +28,32 @@ import {
 } from "@/lib/bookings/lifecycle-close-out";
 import { trackServer } from "@/lib/analytics/amplitude/server";
 import { EVENT_BOOKING_CLOSEOUT_PROMPTED } from "@/lib/analytics/amplitude/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
+
+async function closeoutTimezone(
+  admin: SupabaseClient,
+  provider: { timezone?: string | null; tenant_id?: string | null },
+  cache: Map<string, { default_timezone?: string | null } | null>,
+): Promise<string> {
+  const tenantId = provider.tenant_id ?? null;
+  let tenant: { default_timezone?: string | null } | null = null;
+  if (tenantId && !normalizeProviderTimezone(provider.timezone)) {
+    if (cache.has(tenantId)) {
+      tenant = cache.get(tenantId) ?? null;
+    } else {
+      const { data } = await admin
+        .from("tenants")
+        .select("default_timezone")
+        .eq("id", tenantId)
+        .maybeSingle();
+      tenant = data as { default_timezone?: string | null } | null;
+      cache.set(tenantId, tenant);
+    }
+  }
+  return providerMoneyLocaleFromParts({ timezone: provider.timezone }, tenant).timezone;
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,12 +111,15 @@ export async function GET(request: NextRequest) {
 
     let sent = 0;
     let skipped = 0;
+    const tenantClock = new Map<string, { default_timezone?: string | null } | null>();
 
     for (const provider of providers ?? []) {
       const providerId = (provider as { id: string }).id;
       const ownerUserId = (provider as { user_id?: string | null }).user_id;
-      const timezone =
-        (provider as { timezone?: string | null }).timezone?.trim() || "Africa/Johannesburg";
+      const timezone = await closeoutTimezone(admin, provider as {
+        timezone?: string | null;
+        tenant_id?: string | null;
+      }, tenantClock);
 
       if (!ownerUserId || !isMorningWindowInTimezone(timezone, now)) {
         skipped += 1;

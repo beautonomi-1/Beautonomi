@@ -243,7 +243,9 @@ export async function postSubscriptionVatLeg(
     createdAtIso: string;
   },
 ): Promise<{ posted: boolean; alreadyPosted: boolean }> {
-  const absAmount = roundCurrency(Math.abs(Number(params.amount) || 0));
+  const vatCode = String(params.currency ?? "").trim().toUpperCase();
+  const vatCurrency = /^[A-Z]{3}$/.test(vatCode) ? vatCode : LAST_RESORT_CURRENCY;
+  const absAmount = roundCurrency(Math.abs(Number(params.amount) || 0), vatCurrency);
   if (absAmount <= 0 || !params.sourcePaymentId) return { posted: false, alreadyPosted: false };
   const signed = params.vatSource === "provider_subscription_refund" ? -absAmount : absAmount;
 
@@ -265,7 +267,7 @@ export async function postSubscriptionVatLeg(
       fees: 0,
       commission: 0,
       net: 0,
-      currency: params.currency,
+      currency: vatCurrency,
       description:
         params.vatSource === "provider_subscription_refund"
           ? "VAT on provider subscription payment reversed"
@@ -322,11 +324,58 @@ export async function sumRecognizedForSubscriptionPayment(
 export function splitSubscriptionRefundComponents(
   reversalAmount: number,
   recognizedSoFar: number,
+  currency = "ZAR",
 ): { deferred_reversed: number; recognized_reversed: number } {
-  const total = roundCurrency(Math.max(0, toNumber(reversalAmount)));
+  const total = roundCurrency(Math.max(0, toNumber(reversalAmount)), currency);
   // Round the recognized part first so the two components always sum to total.
-  const recognized = Math.min(total, roundCurrency(Math.max(0, toNumber(recognizedSoFar))));
-  return { deferred_reversed: subtractMoney(total, recognized), recognized_reversed: recognized };
+  const recognized = Math.min(total, roundCurrency(Math.max(0, toNumber(recognizedSoFar)), currency));
+  return {
+    deferred_reversed: subtractMoney(total, recognized, currency),
+    recognized_reversed: recognized,
+  };
+}
+
+async function resolveSubscriptionLedgerCurrency(
+  supabase: SupabaseClient,
+  input: {
+    currencyHint: string | null;
+    planId: string | null;
+    providerId: string;
+    tenantIdHint: string | null;
+  },
+): Promise<string> {
+  const financeTenantId = await resolveTenantIdForFinanceLedger(supabase, {
+    tenant_id: input.tenantIdHint,
+    provider_id: input.providerId,
+  });
+  let resolvedCurrency: string | null = input.currencyHint?.trim() ? input.currencyHint.trim() : null;
+  try {
+    if (!resolvedCurrency && input.planId) {
+      const { data: planRow } = await supabase
+        .from("subscription_plans")
+        .select("currency")
+        .eq("id", input.planId)
+        .maybeSingle();
+      resolvedCurrency = (planRow as { currency?: string | null } | null)?.currency ?? null;
+    }
+    if (!resolvedCurrency && financeTenantId) {
+      const { data: tenantRow } = await supabase
+        .from("tenants")
+        .select("default_currency")
+        .eq("id", financeTenantId)
+        .maybeSingle();
+      resolvedCurrency = (tenantRow as { default_currency?: string | null } | null)?.default_currency ?? null;
+    }
+  } catch (err) {
+    console.warn("[recordProviderSubscriptionPayment] currency lookup failed; using fallback", err);
+  }
+  const code = String(resolvedCurrency || LAST_RESORT_CURRENCY).trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
+
+function storedSubscriptionCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
 }
 
 /**
@@ -367,28 +416,12 @@ async function ensureProviderSubscriptionFinance(
     provider_id: input.providerId,
   });
 
-  let resolvedCurrency: string | null = input.currencyHint;
-  try {
-    if (!resolvedCurrency && input.planId) {
-      const { data: planRow } = await supabase
-        .from("subscription_plans")
-        .select("currency")
-        .eq("id", input.planId)
-        .maybeSingle();
-      resolvedCurrency = (planRow as { currency?: string | null } | null)?.currency ?? null;
-    }
-    if (!resolvedCurrency && financeTenantId) {
-      const { data: tenantRow } = await supabase
-        .from("tenants")
-        .select("default_currency")
-        .eq("id", financeTenantId)
-        .maybeSingle();
-      resolvedCurrency = (tenantRow as { default_currency?: string | null } | null)?.default_currency ?? null;
-    }
-  } catch (err) {
-    console.warn("[recordProviderSubscriptionPayment] currency lookup failed; using fallback", err);
-  }
-  resolvedCurrency = resolvedCurrency || LAST_RESORT_CURRENCY;
+  const resolvedCurrency = await resolveSubscriptionLedgerCurrency(supabase, {
+    currencyHint: input.currencyHint,
+    planId: input.planId,
+    providerId: input.providerId,
+    tenantIdHint: input.tenantIdHint,
+  });
 
   const vatRate = await getPlatformDefaultTaxRate();
   const vatBreakdown = computeVatInclusiveBreakdown(input.amountMajor, vatRate);
@@ -589,10 +622,17 @@ export async function recordProviderSubscriptionPayment(params: {
       feesSmallestOrMajor: feesMajor,
       amountMajor,
       alreadyMajor: true,
+      currency: currencyHint,
     });
     resolvedFeesMajor = resolvedFees.feesMajor;
   }
-  const netAmount = subtractMoney(amountMajor, resolvedFeesMajor);
+  const ledgerCurrency = await resolveSubscriptionLedgerCurrency(supabase, {
+    currencyHint,
+    planId,
+    providerId,
+    tenantIdHint,
+  });
+  const netAmount = subtractMoney(amountMajor, resolvedFeesMajor, ledgerCurrency);
 
   if (!reference || !providerId) {
     console.error("[provider_subscription] recordProviderSubscriptionPayment: missing reference/providerId", {
@@ -674,6 +714,7 @@ export async function recordProviderSubscriptionPayment(params: {
     amount: amountMajor,
     fees: resolvedFeesMajor,
     net_amount: netAmount,
+    currency: ledgerCurrency,
     status: "success",
     provider: paymentProvider,
     transaction_type: paymentTransactionType,
@@ -887,7 +928,11 @@ export async function rememberReturnedProviderSubscriptionCharge(params: {
     provider_id: providerId,
   });
   const recognizedSoFar = await sumRecognizedForSubscriptionPayment(params.supabase, originalId);
-  const split = splitSubscriptionRefundComponents(reversalAmount, recognizedSoFar);
+  const split = splitSubscriptionRefundComponents(
+    reversalAmount,
+    recognizedSoFar,
+    storedSubscriptionCurrency(original?.currency),
+  );
   const nowIso = new Date().toISOString();
   const { error: refundInsertError } = await params.supabase.from("finance_transactions").insert({
     booking_id: null,
@@ -898,7 +943,7 @@ export async function rememberReturnedProviderSubscriptionCharge(params: {
     fees: 0,
     commission: 0,
     net: -reversalAmount,
-    currency: original?.currency ?? null,
+    currency: storedSubscriptionCurrency(original?.currency),
     description: `Provider subscription payment reversed (${params.reason})`,
     metadata: {
       kind: "provider_subscription_refund",
@@ -920,7 +965,7 @@ export async function rememberReturnedProviderSubscriptionCharge(params: {
     await postSubscriptionVatLeg(params.supabase, {
       providerId,
       tenantId: financeTenantId,
-      currency: original?.currency ?? null,
+      currency: storedSubscriptionCurrency(original?.currency),
       amount: originalVat,
       ratePercent: originalVatRate,
       sourcePaymentId: originalId,
@@ -944,6 +989,8 @@ export async function returnRecordedPaystackSubscriptionCharge(params: {
   providerId: string;
   tenantId?: string | null;
   amountMajor?: number;
+  currency?: string | null;
+  planId?: string | null;
   financeTransactionId?: string | null;
 }): Promise<void> {
   const reference = params.reference.trim();
@@ -1008,12 +1055,19 @@ export async function returnRecordedPaystackSubscriptionCharge(params: {
   }
 
   const amount = Number(params.amountMajor ?? 0);
+  const returnedCurrency = await resolveSubscriptionLedgerCurrency(params.supabase, {
+    currencyHint: params.currency ?? null,
+    planId: params.planId ?? null,
+    providerId,
+    tenantIdHint: params.tenantId ?? null,
+  });
   const { error } = await params.supabase.from("payment_transactions").insert({
     booking_id: null,
     reference,
     amount,
     fees: 0,
     net_amount: amount,
+    currency: returnedCurrency,
     status: "refunded",
     provider: "paystack",
     transaction_type: "provider_subscription_payment",
@@ -1202,7 +1256,11 @@ export async function reverseProviderSubscriptionPayment(params: {
     const recognizedSoFar = originalId
       ? await sumRecognizedForSubscriptionPayment(supabase, originalId)
       : 0;
-    const split = splitSubscriptionRefundComponents(reversalAmount, recognizedSoFar);
+    const split = splitSubscriptionRefundComponents(
+    reversalAmount,
+    recognizedSoFar,
+    storedSubscriptionCurrency(original?.currency),
+  );
 
     await supabase.from("finance_transactions").insert({
       booking_id: null,
@@ -1213,7 +1271,7 @@ export async function reverseProviderSubscriptionPayment(params: {
       fees: 0,
       commission: 0,
       net: -reversalAmount,
-      currency: original?.currency ?? null,
+      currency: storedSubscriptionCurrency(original?.currency),
       description: `Provider subscription payment reversed (${reason})`,
       metadata: {
         kind: "provider_subscription_refund",
@@ -1241,7 +1299,7 @@ export async function reverseProviderSubscriptionPayment(params: {
       await postSubscriptionVatLeg(supabase, {
         providerId: resolvedProviderId,
         tenantId: financeTenantId,
-        currency: original?.currency ?? null,
+        currency: storedSubscriptionCurrency(original?.currency),
         amount: originalVat,
         ratePercent: originalVatRate,
         sourcePaymentId: originalId,

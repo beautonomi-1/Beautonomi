@@ -12,7 +12,8 @@ import {
   CartesianGrid,
   Cell,
 } from "recharts";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 
 const REASON_PALETTE = ["#dc2626", "#ea580c", "#d97706", "#ca8a04", "#65a30d", "#0d9488", "#2563eb", "#7c3aed", "#64748b"];
 
@@ -25,7 +26,7 @@ export function CancellationsDailyChart({
   const data = useMemo(
     () =>
       rows.map((r) => ({
-        label: format(parseISO(r.date), "MMM d"),
+        label: format(calendarDayFromYmd(r.date), "MMM d"),
         count: r.count,
       })),
     [rows],

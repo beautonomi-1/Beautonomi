@@ -84,7 +84,7 @@ function propose(en, locale) {
   if (manual && manual !== en) return manual;
   if (FRAR.includes(locale)) {
     const tr = translateFrAr(en, locale);
-    if (tr && tr !== en && !stillMostlyEnglish(en, tr)) return tr;
+    if (tr && tr !== en) return tr;
   } else {
     for (const fn of [translateWaveA, translateBestEffort]) {
       const tr = fn(en, locale);

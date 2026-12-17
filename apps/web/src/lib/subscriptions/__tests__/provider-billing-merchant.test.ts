@@ -305,7 +305,12 @@ describe("openSavedAuthorizationPeriod", () => {
       chargedAt,
     });
 
-    const result = await openSavedAuthorizationPeriod({ ...base, supabase: supabase as never });
+    const now = new Date("2026-11-20T08:00:00.000Z");
+    const result = await openSavedAuthorizationPeriod({
+      ...base,
+      supabase: supabase as never,
+      now,
+    });
 
     expect(result.status).toBe("opened");
     expect(result.expiresAt).toBe(computePaidPeriodExpiresAt("monthly", new Date(chargedAt)));

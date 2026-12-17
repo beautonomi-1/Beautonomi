@@ -10,7 +10,9 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getCalendarScopeForUser,
   filterBookingsByCalendarScope,
+  visibleBookingIdsForStaff,
 } from "@/lib/auth/calendar-scope";
+import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import {
   enrichCloseOutRows,
   loadProviderLifecycleRow,
@@ -48,30 +50,50 @@ export async function GET(request: NextRequest) {
       request.nextUrl.searchParams.get("location_id"),
     );
     const lookbackIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    let query = supabase
-      .from("bookings")
-      .select(CLOSE_OUT_BOOKING_SELECT)
-      .eq("provider_id", providerId)
-      .in("status", OPEN_STATUSES)
-      .gte("scheduled_at", lookbackIso)
-      .order("scheduled_at", { ascending: true })
-      .limit(300);
-
-    if (locationId) {
-      query = query.or(dashboardBookingLocationOrFilter(locationId));
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      console.error("[close-out] query failed", {
-        code: error.code,
-        message: error.message,
-      });
-      throw error;
-    }
-
     const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+
+    const buildCloseOutQuery = (idSlice: string[] | null) => {
+      let next = supabase
+        .from("bookings")
+        .select(CLOSE_OUT_BOOKING_SELECT)
+        .eq("provider_id", providerId)
+        .in("status", OPEN_STATUSES)
+        .gte("scheduled_at", lookbackIso)
+        .order("scheduled_at", { ascending: true })
+        .order("id", { ascending: true });
+      if (locationId) next = next.or(dashboardBookingLocationOrFilter(locationId));
+      if (idSlice) next = next.in("id", idSlice);
+      else next = next.limit(300);
+      return next;
+    };
+
+    let data: unknown[] = [];
+    if (scope === "own" && staffId) {
+      const visibleIds = await visibleBookingIdsForStaff(supabase, providerId, staffId, {
+        fromIso: lookbackIso,
+      });
+      data = visibleIds.length
+        ? await fetchInIdChunks(visibleIds, (slice) => buildCloseOutQuery(slice), { throwOnError: true })
+        : [];
+      data.sort((a, b) => {
+        const byTime =
+          new Date(String((a as { scheduled_at?: string }).scheduled_at ?? 0)).getTime() -
+          new Date(String((b as { scheduled_at?: string }).scheduled_at ?? 0)).getTime();
+        if (byTime !== 0) return byTime;
+        return String((a as { id?: string }).id ?? "").localeCompare(String((b as { id?: string }).id ?? ""));
+      });
+      data = data.slice(0, 300);
+    } else {
+      const result = await buildCloseOutQuery(null);
+      if (result.error) {
+        console.error("[close-out] query failed", {
+          code: result.error.code,
+          message: result.error.message,
+        });
+        throw result.error;
+      }
+      data = result.data ?? [];
+    }
     const withOfferingAlias = mirrorOfferingAliasOnCloseOutRows(
       (data ?? []) as Parameters<typeof mirrorOfferingAliasOnCloseOutRows>[0],
     );

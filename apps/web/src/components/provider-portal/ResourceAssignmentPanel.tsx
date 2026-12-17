@@ -39,6 +39,7 @@ interface ResourceAssignmentPanelProps {
   bookingStatus?: string;
   bookingDate: Date;
   bookingTime: string;
+  locationType?: string | null;
   onUpdate?: () => void;
 }
 
@@ -47,6 +48,7 @@ export default function ResourceAssignmentPanel({
   bookingStatus,
   bookingDate: _bookingDate,
   bookingTime: _bookingTime,
+  locationType,
   onUpdate,
 }: ResourceAssignmentPanelProps) {
   const { t } = useTranslation();
@@ -134,7 +136,11 @@ export default function ResourceAssignmentPanel({
       <CardHeader>
         <CardTitle>{t("web.provider.portal.resourceAssignment.title")}</CardTitle>
         <CardDescription>
-          {t("web.provider.portal.resourceAssignment.description")}
+          {t(
+            locationType === "at_home"
+              ? "web.provider.portal.resourceAssignment.descriptionAtHome"
+              : "web.provider.portal.resourceAssignment.description",
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

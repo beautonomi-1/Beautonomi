@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Check, DollarSign, Loader2, Download, Save } from "lucide-react";
 import { format } from "date-fns";
+import { payPeriodCalendarDate } from "@/lib/payroll/pay-period-presets";
 import { toast } from "sonner";
 import { fetcher } from "@/lib/http/fetcher";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
@@ -302,7 +303,7 @@ export default function PayrollDetailPage() {
   return (
     <div className="w-full max-w-full space-y-4 sm:space-y-6">
       <PageHeader
-        title={t("web.provider.pages.team/payroll/[id].payRunTitle", { range: `${format(new Date(payRun.pay_period_start), "MMM d")} – ${format(new Date(payRun.pay_period_end), "MMM d, yyyy")}` })}
+        title={t("web.provider.pages.team/payroll/[id].payRunTitle", { range: `${format(payPeriodCalendarDate(payRun.pay_period_start), "MMM d")} – ${format(payPeriodCalendarDate(payRun.pay_period_end), "MMM d, yyyy")}` })}
         subtitle={
           canManagePayroll
             ? t("web.provider.pages.team/payroll/[id].statusLabel", { status: payRun.status })

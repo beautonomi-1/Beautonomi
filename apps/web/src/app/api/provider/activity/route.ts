@@ -8,6 +8,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
+import { getCalendarScopeForUser } from "@/lib/auth/calendar-scope";
 import { buildProviderActivityFeed } from "@/lib/provider/build-provider-activity-feed";
 
 export async function GET(request: NextRequest) {
@@ -27,10 +28,14 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") ?? "10", 10), 100);
     const locationId = searchParams.get("location_id");
 
+    const calendarViewer = await getCalendarScopeForUser(user.id, request);
+    const ownStaffId =
+      calendarViewer.scope === "own" && calendarViewer.staffId ? calendarViewer.staffId : null;
     const payload = await buildProviderActivityFeed(supabaseAdmin, providerId, {
       timezone: reportContext.timezone,
       locationId,
       limit,
+      staffId: ownStaffId,
     });
 
     return successResponse(payload);

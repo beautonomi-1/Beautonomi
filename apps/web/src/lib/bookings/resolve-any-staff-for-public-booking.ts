@@ -38,6 +38,8 @@ export async function pickFirstStaffForNullStaffLines(args: {
   providerId: string;
   /** at_salon location id; null for at_home */
   locationId: string | null;
+  /** When true, a block tied to one salon branch does not remove this stylist. */
+  atHome?: boolean;
   bookingServicesData: BookingServiceLine[];
   offeringBufferMinutesById: Map<string, number>;
   providerTimeZone?: string | null;
@@ -60,6 +62,7 @@ export async function pickFirstStaffForNullStaffLines(args: {
     supabaseAdmin,
     providerId,
     locationId,
+    atHome,
     bookingServicesData,
     offeringBufferMinutesById,
     providerTimeZone,
@@ -84,6 +87,7 @@ export async function pickFirstStaffForNullStaffLines(args: {
         date,
         providerId,
         locationId,
+        { atHome },
       );
       shiftCache.set(key, resolved);
     }
@@ -145,6 +149,7 @@ export async function pickFirstStaffForNullStaffLines(args: {
       const cal = await isProviderCalendarWindowBlocked(supabaseAdmin, {
         providerId,
         locationId,
+        atHome,
         staffId: cid,
         startAt: segStart,
         endAt: effectiveEnd,

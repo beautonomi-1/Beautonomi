@@ -8,6 +8,7 @@ const itemUpdates: unknown[] = [];
 
 vi.mock("@/lib/auth/requirePermission", () => ({
   requirePermission: (...args: unknown[]) => mockRequirePermission(...args),
+  requireAnyPermission: (...args: unknown[]) => mockRequirePermission(...args),
 }));
 vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/supabase/api-helpers")>();
@@ -67,10 +68,24 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   })),
 }));
+function orderDataClient() {
+  return {
+    from: (table: string) => {
+      if (table === "product_orders") return chain(ORDER);
+      const items = chain([
+        { id: "line-1", product_name: "Shampoo", quantity: 1, fulfilment_status: "pending", fulfilled_qty: 0 },
+      ]);
+      items.update = vi.fn((payload: unknown) => {
+        itemUpdates.push(payload);
+        return items;
+      });
+      return items;
+    },
+  };
+}
+
 vi.mock("@/lib/supabase/admin", () => ({
-  getSupabaseAdmin: () => ({
-    from: () => chain({ id: "order-1", status: "delivered", items: [] }),
-  }),
+  getSupabaseAdmin: () => orderDataClient(),
 }));
 
 import { PATCH } from "../route";

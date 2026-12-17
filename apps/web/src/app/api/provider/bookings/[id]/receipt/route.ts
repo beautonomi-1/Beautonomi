@@ -15,6 +15,7 @@ import {
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { parseReceiptDownloadToken } from "@/lib/receipts/receipt-download-token";
 import { hasPermission } from "@/lib/auth/permissions";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 
 /**
@@ -169,6 +170,16 @@ export async function GET(
       if (!allowed) {
         return forbiddenResponse("You do not have access to this booking");
       }
+    }
+    if (bookingProviderId) {
+      const scopeGate = await assertCalendarScopeAllowsBooking(
+        supabaseAdmin,
+        user.id,
+        bookingProviderId,
+        id,
+        request,
+      );
+      if (scopeGate.allowed === false) return scopeGate.response;
     }
 
     const b = booking as any;

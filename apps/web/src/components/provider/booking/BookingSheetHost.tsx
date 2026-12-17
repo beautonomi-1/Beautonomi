@@ -5,6 +5,8 @@ import { useEffect } from "react";
 import type { AppointmentSidebarProps } from "@/components/appointments/types";
 import { useAppointmentSidebar, switchToViewModeWithRefund, openCreateMode } from "@/stores/appointment-sidebar-store";
 import { BookingSheetHostErrorBoundary } from "./BookingSheetHostErrorBoundary";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { resolveTz, wallClockPartsInTz } from "@/lib/dates/provider-tz";
 
 const AppointmentCreateFlow = dynamic(
   () =>
@@ -40,19 +42,20 @@ const CreatedSuccessSheet = dynamic(
 
 export function BookingSheetHost(props: AppointmentSidebarProps) {
   const { mode, isOpen } = useAppointmentSidebar();
+  const { provider } = useProviderPortal();
 
   useEffect(() => {
     const handleOpenSidebar = () => {
-      const today = new Date().toISOString().split("T")[0];
+      const nowInSalon = wallClockPartsInTz(new Date(), resolveTz(provider?.timezone));
       openCreateMode({
         staffId: "",
-        date: today,
-        startTime: new Date().toTimeString().slice(0, 5),
+        date: nowInSalon.scheduled_date,
+        startTime: nowInSalon.scheduled_time,
       });
     };
     window.addEventListener("open-appointment-sidebar", handleOpenSidebar);
     return () => window.removeEventListener("open-appointment-sidebar", handleOpenSidebar);
-  }, []);
+  }, [provider?.timezone]);
 
   return (
     <BookingSheetHostErrorBoundary>

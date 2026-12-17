@@ -11,6 +11,7 @@ import { z } from "zod";
 
 const rescheduleSchema = z.object({
   new_datetime: z.string().datetime("Invalid datetime format"),
+  accept_travel_fee_change: z.boolean().optional(),
 });
 
 /**
@@ -58,9 +59,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── Core flow. Portal has no authenticated user, so `actorUserId` is
-    // null — the core inserts the booking_event without a `created_by`
-    // reference in that case.
     const result = await executeReschedule({
       supabase,
       adminSupabase,
@@ -68,6 +66,7 @@ export async function POST(request: NextRequest) {
       newDatetime,
       actor: "portal",
       actorUserId: null,
+      acceptTravelFeeChange: validated.accept_travel_fee_change === true,
     });
 
     if (result.ok === false) {

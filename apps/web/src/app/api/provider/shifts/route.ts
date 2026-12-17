@@ -16,6 +16,7 @@ import {
   STAFF_TIME_RECORD_FORBIDDEN_MESSAGE,
 } from "@/lib/auth/staff-time-record-access";
 import { z } from "zod";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
 
 const createShiftSchema = z.object({
   staff_id: z.string().uuid(),
@@ -149,7 +150,7 @@ export async function GET(request: NextRequest) {
         notes,
         is_recurring,
         recurring_pattern,
-        provider_staff:staff_id(id, name:users(full_name))
+        provider_staff:staff_id(id, name)
       `)
       .eq("provider_id", providerId)
       .order("date", { ascending: true });
@@ -192,7 +193,7 @@ export async function GET(request: NextRequest) {
         .map((dateStr) => ({
           id: shift.id,
           team_member_id: shift.staff_id,
-          team_member_name: shift.provider_staff?.name?.full_name || "Staff",
+          team_member_name: staffRecordName(shift.provider_staff, "Staff"),
           date: dateStr,
           start_time: shift.start_time.substring(0, 5),
           end_time: shift.end_time.substring(0, 5),

@@ -557,9 +557,28 @@ export async function GET(request: Request) {
     const priceMap = new Map<string, { price: number; currency: string }>();
     const supportsHouseCallsMap = new Map<string, boolean>();
     const supportsSalonMap = new Map<string, boolean>();
+    const hasOfferingPriceFilter =
+      filters.price_min != null ||
+      filters.price_max != null ||
+      Boolean(filters.category) ||
+      Boolean(filters.subcategory) ||
+      Boolean(filters.service);
+    const matchedPriceMap = new Map<string, number>();
+
     if (offerings) {
       offerings.forEach((offering: any) => {
         const pid = offering.provider_id;
+        const price = Number(offering.price);
+        if (hasOfferingPriceFilter && Number.isFinite(price)) {
+          if (filters.price_max != null && price > filters.price_max) {
+            // skip for matched_price
+          } else if (filters.price_min != null && price < filters.price_min) {
+            // skip
+          } else {
+            const prev = matchedPriceMap.get(pid);
+            if (prev == null || price < prev) matchedPriceMap.set(pid, price);
+          }
+        }
         const existing = priceMap.get(pid);
         if (!existing || offering.price < existing.price) {
           priceMap.set(pid, {
@@ -603,6 +622,9 @@ export async function GET(request: Request) {
         is_featured: provider.is_featured || false,
         is_verified: provider.is_verified || false,
         starting_price: priceInfo?.price,
+        ...(hasOfferingPriceFilter && matchedPriceMap.has(provider.id)
+          ? { matched_price: matchedPriceMap.get(provider.id) }
+          : {}),
         currency: priceInfo?.currency || provider.currency || defaultCurrency,
         supports_house_calls,
         supports_salon,

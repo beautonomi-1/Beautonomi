@@ -64,6 +64,7 @@ function buildAdminImportMetaDefine(mode: string): Record<string, string> {
       "VITE_CATEGORY_ICON_CACHE_REVISION",
       "NEXT_PUBLIC_CATEGORY_ICON_CACHE_REVISION"
     ),
+    VITE_TURNSTILE_SITE_KEY: pick(merged, "VITE_TURNSTILE_SITE_KEY", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"),
   };
 
   return Object.fromEntries(

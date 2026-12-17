@@ -1,5 +1,5 @@
 import { bookingGiftVoidOutcome, visitClosedForGiftReturn } from "@/lib/bookings/gift-value-still-due";
-import { subtractMoney, addMoney } from "@beautonomi/utils";
+import { subtractMoney, addMoney, roundCurrency } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -41,6 +41,7 @@ import {
   releaseAwaitingMachineRefunds,
   sumAwaitingMachineRefunds,
 } from "@/lib/bookings/awaiting-machine-refunds";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/refund
@@ -81,12 +82,15 @@ export async function POST(
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     // Validate input
-    const { 
-      amount, 
+    const {
       reason,
-      notes 
+      notes
     } = body;
+    const requestedAmount = Number(body?.amount);
 
     // §Refund-method 2026-05: provider-initiated bookings (walk-ins, cash/Yoco
     // takings) need an in-person refund — hand the money back at the desk —
@@ -115,7 +119,7 @@ export async function POST(
       );
     }
 
-    if (!amount || amount <= 0) {
+    if (!requestedAmount || requestedAmount <= 0) {
       return errorResponse(
         "Refund amount must be greater than 0",
         "VALIDATION_ERROR",
@@ -178,12 +182,17 @@ export async function POST(
     const bookingTenantId = (booking as { tenant_id?: string | null }).tenant_id;
     const tenantRegion = bookingTenantId ? await getTenantRegionConfig(bookingTenantId) : null;
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
+    const refundCurrencyCode = String(booking.currency || lastResortCurrency).trim().toUpperCase();
+    const refundCurrency = /^[A-Z]{3}$/.test(refundCurrencyCode)
+      ? refundCurrencyCode
+      : lastResortCurrency;
+    const amount = roundCurrency(requestedAmount, refundCurrency);
     const refundIntlLocale = getTenantLocaleTagFromRegionConfig(tenantRegion);
-    const formatMoney = (amount: number) =>
+    const formatMoney = (value: number) =>
       new Intl.NumberFormat(refundIntlLocale, {
         style: "currency",
-        currency: lastResortCurrency,
-      }).format(amount);
+        currency: refundCurrency,
+      }).format(value);
 
     // Check if booking is paid or partially paid (can refund both)
     if (
@@ -210,9 +219,9 @@ export async function POST(
     const walletPaid = (bookingData as { wallet_amount?: number } | null)?.wallet_amount || 0;
     const giftPaid = (bookingData as { gift_card_amount?: number } | null)?.gift_card_amount || 0;
     const totalRefunded = bookingData?.total_refunded || 0;
-    const totalCollectedAllSources = Math.max(totalPaid, addMoney(walletPaid, giftPaid));
+    const totalCollectedAllSources = Math.max(totalPaid, addMoney(walletPaid, giftPaid, refundCurrency));
     const availableForRefund = refundableExcludingGiftStillDue(
-      subtractMoney(totalCollectedAllSources, totalRefunded),
+      subtractMoney(totalCollectedAllSources, totalRefunded, refundCurrency),
       (bookingData as { cancellation_settlement_error?: string | null } | null)
         ?.cancellation_settlement_error,
       {
@@ -348,6 +357,7 @@ export async function POST(
           paymentId: linkedPaymentId ?? pickYocoRefundPaymentId(bookingPayments),
           reason,
           createdBy: user.id,
+          currency: refundCurrency,
         });
         return errorResponse(
           "Complete this refund in the Yoco app or on your Yoco machine, then record it here with record only.",
@@ -399,6 +409,7 @@ export async function POST(
             paymentId: pickYocoRefundPaymentId(bookingPayments),
             reason,
             createdBy: user.id,
+            currency: refundCurrency,
           });
           return errorResponse(
             "Complete this refund in the Yoco app or on your Yoco machine, then record it here with record only.",
@@ -488,6 +499,7 @@ export async function POST(
         reason,
         notes: notes || null,
         recordedBy: user.id,
+        currency: refundCurrency,
       });
       if (completed.ok === false) {
         return errorResponse(completed.message, "REFUND_ERROR", 400);
@@ -566,6 +578,7 @@ export async function POST(
             totalRefundedBefore: totalRefunded,
             totalCollectedAllSources,
             giftCardRestored,
+            currency: refundCurrency,
           })
         : amount;
     let walletPaidToCustomer = walletCreditAmount;
@@ -622,6 +635,7 @@ export async function POST(
         refundMethod === "cash"
           ? "Closed — refunded in cash instead of on the Yoco machine"
           : "Closed — refunded to wallet instead of on the Yoco machine",
+        refundCurrency,
       );
     }
 

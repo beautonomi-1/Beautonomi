@@ -94,9 +94,19 @@ function isProviderApiUrl(url: string): boolean {
   try {
     const base = typeof window !== "undefined" ? window.location.origin : "http://localhost";
     const path = new URL(url, base).pathname;
-    return path === "/api/provider" || path.startsWith("/api/provider/");
+    return (
+      path === "/api/provider" ||
+      path.startsWith("/api/provider/") ||
+      path === "/api/reports" ||
+      path.startsWith("/api/me/safety/")
+    );
   } catch {
-    return url === "/api/provider" || url.startsWith("/api/provider/");
+    return (
+      url === "/api/provider" ||
+      url.startsWith("/api/provider/") ||
+      url.startsWith("/api/reports") ||
+      url.startsWith("/api/me/safety/")
+    );
   }
 }
 
@@ -128,8 +138,8 @@ function readActiveProviderIdFromPortalCache(): string | null {
 
 /**
  * Merge `x-provider-id` from portal sessionStorage and `x-csrf-token` for
- * mutation requests when calling raw `fetch()` to `/api/provider/*` (or any
- * cookie-authenticated route).
+ * mutation requests when calling raw `fetch()` to `/api/provider/*`, safety
+ * reports, or any cookie-authenticated route.
  *
  * §Group-booking-audit 2026-05: callers like `mark-paid`, `start-service`, and
  * `complete-service` were 403'ing because they used `providerPortalFetch` for

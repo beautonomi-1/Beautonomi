@@ -558,3 +558,32 @@ export {
 export { CUSTOM_REQUEST_SUBMIT_EXPIRY_DAYS } from "./custom-requests/constants";
 export { streamAssistantReply } from "./support/stream-assistant-reply";
 export type { StreamAssistantReplyOptions } from "./support/stream-assistant-reply";
+export {
+  INTENT_OWNED_KEYS,
+  type IntentOwnedKey,
+  type SearchIntentChip,
+  type SearchIntentChipKind,
+  type ParseCategoryInput,
+  type ParsedSearchParts,
+  type InterpretResponse,
+  type SearchParamsRecord,
+} from "./search/search-intent-types";
+export { shouldInterpret } from "./search/should-interpret";
+export { parseSearchText, type ParseSearchTextOptions } from "./search/parse-search-text";
+export {
+  chipsFromParams,
+  clearIntentOwnedKeys,
+  removeChip,
+  relaxations,
+  parsedPartsToSearchParams,
+  type ChipBuildContext,
+  type SearchRelaxation,
+} from "./search/search-intent-chips";
+export { graphemeSegments } from "./search/grapheme-segments";
+export {
+  SEARCH_LEXICON_LANGS,
+  getLexicon,
+  getLexiconsForParsing,
+  normalizeLexiconLang,
+} from "./search/lexicons/registry";
+export type { SearchLexicon } from "./search/lexicons/types";

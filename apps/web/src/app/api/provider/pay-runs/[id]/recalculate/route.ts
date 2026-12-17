@@ -9,9 +9,11 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { calculatePayRun, type PayPeriodType } from "@/lib/payroll/pay-run-engine";
 import { payrollDisabledMessage } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
-import { payRunItemToInsertRow } from "@/lib/payroll/pay-run-item-rows";
+import { payRunItemToInsertRow, upsertPayRunItemRows } from "@/lib/payroll/pay-run-item-rows";
+import { chunkIds } from "@/lib/provider-ops/postgrest-unbounded";
 import { resolvePayrollV2Enabled } from "@/lib/payroll/payroll-v2-gate";
 import { computeNetPay } from "@/lib/payroll/net-pay";
+import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 /**
  * POST /api/provider/pay-runs/[id]/recalculate
@@ -49,13 +51,18 @@ export async function POST(
 
     const payrollV2 = await resolvePayrollV2Enabled(supabaseAdmin, providerId);
 
-    const { data: existingItems } = await supabaseAdmin
-      .from("provider_pay_run_items")
-      .select("staff_id, manual_deductions, tax_deduction, uif_contribution, notes")
-      .eq("pay_run_id", id);
+    const existingItems = await fetchAllPaged<Record<string, unknown>>(async (from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("provider_pay_run_items")
+        .select("id, staff_id, manual_deductions, tax_deduction, uif_contribution, notes")
+        .eq("pay_run_id", id)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
 
     const manualByStaff = new Map(
-      (existingItems ?? []).map((i: Record<string, unknown>) => [
+      existingItems.map((i: Record<string, unknown>) => [
         i.staff_id as string,
         i,
       ]),
@@ -70,8 +77,6 @@ export async function POST(
       payRun.pay_period_end as string,
       periodType,
     );
-
-    await supabaseAdmin.from("provider_pay_run_items").delete().eq("pay_run_id", id);
 
     const rows = items.map((item) => {
       const manual = manualByStaff.get(item.staffId) as Record<string, unknown> | undefined;
@@ -110,9 +115,23 @@ export async function POST(
       };
     });
 
-    if (rows.length > 0) {
-      const { error } = await supabaseAdmin.from("provider_pay_run_items").insert(rows);
+    if (rows.length === 0) {
+      const { error } = await supabaseAdmin.from("provider_pay_run_items").delete().eq("pay_run_id", id);
       if (error) throw error;
+    } else {
+      await upsertPayRunItemRows(supabaseAdmin, rows);
+      const keep = new Set(rows.map((row) => row.staff_id));
+      const remove = existingItems
+        .map((row) => row.staff_id as string)
+        .filter((staffId) => staffId && !keep.has(staffId));
+      for (const slice of chunkIds(remove)) {
+        const { error } = await supabaseAdmin
+          .from("provider_pay_run_items")
+          .delete()
+          .eq("pay_run_id", id)
+          .in("staff_id", slice);
+        if (error) throw error;
+      }
     }
 
     return successResponse({ recalculated: rows.length });

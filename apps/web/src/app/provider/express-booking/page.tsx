@@ -42,6 +42,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { copyTextToClipboard } from "@/lib/browser/clipboard";
 import { isPubliclyBookableStaff } from "@/lib/provider/staff-public-bookable";
+import {
+  salonExpiryEndIsoFromYmd,
+  salonExpiryYmdFromIso,
+} from "@/lib/dates/salon-expiry-day";
+import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 
 export default function ExpressBookingLinksPage() {
   const { t } = useTranslation();
@@ -51,12 +57,17 @@ export default function ExpressBookingLinksPage() {
   const [deleteLinkId, setDeleteLinkId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<ExpressBookingLink | null>(null);
   const [subscriptionRequired, setSubscriptionRequired] = useState(false);
+  const [salonTz, setSalonTz] = useState(DEFAULT_BOOKING_DISPLAY_TIMEZONE);
 
   const loadLinks = useCallback(async () => {
     try {
       setIsLoading(true);
       setSubscriptionRequired(false);
-      const data = await providerApi.listExpressBookingLinks();
+      const [data, provider] = await Promise.all([
+        providerApi.listExpressBookingLinks(),
+        providerApi.getProvider().catch(() => null),
+      ]);
+      setSalonTz(normalizeProviderTimezone(provider?.timezone) ?? DEFAULT_BOOKING_DISPLAY_TIMEZONE);
       setLinks(data);
     } catch (error) {
       if (error instanceof FetchError && error.code === "SUBSCRIPTION_REQUIRED") {
@@ -207,7 +218,7 @@ export default function ExpressBookingLinksPage() {
                           : ""
                       }
                     >
-{t("web.provider.expressBooking.expiresOn", { date: new Date(link.expires_at).toLocaleDateString() })}
+{t("web.provider.expressBooking.expiresOn", { date: salonExpiryYmdFromIso(link.expires_at, salonTz) })}
                     </span>
                   )}
                 </div>
@@ -333,7 +344,7 @@ export default function ExpressBookingLinksPage() {
                               : ""
                           }
                         >
-                          {new Date(link.expires_at).toLocaleDateString()}
+                          {salonExpiryYmdFromIso(link.expires_at, salonTz)}
                         </span>
                       ) : (
 <span className="text-gray-400">{t("web.provider.common.never")}</span>
@@ -420,6 +431,7 @@ title={t("web.provider.expressBooking.viewLink")}
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
         link={selectedLink}
+        salonTz={salonTz}
         onSuccess={(savedLink) => {
           setLinks((current) => {
             const existingIndex = current.findIndex((item) => item.id === savedLink.id);
@@ -460,11 +472,13 @@ function ExpressBookingLinkDialog({
   open,
   onOpenChange,
   link,
+  salonTz,
   onSuccess,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   link: ExpressBookingLink | null;
+  salonTz: string;
   onSuccess: (savedLink: ExpressBookingLink) => void;
 }) {
   const [formData, setFormData] = useState({
@@ -496,9 +510,7 @@ function ExpressBookingLinkDialog({
           team_member_id: link.team_member_id || "",
           location_type: (link.location_type === "at_salon" || link.location_type === "at_home" ? link.location_type : "") as "" | "at_salon" | "at_home",
           location_id: link.location_id || "",
-          expires_at: link.expires_at
-            ? new Date(link.expires_at).toISOString().split("T")[0]
-            : "",
+          expires_at: link.expires_at ? salonExpiryYmdFromIso(link.expires_at, salonTz) : "",
           max_uses: link.max_uses != null ? String(link.max_uses) : "",
           is_active: link.is_active,
         });
@@ -517,7 +529,7 @@ function ExpressBookingLinkDialog({
         });
       }
     }
-  }, [open, link]);
+  }, [open, link, salonTz]);
 
   const loadData = async () => {
     try {
@@ -588,9 +600,7 @@ toast.error(t("web.provider.expressBooking.shortCodeInvalid"));
         name: formData.name,
         short_code: formData.short_code.trim(),
         is_active: formData.is_active,
-        expires_at: formData.expires_at
-          ? new Date(formData.expires_at).toISOString()
-          : undefined,
+        expires_at: salonExpiryEndIsoFromYmd(formData.expires_at, salonTz),
         max_uses: formData.max_uses.trim() ? parseInt(formData.max_uses, 10) : undefined,
       };
       if (formData.service_ids.length) linkData.service_ids = formData.service_ids;

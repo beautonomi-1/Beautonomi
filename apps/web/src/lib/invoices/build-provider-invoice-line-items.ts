@@ -1,4 +1,4 @@
-import { roundCurrency, sumMoney } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY, roundCurrency, sumMoney } from "@beautonomi/utils";
 import { PLATFORM_HELD_PAYMENT_PROVIDERS } from "@/lib/provider/available-payout-balance";
 
 export interface ProviderInvoiceLineItem {
@@ -51,7 +51,7 @@ export function buildProviderInvoiceLineItems(input: {
   bookingRefs: Record<string, string>;
   currency?: string;
 }): { lineItems: ProviderInvoiceLineItem[]; subtotal: number } {
-  const currency = input.currency ?? "ZAR";
+  const currency = input.currency ?? LAST_RESORT_CURRENCY;
   const lineItems: ProviderInvoiceLineItem[] = [];
 
   for (const row of input.ledgerRows) {

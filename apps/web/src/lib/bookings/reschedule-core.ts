@@ -42,11 +42,14 @@ import {
   SELF_CANCEL_BLOCKED_STATUSES,
 } from "@/lib/bookings/resolve-cancellation-outcome";
 import { resolveEffectiveBookingLifecycleStatus } from "@beautonomi/utils";
+import { canOverrideDoubleBooking } from "@/lib/bookings/conflict-check";
+import { shiftBookingResourcesByDelta } from "@/lib/bookings/reschedule-booking-services";
 import { loadAvailabilityConstraints } from "@/lib/availability/load-constraints";
 import { calculateAvailableSlots } from "@/lib/availability/calculate-slots";
 import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 export type RescheduleActor = "customer" | "provider" | "portal";
 
@@ -58,6 +61,13 @@ export interface RescheduleCoreInput {
   actor: RescheduleActor;
   /** UUID of the acting user, or null for portal token-based calls. */
   actorUserId: string | null;
+  /** Customer and portal must confirm when a fresh quote changes the travel fee. */
+  acceptTravelFeeChange?: boolean;
+  /**
+   * When a house-call re-quote changes the travel fee and the customer accepted
+   * the new amount, persist fee and total together with the new time.
+   */
+  travelFeeUpdate?: { travelFee: number; totalAmount: number } | null;
 }
 
 export type CustomerRescheduleCode =
@@ -95,6 +105,8 @@ export type RescheduleCoreError =
       code?: CustomerRescheduleCode;
     }
   | { kind: "VALIDATION_ERROR"; message: string }
+  | { kind: "TRAVEL_FEE_CHANGED"; message: string }
+  | { kind: "SERVICE_UNAVAILABLE"; message: string }
   | { kind: "SLOT_UNAVAILABLE"; message: string }
   | { kind: "SLOT_CHECK_UNAVAILABLE"; message: string }
   | { kind: "SLOT_CONTENDED"; message: string }
@@ -136,6 +148,10 @@ export function httpStatusForRescheduleError(err: RescheduleCoreError): {
       return { status: 403, code: "RESCHEDULE_BLOCKED" };
     case "VALIDATION_ERROR":
       return { status: 400, code: "VALIDATION_ERROR" };
+    case "TRAVEL_FEE_CHANGED":
+      return { status: 409, code: "TRAVEL_FEE_CHANGED" };
+    case "SERVICE_UNAVAILABLE":
+      return { status: 503, code: "SERVICE_UNAVAILABLE" };
     case "SLOT_UNAVAILABLE":
       return { status: 409, code: "SLOT_UNAVAILABLE" };
     case "SLOT_CHECK_UNAVAILABLE":
@@ -153,6 +169,7 @@ type BookingRow = {
   id: string;
   provider_id: string;
   location_type: "at_salon" | "at_home";
+  location_id?: string | null;
   scheduled_at: string;
   created_at: string;
   status: string;
@@ -331,6 +348,26 @@ export async function evaluateGroupCustomerReschedule(
  * errors to their surface's preferred response shape (RESTful JSON,
  * portal error page, etc.) without ever diverging on the business logic.
  */
+async function approvedTimeOffCovers(
+  admin: SupabaseClient,
+  staffId: string,
+  start: Date,
+  end: Date,
+): Promise<boolean> {
+  const startDate = start.toISOString().slice(0, 10);
+  const endDate = end.toISOString().slice(0, 10);
+  const { data, error } = await admin
+    .from("staff_time_off")
+    .select("id")
+    .eq("staff_id", staffId)
+    .eq("status", "approved")
+    .lte("start_date", endDate)
+    .gte("end_date", startDate)
+    .limit(1);
+  if (error) return true;
+  return (data?.length ?? 0) > 0;
+}
+
 export async function executeReschedule(
   input: RescheduleCoreInput,
 ): Promise<RescheduleCoreResult> {
@@ -344,6 +381,7 @@ export async function executeReschedule(
         id,
         provider_id,
         location_type,
+        location_id,
         scheduled_at,
         created_at,
         status,
@@ -487,6 +525,66 @@ export async function executeReschedule(
   const newDate = formatInTimeZone(newDatetime, providerTz, "yyyy-MM-dd");
   const requestedTime = formatInTimeZone(newDatetime, providerTz, "HH:mm");
 
+  let travelBufferMinutes = 0;
+  let travelFeeUpdate = input.travelFeeUpdate ?? null;
+  if (booking.location_type === "at_home") {
+    const { data: travelRow } = await adminSupabase
+      .from("bookings")
+      .select(
+        "travel_fee, total_amount, address_line1, address_city, address_country, address_postal_code, address_latitude, address_longitude",
+      )
+      .eq("id", bookingId)
+      .maybeSingle();
+    const lat = Number(travelRow?.address_latitude);
+    const lng = Number(travelRow?.address_longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return {
+        ok: false,
+        error: {
+          kind: "VALIDATION_ERROR",
+          message: "This house call is missing a service location.",
+        },
+      };
+    }
+    const quote = await calculateTravelFeeForHold(adminSupabase, booking.provider_id, {
+      latitude: lat,
+      longitude: lng,
+      line1: travelRow?.address_line1 ?? undefined,
+      city: travelRow?.address_city ?? undefined,
+      country: travelRow?.address_country ?? undefined,
+      postal_code: travelRow?.address_postal_code ?? undefined,
+    });
+    if (!quote.withinServiceArea) {
+      return {
+        ok: false,
+        error: {
+          kind: quote.errorCode === "SERVICE_UNAVAILABLE" ? "SERVICE_UNAVAILABLE" : "VALIDATION_ERROR",
+          message:
+            quote.errorCode === "SERVICE_UNAVAILABLE"
+              ? "Could not verify the travel fee. Please try again."
+              : "This address is no longer in the provider's service area.",
+        },
+      };
+    }
+    travelBufferMinutes = Number(quote.bufferMinutes ?? HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES);
+    const currentFee = Number(travelRow?.travel_fee ?? 0);
+    if (Math.abs(quote.travelFee - currentFee) > 0.009) {
+      if (actor !== "provider" && !input.acceptTravelFeeChange) {
+        return {
+          ok: false,
+          error: {
+            kind: "TRAVEL_FEE_CHANGED",
+            message: `The travel fee for this visit is now ${quote.travelFee.toFixed(2)} (was ${currentFee.toFixed(2)}). Confirm to reschedule at the new fee.`,
+          },
+        };
+      }
+      travelFeeUpdate = {
+        travelFee: quote.travelFee,
+        totalAmount: Math.max(0, Number(travelRow?.total_amount ?? 0) + (quote.travelFee - currentFee)),
+      };
+    }
+  }
+
   // ── 4. Availability check in provider tz.
   const constraints = await loadAvailabilityConstraints(
     supabase,
@@ -498,7 +596,8 @@ export async function executeReschedule(
       publicCalendarParity: {
         providerId: booking.provider_id,
         date: newDate,
-        locationId: undefined,
+        locationId: booking.location_type === "at_home" ? null : booking.location_id ?? null,
+        atHome: booking.location_type === "at_home",
         slotStaffId: staffId,
         staffIdsForTimeOff: allStaffIds,
         providerTimeZone: providerTz,
@@ -508,10 +607,7 @@ export async function executeReschedule(
 
   const slots = calculateAvailableSlots(constraints, totalDuration, newDate, {
     slotInterval: 15,
-    travelBuffer:
-      booking.location_type === "at_home"
-        ? HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES
-        : 0,
+    travelBuffer: travelBufferMinutes,
     timezone: providerTz,
   });
 
@@ -522,6 +618,58 @@ export async function executeReschedule(
       error: {
         kind: "SLOT_UNAVAILABLE",
         message: "Selected time slot is not available. Please choose another time.",
+      },
+    };
+  }
+
+  const allowStaffOverlap = await canOverrideDoubleBooking(
+    adminSupabase,
+    booking.provider_id,
+  );
+
+  const roomEnd = new Date(newDatetime.getTime() + totalDuration * 60_000);
+  try {
+    const { data: reservedRooms, error: reservedRoomsError } = await adminSupabase
+      .from("booking_resources")
+      .select("resource_id")
+      .eq("booking_id", bookingId);
+    if (reservedRoomsError) throw reservedRoomsError;
+    const seatsNeeded: Record<string, number> = {};
+    for (const row of reservedRooms ?? []) {
+      const resourceId = String((row as { resource_id?: string }).resource_id ?? "");
+      if (!resourceId) continue;
+      seatsNeeded[resourceId] = (seatsNeeded[resourceId] ?? 0) + 1;
+    }
+    const roomIds = Object.keys(seatsNeeded);
+    if (roomIds.length > 0) {
+      const { checkResourceAvailability } = await import("@/lib/resources/assignment");
+      const roomCheck = await checkResourceAvailability(
+        adminSupabase,
+        roomIds,
+        newDatetime,
+        roomEnd,
+        bookingId,
+        undefined,
+        seatsNeeded,
+      );
+      if (!roomCheck.available) {
+        return {
+          ok: false,
+          error: {
+            kind: "SLOT_UNAVAILABLE",
+            message:
+              "A required room or piece of equipment is full for this time. Choose another time.",
+          },
+        };
+      }
+    }
+  } catch (roomErr) {
+    console.warn("[reschedule-core] room check failed", roomErr);
+    return {
+      ok: false,
+      error: {
+        kind: "SLOT_CHECK_UNAVAILABLE",
+        message: "We could not confirm that room is free right now. Please try again in a moment.",
       },
     };
   }
@@ -614,7 +762,7 @@ export async function executeReschedule(
         return status !== "cancelled" && status !== "no_show" && status !== "completed";
       });
 
-      if (liveOverlap) {
+      if (liveOverlap && !allowStaffOverlap) {
         return {
           ok: false,
           error: {
@@ -642,13 +790,19 @@ export async function executeReschedule(
   }
 
   if (conflictCheck?.conflict) {
-    return {
-      ok: false,
-      error: {
-        kind: "SLOT_CONTENDED",
-        message: "That time just became unavailable. Please pick another slot.",
-      },
-    };
+    const windowEnd = new Date(newDatetime.getTime() + totalDuration * 60_000);
+    const onLeave = allowStaffOverlap
+      ? await approvedTimeOffCovers(adminSupabase, staffId, newDatetime, windowEnd)
+      : false;
+    if (!allowStaffOverlap || onLeave) {
+      return {
+        ok: false,
+        error: {
+          kind: "SLOT_CONTENDED",
+          message: "That time just became unavailable. Please pick another slot.",
+        },
+      };
+    }
   }
 
   // ── 6. Optimistic row lock + booking update.
@@ -666,6 +820,10 @@ export async function executeReschedule(
   };
   if (actor === "provider") {
     bookingUpdate.provider_rescheduled_at = new Date().toISOString();
+  }
+  if (travelFeeUpdate) {
+    bookingUpdate.travel_fee = travelFeeUpdate.travelFee;
+    bookingUpdate.total_amount = travelFeeUpdate.totalAmount;
   }
 
   const { data: updatedBooking, error: updateError } = await adminSupabase
@@ -694,6 +852,10 @@ export async function executeReschedule(
   }
 
   // ── 7. Cascade new times to booking_services.
+  const previousServiceStarts = bookingServices
+    .map((service) => new Date(service.scheduled_start_at).getTime())
+    .filter((time) => Number.isFinite(time));
+  const previousAnchor = previousServiceStarts.length > 0 ? Math.min(...previousServiceStarts) : Number.NaN;
   let cursor = newDatetime;
   for (const bs of bookingServices) {
     const start = new Date(cursor);
@@ -717,6 +879,22 @@ export async function executeReschedule(
     }
 
     cursor = new Date(end.getTime() + buffer * 60000);
+  }
+
+  if (Number.isFinite(previousAnchor)) {
+    try {
+      await shiftBookingResourcesByDelta(
+        adminSupabase,
+        bookingId,
+        newDatetime.getTime() - previousAnchor,
+      );
+    } catch (resourceErr) {
+      const message = resourceErr instanceof Error ? resourceErr.message : "Could not move the room";
+      return {
+        ok: false,
+        error: { kind: "INTERNAL", message, cause: resourceErr },
+      };
+    }
   }
 
   // ── 8. Audit event.

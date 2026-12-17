@@ -3,6 +3,16 @@
  * Mirrors `getBookingHoldSlotUnavailableMessage` in the customer app so both
  * surfaces explain *why* a slot could not be reserved.
  */
+const HOLD_CODE_USE_SERVER_MESSAGE = new Set([
+  "SALON_NOT_OFFERED",
+  "SERVICE_NOT_AT_SALON",
+  "PROVIDER_LOCATION_NOT_FOUND",
+  "OUTSIDE_SERVICE_AREA",
+  "DISTANCE_LIMIT",
+  "INVALID_TRAVEL_QUOTE",
+  "MOBILE_SERVICES_DISABLED",
+]);
+
 const SLOT_ERROR_MESSAGES: Record<string, string> = {
   NO_STAFF_AVAILABLE:
     "No staff member can take this slot right now. Try a different time or pick a specific staff.",
@@ -48,6 +58,16 @@ export function getBookingHoldFailureMessage(
         ? (error as { message: string }).message.trim()
         : "";
     if (serverMsg) return serverMsg;
+  }
+  if (
+    typeof code === "string" &&
+    HOLD_CODE_USE_SERVER_MESSAGE.has(code) &&
+    error != null &&
+    typeof error === "object" &&
+    typeof (error as { message?: string }).message === "string"
+  ) {
+    const trimmed = (error as { message: string }).message.trim();
+    if (trimmed) return trimmed;
   }
   if (error == null || typeof error !== "object") return DEFAULT_HOLD_FAILURE_MESSAGE;
   const { details, status, message } = error as {

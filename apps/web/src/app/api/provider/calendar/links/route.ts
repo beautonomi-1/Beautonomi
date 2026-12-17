@@ -9,6 +9,11 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { z } from "zod";
 import { randomBytes } from "crypto";
+import {
+  calendarLinkSettingsForScope,
+  calendarLinkVisibleToStaff,
+  getCalendarScopeForUser,
+} from "@/lib/auth/calendar-scope";
 
 const createSchema = z.object({
   name: z.string().min(1),
@@ -47,7 +52,16 @@ export async function GET(request: NextRequest) {
       throw error;
     }
 
-    return successResponse({ data: data || [] });
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const visible = (data || []).filter((row) =>
+      calendarLinkVisibleToStaff(
+        (row as { settings?: Record<string, unknown> | null }).settings,
+        scope,
+        staffId,
+      ),
+    );
+
+    return successResponse({ data: visible });
   } catch (error) {
     return handleApiError(error, "Failed to list calendar links");
   }
@@ -70,6 +84,7 @@ export async function POST(request: NextRequest) {
 
     const body = createSchema.parse(await request.json());
     const slug = body.slug || randomSlug();
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
 
     const { data, error } = await supabase
       .from("calendar_links")
@@ -79,7 +94,7 @@ export async function POST(request: NextRequest) {
         slug,
         is_active: body.is_active ?? true,
         expires_at: body.expires_at ?? null,
-        settings: body.settings ?? {},
+        settings: calendarLinkSettingsForScope(body.settings, scope, staffId),
       })
       .select("*")
       .single();

@@ -68,6 +68,10 @@ export type AssembleStaffPayRunGrossInput = {
   carryForwardBalance?: number;
   /** My earnings shows commission and tips. It does not apply a salary or hourly amount. */
   ignoreBasePay?: boolean;
+  /** Days already inside an approved or paid paycheck for this person. */
+  alreadyPaidSalaryDays?: ReadonlyArray<{ startYmd: string; endYmd: string }>;
+  /** Salon currency for the amounts stored on the paycheck. */
+  currency?: string | null;
 };
 
 export type AssembledStaffGross = PayRunItemDraft & {
@@ -126,6 +130,8 @@ function hasLedgerActivity(summary: StaffEarningsSummary | null): boolean {
  * ledger adds adjustments only (no double product commission); pay plan drives gross.
  */
 export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): AssembledStaffGross {
+  const currency = input.currency;
+  const moneyCurrency = currency ?? undefined;
   const linesActive = hasLedgerActivity(input.linesSummary);
   let commissionAdjustments =
     input.linesSummary?.adjustment_breakdown?.commission ??
@@ -144,11 +150,13 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
           input.productCalc.appointmentProductRevenueOnServicedBookings ??
             input.productCalc.appointmentProductRevenue ??
             0,
+          moneyCurrency,
         )
     : input.productCalc.serviceCommission;
   const productCommission = input.productCalc.productCommission;
   const commissionClawback = roundCurrency(
     commissionAdjustments < 0 ? Math.abs(commissionAdjustments) : 0,
+    currency ?? undefined,
   );
 
   const plan = input.payPlan;
@@ -192,19 +200,23 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
             storedByBooking,
             clawbackByBooking: input.linesSummary?.serviceClawbackByBooking,
             visits,
+            currency: moneyCurrency,
           })
         : keepStoredRate
           ? addMoney(
               addMoney(
-                ledgerServiceCommissionExcludingRetail(replacedStored, keptRevenue, excludedRevenue),
-                ledgerServiceCommissionExcludingRetail(clawbackOnThisVisit, keptRevenue, excludedRevenue),
+                ledgerServiceCommissionExcludingRetail(replacedStored, keptRevenue, excludedRevenue, moneyCurrency),
+                ledgerServiceCommissionExcludingRetail(clawbackOnThisVisit, keptRevenue, excludedRevenue, moneyCurrency),
+                moneyCurrency,
               ),
               input.productCalc.adjustedOwnRateAddonCommission ?? 0,
+              moneyCurrency,
             )
           : replacement;
     serviceCommission = addMoney(
-      subtractMoney(input.linesSummary?.commission ?? 0, replacedStored),
+      subtractMoney(input.linesSummary?.commission ?? 0, replacedStored, moneyCurrency),
       serviceOnThisVisit,
+      moneyCurrency,
     );
   }
   const usesStoredServiceLine =
@@ -216,11 +228,19 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
     ? input.linesSummary?.samePeriodServiceClawbackOnAdjustedBookings ?? 0
     : 0;
   if (usesStoredServiceLine) {
-    serviceCommission = addMoney(serviceCommission, subtractMoney(samePeriodRefund, clawbackOnAdjusted));
+    serviceCommission = addMoney(
+      serviceCommission,
+      subtractMoney(samePeriodRefund, clawbackOnAdjusted, moneyCurrency),
+      moneyCurrency,
+    );
   }
-  commissionAdjustments = subtractMoney(commissionAdjustments, samePeriodRefund);
-  let commissionAmount = addMoney(addMoney(serviceCommission, productCommission), commissionAdjustments);
-  const ratedReturn = planReturnCommission(plan, input.productCalc);
+  commissionAdjustments = subtractMoney(commissionAdjustments, samePeriodRefund, moneyCurrency);
+  let commissionAmount = addMoney(
+    addMoney(serviceCommission, productCommission, moneyCurrency),
+    commissionAdjustments,
+    moneyCurrency,
+  );
+  const ratedReturn = planReturnCommission(plan, input.productCalc, currency);
   const hourlyRate = input.ignoreBasePay
     ? 0
     : plan
@@ -233,25 +253,40 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
       : plan
         ? 0
         : Number(input.salaryFallback ?? 0);
+  const paidSalaryDays = input.alreadyPaidSalaryDays ?? [];
 
   const proratedSalary = input.ignoreBasePay
     ? 0
     : salaryMonthly > 0
-      ? prorateMonthlySalary(salaryMonthly, input.periodStart, input.periodEnd, {
-          employmentStart: input.employmentStart,
-          employmentEnd: input.employmentEnd,
-        })
+      ? prorateMonthlySalary(
+          salaryMonthly,
+          input.periodStart,
+          input.periodEnd,
+          {
+            employmentStart: input.employmentStart,
+            employmentEnd: input.employmentEnd,
+          },
+          paidSalaryDays,
+          currency,
+        )
       : plan &&
           (plan.payModel === "base_plus_commission" ||
             plan.payModel === "base_or_commission_higher") &&
           plan.baseMonthly != null
-        ? prorateMonthlySalary(Number(plan.baseMonthly), input.periodStart, input.periodEnd, {
-            employmentStart: input.employmentStart,
-            employmentEnd: input.employmentEnd,
-          })
+        ? prorateMonthlySalary(
+            Number(plan.baseMonthly),
+            input.periodStart,
+            input.periodEnd,
+            {
+              employmentStart: input.employmentStart,
+              employmentEnd: input.employmentEnd,
+            },
+            paidSalaryDays,
+            currency,
+          )
         : 0;
 
-  let hourlyAmount = multiplyMoney(hourlyRate, input.hoursWorked);
+  let hourlyAmount = multiplyMoney(hourlyRate, input.hoursWorked, currency ?? undefined);
   let salaryAmount = proratedSalary;
 
   if (plan) {
@@ -265,6 +300,7 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
             : subtractMoney(
                 input.productCalc.serviceRevenue,
                 input.productCalc.serviceOverrideRevenue ?? 0,
+                moneyCurrency,
               ),
         productRevenue:
           planTiers && input.productCalc.productTierRevenue != null
@@ -273,6 +309,7 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
               ? subtractMoney(
                   input.productCalc.productRevenue,
                   input.productCalc.productOverrideRevenue ?? 0,
+                  moneyCurrency,
                 )
               : input.productCalc.productRevenue,
         serviceCommissionFromLedger: planTiers
@@ -285,17 +322,20 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
           ? addMoney(
               input.productCalc.serviceOverrideCommission ?? 0,
               input.productCalc.productOverrideCommission ?? 0,
+              moneyCurrency,
             )
           : linesActive && !usesThreshold
             ? addMoney(
                 input.productCalc.posServiceOverrideCommission ?? 0,
                 usePlanProductRate ? input.productCalc.productOverrideCommission ?? 0 : 0,
+                moneyCurrency,
               )
             : addMoney(
                 input.productCalc.serviceOverrideCommission ?? 0,
                 usesThreshold || usePlanProductRate
                   ? input.productCalc.productOverrideCommission ?? 0
                   : 0,
+                moneyCurrency,
               ),
         returnCommission: ratedReturn,
         supplementalServiceRevenue:
@@ -305,47 +345,49 @@ export function assembleStaffPayRunGross(input: AssembleStaffPayRunGrossInput): 
         hoursWorked: input.hoursWorked,
       },
       proratedSalary,
+      currency,
     );
     commissionAmount = 0;
     hourlyAmount = 0;
     salaryAmount = 0;
     for (const line of compLines) {
-      if (line.code === "hourly") hourlyAmount = addMoney(hourlyAmount, line.amount);
+      if (line.code === "hourly") hourlyAmount = addMoney(hourlyAmount, line.amount, currency ?? undefined);
       else if (line.code === "salary" || line.code === "salary_guarantee") {
-        salaryAmount = addMoney(salaryAmount, line.amount);
-      } else commissionAmount = addMoney(commissionAmount, line.amount);
+        salaryAmount = addMoney(salaryAmount, line.amount, currency ?? undefined);
+      } else commissionAmount = addMoney(commissionAmount, line.amount, currency ?? undefined);
     }
-    commissionAmount = addMoney(commissionAmount, commissionAdjustments);
+    commissionAmount = addMoney(commissionAmount, commissionAdjustments, currency ?? undefined);
   } else if (!linesActive) {
     commissionAmount = input.productCalc.totalCommission;
   } else {
-    commissionAmount = addMoney(commissionAmount, ratedReturn);
-    commissionAmount = addMoney(commissionAmount, input.productCalc.posServiceCommission ?? 0);
+    commissionAmount = addMoney(commissionAmount, ratedReturn, moneyCurrency);
+    commissionAmount = addMoney(commissionAmount, input.productCalc.posServiceCommission ?? 0, moneyCurrency);
   }
 
   if (!plan && !input.commissionEnabled) {
     commissionAmount = 0;
   }
-  commissionAmount = addMoney(commissionAmount, input.linesSummary?.cancellationFeeShare ?? 0);
+  commissionAmount = addMoney(commissionAmount, input.linesSummary?.cancellationFeeShare ?? 0, moneyCurrency);
 
-  const tipsFromLines = addMoney(input.linesSummary?.tips ?? 0, tipAdjustments);
+  const tipsFromLines = addMoney(input.linesSummary?.tips ?? 0, tipAdjustments, moneyCurrency);
   const appointmentTips =
     (input.linesSummary?.tips ?? 0) !== 0 || tipAdjustments !== 0
       ? tipsFromLines
       : input.tipsFromPeriod;
-  const tipsAmount = input.tipsEnabled ? addMoney(appointmentTips, input.posSaleTips ?? 0) : 0;
+  const tipsAmount = input.tipsEnabled ? addMoney(appointmentTips, input.posSaleTips ?? 0, currency ?? undefined) : 0;
 
   const carryForwardBalance = Number(input.carryForwardBalance) || 0;
-  const carryForwardIn = carryForwardBalance < 0 ? roundCurrency(Math.abs(carryForwardBalance)) : 0;
+  const carryForwardIn = carryForwardBalance < 0 ? roundCurrency(Math.abs(carryForwardBalance), currency ?? undefined) : 0;
 
   const draft = buildPayRunItem(
     input.staffId,
     input.staffName,
     {
-      commissionAmount: roundCurrency(commissionAmount),
-      hourlyAmount: roundCurrency(hourlyAmount),
-      salaryAmount: roundCurrency(salaryAmount),
-      tipsAmount: roundCurrency(tipsAmount),
+      commissionAmount: roundCurrency(commissionAmount, currency ?? undefined),
+      hourlyAmount: roundCurrency(hourlyAmount, currency ?? undefined),
+      salaryAmount: roundCurrency(salaryAmount, currency ?? undefined),
+      tipsAmount: roundCurrency(tipsAmount, currency ?? undefined),
+      currency: currency ?? undefined,
     },
     { carryForwardBalance },
   );

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Redirect } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import {
   View,
@@ -21,6 +21,7 @@ import { formatLedgerTransactionType } from "@/lib/financeLabels";
 import { PayoutReconciliationCard } from "@/components/PayoutReconciliationCard";
 import { MoneyRangeChips, moneyRangeCaption, type MoneyRangeKey } from "@/components/finance/MoneyRangeChips";
 import { Colors } from "@/constants/colors";
+import { pushWebProviderFinanceExport } from "@/lib/provider-portal-web";
 
 interface FinanceEarnings {
   total_earnings: number;
@@ -125,6 +126,7 @@ function periodMetric(value: number | undefined): number {
 
 /** Content-only for use in Finance hub (Overview tab). */
 export function FinanceOverviewContent({ locationId = null }: { locationId?: string | null } = {}) {
+  const router = useRouter();
   const { t } = useTranslation();
   const fin = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
@@ -194,6 +196,17 @@ export function FinanceOverviewContent({ locationId = null }: { locationId?: str
         }
         showsVerticalScrollIndicator={false}
       >
+        <TouchableOpacity
+          onPress={() => pushWebProviderFinanceExport(router)}
+          style={twStyle("mb-4 flex-row items-center justify-between rounded-2xl border border-gray-200 bg-white p-4")}
+        >
+          <View style={twStyle("flex-1 pe-3")}>
+            <Text style={twStyle("text-sm font-semibold text-gray-900")}>{fin("webExportTitle")}</Text>
+            <Text style={twStyle("mt-1 text-xs text-gray-500")}>{fin("webExportSubtitle")}</Text>
+          </View>
+          <Ionicons name="open-outline" size={20} color={Colors.gray[600]} />
+        </TouchableOpacity>
+
         <View style={twStyle("mb-4 rounded-2xl border border-gray-100 bg-emerald-50/50 p-4")}>
           <Text style={twStyle("text-sm font-medium text-gray-600")}>{fin("allTimeAvailable")}</Text>
           <Text style={twStyle("mt-1 text-2xl font-bold text-gray-900")}>

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMoney, subtractMoney } from "@beautonomi/utils";
+import { addMoney, LAST_RESORT_CURRENCY, subtractMoney } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { computeNetPay } from "./net-pay";
 import { getProviderPayrollCountry } from "./provider-payroll-context";
 import { loadStaffPayrollMetaBatch } from "./resolve-staff-payroll-meta";
@@ -226,7 +227,11 @@ export async function generatePayslipHtml(
     employerName,
     periodStart: run?.pay_period_start ?? "",
     periodEnd: run?.pay_period_end ?? "",
-    currency: run?.currency?.trim() || "ZAR",
+    currency:
+      run?.currency?.trim() ||
+      (run?.provider_id
+        ? (await resolveProviderMoneyLocale(admin, run.provider_id)).currency
+        : LAST_RESORT_CURRENCY),
     commission: Number(raw.commission_amount ?? 0),
     hourly: Number(raw.hourly_amount ?? 0),
     salary: Number(raw.salary_amount ?? 0),

@@ -200,6 +200,7 @@ type BookingFinanceBackfillRow = {
   loyalty_discount_amount?: number | null;
   payment_reference?: string | null;
   payment_provider?: string | null;
+  currency?: string | null;
 };
 
 /**
@@ -228,7 +229,7 @@ async function backfillMissingCustomOfferFinance(
   const { data: bookingRow } = await adminSupabase
     .from("bookings")
     .select(
-      "id, provider_id, tenant_id, total_amount, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, wallet_amount, gift_card_amount, promotion_discount_amount, loyalty_discount_amount, payment_reference, payment_provider",
+      "id, provider_id, tenant_id, total_amount, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, wallet_amount, gift_card_amount, promotion_discount_amount, loyalty_discount_amount, payment_reference, payment_provider, currency",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -276,8 +277,11 @@ async function backfillMissingCustomOfferFinance(
     tenantId: financeTenantId,
     providerId: b.provider_id ?? null,
   });
-  const platformCommission = percentOf(commissionBase, commissionRate);
-  const providerEarnings = subtractMoney(commissionBase, platformCommission);
+  const backfillCurrency = /^[A-Za-z]{3}$/.test(String(b.currency ?? "").trim())
+    ? String(b.currency).trim().toUpperCase()
+    : LAST_RESORT_CURRENCY;
+  const platformCommission = percentOf(commissionBase, commissionRate, backfillCurrency);
+  const providerEarnings = subtractMoney(commissionBase, platformCommission, backfillCurrency);
 
   const provider = b.payment_provider || "paystack";
 
@@ -288,7 +292,14 @@ async function backfillMissingCustomOfferFinance(
     .eq("reference", reference)
     .maybeSingle();
   if (!existingPaymentTx) {
-    const paystackLeg = Math.max(0, subtractMoney(subtractMoney(bookingTotal, walletAmountApplied), giftCardAmountApplied));
+    const paystackLeg = Math.max(
+      0,
+      subtractMoney(
+        subtractMoney(bookingTotal, walletAmountApplied, backfillCurrency),
+        giftCardAmountApplied,
+        backfillCurrency,
+      ),
+    );
     try {
       await adminSupabase.from("payment_transactions").insert({
         booking_id: bookingId,
@@ -296,6 +307,7 @@ async function backfillMissingCustomOfferFinance(
         amount: bookingTotal,
         fees: 0,
         net_amount: paystackLeg,
+        currency: backfillCurrency,
         status: "success",
         provider,
         metadata: {
@@ -469,7 +481,9 @@ async function backfillMissingCustomOfferFinance(
   }
 
   try {
-    const { error } = await adminSupabase.from("finance_transactions").insert(rows);
+    const { error } = await adminSupabase.from("finance_transactions").insert(
+      rows.map((row) => ({ ...row, currency: backfillCurrency })),
+    );
     if (error) {
       console.error(
         `[finalizeCustomOfferPayment] finance backfill: finance_transactions insert failed for booking ${bookingId}:`,
@@ -721,11 +735,16 @@ export async function finalizeCustomOfferPayment(
   let loyaltyPointsRedeemed = Math.max(0, Number(input.loyaltyPointsRedeemed || 0));
   let loyaltyDiscountAmount = Math.max(0, Number(input.loyaltyDiscountAmount || 0));
 
-  let cashCollected = addMoney(addMoney(paystackAmountMajor, walletAmountApplied), giftCardAmountApplied);
+  const offerPayCurrency = offer.currency || offerCurrencyFallback;
+  let cashCollected = addMoney(
+    addMoney(paystackAmountMajor, walletAmountApplied, offerPayCurrency),
+    giftCardAmountApplied,
+    offerPayCurrency,
+  );
   // For deposit, use the metadata total; otherwise the actual collected amount
   // (loyalty discount is reflected in pricing — not a tender — so doesn't add here).
   const bookingTotalAmount = isDepositPayment ? coTotalAmount : cashCollected;
-  const netGatewayAmount = subtractMoney(paystackAmountMajor, paystackFeesMajor);
+  const netGatewayAmount = subtractMoney(paystackAmountMajor, paystackFeesMajor, offerPayCurrency);
 
   // ── 4. Create offering (ephemeral; cleaned up if booking insert fails) ────
   const offeringTitle =
@@ -855,9 +874,12 @@ export async function finalizeCustomOfferPayment(
   const _staffId = offer.staff_id || null;
   let conflictResolved = false;
   try {
-    const { checkBookingConflict, checkBookingConflictForProvider } = await import(
+    const { canOverrideDoubleBooking, checkBookingConflict, checkBookingConflictForProvider } = await import(
       "@/lib/bookings/conflict-check"
     );
+    const allowStaffOverlap = req.provider_id
+      ? await canOverrideDoubleBooking(adminSupabase, req.provider_id)
+      : false;
     const conflictResult = _staffId
       ? await checkBookingConflict(adminSupabase, _staffId, _start, _end, 0)
       : await checkBookingConflictForProvider(
@@ -867,7 +889,7 @@ export async function finalizeCustomOfferPayment(
           _end,
           0,
         );
-    if (conflictResult.hasConflict) {
+    if (conflictResult.hasConflict && !allowStaffOverlap) {
       console.warn(
         "[finalizeCustomOfferPayment] booking conflict detected, deferring to next available hour",
         {
@@ -1022,7 +1044,7 @@ export async function finalizeCustomOfferPayment(
         }
       }
       giftCardAmountApplied = 0;
-      cashCollected = addMoney(paystackAmountMajor, walletAmountApplied);
+      cashCollected = addMoney(paystackAmountMajor, walletAmountApplied, offerPayCurrency);
       const nothingElseCollected = cashCollected <= 0.01;
       await adminSupabase
         .from("bookings")
@@ -1070,6 +1092,7 @@ export async function finalizeCustomOfferPayment(
         booking_id: booking.id,
         ...(bookingTenantId ? { tenant_id: bookingTenantId } : {}),
         amount: paystackAmountMajor,
+        currency: offer.currency || offerCurrencyFallback,
         payment_method: "card",
         payment_provider: "paystack",
         payment_provider_id: paystackTxId,
@@ -1124,6 +1147,7 @@ export async function finalizeCustomOfferPayment(
       tenantId: bookingTenantId,
       walletAmount: walletAmountApplied,
       giftCardAmount: giftCardAmountApplied,
+      currency: offer.currency || offerCurrencyFallback,
       initialStatus: paystackAmountMajor > 0 ? "pending" : "completed",
     });
   }
@@ -1221,13 +1245,16 @@ export async function finalizeCustomOfferPayment(
     cumulativePaid: commissionContext.cumulativePaid,
     bookingLevelItemsAlreadyPosted: commissionContext.bookingLevelItemsAlreadyPosted,
   });
-  const platformCommission = percentOf(commissionBase, commissionRate);
-  const providerEarnings = subtractMoney(commissionBase, platformCommission);
+  const offerLedgerCurrency = offer.currency || offerCurrencyFallback;
+  const platformCommission = percentOf(commissionBase, commissionRate, offerLedgerCurrency);
+  const providerEarnings = subtractMoney(commissionBase, platformCommission, offerLedgerCurrency);
   const financeNow = new Date().toISOString();
   const bookingNumber = String(bRow.booking_number ?? booking.id);
 
-  const withSourcePaymentId = (row: Record<string, unknown>) =>
-    sourcePaymentId ? { ...row, source_payment_id: sourcePaymentId } : row;
+  const withSourcePaymentId = (row: Record<string, unknown>) => {
+    const stamped = { ...row, currency: offerLedgerCurrency };
+    return sourcePaymentId ? { ...stamped, source_payment_id: sourcePaymentId } : stamped;
+  };
 
   await adminSupabase.from("payment_transactions").insert({
     booking_id: booking.id,
@@ -1236,7 +1263,8 @@ export async function finalizeCustomOfferPayment(
     fees: paystackFeesMajor,
     // net_amount represents the Paystack leg only (not wallet/gift — those have their own
     // finance_transactions rows and would double-count if included here).
-    net_amount: subtractMoney(paystackAmountMajor, paystackFeesMajor),
+    net_amount: subtractMoney(paystackAmountMajor, paystackFeesMajor, offerLedgerCurrency),
+    currency: offerLedgerCurrency,
     status: "success",
     provider:
       input.paymentProvider ??
@@ -1393,6 +1421,7 @@ export async function finalizeCustomOfferPayment(
     promotionDiscount: promotionDiscountAmount,
     membershipDiscount: membershipDiscountAmount,
     loyaltyDiscount: loyaltyDiscountAmount,
+    currency: offer.currency || offerCurrencyFallback,
     createdAt: financeNow,
   });
 

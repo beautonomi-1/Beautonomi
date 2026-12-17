@@ -70,11 +70,16 @@ function marginalTierCommission(
   serviceRate: number,
   productRate: number,
   tiers: CommissionTier[] | undefined,
+  currency?: string | null,
 ): number {
-  const revenue = addMoney(serviceRevenue, productRevenue);
+  const revenue = addMoney(serviceRevenue, productRevenue, currency ?? undefined);
   if (revenue <= 0) return 0;
   if (!tiers?.length) {
-    return addMoney(percentOf(serviceRevenue, serviceRate), percentOf(productRevenue, productRate));
+    return addMoney(
+      percentOf(serviceRevenue, serviceRate, currency ?? undefined),
+      percentOf(productRevenue, productRate, currency ?? undefined),
+      currency ?? undefined,
+    );
   }
   const sorted = [...tiers].sort((a, b) => a.minRevenue - b.minRevenue);
   const serviceShare = serviceRevenue / revenue;
@@ -82,16 +87,20 @@ function marginalTierCommission(
   const firstMin = sorted[0].minRevenue;
   if (firstMin > 0) {
     const below = Math.min(revenue, firstMin);
-    const serviceBelow = multiplyMoney(below, serviceShare);
-    const productBelow = subtractMoney(below, serviceBelow);
-    total = addMoney(percentOf(serviceBelow, serviceRate), percentOf(productBelow, productRate));
+    const serviceBelow = multiplyMoney(below, serviceShare, currency ?? undefined);
+    const productBelow = subtractMoney(below, serviceBelow, currency ?? undefined);
+    total = addMoney(
+      percentOf(serviceBelow, serviceRate, currency ?? undefined),
+      percentOf(productBelow, productRate, currency ?? undefined),
+      currency ?? undefined,
+    );
   }
   for (let i = 0; i < sorted.length; i++) {
     const bandStart = sorted[i].minRevenue;
     const bandEnd = sorted[i + 1]?.minRevenue ?? Number.POSITIVE_INFINITY;
-    const inBand = Math.max(0, subtractMoney(Math.min(revenue, bandEnd), bandStart));
+    const inBand = Math.max(0, subtractMoney(Math.min(revenue, bandEnd), bandStart, currency ?? undefined));
     if (inBand > 0) {
-      total = addMoney(total, percentOf(inBand, sorted[i].commissionRate));
+      total = addMoney(total, percentOf(inBand, sorted[i].commissionRate, currency ?? undefined), currency ?? undefined);
     }
   }
   return total;
@@ -104,6 +113,7 @@ export function computeCompensation(
   plan: PayPlanSnapshot,
   totals: PeriodTotals,
   proratedSalary: number,
+  currency?: string | null,
 ): CompensationLine[] {
   const lines: CompensationLine[] = [];
 
@@ -115,7 +125,7 @@ export function computeCompensation(
   const productRev = totals.productRevenue;
   const tierMode = plan.tierMode ?? "retroactive";
   const tiers = plan.serviceTiers?.length ? plan.serviceTiers : plan.productTiers;
-  const tierBase = addMoney(serviceRev, productRev);
+  const tierBase = addMoney(serviceRev, productRev, currency ?? undefined);
   const svcRate = pickTierRate(tierBase, plan.serviceRate ?? 0, tiers, tierMode);
   const prodRate = pickTierRate(
     tierBase,
@@ -132,36 +142,43 @@ export function computeCompensation(
       plan.serviceRate ?? 0,
       plan.productRate ?? plan.serviceRate ?? 0,
       tiers,
+      currency,
     );
   } else {
     commission = addMoney(
-      totals.serviceCommissionFromLedger ?? percentOf(serviceRev, svcRate),
-      totals.productCommissionFromLedger ?? percentOf(productRev, prodRate),
+      totals.serviceCommissionFromLedger ?? percentOf(serviceRev, svcRate, currency ?? undefined),
+      totals.productCommissionFromLedger ?? percentOf(productRev, prodRate, currency ?? undefined),
+      currency ?? undefined,
     );
   }
 
   if (plan.payModel === "commission_above_threshold" && plan.thresholdAmount != null) {
-    const totalRev = addMoney(serviceRev, productRev);
-    const excess = Math.max(0, subtractMoney(totalRev, plan.thresholdAmount));
+    const totalRev = addMoney(serviceRev, productRev, currency ?? undefined);
+    const excess = Math.max(0, subtractMoney(totalRev, plan.thresholdAmount, currency ?? undefined));
     if (excess <= 0 || totalRev <= 0) {
       commission = totalRev <= 0 ? Math.min(0, commission) : 0;
     } else {
-      const serviceExcess = multiplyMoney(excess, serviceRev / totalRev);
-      const productExcess = subtractMoney(excess, serviceExcess);
-      commission = addMoney(percentOf(serviceExcess, svcRate), percentOf(productExcess, prodRate));
+      const serviceExcess = multiplyMoney(excess, serviceRev / totalRev, currency ?? undefined);
+      const productExcess = subtractMoney(excess, serviceExcess, currency ?? undefined);
+      commission = addMoney(
+        percentOf(serviceExcess, svcRate, currency ?? undefined),
+        percentOf(productExcess, prodRate, currency ?? undefined),
+        currency ?? undefined,
+      );
     }
   }
 
   if (!(plan.payModel === "commission_above_threshold" && plan.thresholdAmount != null)) {
     commission = addMoney(
       commission,
-      percentOf(totals.supplementalServiceRevenue ?? 0, plan.serviceRate ?? 0),
+      percentOf(totals.supplementalServiceRevenue ?? 0, plan.serviceRate ?? 0, currency ?? undefined),
+      currency ?? undefined,
     );
   }
-  commission = addMoney(commission, totals.overrideCommission ?? 0);
-  commission = addMoney(commission, totals.returnCommission ?? 0);
+  commission = addMoney(commission, totals.overrideCommission ?? 0, currency ?? undefined);
+  commission = addMoney(commission, totals.returnCommission ?? 0, currency ?? undefined);
 
-  const hourly = multiplyMoney(plan.hourlyRate ?? 0, totals.hoursWorked ?? 0);
+  const hourly = multiplyMoney(plan.hourlyRate ?? 0, totals.hoursWorked ?? 0, currency ?? undefined);
   const salary =
     plan.payModel === "salary" || plan.payModel === "base_plus_commission"
       ? proratedSalary
@@ -172,21 +189,21 @@ export function computeCompensation(
   switch (plan.payModel) {
     case "commission_only":
     case "commission_above_threshold":
-      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission) });
+      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission, currency ?? undefined) });
       break;
     case "hourly":
-      if (hourly > 0) lines.push({ code: "hourly", amount: roundCurrency(hourly) });
+      if (hourly > 0) lines.push({ code: "hourly", amount: roundCurrency(hourly, currency ?? undefined) });
       break;
     case "hourly_plus_commission":
-      if (hourly > 0) lines.push({ code: "hourly", amount: roundCurrency(hourly) });
-      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission) });
+      if (hourly > 0) lines.push({ code: "hourly", amount: roundCurrency(hourly, currency ?? undefined) });
+      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission, currency ?? undefined) });
       break;
     case "salary":
-      if (proratedSalary > 0) lines.push({ code: "salary", amount: roundCurrency(proratedSalary) });
+      if (proratedSalary > 0) lines.push({ code: "salary", amount: roundCurrency(proratedSalary, currency ?? undefined) });
       break;
     case "base_plus_commission":
-      if (proratedSalary > 0) lines.push({ code: "salary", amount: roundCurrency(proratedSalary) });
-      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission) });
+      if (proratedSalary > 0) lines.push({ code: "salary", amount: roundCurrency(proratedSalary, currency ?? undefined) });
+      if (commission !== 0) lines.push({ code: "commission", amount: roundCurrency(commission, currency ?? undefined) });
       break;
     case "base_or_commission_higher": {
       const base = proratedSalary;
@@ -195,11 +212,11 @@ export function computeCompensation(
       if (earned > 0) {
         lines.push({
           code: earned === base ? "salary_guarantee" : "commission",
-          amount: roundCurrency(earned),
+          amount: roundCurrency(earned, currency ?? undefined),
           description: earned === base ? "Guaranteed minimum (base)" : "Commission exceeded base",
         });
       }
-      if (clawback < 0) lines.push({ code: "commission", amount: roundCurrency(clawback) });
+      if (clawback < 0) lines.push({ code: "commission", amount: roundCurrency(clawback, currency ?? undefined) });
       break;
     }
     default:
@@ -222,22 +239,25 @@ export function planReturnCommission(
     returnBaseServiceRevenue?: number | null;
     returnBaseServiceCommission?: number | null;
   },
+  currency?: string | null,
 ): number {
   let amount = calc.returnCommission ?? 0;
-  if (!plan) return roundCurrency(amount);
+  if (!plan) return roundCurrency(amount, currency ?? undefined);
   if (plan.productRate != null) {
     amount = addMoney(
-      subtractMoney(amount, calc.returnBaseProductCommission ?? 0),
-      percentOf(calc.returnBaseProductRevenue ?? 0, plan.productRate),
+      subtractMoney(amount, calc.returnBaseProductCommission ?? 0, currency ?? undefined),
+      percentOf(calc.returnBaseProductRevenue ?? 0, plan.productRate, currency ?? undefined),
+      currency ?? undefined,
     );
   }
   if (plan.serviceRate != null) {
     amount = addMoney(
-      subtractMoney(amount, calc.returnBaseServiceCommission ?? 0),
-      percentOf(calc.returnBaseServiceRevenue ?? 0, plan.serviceRate),
+      subtractMoney(amount, calc.returnBaseServiceCommission ?? 0, currency ?? undefined),
+      percentOf(calc.returnBaseServiceRevenue ?? 0, plan.serviceRate, currency ?? undefined),
+      currency ?? undefined,
     );
   }
-  return roundCurrency(amount);
+  return roundCurrency(amount, currency ?? undefined);
 }
 
 export function sumCompensationLines(lines: CompensationLine[]): number {

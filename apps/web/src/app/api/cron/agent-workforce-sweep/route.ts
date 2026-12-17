@@ -13,6 +13,8 @@ import { runContentModerationSweep } from "@/lib/agents/workflows/content-modera
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { slackNotifyAgentRunFailed } from "@/lib/integrations/slack/agent-triggers";
 import { runLockedCronRoute } from "@/lib/cron/locked-cron-route";
+import { collectWorkforceSweepErrors } from "@/lib/agents/workflows/sweep-errors";
+import { resolveAgentCronEnvironment } from "@/lib/agents/config-loader";
 
 export const maxDuration = 300;
 
@@ -38,7 +40,7 @@ async function runJob(request: NextRequest) {
     return Response.json({ error: auth.error ?? "Unauthorized" }, { status: 401 });
   }
 
-  const environment = process.env.VERCEL_ENV === "production" ? "production" : "staging";
+  const environment = resolveAgentCronEnvironment();
   const supabase = getSupabaseAdmin();
   const pageSize = 50;
   let offset = 0;
@@ -123,11 +125,26 @@ async function runJob(request: NextRequest) {
     moderation = { error: error instanceof Error ? error.message : "unknown_error" };
   }
 
+  const sweepErrors = collectWorkforceSweepErrors({
+    results: results as Array<Record<string, unknown>>,
+    triageBackstop: triageBackstop as Record<string, unknown>,
+    followUps: followUps as Record<string, unknown>,
+    moderation: moderation as Record<string, unknown>,
+  });
+  const totalErrors = sweepErrors.length;
+  if (totalErrors > 0) {
+    Sentry.captureMessage("agent-workforce-sweep completed with errors", {
+      level: "warning",
+      extra: { totalErrors, sweepErrors },
+    });
+  }
+
   return Response.json({
-    ok: true,
+    ok: totalErrors === 0,
     tenantCount: results.length,
     expiredProposals,
     reapedStuckRuns,
+    workforceErrors: totalErrors,
     results,
     triageBackstop,
     followUps,

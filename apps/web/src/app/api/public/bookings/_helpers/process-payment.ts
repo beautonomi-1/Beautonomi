@@ -446,7 +446,7 @@ export async function processPayment(
     const creditOnly =
       rescheduleCreditApplied > 0 && addMoney(walletAmountApplied, giftCardAmountApplied) <= 0;
     if (!creditOnly) {
-      await insertNoGatewayLedger(supabase, {
+      await insertNoGatewayLedger(supabaseAdmin, {
         booking,
         draft,
         v,
@@ -1236,6 +1236,9 @@ async function finalizeRescheduleForCommittedBooking(
 /**
  * Insert payment_transactions + finance_transactions when no external gateway
  * is involved (gift-card / wallet covers the full amount).
+ * The client must be the service role. Authenticated has no INSERT policy on
+ * these tables, and a customer cannot read the provider ledger used to avoid
+ * a double post.
  */
 /** Capture RPC restores the balance and raises when the card expired or was deactivated. */
 async function clearRestoredGiftCardHold(
@@ -1348,7 +1351,7 @@ async function insertNoGatewayLedger(
 
   const providerEarnings = subtractMoney(scaledCommissionBase, platformCommission);
 
-  await (supabase.from("payment_transactions") as any).insert({
+  const { error: paymentTxError } = await (supabase.from("payment_transactions") as any).insert({
     booking_id: booking.id,
     reference: internalRef,
     amount: effectiveAmount,
@@ -1365,14 +1368,22 @@ async function insertNoGatewayLedger(
     },
     created_at: new Date().toISOString(),
   });
+  if (paymentTxError) {
+    throw new Error(paymentTxError.message || "Failed to record the payment");
+  }
 
   // Idempotency: skip ledger writes if a payment row already exists for this booking
   // (prevents duplicates if this function is ever retried after a partial failure).
-  const { data: existingLedgerPayment } = await (supabase.from("finance_transactions") as any)
+  const { data: existingLedgerPayment, error: existingLedgerError } = await (
+    supabase.from("finance_transactions") as any
+  )
     .select("id")
     .eq("booking_id", booking.id)
     .eq("transaction_type", "payment")
     .maybeSingle();
+  if (existingLedgerError) {
+    throw new Error(existingLedgerError.message || "Failed to read the booking ledger");
+  }
 
   if (existingLedgerPayment) {
     console.log(
@@ -1382,7 +1393,7 @@ async function insertNoGatewayLedger(
   }
 
   const now = new Date().toISOString();
-  await (supabase.from("finance_transactions") as any).insert([
+  const { error: ledgerError } = await (supabase.from("finance_transactions") as any).insert([
     {
       booking_id: booking.id,
       provider_id: draft.provider_id,
@@ -1575,6 +1586,9 @@ async function insertNoGatewayLedger(
         ]
       : []),
   ]);
+  if (ledgerError) {
+    throw new Error(ledgerError.message || "Failed to record the booking ledger");
+  }
 
   if (postBookingLevelFees && v.tipAmount > 0) {
     void import("@/lib/notifications/notify-staff-event")

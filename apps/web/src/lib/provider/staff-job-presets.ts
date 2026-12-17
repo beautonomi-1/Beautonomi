@@ -16,6 +16,23 @@ export type StaffJobPresetResult = {
   skipServiceAssignment: boolean;
 };
 
+/** Invite can turn public booking on for any job, including front desk. */
+export function applyTakesAppointments<
+  T extends {
+    is_service_provider: boolean;
+    enable_in_online_booking: boolean;
+    skipServiceAssignment: boolean;
+  },
+>(current: T, takesAppointments: boolean | undefined): T {
+  if (takesAppointments === undefined) return current;
+  return {
+    ...current,
+    is_service_provider: takesAppointments,
+    enable_in_online_booking: takesAppointments,
+    skipServiceAssignment: !takesAppointments,
+  };
+}
+
 export function parseStaffJobPreset(value: unknown): StaffJobPreset | null {
   if (value === "stylist" || value === "senior" || value === "front_desk" || value === "manager") {
     return value;

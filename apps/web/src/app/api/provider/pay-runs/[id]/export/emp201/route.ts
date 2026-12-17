@@ -9,6 +9,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertPayrollEnabledForProvider } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
 import { addMoney, percentOf, multiplyMoney } from "@beautonomi/utils";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 /**
  * GET /api/provider/pay-runs/[id]/export/emp201
@@ -46,30 +47,45 @@ export async function GET(
       return handleApiError(new Error("EMP201 is available after approval"), "INVALID_STATE", 400);
     }
 
-    const { data: items } = await admin
-      .from("provider_pay_run_items")
-      .select("id, tax_deduction, uif_contribution, gross_pay, net_pay")
-      .eq("pay_run_id", id);
+    const items = await fetchAllPaged<{
+      id: string;
+      tax_deduction?: number;
+      uif_contribution?: number;
+      gross_pay?: number;
+    }>(async (from, to) => {
+      const { data, error } = await admin
+        .from("provider_pay_run_items")
+        .select("id, tax_deduction, uif_contribution, gross_pay, net_pay")
+        .eq("pay_run_id", id)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
 
     let paye = 0;
     let uif = 0;
     let gross = 0;
-    for (const row of items ?? []) {
-      paye = addMoney(paye, Number((row as { tax_deduction?: number }).tax_deduction ?? 0));
-      uif = addMoney(uif, Number((row as { uif_contribution?: number }).uif_contribution ?? 0));
-      gross = addMoney(gross, Number((row as { gross_pay?: number }).gross_pay ?? 0));
+    for (const row of items) {
+      paye = addMoney(paye, Number(row.tax_deduction ?? 0));
+      uif = addMoney(uif, Number(row.uif_contribution ?? 0));
+      gross = addMoney(gross, Number(row.gross_pay ?? 0));
     }
 
     let sdl = 0;
-    const itemIds = (items ?? []).map((i: { id: string }) => i.id);
-    if (itemIds.length > 0) {
-      const { data: sdlLines } = await admin
-        .from("provider_pay_run_item_lines")
-        .select("amount, code")
-        .eq("code", "sdl_employer")
-        .in("pay_run_item_id", itemIds);
-      for (const line of sdlLines ?? []) {
-        sdl = addMoney(sdl, Number((line as { amount?: number }).amount ?? 0));
+    const itemIds = items.map((i) => i.id);
+    for (const slice of chunkIds(itemIds)) {
+      const sdlLines = await fetchAllPaged<{ amount?: number }>(async (from, to) => {
+        const { data, error } = await admin
+          .from("provider_pay_run_item_lines")
+          .select("id, amount, code")
+          .eq("code", "sdl_employer")
+          .in("pay_run_item_id", slice)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      });
+      for (const line of sdlLines) {
+        sdl = addMoney(sdl, Number(line.amount ?? 0));
       }
     }
     if (sdl === 0 && gross > 0) {

@@ -34,6 +34,7 @@ export async function POST(
     const { user } = await requireRoleInApi(['customer', 'provider_owner', 'provider_staff', 'superadmin'], request);
 
     const supabase = await getSupabaseServer(request);
+    const admin = getSupabaseAdmin();
     const { id } = await params;
     const body = await request.json();
 
@@ -74,7 +75,7 @@ export async function POST(
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
 
     // Get charge row from real table
-    const { data: charge, error: chargeError } = await (supabase
+    const { data: charge, error: chargeError } = await (admin
       .from("additional_charges") as any)
       .select("*")
       .eq("id", charge_id)
@@ -137,12 +138,12 @@ export async function POST(
 
     const paymentUrl = onlineInit.authorizationUrl || null;
 
-    const admin = getSupabaseAdmin();
     if (chargeStatus === "pending") {
       await admin
         .from("additional_charges")
         .update({ status: "approved" })
-        .eq("id", charge_id);
+        .eq("id", charge_id)
+        .eq("booking_id", id);
     }
 
     // Create a payments row for tracking (do NOT overwrite booking.payment_reference)

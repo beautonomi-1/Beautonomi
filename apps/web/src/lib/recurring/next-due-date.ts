@@ -1,4 +1,5 @@
-import { addDays, addMonths, format, parseISO, isValid } from "date-fns";
+import { addDays, addMonths, format, isValid } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
 
 export type SimpleFrequency = "daily" | "weekly" | "biweekly" | "monthly";
 
@@ -11,14 +12,14 @@ export function nextRecurringOccurrenceDate(params: {
   frequency?: string | null;
   recurrenceRule?: string | null;
 }): string | null {
-  const start = parseISO(params.startDate);
+  const start = calendarDayFromYmd(params.startDate);
   if (!isValid(start)) return null;
 
   if (!params.lastBookingDate) {
     return format(start, "yyyy-MM-dd");
   }
 
-  const last = parseISO(params.lastBookingDate);
+  const last = calendarDayFromYmd(params.lastBookingDate);
   if (!isValid(last)) return format(start, "yyyy-MM-dd");
 
   const freq = (params.frequency || "").toLowerCase() as SimpleFrequency | "";
@@ -51,8 +52,8 @@ export function nextRecurringOccurrenceDate(params: {
 
 export function isDateOnOrBeforeEnd(occurrenceYmd: string, endDateYmd: string | null | undefined): boolean {
   if (!endDateYmd) return true;
-  const a = parseISO(occurrenceYmd);
-  const b = parseISO(endDateYmd);
+  const a = calendarDayFromYmd(occurrenceYmd);
+  const b = calendarDayFromYmd(endDateYmd);
   if (!isValid(a) || !isValid(b)) return true;
   return a.getTime() <= b.getTime();
 }

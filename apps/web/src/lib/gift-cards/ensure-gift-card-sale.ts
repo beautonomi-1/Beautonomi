@@ -1,4 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function giftSaleCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 
 /**
  * Post the gift-card sale once for an order whose cards were already issued.
@@ -13,6 +19,7 @@ export async function ensureGiftCardSaleLedger(
     feesMajor: number;
     providerId: string | null;
     tenantId: string | null;
+    currency?: string | null;
   },
 ): Promise<{ posted: boolean }> {
   const description = `Platform gift card sale (${input.quantity} card${input.quantity > 1 ? "s" : ""}) - liability until redemption`;
@@ -71,6 +78,7 @@ export async function ensureGiftCardSaleLedger(
     fees: input.feesMajor,
     commission: 0,
     net: input.totalAmount,
+    currency: giftSaleCurrency(input.currency),
     description,
     metadata: { gift_card_order_id: input.orderId, quantity: input.quantity },
     created_at: new Date().toISOString(),
@@ -103,6 +111,7 @@ export async function completeClaimedGiftCardOrder(
     feesMajor: number;
     providerId: string | null;
     tenantId: string | null;
+    currency?: string | null;
     orderMetadata: Record<string, unknown> | null;
   },
 ): Promise<{ completed: boolean }> {
@@ -162,6 +171,7 @@ export async function completeClaimedGiftCardOrder(
     feesMajor: input.feesMajor,
     providerId: input.providerId,
     tenantId: input.tenantId,
+    currency: input.currency,
   });
   return { completed: true };
 }

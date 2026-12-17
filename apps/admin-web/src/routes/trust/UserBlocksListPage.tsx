@@ -45,6 +45,8 @@ export function UserBlocksListPage() {
   );
   const [sp, setSp] = useSearchParams();
   const userId = sp.get("user_id") || "";
+  const userIdIsUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId);
   const offset = Math.max(0, parseInt(sp.get("offset") || "0", 10) || 0);
   const qk = useMemo(
     () => adminQueryKeys.userBlocks(`u=${userId}|o=${offset}`),
@@ -59,10 +61,10 @@ export function UserBlocksListPage() {
       const p = new URLSearchParams();
       p.set("limit", "50");
       p.set("offset", String(offset));
-      if (userId) p.set("user_id", userId);
+      if (userId && userIdIsUuid) p.set("user_id", userId);
       return adminApi.getJson<UserBlocksPayload>(`/api/admin/user-blocks?${p}`, { timeoutMs: 60_000 });
     },
-    enabled: allowed,
+    enabled: allowed && (userId.length === 0 || userIdIsUuid),
   });
 
   const rows = q.data?.data ?? [];
@@ -79,6 +81,29 @@ export function UserBlocksListPage() {
   }
 
   if (denied) return denied;
+  if (userId && !userIdIsUuid) {
+    return (
+      <div className="space-y-6">
+        <AdminPageHeader title="Blocked users" />
+        <AdminPanel>
+          <p className="text-sm text-gray-700">Enter a full user ID (UUID) to filter, or clear the filter.</p>
+          <button
+            type="button"
+            className="mt-3 text-sm text-primary underline"
+            onClick={() => {
+              setFilterDraft("");
+              const n = new URLSearchParams(sp);
+              n.delete("user_id");
+              n.delete("offset");
+              setSp(n, { replace: true });
+            }}
+          >
+            Clear filter
+          </button>
+        </AdminPanel>
+      </div>
+    );
+  }
   if (q.isLoading) {
     return (
       <div className="space-y-6">

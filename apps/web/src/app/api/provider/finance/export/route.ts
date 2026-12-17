@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, handleApiError } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { formatDateYmd } from "@/lib/dates/provider-tz";
 import { filterLedgerRowsForLocation, getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import { resolveProviderFinanceRangeBounds } from "@/lib/dates/provider-finance-range";
@@ -27,7 +28,7 @@ function csvEscape(value: any): string {
  */
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requireAnyPermission(["view_sales", "view_reports", "process_payments"], request);
+    const permissionCheck = await requireAnyPermission([...BOOKS_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

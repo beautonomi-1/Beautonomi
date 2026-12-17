@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { withEffectiveStatus } from "@/lib/invoices/provider-invoices-query";
+import { providerInvoiceTodayYmd } from "@/lib/invoices/provider-money-locale";
 import { isNonPayableInvoiceType } from "@/lib/invoices/provider-invoice-status";
 import { rejectedFinancialFieldsForIssuedInvoice } from "@/lib/invoices/issued-invoice-guard";
 import { multiplyMoney, percentOf, roundCurrency, sumMoney } from "@beautonomi/utils";
@@ -110,7 +111,8 @@ export async function GET(
         .eq("id", id);
     }
 
-    return successResponse(withEffectiveStatus(invoice as Record<string, unknown>));
+    const today = await providerInvoiceTodayYmd(admin, invPid);
+    return successResponse(withEffectiveStatus(invoice as Record<string, unknown>, today));
   } catch (error) {
     return handleApiError(error, "Failed to fetch invoice");
   }

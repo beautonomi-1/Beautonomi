@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView } fr
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { api } from "@/lib/api-client";
-import { getApiErrorMessage } from "@/lib/api-error";
+import { getApiErrorCode, getApiErrorMessage } from "@/lib/api-error";
 import { getTenantLocaleTag } from "@/lib/locale";
 import { Colors } from "@/constants/colors";
 import { useTranslation } from "@beautonomi/i18n";
@@ -12,8 +12,10 @@ type RescheduleBooking = {
   id: string;
   scheduled_at?: string;
   location_id?: string | null;
+  location_type?: string | null;
   provider?: { slug?: string; timezone?: string | null };
   services?: Array<{ offering_id?: string; staff_id?: string | null }>;
+  address?: { latitude?: number; longitude?: number; line1?: string; city?: string; country?: string; postal_code?: string } | null;
   customer_reschedule?: { allowed?: boolean; code?: string; hours_before?: number };
 };
 
@@ -122,7 +124,17 @@ export default function BookingRescheduleScreen() {
       params.set("service_id", offeringIds[0]);
     }
     if (staffId) params.set("staff_id", staffId);
-    if (booking?.location_id) params.set("location_id", booking.location_id);
+    const atHome = booking?.location_type === "at_home";
+    if (!atHome && booking?.location_id) params.set("location_id", booking.location_id);
+    params.set("location_type", atHome ? "at_home" : "at_salon");
+    if (atHome && booking?.address?.latitude != null && booking.address.longitude != null) {
+      params.set("latitude", String(booking.address.latitude));
+      params.set("longitude", String(booking.address.longitude));
+      if (booking.address.line1) params.set("address_line1", booking.address.line1);
+      if (booking.address.city) params.set("city", booking.address.city);
+      if (booking.address.country) params.set("country", booking.address.country);
+      if (booking.address.postal_code) params.set("postal_code", booking.address.postal_code);
+    }
 
     let cancelled = false;
     setLoadingSlots(true);
@@ -150,23 +162,43 @@ export default function BookingRescheduleScreen() {
     };
   }, [booking, selectedDay]);
 
-  const submit = useCallback(async () => {
-    if (!selectedSlot) return;
-    setSubmitting(true);
-    try {
-      const res = await api.post(`/api/me/bookings/${bookingId}/reschedule`, {
-        new_datetime: new Date(selectedSlot).toISOString(),
-        reason: "Customer request",
-      });
-      if (res.error) {
-        Alert.alert(br("failedTitle"), getApiErrorMessage(res.error));
-        return;
+  const submitReschedule = useCallback(
+    async (acceptTravelFeeChange: boolean) => {
+      if (!selectedSlot) return;
+      setSubmitting(true);
+      try {
+        const res = await api.post(`/api/me/bookings/${bookingId}/reschedule`, {
+          new_datetime: new Date(selectedSlot).toISOString(),
+          reason: "Customer request",
+          ...(acceptTravelFeeChange ? { accept_travel_fee_change: true } : {}),
+        });
+        if (res.error) {
+          if (getApiErrorCode(res.error) === "TRAVEL_FEE_CHANGED") {
+            Alert.alert(br("title"), getApiErrorMessage(res.error), [
+              { text: t("common.cancel") as string, style: "cancel" },
+              {
+                text: t("common.confirm") as string,
+                onPress: () => {
+                  void submitReschedule(true);
+                },
+              },
+            ]);
+            return;
+          }
+          Alert.alert(br("failedTitle"), getApiErrorMessage(res.error));
+          return;
+        }
+        router.replace({ pathname: "/(app)/booking-detail", params: { id: bookingId } });
+      } finally {
+        setSubmitting(false);
       }
-      router.replace({ pathname: "/(app)/booking-detail", params: { id: bookingId } });
-    } finally {
-      setSubmitting(false);
-    }
-  }, [bookingId, selectedSlot, router, br]);
+    },
+    [bookingId, selectedSlot, router, br],
+  );
+
+  const submit = useCallback(async () => {
+    await submitReschedule(false);
+  }, [submitReschedule]);
 
   if (loading) {
     return (

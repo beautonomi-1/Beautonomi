@@ -28,6 +28,7 @@ import {
 } from "@/lib/reports/provider-revenue-semantics";
 import { addMoney, computeGrowthPercent, multiplyMoney } from "@beautonomi/utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const maxDuration = 60;
 
@@ -131,7 +132,7 @@ export async function GET(request: NextRequest) {
           .gte("scheduled_at", fromDate.toISOString())
           .lte("scheduled_at", toDate.toISOString());
         if (locationId) {
-          bookingsQuery = bookingsQuery.eq("location_id", locationId);
+          bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
         }
         const { data, error } = await bookingsQuery
           .order("scheduled_at", { ascending: true })
@@ -224,7 +225,7 @@ export async function GET(request: NextRequest) {
         .eq("provider_id", providerId)
         .lt("scheduled_at", fromDate.toISOString())
         .not("customer_id", "is", null);
-      if (locationId) priorCustomersQuery = priorCustomersQuery.eq("location_id", locationId);
+      if (locationId) priorCustomersQuery = priorCustomersQuery.or(dashboardBookingLocationOrFilter(locationId));
       const { data, error } = await priorCustomersQuery
         .order("scheduled_at", { ascending: true })
         .range(from, to);

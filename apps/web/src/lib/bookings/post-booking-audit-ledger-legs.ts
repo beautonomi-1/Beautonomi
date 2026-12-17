@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 export type AuditLegDescriptionStyle = "shared" | "paystack_standard" | "paystack_pay_remaining";
 
@@ -20,7 +21,34 @@ type AuditLegInput = {
   dedupeScope?: "booking" | "booking_and_reference";
   /** Required when dedupeScope is booking_and_reference (pay-remaining split legs). */
   reference?: string | null;
+  currency?: string | null;
 };
+
+function ledgerCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function resolveAuditCurrency(
+  supabase: SupabaseClient,
+  input: AuditLegInput,
+): Promise<string> {
+  const stated = ledgerCurrencyCode(input.currency);
+  if (stated) return stated;
+  try {
+    const { data } = await supabase
+      .from("bookings")
+      .select("currency")
+      .eq("id", input.bookingId)
+      .maybeSingle();
+    return (
+      ledgerCurrencyCode((data as { currency?: string | null } | null)?.currency) ??
+      LAST_RESORT_CURRENCY
+    );
+  } catch {
+    return LAST_RESORT_CURRENCY;
+  }
+}
 
 function withSourcePaymentId(
   row: Record<string, unknown>,
@@ -99,6 +127,7 @@ export async function postBookingAuditLedgerLegsIfMissing(
   input: AuditLegInput,
 ): Promise<void> {
   const now = input.createdAt ?? new Date().toISOString();
+  const currency = await resolveAuditCurrency(supabase, input);
   const walletAmount = Math.max(0, Number(input.walletAmount ?? 0));
   const giftCardAmount = Math.max(0, Number(input.giftCardAmount ?? 0));
   const style = input.descriptionStyle ?? "shared";
@@ -114,6 +143,7 @@ export async function postBookingAuditLedgerLegsIfMissing(
             booking_id: input.bookingId,
             provider_id: input.providerId,
             tenant_id: input.tenantId,
+            currency,
             transaction_type: "wallet_payment",
             amount: walletAmount,
             fees: 0,
@@ -138,6 +168,7 @@ export async function postBookingAuditLedgerLegsIfMissing(
             booking_id: input.bookingId,
             provider_id: input.providerId,
             tenant_id: input.tenantId,
+            currency,
             transaction_type: "gift_card_payment",
             amount: giftCardAmount,
             fees: 0,
@@ -159,6 +190,7 @@ export async function postBookingAuditLedgerLegsIfMissing(
             booking_id: input.bookingId,
             provider_id: input.providerId,
             tenant_id: input.tenantId,
+            currency,
             transaction_type: "gift_card_liability_reduction",
             amount: giftCardAmount,
             fees: 0,
@@ -211,6 +243,7 @@ export async function postBookingAuditLedgerLegsIfMissing(
           booking_id: input.bookingId,
           provider_id: input.providerId,
           tenant_id: input.tenantId,
+          currency,
           transaction_type: leg.type,
           amount: leg.amount,
           fees: 0,

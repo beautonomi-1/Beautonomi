@@ -40,6 +40,7 @@ export interface ResolveCancellationOutcomeInput {
     location_type: "at_salon" | "at_home";
     total_amount?: number | null;
     tip_amount?: number | null;
+    currency?: string | null;
     total_paid?: number | null;
     total_refunded?: number | null;
     current_stage?: string | null;
@@ -96,7 +97,9 @@ export const BLOCKED_STAGES = new Set([
 function feeBasisTotal(booking: ResolveCancellationOutcomeInput["booking"]): number {
   const total = Math.max(0, Number(booking.total_amount ?? 0));
   const tip = Math.max(0, Number(booking.tip_amount ?? 0));
-  return Math.max(0, subtractMoney(total, tip));
+  const code = String(booking.currency || "ZAR").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(code) ? code : "ZAR";
+  return Math.max(0, subtractMoney(total, tip, currency));
 }
 
 function isPendingStatus(status: string): boolean {
@@ -225,15 +228,20 @@ export function resolveCancellationOutcome(
 
   const isLate = check.isLateCancellation === true && !penaltyWaivedReason;
 
+  const currencyCode = String(input.booking.currency || "ZAR").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(currencyCode) ? currencyCode : "ZAR";
   const basis = feeBasisTotal(input.booking);
   const tip = Math.max(0, Number(input.booking.tip_amount ?? 0));
-  const tipPaidOnline = Math.min(tip, Math.max(0, subtractMoney(platformCollected, basis)));
-  const feeCap = roundCurrency2(Math.max(0, Math.min(basis, subtractMoney(platformCollected, tipPaidOnline))));
+  const tipPaidOnline = Math.min(tip, Math.max(0, subtractMoney(platformCollected, basis, currency)));
+  const feeCap = roundCurrency2(
+    Math.max(0, Math.min(basis, subtractMoney(platformCollected, tipPaidOnline, currency))),
+    currency,
+  );
 
   if (input.actor === "no_show") {
     let fee = policy.no_show_fee_enabled ? Number(policy.no_show_fee_amount ?? 0) : 0;
-    fee = roundCurrency2(Math.min(Math.max(0, fee), feeCap));
-    const walletRefund = Math.max(0, subtractMoney(platformCollected, fee));
+    fee = roundCurrency2(Math.min(Math.max(0, fee), feeCap), currency);
+    const walletRefund = Math.max(0, subtractMoney(platformCollected, fee, currency));
     return {
       allowed: true,
       isLate: false,
@@ -250,7 +258,7 @@ export function resolveCancellationOutcome(
   if (input.actor === "provider" || input.actor === "admin") {
     const adminFee =
       input.actor === "admin" && input.explicitCancellationFee != null
-        ? roundCurrency2(Math.min(Math.max(0, Number(input.explicitCancellationFee) || 0), feeCap))
+        ? roundCurrency2(Math.min(Math.max(0, Number(input.explicitCancellationFee) || 0), feeCap), currency)
         : 0;
     return {
       allowed: true,
@@ -259,7 +267,7 @@ export function resolveCancellationOutcome(
       platformCollected,
       inPersonCollected,
       feeRetained: adminFee,
-      walletRefund: Math.max(0, subtractMoney(platformCollected, adminFee)),
+      walletRefund: Math.max(0, subtractMoney(platformCollected, adminFee, currency)),
       inPersonRefundDue: inPersonCollected,
       policy,
       noShowAvailableAt: noShowAt.toISOString(),
@@ -268,10 +276,10 @@ export function resolveCancellationOutcome(
 
   const policyRefund = penaltyWaivedReason
     ? basis
-    : computeCancellationRefundAmount(basis, policy, isLate);
-  const theoreticalFee = Math.max(0, subtractMoney(basis, policyRefund));
-  const feeRetained = roundCurrency2(Math.min(theoreticalFee, feeCap));
-  const walletRefund = Math.max(0, subtractMoney(platformCollected, feeRetained));
+    : computeCancellationRefundAmount(basis, policy, isLate, currency);
+  const theoreticalFee = Math.max(0, subtractMoney(basis, policyRefund, currency));
+  const feeRetained = roundCurrency2(Math.min(theoreticalFee, feeCap), currency);
+  const walletRefund = Math.max(0, subtractMoney(platformCollected, feeRetained, currency));
 
   return {
     allowed: check.allowed,

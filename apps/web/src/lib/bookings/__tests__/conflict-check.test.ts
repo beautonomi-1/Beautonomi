@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   checkBookingSnapshotSegmentConflicts,
+  stylistBusyRangesOverlap,
   type SnapshotLineForConflict,
 } from "../conflict-check";
 
@@ -87,5 +88,45 @@ describe("checkBookingSnapshotSegmentConflicts", () => {
     const r = await checkBookingSnapshotSegmentConflicts(supabase, "prov-1", lines, offeringBuffer);
     expect(r.hasConflict).toBe(false);
     expect(supabase.from).toHaveBeenCalledWith("booking_services");
+  });
+});
+
+describe("stylistBusyRangesOverlap", () => {
+  const at = (iso: string) => new Date(iso);
+
+  it("leaves the stylist free while color or braids are processing", () => {
+    const overlap = stylistBusyRangesOverlap(
+      at("2026-06-01T11:20:00.000Z"),
+      at("2026-06-01T11:40:00.000Z"),
+      { bufferMinutes: 0 },
+      at("2026-06-01T10:00:00.000Z"),
+      at("2026-06-01T11:00:00.000Z"),
+      { bufferMinutes: 15, processingMinutes: 45, finishingMinutes: 15 },
+    );
+    expect(overlap).toBe(false);
+  });
+
+  it("keeps the stylist busy for finishing after processing", () => {
+    const overlap = stylistBusyRangesOverlap(
+      at("2026-06-01T12:00:00.000Z"),
+      at("2026-06-01T12:20:00.000Z"),
+      { bufferMinutes: 0 },
+      at("2026-06-01T10:00:00.000Z"),
+      at("2026-06-01T11:00:00.000Z"),
+      { bufferMinutes: 15, processingMinutes: 45, finishingMinutes: 15 },
+    );
+    expect(overlap).toBe(true);
+  });
+
+  it("allows the next service to start when the buffer ends", () => {
+    const overlap = stylistBusyRangesOverlap(
+      at("2026-06-01T11:15:00.000Z"),
+      at("2026-06-01T11:45:00.000Z"),
+      { bufferMinutes: 0 },
+      at("2026-06-01T10:00:00.000Z"),
+      at("2026-06-01T11:00:00.000Z"),
+      { bufferMinutes: 15, processingMinutes: 0, finishingMinutes: 0 },
+    );
+    expect(overlap).toBe(false);
   });
 });

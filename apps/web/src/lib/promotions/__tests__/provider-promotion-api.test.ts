@@ -1,10 +1,36 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  getProviderTimezoneAndTenant,
   parseOptionalLimit,
   parseOptionalAmount,
   promotionValueError,
   resolveValidWindowFromBody,
 } from "../provider-promotion-api";
+
+describe("getProviderTimezoneAndTenant", () => {
+  it("uses the tenant country clock when the salon timezone is empty", async () => {
+    const from = vi.fn((table: string) => {
+      const chain: Record<string, unknown> = {};
+      chain.select = vi.fn(() => chain);
+      chain.eq = vi.fn(() => chain);
+      chain.single = vi.fn(async () => ({
+        data: { tenant_id: "t-us", timezone: null },
+        error: null,
+      }));
+      chain.maybeSingle = vi.fn(async () => ({
+        data: table === "tenants" ? { default_timezone: "America/Los_Angeles" } : null,
+        error: null,
+      }));
+      return chain;
+    });
+    const result = await getProviderTimezoneAndTenant(
+      { from } as unknown as SupabaseClient,
+      "p1",
+    );
+    expect(result).toEqual({ tenantId: "t-us", timezone: "America/Los_Angeles" });
+  });
+});
 
 describe("resolveValidWindowFromBody", () => {
   const tz = "Africa/Johannesburg";

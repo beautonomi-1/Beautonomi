@@ -75,7 +75,10 @@
     "change": "Shintja",
     "useDifferentAccount": "Use a different li-akhawunti",
     "useDifferentAccountConfirmTitle": "Switch li-akhawunti?",
-    "useDifferentAccountConfirmBody": "Utawuphuma kule divayisi. I-akhawunti yakho ye-Google nobe ye-Apple yahlala ixhunyiwe, futsi nobe ngutiphi inchubekela yokuhlela leyigciniwe yahlala kuleyo akhawunti. Ungangena futsi noma nini."
+    "useDifferentAccountConfirmBody": "Utawuphuma kule divayisi. I-akhawunti yakho ye-Google nobe ye-Apple yahlala ixhunyiwe, futsi nobe ngutiphi inchubekela yokuhlela leyigciniwe yahlala kuleyo akhawunti. Ungangena futsi noma nini.",
+    "copyLink": "Khopisha sichumanisi",
+    "linkCopied": "sichumanisi Kukhopishiwe",
+    "copyLinkFailed": "Ayikhonanga ku-khopisha sichumanisi."
   },
   "authGate": {
     "checkingAccess": "Checking your li-akhawunti…",
@@ -153,6 +156,7 @@
     "atSalon": "Esaloni",
     "atHome": "At My indzawo",
     "atHomeSubtitle": "Sitawufika kuwe",
+    "providerHouseCallsNotReady": "Lo mniketi akamukeli kubhuka kwekuvakashela ekhaya nyalo. Zama kubhuka esalonini yakhe nobe ukhetse lomunye mniketi.",
     "savedAddresses": "Gcinad emakheli",
     "loadingSavedAddresses": "Iyalayisha gcinad emakheli…",
     "enterDifferentAddress": "Faka different likheli",
@@ -393,7 +397,7 @@
       "quickBookSuccessTitle": "Booked",
       "quickBookSuccessHint": "A booking was created from this waitlist entry.",
       "fullBooking": "Open full booking…",
-      "statusSection": "Status",
+      "statusSection": "Simo",
       "notifyClient": "Notify client",
       "notifyHint": "Requires send_messages permission. Push, SMS, or email is used when configured.",
       "quickBookSection": "Quick book",
@@ -1020,7 +1024,8 @@
           "numberAndIdCopied": "inombolo and ID Kukhopishiwe",
           "copyA11y": "Khopisha {{label}}",
           "copyBothA11y": "Khopisha kubhuka inombolo and ID",
-          "bookingReference": "kubhuka reference"
+          "bookingReference": "kubhuka reference",
+          "reportThisBooking": "umbiko this kubhuka"
         },
         "providerOrgSwitcher": {
           "owner": "Mnikati",
@@ -1926,7 +1931,10 @@
           "chargeNotePaystack": "You are only khokhisad after you cinisekisa on the secure Paystack page. Your umkhankaso goes live once inkokhelo is kucinisekisiwe — soze before.",
           "openingAppStore": "Kuvula kutenga ku-App Store…",
           "openingCheckout": "Opening secure kukhokha…",
-          "introHint": "Luhlu loluxhasiwe luvela esikrinini sasekhaya seliklayenti nasemiphumeleni yekusesha."
+          "introHint": "Luhlu loluxhasiwe luvela esikrinini sasekhaya seliklayenti nasemiphumeleni yekusesha.",
+          "timeBoostBenefit4": "Ukumisa okwesikhashana kufihla indlu. Usuku olukhokhelwe lusaphela.",
+          "checkoutDidNotOpen": "I-Paystack ayivulanga. Awukhokhiswanga. Sebenzisa okuthi Qedela ukukhokha emkhankasweni ukuze uphinde uzame.",
+          "notNow": "Cha nyalo"
         },
         "waitingRoom": {
           "title": "Ngaphambili Desk",
@@ -1985,7 +1993,9 @@
           "serviceWithDuration": "{{name}} · {{minutes}} im",
           "runningLate": "ufika emuva",
           "runningLateMinutes": "ufika emuva {{minutes}}m",
-          "introHint": "Namuhla ngeso linye: cinisekisa ticelo letinsha, bhalisa emaklayenti uma efika, bese ucala insita yabo."
+          "introHint": "Namuhla ngeso linye: cinisekisa ticelo letinsha, bhalisa emaklayenti uma efika, bese ucala insita yabo.",
+          "webFrontDeskTitle": "kugcwele front desk (web)",
+          "webFrontDeskSubtitle": "Vula indawo yokusebenzela yedeski langaphambili ephelele kuphothali yomhlinzeki."
         },
         "groupBookings": {
           "statusAll": "Konkhe",
@@ -2419,7 +2429,41 @@
           "refundConfirmSummaryBody": "Buyisela {{amount}} nge-{{method}}.\n\nSizatfu: {{reason}}",
           "refundWalletCapExceeded": "Lenani lidlula umkhawulo wekubuyisela esikhwameni kulebhukisho.",
           "refundMethodOriginal": "Umshini wekhadi",
-          "refundOptionsLoadFailed": "Ayikwati kulayisha imingcele yekubuyisa. Tinhlobo tingase tiphelelwe sikhatsi."
+          "refundOptionsLoadFailed": "Ayikwati kulayisha imingcele yekubuyisa. Tinhlobo tingase tiphelelwe sikhatsi.",
+          "loadingServices": "Iyalayisha tinsita…",
+          "servicesRetryInline": "Ayikhonanga ku-layisha tinsita. Tap to zama futsi",
+          "noServicesForGroup": "Ayikabikho amasevisi asebenzayo okwamanje. Faka isevisi kukhaloghu yakho ngaphambi kokusungula ukubhukha kweqembu.",
+          "addServiceCta": "Ngeta insita",
+          "staffFilteredForService": "Kuboniswa emalunga elitimba laniketwe lensita.",
+          "createUncertainTitle": "Still icinisekisa",
+          "createUncertainBody": "Iseva ithathe isikhathi eside kakhulu ukuphendula, ngakho-ke iqembu kungenzeka selivele lisunguliwe. Hlola uhlu lokubhukha kweqembu ngaphambi kokuzama futhi.",
+          "resendPayLink": "Retfumela khokha sichumanisi",
+          "participantPaidLine": "kukhokhelwe {{amount}}",
+          "participantRefundedLine": "imali ibuyisiwe {{amount}}",
+          "refundPreviewTitle": "Imali lebuyeable nyalo",
+          "refundPreviewBody": "Kungabuyiselwa imali engaba ngu-{{amount}} kulaba zivakashi. Ukubuyiselwa kwemali ngakunye kukhishwa isivakashi ngasinye futhi kulandela indlela yokukhokha yaleso sivakashi.",
+          "refundPreviewAction": "Imali lebuye",
+          "stepsTitle": "Seshini steps",
+          "step_start": "cala the Seshini",
+          "stepStartDetail": "Ukungena kwesivakashi sokuqala kuqala neseshini.",
+          "stepStartDone": "The Seshini has calaed.",
+          "stepStartAction": "cala Seshini",
+          "step_checkIn": "Ngena guests",
+          "stepCheckInDetail": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile. Sebenzisa okuthi Ngena esivakashini ngasinye ngezansi.",
+          "stepCheckInDone": "Zonke izivakashi ezingu-{{total}} zingene.",
+          "stepCheckInClosed": "Izivakashi ezingu-{{checkedIn}} kwezingu-{{total}} zingenile.",
+          "step_collect": "Collect inkokhelo",
+          "stepCollectDetail": "Kusasele u-{{amount}}. Sebenzisa okuthi Rekhoda inkokhelo noma uqoqe isivakashi ngasinye ngezansi.",
+          "stepCollectDone": "The Litimba is kugcweley kukhokhelwe.",
+          "step_complete": "cedza the Seshini",
+          "stepCompleteDetail": "Ukukhipha isivakashi sokugcina kuphothula neseshini uma iqembu selikhokhile.",
+          "stepCompleteDone": "The Seshini is cedza.",
+          "stepCompleteDoneUnpaid": "Iseshini isiphelile. Ibhalansi esele isengaqoqwa.",
+          "stepCompleteAction": "cedza Seshini",
+          "step_receipt": "Tfumela the irisidi",
+          "stepReceiptDetail": "Vula the Litimba irisidi to yabelana or Phrinta it.",
+          "stepReceiptAction": "Vula irisidi",
+          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika."
         },
         "settingsIndex": {
           "title": "Tilungiselelo",
@@ -2603,7 +2647,10 @@
           "unitMinutes": "min",
           "defaultStatusHint": "tikhatsi will be yakhad with this simo lesisha",
           "unsavedChanges": "You have ungcinad guculas",
-          "setDefaultStatusA11y": "Set lekuhlala simo to {{status}}"
+          "setDefaultStatusA11y": "Set lekuhlala simo to {{status}}",
+          "allowDoubleBooking": "Allow double kubhuka",
+          "allowDoubleBookingDesc": "Vumela iklayenti lesibili likubhukhe wena noma isitayilisi esivele sinomunye umuntu. Ungakuvuli lokhu uma ikhasimende ngalinye lithenjiswa umuntu oyedwa. Uma usebenzisa igumbi, kusamisa lapho seligcwele.",
+          "allowDoubleBookingDescFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi umbala noma amabanga esenziwa. Yishiye ivaliwe lapho iklayenti ngalinye likuthola wedwa."
         },
         "paymentsSettings": {
           "title": "inkokhelo tilungiselelo",
@@ -2859,7 +2906,9 @@
           "closeOutCompleteAllBody_other": "Mark {{count}} checked-in or in-Inchubekela tikhatsi as kuphelile.",
           "closeOutCompleteAllDone_one": "{{count}} sikhatsi kuphelile",
           "closeOutCompleteAllDone_other": "{{count}} tikhatsi kuphelile",
-          "closeOutCompleteAllNone": "Kute tikhatsi letingacedvwa kulokukhetsiwe"
+          "closeOutCompleteAllNone": "Kute tikhatsi letingacedvwa kulokukhetsiwe",
+          "closeOutProductsStillOpen": "{{count}} umkhicito i-oda(s) still need Kutsatsa or Kuletsa.",
+          "closeOutStartedRetryComplete": "Started, but not kuphelile. Tap cedza futsi."
         },
         "bookingDetail": {
           "title": "Kubhuka",
@@ -3296,7 +3345,27 @@
           "unpaidCompleteReasonTitle": "Cedza kusekhona imali",
           "unpaidCompleteReasonLabel": "Sizatfu (siyadzingeka)",
           "unpaidCompleteReasonPlaceholder": "sib. Umtsengi utawukhokha kusasa nge-EFT",
-          "unpaidCompleteNotAllowed": "Umnikati nobe umcondzisi kuphela langacedza kubhuka kusekhona imali. Butsela inkokhelo kucala nobe ucele umcondzisi."
+          "unpaidCompleteNotAllowed": "Umnikati nobe umcondzisi kuphela langacedza kubhuka kusekhona imali. Butsela inkokhelo kucala nobe ucele umcondzisi.",
+          "stillOpen": "Still vula",
+          "rateClientIntro": "Bekunjani ukusebenzelana kwakho nalo mklayenti? Ungathumela isilinganiso ngokushesha nje lapho ukubhukha kuqediwe noma kuphawulwe njengokungafikanga — akudingeki ukuthi ikhasimende libhale isibuyekezo kuqala.",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "lastVisitMemory": "Ukuvakasha kokugcina",
+          "viewLook": "Buka look",
+          "productHandoverBannerTitle": "{{count}} umkhicito ema-oda still vula",
+          "productHandoverBannerTitle_one": "1 umkhicito i-oda still vula",
+          "productHandoverBannerBody": "Oorhandig afhaalitems of voltooi aflewering voordat jy hierdie skerm verlaat.",
+          "productHandoverBannerA11y": "Vula imikhicito section, {{count}} ema-oda kulindzile",
+          "productOrdersLinked": "{{count}} umkhicito ema-oda sichumanisied to this visit",
+          "productPickupLabel": "umkhicito Kutsatsa",
+          "productDeliveryLabel": "umkhicito Kuletsa",
+          "productFulfillmentUnknownLabel": "umkhicito fulfillment",
+          "productQtyLine": "Linani {{count}}",
+          "appointmentPaymentLine": "sikhatsi inkokhelo: {{status}}",
+          "appointmentPaymentPaidNote": "— umkhicito inkokhelo is on this kubhuka",
+          "setPickupFulfillment": "Set as Kutsatsa",
+          "setDeliveryFulfillment": "Set as Kuletsa",
+          "manageInProductOrders": "Phatsa in umkhicito ema-oda",
+          "couldNotUpdateFulfillment": "Ayikhonanga ku-buyekisa fulfillment"
         },
         "operatingHoursSettings": {
           "title": "Opesilinganiso emahora",
@@ -3613,7 +3682,8 @@
           "payoutCompleteStripeConnectFirst": "Voltooi eers Stripe Connect-uitbetaling-opstelling",
           "stripeConnectReady": "Stripe Hlanganisa Kulungile for Tinkhokhelo",
           "stripeConnectLast4": "Stripe-koppel ···· {{last4}}",
-          "engagementSubtitleNoMarketing": "tibuyekezo & messaging"
+          "engagementSubtitleNoMarketing": "tibuyekezo & messaging",
+          "teamPaySubtitleOwn": "payslips yakho"
         },
         "paymentSetup": {
           "title": "inkokhelo setup",
@@ -3837,7 +3907,8 @@
           "permissionA11y": "{{label}} sivumelwano {{state}}",
           "permissionEnabled": "kuvuliwe",
           "permissionDisabled": "kuvaliwe",
-          "staffRoleFallback": "basebenti"
+          "staffRoleFallback": "basebenti",
+          "splitRates": "insita {{service}}% · umkhicito {{product}}%"
         },
         "marketingIntegrationsScreen": {
           "title": "Ukuhlanganiswa kwemakethe",
@@ -4176,7 +4247,15 @@
           "refundAmountA11y": "imali lebuye linani",
           "refundAmountInvalid": "Faka inani lelikhulu kuna 0 futsi lingabi ngetulu kwa {{max}}.",
           "partiallyRefundedRefundRemaining": "Le oda labuyiselwa kancane. Maka kutsi kubuyiselwe imali lesele — kukhansela akutfolakali.",
-          "refundRemainingHint": "imali lebuye remaining"
+          "refundRemainingHint": "imali lebuye remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Kulindzele inkokhelo",
+          "awaitingPaymentHint": "These kukhokhas are Kulindzile for the likhasimende to khokha Ku-inthanethi.",
+          "awaitingPaymentRowHint": "Kulindwe ukukhokhelwa ku-inthanethi. Khansela ukubambezela uma bezokhokha esitolo kunalokho.",
+          "messageCustomer": "umlayeto likhasimende",
+          "messageTitle": "umlayeto",
+          "messageFailedBody": "Kwehlulekile ku-cala conversation.",
+          "refunded": "Imali ibuyisiwe"
         },
         "yocoDevices": {
           "title": "Yoco emadivaysi",
@@ -4802,7 +4881,16 @@
               "no": "Cha"
             },
             "bookingProtectionTitle": "Kuvikeleka kwekubhuka",
-            "bookingProtectionHint": "Khetsa kutsi kukhansela nekungafiki kuphatfwa njani. Ungakuhlela loku kamuva kutinhlelo."
+            "bookingProtectionHint": "Khetsa kutsi kukhansela nekungafiki kuphatfwa njani. Ungakuhlela loku kamuva kutinhlelo.",
+            "allowDoubleBooking": "Allow double kubhuka",
+            "allowDoubleBookingHint": "Vula lokhu uma umklami engakwazi ukuthatha iklayenti lesibili kuyilapho esematasa kakade. Yishiye ivaliwe lapho ikhasimende ngalinye lithenjiswa isitayilisi esisodwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "allowDoubleBookingHintFreelancer": "Vula lokhu uma ukwazi ukuthatha elinye iklayenti ngenkathi udaya noma ubhaca izinwele. Yishiye ivaliwe lapho iklayenti ngalinye likuthola uwedwa. Ungakushintsha lokhu kamuva kumasethingi Okubhukha.",
+            "roomCapacityHint": "Uma ufaka igumbi ngaphansi kokuthi Izinsiza, setha ukuthi lingabalelwa abantu abangaki. Isihlalo esizimele singu-1. Igumbi lokwelapha lingaba ngaphezulu.",
+            "bookingProtectionMoneyLine1": "Uthola inani lakho lesevisi elibaliwe. Amakhasimende akhokhela Beautonomi inani elihlukile lokuvikelwa.",
+            "bookingProtectionMoneyLine2": "Imali ekhishwa ngemali noma ngomshini wamakhadi ihlala ekhasini lakho.",
+            "policyEverydayVisits": "Ukuvakasha kwansuku zonke",
+            "policyLongJobs": "Long jobs and house shayelas",
+            "policyMoreOptions": "lokunye Tinkhetsi"
           },
           "software": {
             "intro": "lokukhetsako — lusitos us understand wlapha you're coming from. We'll tailor import emathiphu and onboarding hints.",
@@ -5043,7 +5131,8 @@
             "periodAvailableOnWeb": "{{period}} kukhokha kutfolakala kuwebhu kuphela kuloluhlelo."
           },
           "travelFees": {
-            "skipHint": "Ungakweqa lesinyatselo — sitawusebentisa lizinga lepulatifomu futsi ungalilungisa kamuva."
+            "skipHint": "Ungakweqa lesinyatselo — sitawusebentisa lizinga lepulatifomu futsi ungalilungisa kamuva.",
+            "houseCallDepositHint": "Ekuhambeleni amakhasimende emizini yawo, inketho yokuvikelwa kokubhukha ethi “Imisebenzi emide nokuhambela amakhasimende emizini yawo” ithatha idiphozithi engu-50%."
           },
           "steps": {
             "team_size": {
@@ -5478,7 +5567,8 @@
           "assignAnyStaffA11y": "Niketa lilungu lelicembu lelitfolakalako",
           "loadingTeam": "Licembu liyalayisha…",
           "staffRetryInline": "Licembu alilayishwanga. Cindzetela kute ulinge futsi",
-          "staffRosterLoading": "Licembu lakho liyalayisha ngembi kwekutsi basebenti babelwe"
+          "staffRosterLoading": "Licembu lakho liyalayisha ngembi kwekutsi basebenti babelwe",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
         },
         "expressBooking": {
           "invalidJson": "JSON. lengavumelekile.",
@@ -5921,7 +6011,8 @@
           "activityDefaultHint": "Tibuyeketo takamuva kuwo onkhe emabhukhi, tinkhokhelo, kanye nekubuyeketwa — letingahlungwa ngulesikhatsi lesingenhla.",
           "noRecentActivity": "Akukho misebenzi yakamuva",
           "giftCardLedgerIssuance": "ikhadi lesipho ledger issuance (Sonkhe sikhatsi)",
-          "membershipSalesAllTime": "bulunga sales (Sonkhe sikhatsi)"
+          "membershipSalesAllTime": "bulunga sales (Sonkhe sikhatsi)",
+          "channelMixNudge": "Die meeste besoeke hierdie tydperk is nie aanlyn bespreek nie — as jy jou besprekingskakel deel, kan kliënte hul volgende tyd in die app vashou."
         },
         "staffSchedule": {
           "title": "basebenti Shedulis",
@@ -6197,7 +6288,8 @@
           "pinInvalid": "PIN kumele kube ngemadijithi lafika ku-4.",
           "partialSaveTitle": "Partially gcinad",
           "partialSaveSettingsFailed": "liphrofayili gcinad, but kubhuka tilungiselelo did not gcina. Pull to vuselela and zama futsi.",
-          "clearBookableDate": "sula lilanga (bhukaable immediately)"
+          "clearBookableDate": "sula lilanga (bhukaable immediately)",
+          "splitRates": "insita {{service}}% · umkhicito {{product}}%"
         },
         "serviceForm": {
           "serviceName": "insita ligama *",
@@ -6743,7 +6835,9 @@
           "emDash": "—",
           "loadingTeam": "Licembu liyalayisha…",
           "noStaffPreference": "Kute kutikhetsa",
-          "staffRetryInline": "Licembu alilayishwanga. Cindzetela kute ulinge futsi"
+          "staffRetryInline": "Licembu alilayishwanga. Cindzetela kute ulinge futsi",
+          "statusDeclined": "Kwenqatjiwe",
+          "statusFinalizeFailed": "Needs lusito"
         },
         "bookingLink": {
           "title": "kubhuka sichumanisi",
@@ -6881,7 +6975,9 @@
           "clawback": "Clawemuva {{amount}}",
           "carryForwardIn": "Lokungenako {{amount}}",
           "carryForwardOut": "Lokuphumako {{amount}}",
-          "complianceWarningsTitle": "Compliance sichwayisos"
+          "complianceWarningsTitle": "Compliance sichwayisos",
+          "emp201": "EMP201",
+          "payslip": "Zulu"
         },
         "recurringAppointments": {
           "title": "Recurring tikhatsi",
@@ -7602,6 +7698,7 @@
           "errorTitle": "Liphutsa",
           "savedTitle": "Gcinad",
           "savedBody": "indzawo added.",
+          "coordinatesMissingWarning": "Asikwazanga kubeka lelikheli emephini. Likhetse etiphakamisweni kuze emakhasimende akwati kubhuka kuvakashela ekhaya.",
           "ok": "OK",
           "defaultCountry": "eNingizimu Afrika",
           "currentLocationFallback": "kwanyalo indzawo",
@@ -8337,7 +8434,27 @@
           "shareBookingLink": "Abelana ngesihlanganisi sekubhuka",
           "continueDraftBody": "Usuvele ucale lokuthunyelwe kwale bhukhi. Chubeka lapho ugcine khona, nobe ukalele likhasimende.",
           "continueDraftCta": "Chubeka ngesidvwebo",
-          "continueDraftTitle": "Cedza sidvwebo sakho se-Explore"
+          "continueDraftTitle": "Cedza sidvwebo sakho se-Explore",
+          "pointsHint": "Uthola amaphuzu kukho konke ukubhukha okuqediwe—qhubeka ukuze uvule amabheji.",
+          "howWasClient": "How was this liklayenti?",
+          "ratingSavedBody": "silinganiso was gcinad. yakho.",
+          "lockNextVisit": "Lock lokulandzelako visit",
+          "lockNextHintPrepaid": "Yabelana ngelinki yakho yokubhukha lapho sekulungele ukuvakasha okulandelayo.",
+          "nextVisit": "lokulandzelako visit",
+          "editRebookMessage": "Hlela umlayeto",
+          "linkIncluded": "Ilinki yabo yokubhukha ifakiwe lapho uthumela lokhu.",
+          "sendFailed": "Ayikhonanga ku-tfumela the kubhuka sichumanisi.",
+          "notDelivered": "Akukho lutho oluthunyelwe. Zithumelele umyalezo ngokwakho, noma ufake inombolo.",
+          "shareFailed": "Ayikhonanga ku-vula WhatsApp. tfumela the umlayeto yourself.",
+          "clientPhoneForRebook": "inombolo for {{name}}'s lokulandzelako visit",
+          "rebookStatusWhatsApp": "Uvule i-WhatsApp",
+          "rebookStatusOpened": "Kuvuliwe",
+          "rebookStatusBooked": "Kubhukiwe",
+          "rebookRelease": "Release held sikhatsi",
+          "rebookReleased": "Held sikhatsi released",
+          "shareRebookYourself": "I'll tfumela it myself",
+          "rebookStatusSent": "Kutfunyelwe",
+          "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this lidivaysi"
         },
         "advancedPricing": {
           "title": "Lokuchubekile emanani",
@@ -9022,7 +9139,8 @@
           "fieldsCount_one": "{{count}} inkundla",
           "fieldsCount_other": "{{count}} emakhasi",
           "attachedToBookings": "Attached to kubhuka",
-          "inactive": "Ayisebenti"
+          "inactive": "Ayisebenti",
+          "roomsHintFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "automationsCreate": {
           "errorTitle": "Liphutsa",
@@ -9177,7 +9295,9 @@
           "paidLeave": "kukhokhelwe Leave",
           "active": "Iyasebenta",
           "updateType": "Buyekisa Luhlobo",
-          "addType": "Ngeta Luhlobo"
+          "addType": "Ngeta Luhlobo",
+          "readOnlyCatalogNotice": "Okukhokhelwayo noma okungakhokhelwa akuhlelwanga lapha. Amalebula afundeka kuphela kuze kube yilapho inqubomgomo yamaholo isichaziwe.",
+          "derivedLabel": "From sikhatsi-off records"
         },
         "upselling": {
           "errorTitle": "Liphutsa",
@@ -9283,7 +9403,10 @@
           "maxSize": "Max luhlu lwekulindza size",
           "autoRemove": "Auto-susa after (emalanga)",
           "autoRemoveDesc": "Susa entries not converted to sikhatsi",
-          "save": "Gcina tilungiselelo"
+          "save": "Gcina tilungiselelo",
+          "autoBooking": "Auto-bhuka when a slot vulas",
+          "autoBookingDesc": "Yenza ukubhukha okulindile kweklayenti elilandelayo elisohlwini lokulinda elihambisanayo lapho ukuqokwa kukhanseliwe.",
+          "autoBookingNote": "I-aphoyintimenti ebambiwe ihlala ilindile kuze kube yilapho iklayenti liqinisekisa ukukhokha."
         },
         "supportTicketDetail": {
           "emptyValue": "—",
@@ -9604,7 +9727,9 @@
           "atHome": "Ekhaya",
           "atSalon": "Esaloni",
           "viewBooking": "Buka kubhuka",
-          "withdrawOffer": "Khipha Siphakamiso"
+          "withdrawOffer": "Khipha Siphakamiso",
+          "statusChangesRequested": "Changes siceloed",
+          "statusDeclined": "Kwenqatjiwe"
         },
         "moneyHub": {
           "title": "Imali",
@@ -9634,7 +9759,12 @@
           "netPay": "Net khokha",
           "clawback": "Commission clawemuva",
           "carryForwardIn": "Lokudluliswako (lokungenako)",
-          "carryForwardOut": "Lokudluliswako (lokuphumako)"
+          "carryForwardOut": "Lokudluliswako (lokuphumako)",
+          "commissionTips": "Commission {{commission}} · emathiphu {{tips}}",
+          "liveBasis": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "adjustments": "Ukulungiswa {{amount}}",
+          "payslip": "Zulu",
+          "totalDeductions": "siphelele deductions"
         },
         "notifications": {
           "filterAll": "Konkhe",
@@ -9704,7 +9834,9 @@
           "custom": "Lwekhefiso",
           "periodRangeLabel": "Libanga lesikhatsi sekukhokha",
           "periodStart": "Period cala",
-          "periodEnd": "Period End"
+          "periodEnd": "Period End",
+          "basisHint": "Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo, hhayi ngosuku lokuqokwa. Imali ebuyiselwayo, umkhiqizo obuyisiwe, noma ithiphu ebuyisiwe kuleso sikhathi iyakhishwa.",
+          "howPeopleArePaid": "How people are kukhokhelwe"
         },
         "serviceZones": {
           "errorTitle": "Liphutsa",
@@ -9850,7 +9982,10 @@
           "payModel_hourly": "Ngehora",
           "payModel_hourly_plus_commission": "Ngehora kanye nekhomishini",
           "payModel_salary": "Umholo",
-          "payModel_booth_renter": "Umqashi wekhabhinethi"
+          "payModel_booth_renter": "Umqashi wekhabhinethi",
+          "payPlanSubtitle": "Iholo, iholo lehora, ikhomishini, nentela. I-payroll iyisebenzisa le. Ikhomishini namathiphu kubalwa ngosuku iklayenti elikhokha ngalo, hhayi ngosuku lokubhukha.",
+          "payPlanSubtitleReadOnly": "Indlela okhokhelwa ngayo. Ngumnikazi kuphela, noma othile onikezwe ukufinyelela ohlwini lwemiholo, ongakushintsha. Ikhomishini namathiphu kubalwa ngosuku ikhasimende elikhokha ngalo.",
+          "splitPercent": "{{service}}% tinsita · {{product}}% imikhicito"
         },
         "supportTicketNew": {
           "screenTitle": "lusito lithikithi lesisha",
@@ -10433,7 +10568,12 @@
           "calendarScopeLabel": "likhalenda visibility",
           "calendarScopeOwn": "Own tikhatsi",
           "calendarScopeAll": "All litimba likhalendas",
-          "permIssueRefunds": "Khipha tibuyiselo"
+          "permIssueRefunds": "Khipha tibuyiselo",
+          "groupTill": "Likheshi",
+          "groupBooks": "Timali",
+          "groupCatalogue": "Tinsita nemikhicito",
+          "groupMarketing": "Kumaketha",
+          "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
         },
         "onboardingHub": {
           "title": "Setha",
@@ -10548,7 +10688,9 @@
           "badgeDetail": "Imininingwane",
           "badgeScreen": "Isikrini",
           "badgeLink": "sichumanisi",
-          "viewReportA11y": "Buka {{name}} umbiko"
+          "viewReportA11y": "Buka {{name}} umbiko",
+          "webAdvancedReportsTitle": "Lokuchubekile imibiko & exports (web)",
+          "webAdvancedReportsSubtitle": "Vula i-portal ephelele yomhlinzeki ukuze uthole ukuthunyelwa okujulile nemibiko yesitayela se-Mangomint."
         },
         "settingsChangePassword": {
           "validationTitle": "Kucinisekisa",
@@ -10740,7 +10882,8 @@
           "statusWaiting": "Kulindzile",
           "statusContacted": "Tintsanaed",
           "statusBooked": "Kubhukiwe",
-          "statusCancelled": "Kukhanselwe"
+          "statusCancelled": "Kukhanselwe",
+          "viewBooking": "Buka Kubhuka"
         },
         "membershipReport": {
           "grossSales": "Kuthengisa lokuphelele (sikweleti)",
@@ -10937,7 +11080,10 @@
           "emptyDesc": "Ngeta insizakalo yakho yekucala kutsi ivele ekubhukheni nakuphrofayela yakho",
           "addService": "Ngeta insita",
           "serviceCount_one": "{{count}} insita",
-          "serviceCount_other": "{{count}} tinsita"
+          "serviceCount_other": "{{count}} tinsita",
+          "rebookOptIn": {
+            "enable": "vula rebhuka"
+          }
         },
         "settingsAccountHub": {
           "title": "tilungiselelo & li-akhawunti",
@@ -11204,7 +11350,20 @@
           "emailA11y": "Likheli le-imeyili",
           "sendingA11y": "Tfumelaing Setha kabusha sichumanisi",
           "sendA11y": "Tfumela Setha kabusha sichumanisi",
-          "send": "Tfumela Setha kabusha sichumanisi"
+          "send": "Tfumela Setha kabusha sichumanisi",
+          "codeA11y": "liphaswedi Setha kabusha ikhodi",
+          "invalidCodeTitle": "ikhodi not accepted",
+          "invalidCodeBody": "Faka the {{digits}}-digit ikhodi from the i-imeyili.",
+          "resend": "Retfumela i-imeyili",
+          "resendA11y": "Retfumela the Setha kabusha i-imeyili",
+          "signedInIntro": "We'll tfumela a ikhodi and a Setha kabusha sichumanisi to your li-akhawunti i-imeyili.",
+          "back": "Emuva",
+          "stepCode": "1. Enter the {{digits}}-digit ikhodi",
+          "stepPassword": "2. khetsa a lokusha liphaswedi",
+          "codeVerified": "ikhodi kucinisekisiwe",
+          "submit": "Setha kabusha liphaswedi",
+          "submittingA11y": "Setha kabushating liphaswedi",
+          "linkAlternative": "Uthanda ilinki? Yivule ku-imeyili ukuze usethe iphasiwedi yakho entsha kubhrawuza esikhundleni salokho."
         },
         "appIndex": {
           "unauthorizedTitle": "Sicela ngena futsi",
@@ -11334,7 +11493,7 @@
           "subtitle": "Shintsha lokho lalomunye wesigaba angalifinyelela",
           "save": "Gcina sivumelwanos",
           "readOnlyCta": "Tilungelo letifundvako kuphela",
-          "manageFinance": "Phatsa platform Kukhokhisa",
+          "manageFinance": "Timali tesaloni",
           "managePayroll": "Phatsa payroll",
           "viewOwnEarnings": "Buka own earnings",
           "detachRoleTitle": "Detach from Indzima?",
@@ -11346,7 +11505,11 @@
           "calendarScopeAll": "All litimba likhalendas",
           "fullAccessMemberHint": "Banikati nebantfu labanemvume yekuphatsa bahlala banawo onkhe emalungelo. Tinkinobho tabo tifundvwa kuphela lapha.",
           "manageMarketing": "Phatsa TITSaholic",
-          "issueRefunds": "Khipha tibuyiselo"
+          "issueRefunds": "Khipha tibuyiselo",
+          "catTill": "Likheshi",
+          "catBooks": "Timali",
+          "catMarketing": "Kumaketha",
+          "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
         },
         "announcements": {
           "loadFailed": "Ayikhonanga ku-layisha announcements",
@@ -12690,7 +12853,9 @@
           "retainedByPlatform": " · Kugcinwe ipulatifomu",
           "loadMoreA11y": "layisha lokunye transactions",
           "loading": "Iyalayisha…",
-          "loadMore": "layisha lokunye ({{loaded}} of {{total}})"
+          "loadMore": "layisha lokunye ({{loaded}} of {{total}})",
+          "webExportTitle": "Ukuthunyelwa kwezimali (iwebhu)",
+          "webExportSubtitle": "Dawuniloda izitatimende zokukhokhelwa nokuthunyelwa kwamarejista kusuka kuphothali yomhlinzeki."
         },
         "resources": {
           "typeRoom": "Ligumbi",
@@ -12748,7 +12913,11 @@
           "updateGroup": "Buyekisa Litimba",
           "createGroup": "Yakha Litimba",
           "title": "Umtfombo",
-          "subtitle": "{{resources}} tinsita · {{groups}} emacembu"
+          "subtitle": "{{resources}} tinsita · {{groups}} emacembu",
+          "emptyResourcesBodyFreelancer": "Ungakushiya lokhu kungenalutho. Faka isihlalo kuphela uma iklayenti elilodwa lisinikezwe lona sodwa.",
+          "capacityHint": "Bangaki abantu abangakusebenzisa lokhu ngesikhathi esisodwa. Isihlalo sangasese singu-1. Igumbi lokwelapha lingaba ngaphezulu. Shiya amagumbi engenamuntu ukuze kube nokuvakasha ekhaya.",
+          "intro": "Isihlalo esizimele singena umuntu ongu-1. Igumbi lokwelapha lingathwala abaningi. Ukuvakasha kwiklayenti akusebenzisi ikamelo.",
+          "introFreelancer": "Ukuhambela iklayenti akudingi igumbi. Faka isihlalo kuphela lapho iklayenti elilodwa lisinikezwe lona lodwa."
         },
         "salesHistory": {
           "filterAll": "Konkhe",
@@ -13197,7 +13366,38 @@
           "submitFailedTitle": "Couldn't tfumela",
           "submitFailedFallback": "Sicela zama futsi or Tintsana Partner lusito.",
           "submitGenericError": "Kukhona lokungahambanga kahle.",
-          "supportFallback": "Awuyati @handle yabo? Vula itikithi lesekela le-Partner esikhundleni salokho"
+          "supportFallback": "Awuyati @handle yabo? Vula itikithi lesekela le-Partner esikhundleni salokho",
+          "flow": {
+            "intro": "Sitshele ukuthi ubani ombikayo nokuthi kwenzekeni. Uma kukhona umuntu osengozini esheshayo, shayela kuqala amasevisi ezimo eziphuthumayo.",
+            "emergency": "Uma kukhona osebunzimeni obukhulu, shayela amasevisi ezimo eziphuthumayo ngaphambi kokuthumela umbiko.",
+            "callEmergency": "shayela emergency tinsita?",
+            "noSeparateAccount": "Asikwazanga ukufanisa lo muntu ne-akhawunti yomsebenzisi. Usengambika ngegama lakhe ngezansi.",
+            "notOnAccount": "Asikwazanga ukuthola lokho kubhukha noma umlayezo ku-akhawunti yakho. Khetha othile ohlwini lwakho noma ubike ngegama.",
+            "loadFailed": "Yehlulekile ukulayisha ukubhukha kwakho kwakamuva nemiyalezo. Zama futhi ngemva kwesikhashana.",
+            "whoTitle": "Who are you umbikoing?",
+            "fromBooking": "From a kubhuka",
+            "fromMessage": "From a umlayeto",
+            "nameOnly": "By ligama",
+            "loadingPeople": "Iyalayisha your kubhuka and milayeto…",
+            "nameLabel": "Their ligama",
+            "namePlaceholder": "ligama leliphelele or Ligama lebhizinisi",
+            "detailLabel": "When and wlapha",
+            "detailPlaceholder": "e.g. lisaloni in Sandton, 12 iNdlovulha",
+            "changePerson": "Khetsa someone else",
+            "emptyBookings": "No recent kubhuka to umbiko from.",
+            "emptyMessages": "No recent milayeto to umbiko from.",
+            "yourClient": "liklayenti yakho",
+            "yourVisit": "visit yakho",
+            "whatTitle": "Kwenzekani?",
+            "reportThisPerson": "umbiko this person",
+            "reason": {
+              "harassment": "Ukuhlukunyezwa noma ukuxhashazwa",
+              "threats": "Izinsongo noma udlame",
+              "scam": "Ubuqili noma ukukhwabanisa",
+              "no_show_or_payment": "No-khombisa or inkokhelo issue",
+              "other": "Okunye"
+            }
+          }
         },
         "cardMachineCollect": {
           "title": "Umshini wemakhadi",
@@ -13227,6 +13427,115 @@
           "yocoPendingSection": "Yoco kulindzile",
           "paycloudSection": "PayCloud linani mismatch",
           "unavailable": "vula Yoco or Beautonomi imishini yemakhadi to use this umbiko."
+        },
+        "resetPassword": {
+          "newPasswordLabel": "liphaswedi lesisha",
+          "newPasswordPlaceholder": "Okungenani tinhlamvu leti-{{count}}",
+          "confirmLabel": "Cinisekisa liphaswedi",
+          "confirmPlaceholder": "Re-enter your lokusha liphaswedi",
+          "validationTitle": "Check your liphaswedi",
+          "minLength": "Okungenani tinhlamvu leti-{{count}}",
+          "policyMix": "Iphasiwedi yakho idinga ukuxubana kwezinhlamvu nezinombolo okuhlangabezana nemithetho ye-akhawunti.",
+          "mismatch": "Emaphaswedi awafani",
+          "passwordsMatch": "Liphaswedis match",
+          "showPassword": "Khombisa liphaswedi",
+          "hidePassword": "fihla liphaswedi",
+          "policyHintLettersDigits": "Include letters and inombolos",
+          "policyHintMixed": "Faka izinhlamvu ezinkulu nezincane nenombolo",
+          "strength": "Amandla: {{label}}",
+          "strengthTip": "elide, elinamadijithi nezimpawu, liqinile kakhulu",
+          "errorTitle": "Couldn't buyekisa liphaswedi",
+          "successTitle": "liphaswedi buyekisad.",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
+        },
+        "security": {
+          "challengeTitle": "Cinisekisa it's you",
+          "challengeBody": "Cinisekisa your Buhle to chubeka.",
+          "continue": "Chubeka",
+          "cancel": "Khansela",
+          "deviceVerifyTitle": "Cinisekisa this lidivaysi",
+          "deviceVerifyBody": "Kudingeka siqinisekise le divayisi ngaphambi kokuba ukwazi ukuphatha ibhizinisi lakho.",
+          "mfaRequiredTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "mfaRequiredBody": "Faka ikhodi evela ku-app yakho yokuqinisekisa ukuze uqhubeke.",
+          "openSettings": "Vula kuphepha tilungiselelo",
+          "stepUpTitle": "Ukuqinisekisa okwengeziwe",
+          "stepUpBody": "Cinisekisa it's you to chubeka this action.",
+          "verifyScreenTitle": "Gcina your Libhizinisi secure",
+          "verifyScreenBody": "Ukuhlola okusheshayo okukodwa ngaphambi kokuba uqhubeke.",
+          "twoStepTitle": "Ukuqinisekisa ngezinyathelo ezimbili",
+          "twoStepRowDesc": "I-app ye-Authenticator, amakhodi okubuyisa namadivayisi athembekile",
+          "trustedDevicesTitle": "Trusted emadivaysi",
+          "trustedDevicesBody": "Amadivayisi owaqinisekisile e-akhawunti yakho yebhizinisi. Susa noma yimaphi ongawazi.",
+          "deviceApprovalTitle": "vuma a lokusha sign-in",
+          "deviceApprovalBody": "Someone is trying to ngena on a lokusha lidivaysi.",
+          "checking": "Checking your Seshini…",
+          "statusFailed": "Asikwazanga ukuhlola iseshini yakho.",
+          "tryAgain": "Zama futsi",
+          "signOut": "Phuma",
+          "close": "Vala",
+          "verifyTotpTitle": "Faka your authenticator ikhodi",
+          "verifyTotpBody": "Vula i-app yakho ye-authenticator bese ufaka ikhodi enamadijithi angu-6 ye-Beautonomi.",
+          "wrongTotp": "Lelo khodi alilona. Sebenzisa ikhodi yamanje evela ku-app yakho yokuqinisekisa.",
+          "useRecoveryLink": "Ulilahlekelwe yifoni yakho? Sebenzisa ikhodi yokuthola kabusha",
+          "recoveryTitle": "Use a recovery ikhodi",
+          "recoveryBody": "Faka enye yamakhodi okubuyisela owawagcina lapho usetha ukuqinisekisa kwezinyathelo ezimbili. Lokhu kuvala ukuqinisekisa kwezinyathelo ezimbili ukuze ukwazi ukusetha i-authenticator entsha.",
+          "recoverySubmit": "Use recovery ikhodi",
+          "recoveryNoCodes": "Awunazo izikhombi zokubuyisa? Xhumana nosizo kusuka ku-imeyili ye-akhawunti yakho ukuze ubuyisele ukufinyelela.",
+          "backToAuthenticator": "emuva to authenticator",
+          "deviceCodeTitle": "Cinisekisa it's you",
+          "deviceCodeBody": "Leli yidivayisi entsha ye-akhawunti yakho yebhizinisi. Sithumele ikhodi enamadijithi angu-6 ku-{{email}}.",
+          "deviceCodeHint": "Awukwazi ukuyithola? Hlola ugaxekile noma amaphromoshini. Sizokhumbula le divayisi ukuze ungaphinde ucelwe lapha.",
+          "resend": "Retfumela ikhodi",
+          "resendIn": "Retfumela ikhodi in {{seconds}}s",
+          "smsTitle": "Cinisekisa with your lucingo",
+          "smsBody": "Sizothumela ikhodi enamadijithi angu-6 enombolweni yocingo ekuyi-akhawunti yakho.",
+          "smsNoPhone": "Tlapha's cha i-imeyili or lucingo we can tfumela a ikhodi to. Tintsana lusito to restore Kungena.",
+          "smsSend": "Umbhalo me a ikhodi",
+          "sessionChallengeBody": "cedza verifying this Seshini to chubeka.",
+          "deviceTooNewTitle": "Not iyatfolakala on this lidivaysi yet",
+          "deviceTooNewBody": "Ungakwenza lokhu {{when}}, noma kudivayisi oyisebenzisile ngaphambili.",
+          "deviceTooNewFallback": "Zama futhi kudivayisi oyisebenzisile ngaphambili.",
+          "stepUpActionBody": "To {{action}}, cinisekisa it's really you.",
+          "actionPayout": "Gucula payout imininingwane",
+          "actionStripe": "Hlanganisa a li-akhawunti yekukhokhelwa",
+          "actionPassword": "Gucula your liphaswedi",
+          "actionTeam": "Gucula your litimba",
+          "methodTotp": "I-app ye-Authenticator",
+          "methodCode": "i-imeyili ikhodi",
+          "methodPassword": "Liphaswedi",
+          "methodSms": "Umbhalo umlayeto",
+          "smsSentBody": "Faka ikhodi enamadijithi angu-6 esiyithumele ocingweni lwakho ngomyalezo.",
+          "passwordPlaceholder": "liphaswedi yakho",
+          "emailMeCode": "i-imeyili me a ikhodi",
+          "codeSentTo": "Faka the 6-digit ikhodi we Kutfunyelwe to {{email}}.",
+          "sendNewCode": "Tfumela a lokusha ikhodi",
+          "twoStepOn": "Kuvuliwe. Uzofaka ikhodi evela ku-app yakho yokuqinisekisa lapho ungena ngemvume kudivayisi entsha noma wenza ushintsho olubucayi.",
+          "twoStepOff": "Faka ikhodi ivela ku-app yesitifikimende (Google Authenticator, 1Password, Authy) uma ungena.",
+          "recoveryLeft": "{{count}} recovery ikhodis left",
+          "setUp": "Setha",
+          "turnOff": "Cisha ukuqinisekisa kwezinyathelo ezimbili",
+          "turnOffBody": "Faka ikhodi evela ku-app yakho yokuqinisekisa ukuze uvale ukuqinisekisa kwezinyathelo ezimbili.",
+          "scanQr": "Skena le khodi ye-QR nge-app yakho yokuqinisekisa, noma ukopishe ukhiye ongezansi.",
+          "manualKey": "Setup key (tap to khopisha):",
+          "enterCode": "Bese ufaka ikhodi enamadijithi angu-6 eboniswayo.",
+          "regenerate": "Yakha lokusha recovery ikhodis",
+          "disabledToast": "Ukuqinisekisa ngezinyathelo ezimbili kuvaliwe",
+          "codesTitle": "Gcina your recovery ikhodis",
+          "codesBody": "Uma ulahlekelwa yifoni yakho, ikhodi ngayinye ikuvumela ukuthi ungene ngemvume kanye. Ngeke aphinde aboniswe.",
+          "codesFailed": "Couldn't yakha recovery ikhodis. Try genesilinganiso them futsi.",
+          "copy": "Khopisha",
+          "copied": "Kukhopishiwe",
+          "share": "Yabelana",
+          "saved": "I've gcinad them",
+          "noDevices": "No trusted emadivaysi yet.",
+          "thisDevice": "This lidivaysi",
+          "unknownDevice": "akwatiwa lidivaysi",
+          "lastActive": "Last Iyasebenta {{date}}",
+          "remove": "Susa",
+          "removeTitle": "Susa this lidivaysi?",
+          "removeCurrentBody": "Kuzodingeka uphinde uqinisekise le divayisi ngokuzayo.",
+          "removeOtherBody": "Izophuma ku-akhawunti futhi kuzodingeka ikhodi entsha yokuqinisekisa ukuze iphinde ingene."
         }
       },
       "bookingActions": {
@@ -13257,6 +13566,13 @@
           "review": {
             "title": "Needs vala-out",
             "body": "Sikhatsi sesikhatsi sesiphelile. Cedza, hlela kabusha, nome make kungafiki kutsi imibiko ihlale inembe."
+          }
+        },
+        "products": {
+          "handOver": {
+            "title": "Hand over imikhicito",
+            "body": "{{count}} umkhicito ema-oda still need Kutsatsa or Kuletsa.",
+            "body_one": "One umkhicito i-oda still needs Kutsatsa or Kuletsa."
           }
         }
       }
@@ -13412,7 +13728,7 @@
           "wednesday": "We",
           "thursday": "Th",
           "friday": "Fr",
-          "saturday": "Sa"
+          "saturday": "Mgc"
         }
       },
       "fetchError": {
@@ -13462,7 +13778,7 @@
         "showClientPhoneDesc": "Display client phone number on appointment details",
         "colorBy": "Color By",
         "colorByDesc": "How appointment blocks are colored",
-        "colorByStatus": "Status",
+        "colorByStatus": "Simo",
         "colorByService": "Service",
         "colorByTeam": "Team Member",
         "timeIncrement": "Time Increment",
@@ -13726,32 +14042,32 @@
       "stackLanguage": "Lulwimi"
     },
     "preferencesScreen": {
-      "title": "Toepassingsvoorkeure",
-      "subtitle": "Lwekhefisoise your lulwimi, Imali, and sikhatsizone",
-      "saving": "iyagcina...",
+      "title": "Tinkheto te-app",
+      "subtitle": "Khetsa lulwimi, imali nendzawo yesikhatsi",
+      "saving": "Iyalondvolota...",
       "languageLabel": "Lulwimi",
       "currencyLabel": "Imali",
-      "timezoneLabel": "Sikhatsizone",
+      "timezoneLabel": "Indzawo yesikhatsi",
       "languageModal": "Khetsa lulwimi",
-      "currencyModal": "Khetsa Imali",
-      "timezoneModal": "Khetsa sikhatsizone",
-      "selectFallback": "khetsa",
-      "savePrefError": "Kwehlulekile ku-gcina preference",
-      "savePrefRetry": "Kwehlulekile ku-gcina preference. sicela uzame futsi.",
-      "appearanceTitle": "Ukubonakala",
-      "appearanceSubtitle": "Khetsa your preferred theme",
-      "appearanceLight": "Likhanyisi",
-      "appearanceDark": "Mnyama",
-      "appearanceSystem": "System",
-      "appearanceHintDark": "Donker modus is aan. Nuwe skerms sal die donker oppervlak aanneem terwyl jy navigeer.",
-      "appearanceHintSystem": "Following your lidivaysi setting.",
-      "appearanceHintLight": "Ligmodus is aan.",
-      "marketTitle": "Limakethe",
-      "marketSubtitle": "Kies watter markgasheer die toepassing vir huurderroetering gebruik",
-      "marketUpdatedTitle": "Market buyekisad",
-      "marketUpdatedBody": "Iyasebenta market is nyalo {{host}}. yakho.",
-      "marketLanguageFallbackBody": "Jou taal is na {{language}} oorgeskakel omdat {{previousLanguage}} nie in hierdie mark ondersteun word nie.",
-      "loadFailed": "Kwehlulekile ku-layisha preferences."
+      "currencyModal": "Khetsa imali",
+      "timezoneModal": "Khetsa indzawo yesikhatsi",
+      "selectFallback": "Khetsa",
+      "savePrefError": "Ayikwazanga kulondvolota inkheto",
+      "savePrefRetry": "Ayikwazanga kulondvolota inkheto. Phindza wetame.",
+      "appearanceTitle": "Kubukeka",
+      "appearanceSubtitle": "Khetsa titimu",
+      "appearanceLight": "Kukhanya",
+      "appearanceDark": "Bumnyama",
+      "appearanceSystem": "Sistimi",
+      "appearanceHintDark": "Imodi lemnyama ivuliwe. Emaskrini lamasha asebentisa indzawo lemnyama.",
+      "appearanceHintSystem": "Ilandzela tinhlelo tedivayisi yakho.",
+      "appearanceHintLight": "Imodi lekhanyako ivuliwe.",
+      "marketTitle": "Imakethe",
+      "marketSubtitle": "Khetsa umamukeli wemakethe losebentiswa yi-app",
+      "marketUpdatedTitle": "Imakethe ibuyeketiwe",
+      "marketUpdatedBody": "Imakethe yakho lesebentako nyalo ngu-{{host}}.",
+      "marketLanguageFallbackBody": "Lulwimi lwakho lushintjelwe ku-{{language}} ngobe {{previousLanguage}} ayisekelwa kule makethe.",
+      "loadFailed": "Ayikwazanga kulayisha tinkheto"
     },
     "accountBookingsScreen": {
       "loadFailed": "Kwehlulekile ku-layisha kubhuka",
@@ -13902,7 +14218,23 @@
       "suggestionProvider": "umniketi",
       "suggestionCategory": "sigaba",
       "promptDefault": "Faka a sesha term or khetsa a sigaba to find baniketi",
-      "noMatchesForQuery": "Geen passings vir \"{{query}}\""
+      "noMatchesForQuery": "Geen passings vir \"{{query}}\"",
+      "nl": {
+        "interpreting": "Understanding your sesha…",
+        "sample1": "Tinzipho in Pinelands under R150",
+        "sample2": "Braids near me kusasa morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} lisalonis",
+        "removeChip": "Susa {{label}}",
+        "placeNotFound": "Ayikhonanga ku-find that place.",
+        "needsLocation": "Ngeta a place to sesha near you.",
+        "customPrice": "Onder R{{price}}",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any sikhatsi",
+        "fromPrice": "Van R{{price}}"
+      }
     },
     "chatScreen": {
       "messagePlaceholder": "umlayeto...",
@@ -14438,7 +14770,8 @@
           "copyBothA11y": "Khopisha kubhuka inombolo and ID",
           "bookingReference": "kubhuka reference",
           "copyFailedSelect": "Ayikhonanga ku-khopisha. khetsa the Umbhalo instead.",
-          "labelCopied": "{{label}} Kukhopishiwe"
+          "labelCopied": "{{label}} Kukhopishiwe",
+          "reportThisBooking": "umbiko this kubhuka"
         },
         "imageCropper": {
           "adjustPhoto": "Adjust sitfombe",
@@ -14511,7 +14844,9 @@
           "titleOrders": "Ilindzele inkokhelo",
           "retry": "Ayikwazanga kulayisha wonkhe ema-oda langakhokhelwanga. Phindze wetame.",
           "showLess": "Khombisa lokuncane",
-          "viewAll": "Buka konkhe"
+          "viewAll": "Buka konkhe",
+          "summary_one": "1 i-oda Kulindzele inkokhelo",
+          "summary_other": "{{count}} ema-oda Kulindzele inkokhelo"
         }
       },
       "tabs": {
@@ -15852,7 +16187,16 @@
           "providerForms": "umniketi forms",
           "yes": "Yebo",
           "repeatThisBooking": "Repeat this kubhuka",
-          "turnOnRepeatingVisits": "Vula repeating visits"
+          "turnOnRepeatingVisits": "Vula repeating visits",
+          "resourcesTitle": "Emakamelo nemishini",
+          "resourcesBlocked": "Likamelo noma umshini lodzingekako ugcwele ngalesikhatsi. Khetsa sikhatsi lesinye.",
+          "formDatePlaceholder": "YYYY-MM-DD",
+          "signPlaceholder": "Luhlobo your ligama to sign",
+          "resourcesTitleAtHome": "Imishini yalokhu kuvakasha",
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhelini lakho, ngakho ayisetshenziswa indawo yesalon. Khetha imishini kuphela uma le sevisi idinga okuthile okuhamba nesitayilisi.",
+          "resourcesRequired": "Kuyadingeka",
+          "resourcesUnavailable": "Not iyatfolakala at this sikhatsi",
+          "resourcesCapacity": "Holds {{count}} at a sikhatsi"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Kubhuka akutfolakali. Please Buyela emuva and zama futsi.",
@@ -16685,7 +17029,38 @@
           "submitFailedTitle": "Couldn't tfumela",
           "submitFailedFallback": "Sicela zama futsi or Tintsana lusito.",
           "submitGenericError": "Kukhona lokungahambanga kahle.",
-          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop"
+          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop",
+          "flow": {
+            "intro": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+            "callEmergency": "shayela emergency tinsita?",
+            "noSeparateAccount": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "Who are you umbikoing?",
+            "fromBooking": "From a kubhuka",
+            "fromMessage": "From a umlayeto",
+            "nameOnly": "By ligama",
+            "loadingPeople": "Iyalayisha your kubhuka and milayeto…",
+            "nameLabel": "Their ligama",
+            "namePlaceholder": "ligama leliphelele or Ligama lebhizinisi",
+            "detailLabel": "When and wlapha",
+            "detailPlaceholder": "e.g. lisaloni in Sandton, 12 iNdlovulha",
+            "changePerson": "Khetsa someone else",
+            "emptyBookings": "No recent kubhuka to umbiko from.",
+            "emptyMessages": "No recent milayeto to umbiko from.",
+            "yourClient": "liklayenti yakho",
+            "yourVisit": "visit yakho",
+            "whatTitle": "Kwenzekani?",
+            "reportThisPerson": "umbiko this person",
+            "reason": {
+              "harassment": "Teistering of afknouery",
+              "threats": "Dreigemente of geweld",
+              "scam": "Bedrogspul of bedrog",
+              "no_show_or_payment": "No-khombisa or inkokhelo issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "blockedUsers": {
           "title": "Kuvinjiwe users",
@@ -17317,7 +17692,9 @@
           "noEntriesBody": "Uma isikhathi osikhethayo singatholakali, ungajoyina uluhlu lokulinda ekhasini lokubhuka lomhlinzeki. Sizokwazisa lapho isikhala sivuleka.",
           "statusWaiting": "Kulindzile",
           "statusNotified": "Kwatisiwe",
-          "statusExpired": "kuphelile"
+          "statusExpired": "kuphelile",
+          "statusBooked": "Kubhukiwe",
+          "viewHeldBooking": "Buka kubhuka bese ukhokha"
         },
         "accountMembershipBilling": {
           "loadFailed": "Kwehlulekile ku-layisha umlandvo wetinkhokhelo",
@@ -17554,7 +17931,11 @@
           "couldNotSaveAvatar": "Ayikhonanga ku-gcina avatar",
           "couldNotSaveDob": "Ayikhonanga ku-gcina lilanga lekutalwa",
           "couldNotSaveAddress": "Ayikhonanga ku-gcina likheli",
-          "couldNotSavePreferences": "Ayikhonanga ku-gcina preferences"
+          "couldNotSavePreferences": "Ayikhonanga ku-gcina preferences",
+          "saveStylistTitle": "Usuvele unaye umklami wezingubo?",
+          "saveStylistHint": "Ongakukhetha — ziseshe bese uyazigcina ukuze kube lula ukuzithola kamuva.",
+          "saveStylistPlaceholder": "Sesha by lisaloni or stylist ligama",
+          "saveStylistSkip": "You can Yeqa this."
         },
         "customRequestCreate": {
           "briefPlaceholder": "E.g. I need a bridal makeup look for my wedding in 2 emaviki. I'd like a natural glow with soft pink tones...",
@@ -18203,7 +18584,10 @@
           "customShareVision": "Yabelana ngetitfombe letifika ku-6 tekugcugcutela kute usisite sivisise umbono wakho",
           "customCancel": "Khansela",
           "customSending": "Tfumelaing sicelo...",
-          "customSend": "Tfumela sicelo"
+          "customSend": "Tfumela sicelo",
+          "openUntil": "Vula until {{time}}",
+          "closedOpens": "Kuvaliwe · Kuvula ngo-{{day}} {{time}}",
+          "bookingProtectionCheckoutLine": "Aanlyn afrekening kan besprekingsbeskerming insluit; jou stilis ontvang steeds die gelyste diensprys."
         },
         "reviews": {
           "loadFailed": "Kwehlulekile ku-layisha",
@@ -18281,7 +18665,25 @@
           "noSlots": "No sikhatsis iyatfolakala on this lilanga. Try anlokunye lilanga."
         },
         "resetPassword": {
-          "policyMix": "Iphasiwedi yakho idzinga inhlanganisela yetinhlamvu netinombolo letihlangabetana nemitsetfo ye-akhawunti."
+          "policyMix": "Iphasiwedi yakho idzinga inhlanganisela yetinhlamvu netinombolo letihlangabetana nemitsetfo ye-akhawunti.",
+          "newPasswordLabel": "liphaswedi lesisha",
+          "newPasswordPlaceholder": "Okungenani tinhlamvu leti-{{count}}",
+          "confirmLabel": "Cinisekisa liphaswedi",
+          "confirmPlaceholder": "Re-enter your lokusha liphaswedi",
+          "validationTitle": "Check your liphaswedi",
+          "minLength": "Okungenani tinhlamvu leti-{{count}}",
+          "mismatch": "Emaphaswedi awafani",
+          "passwordsMatch": "Liphaswedis match",
+          "showPassword": "Khombisa liphaswedi",
+          "hidePassword": "fihla liphaswedi",
+          "policyHintLettersDigits": "Include letters and inombolos",
+          "policyHintMixed": "Faka izinhlamvu ezinkulu nezincane nenombolo",
+          "strength": "Amandla: {{label}}",
+          "strengthTip": "elide, elinamadijithi nezimpawu, liqinile kakhulu",
+          "errorTitle": "Couldn't buyekisa liphaswedi",
+          "successTitle": "liphaswedi buyekisad.",
+          "successBody": "Ungenile ngephasiwedi yakho entsha.",
+          "ok": "OK"
         }
       }
     },
@@ -19060,7 +19462,9 @@
         "productFallback": "umkhicito",
         "guestFallback": "Sivakashi",
         "userFallback": "Umsebentisi",
-        "loadingEllipsis": "Iyalayisha…"
+        "loadingEllipsis": "Iyalayisha…",
+        "stylistReceives": "Your stylist receives",
+        "stylistReceivesFallback": "Your stylist"
       },
       "gate": {
         "title": "Beveilig jou gleuf",
@@ -19328,6 +19732,9 @@
         "bookAtHomeAria": "bhuka ekhaya or lihhovisi",
         "atMyHomeOffice": "At My likhaya/lihhovisi",
         "mobileNotAvailable": "Not iyatfolakala for this umniketi",
+        "salonNotAvailable": "Lo mniketi akaniki kukuvakashela kwesaluni",
+        "serviceNotAtSalon": "Lomsebentso lokhetsiwe uniketwa kuphela njengokuvakashela ekhaya",
+        "providerHouseCallsNotReady": "Lo mniketi akamukeli kubhuka kwekuvakashela ekhaya nyalo. Zama kubhuka esalonini yakhe nobe ukhetse lomunye mniketi.",
         "checkingAvailability": "Ihlola kutfolakala...",
         "wellComeToYou": "We'll come to your indzawo",
         "loadingLocations": "Iyalayisha tindzawo...",
@@ -19810,7 +20217,8 @@
         "selected_one": "{{count}} resource Kukhetsiwe",
         "selected_other": "{{count}} resources Kukhetsiwe",
         "stepTitle": "Khetsa resources",
-        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak."
+        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak.",
+        "stepSubtitleAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist."
       },
       "virtualWaitingRoom": {
         "title": "Virtual ligumbi lekulindza",
@@ -19894,7 +20302,29 @@
         "service": "Insita",
         "provider": "Umniketi",
         "category": "Sigaba"
-      }
+      },
+      "nl": {
+        "fieldLabel": "Sesha treatments and places",
+        "interpreting": "Understanding your sesha…",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} lisalonis",
+        "removeChip": "Susa {{label}}",
+        "placeNotFound": "Ayikhonanga ku-find that place.",
+        "needsLocation": "Ngeta a place to sesha near you.",
+        "customPrice": "Lwekhefiso linani",
+        "removePrice": "Susa linani",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any sikhatsi",
+        "sample1": "Tinzipho in Pinelands under R150",
+        "sample2": "Braids near me kusasa morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "fromPrice": "Van R{{price}}",
+        "tryHeading": "Try",
+        "recentHeading": "Recent",
+        "introHint": "New: sesha in your own words"
+      },
+      "fromPrice": "Van R{{price}}"
     },
     "layout": {
       "searchProvidersPlaceholder": "Sesha for baniketi...",
@@ -21932,7 +22362,8 @@
         "footerNote": "Hierdie kwitansie word uit Beautonomi besprekings- en betalingsrekords gegenereer. Hou dit vir jou persoonlike betalingsgeskiedenis.",
         "chargePaid": "kukhokhelwe",
         "chargePending": "kulindzile",
-        "chargeUnpaid": "akukhokhelwe"
+        "chargeUnpaid": "akukhokhelwe",
+        "stylistReceives": "{{name}} receives"
       },
       "payments": {
         "breadcrumbAccount": "Li-akhawunti",
@@ -22405,27 +22836,27 @@
         "providerReply": "umniketi imphendvulo"
       },
       "preferences": {
-        "accountSettings": "Tilungiselelo te-akhawunti",
-        "breadcrumbHome": "Likhaya",
-        "title": "Globale voorkeure",
+        "accountSettings": "Tinhlelo te-akhawunti",
+        "breadcrumbHome": "Ekhaya",
+        "title": "Tinkheto temhlaba",
         "loading": "Iyalayisha…",
-        "loadFailed": "Kwehlulekile ku-layisha preferences.",
-        "saveFailed": "Kwehlulekile ku-gcina preference",
-        "languageUpdated": "lulwimi buyekisad impumelelokugcweley",
-        "currencyUpdated": "Imali buyekisad impumelelokugcweley",
-        "timezoneUpdated": "Sikhatsizone buyekisad impumelelokugcweley",
+        "loadFailed": "Ayikwazanga kulayisha tinkheto",
+        "saveFailed": "Ayikwazanga kulondvolota inkheto",
+        "languageUpdated": "Lulwimi lubuyeketiwe",
+        "currencyUpdated": "Imali ibuyeketiwe",
+        "timezoneUpdated": "Indzawo yesikhatsi ibuyeketiwe",
         "english": "SiNgisi",
         "edit": "Hlela",
-        "saving": "Iyagcina…",
-        "selectLanguage": "Khetsa preferred lulwimi",
-        "selectCurrency": "Khetsa preferred Imali",
-        "selectTimezone": "Khetsa sikhatsi zone",
-        "preferredLanguage": "Preferred lulwimi",
-        "preferredCurrency": "Preferred Imali",
-        "timeZone": "sikhatsi zone",
-        "sidebarTitle": "global preferences yakho",
-        "sidebarProvider": "Taal en tydsone is van toepassing op jou rekening. Uitbetaling geldeenheid volg jou verskaffer uitbetaling instellings.",
-        "sidebarCustomer": "Deur jou geldeenheid te verander, dateer hoe jy pryse sien op. Jy kan verander hoe jy betalings kry in jou betalings- en uitbetalingsvoorkeure."
+        "saving": "Iyalondvolota…",
+        "selectLanguage": "Khetsa lulwimi lolukhetsako",
+        "selectCurrency": "Khetsa imali loyikhetsako",
+        "selectTimezone": "Khetsa indzawo yesikhatsi",
+        "preferredLanguage": "Lulwimi lolukhetsako",
+        "preferredCurrency": "Imali loyikhetsako",
+        "timeZone": "Indzawo yesikhatsi",
+        "sidebarTitle": "Tinkheto takho",
+        "sidebarProvider": "Lulwimi nendzawo yesikhatsi kusebenta ku-akhawunti yakho. Imali yekukhokhelwa ilandzela tinhlelo takho tekukhokhelwa.",
+        "sidebarCustomer": "Kushintja imali kushintja indlela tintengo letiboniswa ngayo. Nasekukhokheni kusakhokhiswa ngemali yemakethe yakho. Imali loyitfola isetwe ngaphansi kwetinkhokhelo."
       },
       "messages": {
         "title": "Milayeto",
@@ -22470,7 +22901,9 @@
         "returnStatus": "Buyisa {{status}}",
         "tracking": "Kulandzela: {{number}}",
         "finishPaymentOnDetail": "Vula le-oda kute ucebe kukhokha ku-inthanethi.",
-        "paymentDueBadge": "Inkokhelo lesele"
+        "paymentDueBadge": "Inkokhelo lesele",
+        "paymentDueHeading": "Awaiting payment",
+        "paymentDueRetry": "Could not load every unpaid order. Try again."
       },
       "waitlist": {
         "loadFailed": "Kwehlulekile ku-layisha luhlu lwekulindza",
@@ -22488,7 +22921,10 @@
         "statusWaiting": "Kulindzile",
         "statusContacted": "Tintsanaed",
         "statusBooked": "Kubhukiwe",
-        "statusCancelled": "Kukhanselwe"
+        "statusCancelled": "Kukhanselwe",
+        "removed": "Kususiwe kuluhlu lwekulindza",
+        "statusNotified": "Notified",
+        "statusExpired": "Expired"
       },
       "safety": {
         "emergencyNumber": "Emergency inombolo: 112",
@@ -22871,7 +23307,9 @@
           "waitMinutes": "{{minutes}} imin",
           "waitHours": "{{hours}}h {{minutes}}m",
           "pageTitle": "Virtual ligumbi lekulindza",
-          "pageSubtitle": "Monitor clients who have checked in and manage their service status"
+          "pageSubtitle": "Monitor clients who have checked in and manage their service status",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookingDialog": {
           "addressOutsideZones": "This address is outside your active service zones.",
@@ -23867,7 +24305,8 @@
           "notes": "Emanothi",
           "message": "umlayeto",
           "book": "bhuka",
-          "viewFullProfile": "Buka kugcwele liphrofayili"
+          "viewFullProfile": "Buka kugcwele liphrofayili",
+          "serviceNote": "Look / service note"
         },
         "dragDropCalendar": {
           "cannotPlace": "Cannot place sikhatsi lapha",
@@ -23905,7 +24344,8 @@
           "assignLabel": "Yabela linsiza",
           "selectPlaceholder": "Khetsa a resource",
           "assign": "Yabela",
-          "empty": "No resources iyatfolakala"
+          "empty": "No resources iyatfolakala",
+          "descriptionAtHome": "This visit is at the client, so a salon room is not held. Attach equipment that travels with the stylist, or a room if you want one."
         },
         "setDayOff": {
           "noStaff": "No Umsebenti Kukhetsiwe",
@@ -24051,7 +24491,36 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "productsStillOpenAfterComplete": "{{count}} product order(s) still need pickup or delivery.",
+          "cardReferenceRequired": "A payment reference is required when recording manual card payments.",
+          "resendPayLink": "Resend pay link",
+          "inviteResendTooSoon": "A pay link was just sent. You can send another in a minute.",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "steps": {
+            "title": "Session steps",
+            "start": "Start the session",
+            "startDetail": "Checking in the first guest also starts the session.",
+            "startDone": "The session has started.",
+            "startAction": "Start session",
+            "checkIn": "Check in guests",
+            "checkInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+            "checkInDone": "All {{total}} guests are checked in.",
+            "checkInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+            "collect": "Collect payment",
+            "collectDetail": "{{amount}} is still due for the group.",
+            "collectDone": "The group is fully paid.",
+            "collectAction": "Collect payment",
+            "complete": "Complete the session",
+            "completeDetail": "Checking out the last guest also completes the session when the group is paid.",
+            "completeDone": "The session is complete.",
+            "completeDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+            "completeAction": "Complete session",
+            "receipt": "Send the receipt",
+            "receiptDetail": "Open the group receipt to share or print it.",
+            "receiptAction": "Open receipt"
+          }
         },
         "groupFinancials": {
           "title": "Ezezimali",
@@ -24066,7 +24535,16 @@
           "travelFee": "Imali yekuhamba",
           "outstanding": "Outstanding",
           "productFallback": "umkhicito {{index}}",
-          "productQty": "{{name}} ×{{quantity}}"
+          "productQty": "{{name}} ×{{quantity}}",
+          "guests": "Guest payments",
+          "guestPaid": "Paid {{amount}}",
+          "guestRefunded": "Refunded {{amount}}",
+          "guestBalanceDue": "{{amount}} due",
+          "guestSettled": "Settled",
+          "guestInactive": "Cancelled",
+          "shareOwed": "Own share: {{amount}} owed",
+          "shareSettled": "Own share paid",
+          "shareClosed": "Own share closed"
         },
         "pageTitle": "Kubhuka",
         "pageSubtitle": "Phatsa all your likhasimende kubhuka and tikhatsi",
@@ -24168,7 +24646,14 @@
           "bookingsCount": "kubhuka ({{count}})",
           "closeOutEmptyNow": "No tikhatsi need vala-out right nyalo.",
           "noMatchFilter": "No kubhuka match this hlunga.",
-          "needCloseOut": "Need vala lilanga"
+          "needCloseOut": "Need vala lilanga",
+          "closeOutCompleted": "Appointment completed",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutCompleteFailed": "Could not complete this appointment",
+          "closeOutBalanceDue": "Balance due — open the booking to take payment before completing.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again.",
+          "closeOutConfirmTitle": "Mark as completed?",
+          "closeOutConfirmBody": "Service time will be recorded now."
         },
         "bulkActions": {
           "selectAll": "Khetsa konkhe",
@@ -24368,7 +24853,24 @@
           "products": {
             "title": "Imikhicito",
             "fallback": "umkhicito",
-            "quantity": "linani: {{count}}"
+            "quantity": "linani: {{count}}",
+            "pickupLabel": "Product pickup",
+            "deliveryLabel": "Product delivery",
+            "unknownFulfillmentLabel": "Product fulfillment",
+            "orderStatus": "Status: {{status}}",
+            "paidOnAppointment": "Paid on this appointment",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set as pickup",
+            "setDelivery": "Set as delivery",
+            "openProductOrders": "Open product order",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected",
+            "fulfillmentTypeSaved": "Fulfillment type updated",
+            "fulfillmentTypeFailed": "Could not update fulfillment type",
+            "handoverBannerTitle": "{{count}} product orders still open",
+            "handoverBannerTitle_one": "1 product order still open",
+            "handoverBannerBody": "Hand over pickup items or finish delivery."
           },
           "specialInstructions": {
             "title": "Special Instructions",
@@ -24647,7 +25149,8 @@
           "resources": {
             "fallback": "Resource",
             "title": "Imfuno yetinsita",
-            "assignHint": "Assign resources after booking if needed."
+            "assignHint": "Assign resources after booking if needed.",
+            "assignHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
           },
           "audit": {
             "title": "Audit log",
@@ -24691,20 +25194,33 @@
             "title": "umkhicito Kutsatsa",
             "linkedOrder": "Linked umkhicito i-oda",
             "linkedOrderStatus": "Linked umkhicito i-oda · {{status}}",
-            "fulfillOrder": "Fulfill i-oda"
+            "fulfillOrder": "Fulfill i-oda",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected"
           },
           "paymentSummaryBlock": {
             "title": "inkokhelo Sifinyezo",
             "balanceDue": "libhalansi lokukhokhwa",
             "paidInFull": "kukhokhelwe in kugcwele",
-            "statusLabel": "Simo"
+            "statusLabel": "Simo",
+            "platformFeeOnlineNote": "This platform fee was included in the online payment already collected. Cash or card only collects the balance still due."
           },
           "customFields": {
             "title": "Lwekhefiso fields"
           },
           "completion": {
             "beforeCompleting": "Ngaphambi kuphothula",
-            "blockedItems": "Blocked: {{items}}"
+            "blockedItems": "Blocked: {{items}}",
+            "stillOpen": "Still open",
+            "handoverIntro": "Finish these steps, or choose Complete anyway if you're sure.",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set pickup",
+            "setDelivery": "Set delivery",
+            "prepareOrder": "Create product order",
+            "collectPayment": "Collect payment",
+            "viewCharges": "View charges",
+            "openBookingForPayment": "Open booking to collect payment"
           },
           "fallbacks": {
             "booking": "Kubhuka",
@@ -24743,6 +25259,17 @@
             "yocoRecordCta": "Ibuyiselwe emshinini — bhala imali lebuyiselwe .",
             "pendingCashTitle": "{{amount}} to return in person",
             "pendingCashBody": "The customer must confirm they received this refund in the app. Do not record another cash refund while this is pending."
+          },
+          "clientMemory": {
+            "title": "Last visit",
+            "serviceNote": "Look / service note",
+            "viewLook": "View look",
+            "noNote": "No note yet",
+            "edit": "Edit",
+            "save": "Save",
+            "cancel": "Cancel",
+            "noteSaved": "Note saved",
+            "noteSaveFailed": "Could not save note"
           }
         },
         "createPayment": {
@@ -24899,6 +25426,23 @@
             "booking_location": "insita likheli",
             "booking_intake": "liklayenti forms",
             "booking_recurring": "Repeating series"
+          }
+        },
+        "tillPayment": {
+          "online": "Online",
+          "yoco": "Yoco",
+          "cardMachine": "Card machine",
+          "paystackTerminal": "Paystack terminal",
+          "wallet": "Wallet",
+          "giftCard": "Gift card",
+          "cash": "Cash",
+          "manualCard": "Manual card"
+        },
+        "scheduleCard": {
+          "closeOutDue": "Due",
+          "actions": {
+            "review_booking": "Review",
+            "complete_service": "Complete"
           }
         }
       },
@@ -25407,7 +25951,16 @@
           "bookingProtectionTitle": "Booking protection",
           "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings.",
           "pricesIncludeTax": "My service prices include VAT",
-          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended)."
+          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended).",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Appointment settings.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Appointment settings.",
+          "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.",
+          "bookingProtectionMoneyLine1": "You receive your listed service price. Clients pay a separate protection amount to Beautonomi.",
+          "bookingProtectionMoneyLine2": "Cash and card-machine takings stay in your till.",
+          "policyEverydayVisits": "Everyday visits",
+          "policyLongJobs": "Long jobs and house calls",
+          "policyMoreOptions": "More options"
         },
         "software": {
           "selectPlaceholder": "Khetsa or Luhlobo software ligama...",
@@ -25660,7 +26213,8 @@
           "minimumFeeInput": "Minimum imali ({{currency}})",
           "tierMaxKm": "Up to km",
           "tierFee": "Fee ({{currency}})",
-          "addTier": "Ngeta tier"
+          "addTier": "Ngeta tier",
+          "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit. You can change it anytime under Settings → Payments."
         },
         "submitLaunchFree": "Create my business",
         "submitLaunchPaid": "Create my business and continue to payment"
@@ -25828,7 +26382,8 @@
           "truncatedBookings": "Ukubala kwesimo sokubhukha kungase kungaphelele kuma-akhawunti anomthamo omkhulu kakhulu.",
           "truncatedLedger": "Imali leholwako yesikhatsi ingahle ingapheleli kuma-akhawunti lanevolumu lesetulu kakhulu.",
           "bookingsCount": "kubhuka ({{count}})",
-          "saleCount": "Kudayisa ({{count}})"
+          "saleCount": "Kudayisa ({{count}})",
+          "channelMixNudge": "Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app."
         },
         "giftCardLedgerIssuance": "Gift card ledger issuance (all time)",
         "membershipSalesAllTime": "Membership sales (all time)"
@@ -26203,7 +26758,10 @@
           "infoAlert": "These settings apply to all new appointments created through the provider portal. Existing appointments are not affected.",
           "lastUpdated": "Last buyekisad: {{date}}",
           "loadFailedTitle": "Kwehlulekile ku-layisha tilungiselelo",
-          "retry": "Zama futsi"
+          "retry": "Zama futsi",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "When this is on, a second client can book a stylist who is already busy, and the booking is saved. When it is off, that second client is asked to choose another time. If you use a room, it still stops when it is full for the number of people it holds.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "common": {
           "saveChanges": "Gcina tinguquko",
@@ -26422,7 +26980,13 @@
             "paySecurely": "Pay securely",
             "unknownDays": "?",
             "dayCount": "Day Count",
-            "targetingCategory": "Targeting sigaba"
+            "targetingCategory": "Targeting sigaba",
+            "benefitClockRunsWhilePaused": "Pausing hides the listing. The paid day still runs out.",
+            "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+            "daysRemaining_one": "{{count}} day remaining",
+            "daysRemaining_other": "{{count}} days remaining",
+            "dayBoostPaid_one": "{{count}} day boost · {{amount}} paid",
+            "dayBoostPaid_other": "{{count}} day boost · {{amount}} paid"
           },
           "ai": {
             "aiStudio": "AI studio",
@@ -26697,7 +27261,8 @@
             "nameRequired": "ligama *",
             "capacity": "Capalidolobha",
             "capacityHint": "Number of people this resource can accommodate",
-            "capacityValue": "Capalidolobha: {{count}}"
+            "capacityValue": "Capalidolobha: {{count}}",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
           },
           "appointment-activity/waitlist": {
             "waitlistSettings": "luhlu lwekulindza tilungiselelo",
@@ -27470,6 +28035,7 @@
             "failedToDeleteLocation": "Kwehlulekile ku-sula indzawo",
             "locationUpdated": "indzawo buyekisad",
             "locationCreated": "indzawo yakhad",
+            "coordinatesMissingWarning": "Asikwazanga kubeka lelikheli emephini. Likhetse etiphakamisweni kuze emakhasimende abone libanga bese babhuka kuvakashela ekhaya.",
             "enterAValidPhoneNumberOr": "Enter a valid phone number or leave the field blank.",
             "getStarted": "Get Started",
             "addANewLocation": "Ngeta a lokusha indzawo",
@@ -28836,7 +29402,28 @@
             "statutoryManual": "Manual (enter on pay run)",
             "statutoryNone": "None (skip statutory)",
             "statutoryModeHint": "Controls whether PAYE and UIF are calculated automatically, entered manually, or skipped for this team member.",
-            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll."
+            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll.",
+            "modelCommissionOnly": "A percentage of the services and products they sell. No salary. For an employee, PAYE and UIF are calculated on that commission.",
+            "modelBasePlus": "A monthly salary plus a percentage of what they sell. The salary is reduced when employment dates cover only part of the pay period. Commission is what they earned in the period.",
+            "modelBaseOr": "They receive the monthly salary or the commission, whichever is higher that period.",
+            "modelThreshold": "Service and product percentages apply only to the sales above the target. Sales up to the target are not commissioned.",
+            "modelHourly": "Paid for the hours they work. Often used for assistants and juniors.",
+            "modelHourlyPlus": "Paid for hours worked, plus a percentage of what they sell.",
+            "modelSalary": "A monthly salary only. Commission is not added. A partial employment period reduces the salary.",
+            "boothRenterPayRun": "Booth renters are not included on a pay run or a payslip. They keep their own takings.",
+            "contractorTax": "Contractors stay on the pay run. PAYE and UIF are not calculated.",
+            "employeeTax": "Employees and apprentices are taxed on what the pay run pays them, including commission. PAYE is an estimate and UIF is the employee contribution. Apprentices use the same calculation, without a learnership allowance.",
+            "employmentStart": "Employment start",
+            "employmentEnd": "Employment end",
+            "contractorDates": "Leave the end date empty for an ongoing contract. A date inside a pay period limits pay. Contractors still get a payslip, without calculated PAYE or UIF.",
+            "employeeDates": "Leave the end date empty for an ongoing role. A date inside a pay period reduces a monthly salary. Commission is still what they earned in that period.",
+            "taxCalculate": "Calculate PAYE and UIF",
+            "taxEnter": "I'll enter PAYE and UIF",
+            "taxSkip": "Don't calculate PAYE or UIF",
+            "payPlanIntro": "This is where you set salary, hourly pay, commission, employment type, and tax. A pay run uses these settings. Commission and tips count on the day the client pays, not the appointment day. Payslips open after the run is approved.",
+            "payPlanIntroReadOnly": "This shows how pay is set. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays, not the appointment day. A manager does not get that access unless it is turned on.",
+            "payPlanOwnsRates": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. Tiers below are saved with it.",
+            "payPlanOwnsRatesNoLadder": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. This pay model does not use a commission ladder."
           },
           "team/notifications": {
             "staffNotifications": "basebenti tatiso",
@@ -28909,7 +29496,7 @@
             "catClients": "liklayenti Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Buka Likhalenda",
-            "viewCalendarDesc": "Buka all tikhatsi and likhalenda",
+            "viewCalendarDesc": "Vula ikhalenda. Kutsi ngumaphi emahlanganiso abonakalako kuncike ekubonakaleni kwekhalenda.",
             "createAppointments": "Yakha tikhatsi",
             "createAppointmentsDesc": "Yakha lokusha tikhatsi",
             "editAppointments": "Hlela tikhatsi",
@@ -28961,8 +29548,8 @@
             "createExplorePosts": "Yakha Hlola Siposos",
             "createExplorePostsDesc": "Yakha and manage umniketi Hlola posts",
             "permissionCount": "sivumelwano Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Timali tesaloni",
+            "manageFinanceDesc": "Vula timali, i-VAT kanye neluhla lwekukhokha. Loku akushintji i-akhawunti yasebhange.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28976,7 +29563,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Khipha tibuyiselo",
-            "issueRefundsDesc": "Buyisela emakhasimende (sikhwama, imali nobe umshini wekhadi)"
+            "issueRefundsDesc": "Buyisela emakhasimende (sikhwama, imali nobe umshini wekhadi)",
+            "catTill": "Likheshi",
+            "catBooks": "Timali",
+            "mixHint": "Vula noma ngumuphi umxube. Umuntfu angemukela emakhasimende aphinde aphatse indawo yekwemukela nobe timali.",
+            "calendarScopeHint": "Emahlanganiso akhe kuphela afihla alabanye ekhalendeni nasesikrinini sasekhaya.",
+            "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
           },
           "team/roles": {
             "roles": "Indzimas",
@@ -29037,12 +29629,15 @@
               "create_explore_posts": "Yakha Hlola Siposos",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Timali tesaloni",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Khipha tibuyiselo"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "sivumelwano Count"
+            "permissionCount": "sivumelwano Count",
+            "catTill": "Likheshi",
+            "catBooks": "Timali",
+            "financeLockedHint": "Kuhlela tisebenti kufaka timali tesaloni, ngako-ke loku kuhlala kuvuliwe."
           },
           "team/time-off-types": {
             "timeOffTypes": "sikhatsi Off Luhlobos",
@@ -29067,7 +29662,9 @@
             "createTitleHint": "Yakha a lokusha sikhatsi off Luhlobo for your litimba",
             "paid": "kukhokhelwe",
             "unpaid": "akukhokhelwe",
-            "paidTimeOff": "kukhokhelwe sikhatsi off"
+            "paidTimeOff": "kukhokhelwe sikhatsi off",
+            "readOnlyCatalogNotice": "Paid vs unpaid is not configured here yet. Types are derived from time-off entries and cannot be created as a separate catalog.",
+            "derivedLabel": "Derived label"
           },
           "tips/distribution": {
             "failedToLoadTipDistributionSettings": "Kwehlulekile ku-layisha ithiphu distribution tilungiselelo",
@@ -29277,7 +29874,7 @@
           "placeholderCode": "SUMMER20",
           "newPromo": "New promo code",
           "percentOff": "{{value}}% off",
-          "amountOff": "{{amount}} off",
+          "amountOff": "{{amount}} kwehliswa",
           "usedCount": "{{count}} uses",
           "hidden": "Hidden",
           "public": "Public",
@@ -29287,7 +29884,7 @@
           "startsOn": "Starts",
           "endsOn": "Ends",
           "noEndDate": "No end date",
-          "endsLabel": "Ends {{date}}",
+          "endsLabel": "Kuphela {{date}}",
           "usedCountMax": "{{count}} of {{max}} used",
           "statusActive": "Active",
           "statusScheduled": "Scheduled",
@@ -29370,7 +29967,14 @@
           "deductions": "Deductions (Tax, UIF, lokunye)",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "freelancerSubtitle": "Payouts, not payslips",
+          "freelancerBody": "A freelancer account is paid through payouts. Payslips are for employees, apprentices, and contractors a salon pays. Upgrade to a salon account to run payroll.",
+          "totalDeductions": "Total deductions",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/payroll": {
           "failedToLoad": "Kwehlulekile ku-layisha khokha runs",
@@ -29391,7 +29995,13 @@
           "creating": "Creating...",
           "biweekly": "Biweekly",
           "semiMonthly": "Semi-monthly",
-          "custom": "Custom range"
+          "custom": "Custom range",
+          "howPeopleArePaid": "How people are paid",
+          "myPayslips": "My payslips",
+          "howItWorks": "Set how each person is paid, then create a pay run. Approve it before payslips can be opened. Mark it paid when the money has gone out. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner and anyone granted payroll access can do this. Other staff only see their own payslip.",
+          "staffHowItWorks": "Your payslips are in My earnings. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner, or a teammate granted payroll access, creates the pay run and approves it. You only see your own line.",
+          "freelancerTitle": "Payroll is for salon staff",
+          "freelancerBody": "A freelancer account is paid through payouts, not payslips. Employees, apprentices, and contractors get payslips after a salon pay run is approved. Upgrade to a salon account to run payroll."
         },
         "join": {
           "loading": "Iyalayisha…",
@@ -29567,7 +30177,15 @@
           "suggestedTopUp": "Suggested top-up {{amount}}",
           "csvClawback": "Commission clawback",
           "csvCarryForwardIn": "Carry-forward (in)",
-          "csvCarryForwardOut": "Carry-forward (out)"
+          "csvCarryForwardOut": "Carry-forward (out)",
+          "emp201Unavailable": "EMP201 is available after this pay run is approved.",
+          "emp201": "EMP201",
+          "draftNext": "Check each line, save, then approve. Payslips open after approval.",
+          "approvedNext": "Payslips are available. Mark paid when you have paid these amounts.",
+          "paidNext": "This pay run is paid. Each person can open their payslip from My earnings.",
+          "ownLineOnly": "You only see your own line. Your payslip opens after this pay run is approved.",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/time-clock": {
           "failedToLoadData": "Kwehlulekile ku-layisha Lidatha",
@@ -29899,7 +30517,10 @@
           "withdrawOffer": "Khipha Sipho",
           "couldNotLoadDetails": "Ayikhonanga ku-layisha offer imininingwane.",
           "duration": "Sikhatsi",
-          "priceLabel": "Linani"
+          "priceLabel": "Linani",
+          "statusNeedsSupport": "Needs support",
+          "statusDeclined": "Declined",
+          "statusPaymentInProgress": "Payment in progress"
         },
         "packages/[id]/edit": {
           "packageNotFound": "liphakethe akutfolakali",
@@ -30044,7 +30665,12 @@
           "refundOnlineOnly": "This order was paid online. Store credit returns the card charge and any wallet or gift-card portion to the customer.",
           "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",
-          "refundRemainingHint": "Refund remaining"
+          "refundRemainingHint": "Refund remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online. Fulfillment actions unlock after payment.",
+          "awaitingPaymentRowHint": "Waiting for the customer to finish online payment. Cancel this hold if they will pay in store instead.",
+          "refundedKept": "Refunded {{amount}}"
         },
         "team/shifts/dialog": {
           "overrideLocation": "Override indzawo Opesilinganiso emahora",
@@ -32010,7 +32636,13 @@
           "descriptionOptional": "incazelo (lokukhetsako)",
           "descriptionPlaceholder": "Add a short summary that helps clients understand what types of services are included in this category",
           "descriptionHint": "Help clients understand what types of services are included in this category",
-          "homePriceAdjustmentHint": "Kungeziwe entengo yalensita yekuvakashela ekhaya. Imali yekuhamba ikhokhiswa ngalokuhlukile."
+          "homePriceAdjustmentHint": "Kungeziwe entengo yalensita yekuvakashela ekhaya. Imali yekuhamba ikhokhiswa ngalokuhlukile.",
+          "rebookOptIn": {
+            "hint": "Rebook reminders are off for this service.",
+            "enable": "Enable",
+            "enabled": "Rebook reminders enabled",
+            "failed": "Could not enable reminders"
+          }
         },
         "serviceDialog": {
           "shortHair": "Short Tinwele",
@@ -32298,7 +32930,8 @@
           "contacted": "Tintsanaed",
           "booked": "Kubhukiwe",
           "cancelled": "Kukhanselwe"
-        }
+        },
+        "viewBooking": "View booking"
       },
       "packagesPage": {
         "loadFailed": "Kwehlulekile ku-layisha emaphakethe",
@@ -32519,7 +33152,8 @@
           "newAppointment": "Sikhatsi lesisha",
           "newClient": "Liklayenti lesisha",
           "newSale": "Kudayisa lokusha",
-          "addToWaitlist": "Ngeta to luhlu lwekulindza"
+          "addToWaitlist": "Ngeta to luhlu lwekulindza",
+          "timeClock": "Time clock"
         },
         "quickActions": "Quick Actions",
         "openMenuAria": "Vula navigation menu",
@@ -33256,7 +33890,7 @@
         "actionCollected": "TITSaholic",
         "courierBooking": "Courier kubhuka",
         "bookingStatus": "kubhuka simo",
-        "bookingDetail": "Detail",
+        "bookingDetail": "Imininingwane",
         "bookCourier": "bhuka courier",
         "retryBooking": "zama futsi kubhuka",
         "bookingInProgress": "Kubhuka…",
@@ -33267,7 +33901,13 @@
         "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
         "nothingLeftToCollect": "Wallet or a gift card already covers this order. Nothing is left to collect in person.",
         "courierChargedAmount": "Bob Go charged (salon)",
-        "courierChargedWeight": "Charged weight (kg)"
+        "courierChargedWeight": "Charged weight (kg)",
+        "phone": "Phone",
+        "messageCustomer": "Message customer",
+        "openingMessage": "Opening chat…",
+        "messageFailed": "Could not open a chat with this customer.",
+        "awaitingPaymentHint": "This checkout is waiting for the customer to pay online. Fulfillment unlocks after payment.",
+        "refunded": "Refunded"
       },
       "appointmentEditSheet": {
         "updated": "kubhuka buyekisad",
@@ -33346,7 +33986,35 @@
         "thanks": "Ngiyabonga!",
         "ratingSavedBody": "silinganiso was gcinad. yakho.",
         "freshCaption": "Fresh {{service}} ✨",
-        "starA11y": "Star A11y"
+        "starA11y": "Star A11y",
+        "lockNextVisit": "Lock next visit",
+        "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+        "nextVisit": "Next visit",
+        "linkIncluded": "Their booking link is included when you send this.",
+        "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+        "linkCopied": "Booking link copied",
+        "shareFailed": "Could not share the booking link",
+        "whatsAppOpenFailed": "Couldn't open WhatsApp on this device. Send the message yourself.",
+        "editRebookMessage": "Edit message",
+        "shareRebookYourself": "I'll send it myself",
+        "clientPhoneForRebook": "Number for {{name}}'s next visit",
+        "rebookStatusTitle": "Rebook",
+        "rebookStatusWhatsApp": "Opened WhatsApp",
+        "rebookStatusSent": "Sent",
+        "rebookStatusOpened": "Opened",
+        "rebookStatusBooked": "Booked",
+        "rebookStatusExpired": "Expired",
+        "rebookStatusCancelled": "Cancelled",
+        "rebookRelease": "Release held time",
+        "rebookReleased": "Held time released",
+        "sendRebookWhatsApp": "WhatsApp {{name}}",
+        "sendRebookSms": "Text {{name}}",
+        "sendRebookEmail": "Email {{name}}",
+        "sendRebookPush": "Notify {{name}}",
+        "rebookOpenedWhatsAppTo": "Opened WhatsApp to {{destination}}",
+        "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device",
+        "rebookLinkSent": "Rebook link sent",
+        "rebookLoading": "Loading rebook…"
       },
       "qrCodeDisplay": {
         "defaultTitle": "Verification QR ikhodi",
@@ -33862,7 +34530,8 @@
         "emailPlaceholder": "i-imeyili@example.com",
         "moneyPlaceholder": "0.00",
         "removePhoto": "Remove photo",
-        "avatarUploadFailed": "Could not upload the photo. Try again."
+        "avatarUploadFailed": "Could not upload the photo. Try again.",
+        "payPlanOwnsPay": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan."
       },
       "expressBooking": {
         "loadFailed": "Kwehlulekile ku-layisha express kubhuka sichumanisis",
@@ -34220,7 +34889,17 @@
         "titlePlaceholder": "e.g. liklayenti intake",
         "descriptionLabel": "incazelo (lokukhetsako)",
         "descriptionPlaceholder": "Incazelo lemfitjane of this form",
-        "fieldsCount": "Fields Count"
+        "fieldsCount": "Fields Count",
+        "typeLabel": "Form type",
+        "typeIntake": "Intake",
+        "typeConsent": "Consent",
+        "typeWaiver": "Waiver",
+        "requiredLabel": "Require every field",
+        "requiredHint": "Clients must complete every field on this form before the booking can be made.",
+        "activeLabel": "Active",
+        "activeHint": "Active forms are shown on every booking. Turn off to stop collecting this form without deleting it.",
+        "requiredBadge": "Required",
+        "inactiveBadge": "Inactive"
       },
       "getStartedPage": {
         "title": "Get Started",
@@ -34252,7 +34931,9 @@
         "setUp": "Setha",
         "stepsToGo": "Steps To Go",
         "verificationRequiredToGoLive": "Kucinisekisa buwena kuyadingeka kute ucale kusebenta",
-        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings."
+        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings.",
+        "bookingLinkTitle": "Your booking link",
+        "bookingLinkBody": "Share this link so clients can hold their next slot in the app."
       },
       "shiftsPage": {
         "failedToLoad": "Kwehlulekile ku-layisha emashifu",
@@ -34406,7 +35087,10 @@
         "resourceWithType": "{{name}} ({{type}})",
         "addResource": "Ngeta Resource",
         "capacityCol": "Capalidolobha",
-        "resourcesCount": "Resources Count"
+        "resourcesCount": "Resources Count",
+        "subtitleFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+        "emptyDescriptionFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+        "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more."
       },
       "catalogueProducts": {
         "loadFailed": "Kwehlulekile ku-layisha imikhicito",
@@ -34892,7 +35576,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Utsatsa emahlanganiso",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34900,7 +35584,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Angeke babonakale kutsi emakhasimende abhuke ku-inthanethi.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34916,7 +35600,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Indawo yekwemukela icala ngaphandle kwekubhuka kwemphakatsi. Vula Utsatsa emahlanganiso uma futsi enta tinsita.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34929,7 +35613,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Sinyatselo {{current}} kwengu-{{total}}",
+        "jobAccess_stylist": "Ucala ngekhalenda yakhe nemali layitfola. Akakwati kwemukela tinkhokhelo nobe kuvula timali tesaloni.",
+        "jobAccess_senior": "Njengemstylist, futsi angabhuka emahlanganiso futsi amukele tinkhokhelo. Usabona ikhalenda yakhe kuphela.",
+        "jobAccess_front_desk": "Ubona yonkhe ikhalenda futsi angabhuka futsi amukele tinkhokhelo. Akaboni timali tesaloni. Vula Utsatsa emahlanganiso uma futsi enta tinsita.",
+        "jobAccess_manager": "Uphetse isaloni: yonkhe ikhalenda, licembu, imibiko kanye nemholo. Akakwati kushintja i-akhawunti yasebhange nobe tisebenti tebhizinisi."
       },
       "teamReassign": {
         "title": "Upcoming bookings",
@@ -34937,6 +35626,10 @@
         "firstAvailable": "First available stylist",
         "confirm": "Reassign and continue",
         "cancel": "Cancel"
+      },
+      "sessionVerify": {
+        "title": "Keep your business secure",
+        "body": "One quick check before you continue."
       }
     },
     "global": {
@@ -35346,7 +36039,7 @@
     "maintenance": {
       "days": "emalanga",
       "hours": "emahora",
-      "min": "Min",
+      "min": "Lincane",
       "sec": "Sec",
       "genericError": "Kukhona lokungahambanga kahle. Sicela uzame futsi.",
       "emailPlaceholder": "Faka your i-imeyili",
@@ -35621,7 +36314,8 @@
         "withdrawOffer": "Khipha Sipho",
         "couldNotLoadOfferDetails": "Ayikhonanga ku-layisha offer imininingwane.",
         "statusNeedsSupport": "Needs lusito",
-        "resumePayment": "chubeka inkokhelo"
+        "resumePayment": "chubeka inkokhelo",
+        "reportThisPerson": "umbiko this person"
       },
       "customOfferModal": {
         "loadOfferFailed": "Ayikhonanga ku-layisha offer",
@@ -36492,7 +37186,8 @@
         "googleFailed": "ngena with Google kwehlulekile.",
         "appleFailed": "ngena with Apple kwehlulekile.",
         "validPhoneWithCountry": "Faka inombolo yefoni levumelekile lenekhodi yelizwe (sib. +27 82 345 6789).",
-        "loginFailed": "Login kwehlulekile. Sicela uzame futsi."
+        "loginFailed": "Login kwehlulekile. Sicela uzame futsi.",
+        "weakPassword": "That password has appeared in a data breach. Choose a different password."
       },
       "loggedInSuccess": "Logged in impumelelokugcweley!",
       "codeSentValidMin": "Ikhodi itfunyelwe. kuvumelekile for Ngekwe {{minutes}} min.",
@@ -36599,7 +37294,9 @@
         "titleOrders": "Ilindzele inkokhelo",
         "retry": "Ayikwazanga kulayisha wonkhe ema-oda langakhokhelwanga. Phindze wetame.",
         "showLess": "Khombisa lokuncane",
-        "viewAll": "Buka konkhe"
+        "viewAll": "Buka konkhe",
+        "summary_one": "1 order awaiting payment",
+        "summary_other": "{{count}} orders awaiting payment"
       }
     }
   },

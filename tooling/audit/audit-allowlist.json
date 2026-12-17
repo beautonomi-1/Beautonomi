@@ -1,20 +1,20 @@
 [
   {
     "package": "braces",
-    "reason": "No upstream fix (latest 3.0.3 still advisory); transitive dev/build via chokidar, micromatch, jest, tailwind, metro.",
+    "reason": "No upstream fix as of 2026-12-16 (latest 3.0.3 still advisory); transitive dev/build via chokidar, micromatch, jest, tailwind, metro.",
     "paths": ["chokidar", "micromatch", "jest", "tailwindcss", "fast-glob", "@swc/cli"],
-    "expires": "2026-12-03"
+    "expires": "2027-03-16"
   },
   {
     "package": "http-cache-semantics",
-    "reason": "No upstream fix (latest 4.2.0 still advisory); transitive dev via got/cacheable-request only.",
+    "reason": "Transitive via got/cacheable-request. Root override pins 4.3.0 (fixes CVE-2026-93750). Kept while the registry may still flag the withdrawn max-stale advisory.",
     "paths": ["got", "cacheable-request"],
-    "expires": "2026-12-03"
+    "expires": "2027-03-16"
   },
   {
     "package": "picomatch",
-    "reason": "No upstream fix (GHSA-fc5q-39xc-vjpf / CVE-2026-112366; latest 4.0.7 still advisory, patched versions none). Installed 2.3.2 and 3.0.2 are the newest releases on those lines. Transitive via micromatch, anymatch, vite, vitest, and Expo/Metro.",
+    "reason": "GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18 with no patched release (latest 4.0.7). Installed 2.3.2 and 3.0.2 are the newest on those lines. Kept because the registry may still report it. Transitive via micromatch, anymatch, vite, vitest, and Expo/Metro.",
     "paths": ["micromatch", "anymatch", "vite", "vitest", "tinyglobby", "@expo/cli", "@expo/metro-config"],
-    "expires": "2026-12-03"
+    "expires": "2027-03-16"
   }
 ]

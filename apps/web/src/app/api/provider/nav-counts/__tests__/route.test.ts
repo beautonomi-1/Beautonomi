@@ -5,6 +5,14 @@ const mockRequireRoleInApi = vi.fn();
 const mockGetProviderIdForUser = vi.fn();
 const mockGetSupabaseAdmin = vi.fn();
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    getCalendarScopeForUser: vi.fn(async () => ({ scope: "all", staffId: null, isOwner: true })),
+  };
+});
+
 vi.mock("@/lib/supabase/api-helpers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/supabase/api-helpers")>();
   return {

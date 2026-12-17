@@ -76,7 +76,10 @@ export async function resolveCheckoutPromotionDiscount(
       .eq("code", promoCode)
       .eq("provider_id", providerId);
     if (tenantFilter) q = q.eq("tenant_id", promoTenantId);
-    const { data: providerPromo } = await q.maybeSingle();
+    const { data: providerPromo, error: providerPromoError } = await q.maybeSingle();
+    if (providerPromoError) {
+      throw new Error(providerPromoError.message || "Failed to look up promo code");
+    }
     promo = providerPromo ?? null;
   }
   if (!promo) {
@@ -85,7 +88,10 @@ export async function resolveCheckoutPromotionDiscount(
       .eq("code", promoCode)
       .is("provider_id", null);
     if (tenantFilter) q = q.eq("tenant_id", promoTenantId);
-    const { data: platformPromo } = await q.maybeSingle();
+    const { data: platformPromo, error: platformPromoError } = await q.maybeSingle();
+    if (platformPromoError) {
+      throw new Error(platformPromoError.message || "Failed to look up promo code");
+    }
     promo = platformPromo ?? null;
   }
 

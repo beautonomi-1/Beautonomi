@@ -1,12 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMoney, computeVat, multiplyMoney, percentOf, subtractMoney, sumMoney } from "@beautonomi/utils";
 import { providerVatSnapshotColumns, resolveProviderVat } from "@/lib/tax/resolve-provider-vat";
-import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { checkBookingConflict, canOverrideDoubleBooking } from "@/lib/bookings/conflict-check";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { resolveTz, fromBusinessTime } from "@/lib/dates/provider-tz";
 import { syncAppointmentProductOrder } from "@/lib/orders/sync-appointment-product-order";
 import { normalizePersistedServiceFeePercentage } from "@/lib/platform-service-fee-settings";
 import { isProviderPortalBookingSource } from "@/lib/bookings/provider-booking-platform-fee";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 type SeriesRow = {
   id: string;
@@ -168,12 +170,30 @@ export async function createBookingFromRecurringSeries(
     .eq("id", row.provider_id)
     .maybeSingle();
 
-  const currency =
-    (providerRow as { currency?: string | null } | null)?.currency?.trim() || LAST_RESORT_CURRENCY;
+  const storedCurrency = (providerRow as { currency?: string | null } | null)?.currency;
+  const storedTimezone = (providerRow as { timezone?: string | null } | null)?.timezone;
+  const providerTenantId = (providerRow as { tenant_id?: string | null } | null)?.tenant_id ?? null;
+  let tenantMoney: { default_timezone?: string | null; default_currency?: string | null } | null = null;
+  if (
+    providerTenantId &&
+    (!normalizeProviderTimezone(storedTimezone) || !(storedCurrency ?? "").trim())
+  ) {
+    const { data: tenant } = await admin
+      .from("tenants")
+      .select("default_timezone, default_currency")
+      .eq("id", providerTenantId)
+      .maybeSingle();
+    tenantMoney = tenant as { default_timezone?: string | null; default_currency?: string | null } | null;
+  }
+  const moneyLocale = providerMoneyLocaleFromParts(
+    { timezone: storedTimezone, currency: storedCurrency },
+    tenantMoney,
+  );
+  const currency = moneyLocale.currency;
 
   // Build the scheduled datetime in the provider's business timezone, then convert to UTC.
   // `occurrenceDateYmd` + `timeStr` represent wall-clock values in the salon's local time.
-  const providerTz = resolveTz((providerRow as { timezone?: string | null } | null)?.timezone);
+  const providerTz = resolveTz(moneyLocale.timezone);
   const [hh, mm, ss] = timeStr.split(":").map(Number);
   const [year, month, day] = occurrenceDateYmd.split("-").map(Number);
   const wallClockDate = new Date(year, month - 1, day, hh, mm, ss || 0);
@@ -334,14 +354,6 @@ export async function createBookingFromRecurringSeries(
   const startAt = new Date(pBookingServices[0]!.scheduled_start_at as string);
   const endAt = cursor;
 
-  const allowOverride = await canOverrideDoubleBooking(admin, row.provider_id);
-  if (primaryStaffId && !allowOverride) {
-    const conflict = await checkBookingConflict(admin, primaryStaffId, startAt, endAt, 0);
-    if (conflict.hasConflict) {
-      return { error: "slot_conflict" };
-    }
-  }
-
   const metaAddr = row.metadata as {
     address?: Record<string, unknown>;
     pricing?: Record<string, unknown>;
@@ -377,7 +389,60 @@ export async function createBookingFromRecurringSeries(
     ...pricingMeta,
   };
   const recurringSubtotal = Math.max(0, Number(pricingSource.subtotal ?? subtotal) || 0);
-  const recurringTravelFee = Math.max(0, Number(pricingSource.travel_fee ?? 0) || 0);
+  let recurringTravelFee = Math.max(0, Number(pricingSource.travel_fee ?? 0) || 0);
+  let recurringTravelBufferMinutes = 0;
+  if (locationType === "at_home") {
+    const lat =
+      typeof addr === "object" && addr && "latitude" in addr
+        ? Number((addr as { latitude?: number }).latitude)
+        : NaN;
+    const lng =
+      typeof addr === "object" && addr && "longitude" in addr
+        ? Number((addr as { longitude?: number }).longitude)
+        : NaN;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return { error: "missing_address_coordinates" };
+    }
+    const quote = await calculateTravelFeeForHold(admin, row.provider_id, {
+      latitude: lat,
+      longitude: lng,
+      line1:
+        typeof addr === "object" && addr && "line1" in addr
+          ? String((addr as { line1?: string }).line1)
+          : undefined,
+      city:
+        typeof addr === "object" && addr && "city" in addr
+          ? String((addr as { city?: string }).city)
+          : undefined,
+      country:
+        typeof addr === "object" && addr && "country" in addr
+          ? String((addr as { country?: string }).country)
+          : undefined,
+      postal_code:
+        typeof addr === "object" && addr && "postal_code" in addr
+          ? String((addr as { postal_code?: string }).postal_code)
+          : undefined,
+    });
+    if (!quote.withinServiceArea) {
+      return { error: "address_outside_service_area" };
+    }
+    recurringTravelFee = quote.travelFee;
+    recurringTravelBufferMinutes = quote.bufferMinutes ?? 0;
+  }
+
+  const allowOverride = await canOverrideDoubleBooking(admin, row.provider_id);
+  if (primaryStaffId && !allowOverride) {
+    const conflict = await checkBookingConflict(
+      admin,
+      primaryStaffId,
+      startAt,
+      endAt,
+      locationType === "at_home" ? recurringTravelBufferMinutes : 0,
+    );
+    if (conflict.hasConflict) {
+      return { error: "slot_conflict" };
+    }
+  }
   const recurringTipAmount = Math.max(0, Number(pricingSource.tip_amount ?? 0) || 0);
   const recurringDiscountAmount = Math.max(0, Number(pricingSource.discount_amount ?? 0) || 0);
   const recurringPromotionDiscount = Math.max(
@@ -403,6 +468,7 @@ export async function createBookingFromRecurringSeries(
   const recurringTaxAmount = Math.max(0, Number(pricingSource.tax_amount ?? taxAmount) || 0);
   const recurringTaxRate = Math.max(0, Number(pricingSource.tax_rate ?? taxRate) || 0);
   const effectiveRecurringTravelFee = locationType === "at_home" ? recurringTravelFee : 0;
+  const previousTravelFee = Math.max(0, Number(pricingSource.travel_fee ?? 0) || 0);
   const netAfterRecurringDiscounts = Math.max(
     0,
     subtractMoney(
@@ -424,6 +490,7 @@ export async function createBookingFromRecurringSeries(
       addMoney(netAfterRecurringDiscounts, effectiveRecurringTravelFee, currency),
     ],
   );
+  const frozenTotal = Number(pricingSource.total_amount ?? 0);
   const recurringTotalAmount = zeroPortalPlatformFee
     ? Math.max(
         0,
@@ -437,15 +504,16 @@ export async function createBookingFromRecurringSeries(
       )
     : Math.max(
         0,
-        Number(pricingSource.total_amount ?? 0) ||
-          sumMoney(
-            currency,
-            netAfterRecurringDiscounts,
-            effectiveRecurringTravelFee,
-            recurringTaxAmount,
-            recurringServiceFeeAmount,
-            recurringTipAmount,
-          ),
+        frozenTotal > 0
+          ? frozenTotal + (effectiveRecurringTravelFee - previousTravelFee)
+          : sumMoney(
+              currency,
+              netAfterRecurringDiscounts,
+              effectiveRecurringTravelFee,
+              recurringTaxAmount,
+              recurringServiceFeeAmount,
+              recurringTipAmount,
+            ),
       );
   const bookingData: Record<string, unknown> = {
     customer_id: row.customer_id,
@@ -456,7 +524,7 @@ export async function createBookingFromRecurringSeries(
     booking_number: "",
     scheduled_at: scheduledAtLocal.toISOString(),
     location_type: locationType,
-    location_id: row.location_id,
+    location_id: locationType === "at_home" ? null : row.location_id,
     booking_source: bookingSource,
     referral_source_id: referralSourceId,
     address_line1:
@@ -530,6 +598,23 @@ export async function createBookingFromRecurringSeries(
     return { bookingId: String(existingOccurrence.data.id) };
   }
 
+  let requiredResourceIds: string[] = [];
+  if (pBookingServices.length > 0) {
+    try {
+      const { getRequiredResourcesForOffering } = await import("@/lib/resources/assignment");
+      const resourceIds = new Set<string>();
+      for (const line of pBookingServices) {
+        const offeringId = line.offering_id as string | undefined;
+        if (!offeringId) continue;
+        const required = await getRequiredResourcesForOffering(admin, offeringId, locationType);
+        for (const resourceId of required) resourceIds.add(resourceId);
+      }
+      requiredResourceIds = [...resourceIds];
+    } catch (resourceErr) {
+      console.warn("[recurring] resource lookup skipped", resourceErr);
+    }
+  }
+
   if (primaryStaffId && !allowOverride) {
     const { data: bookingId, error: rpcError } = await admin.rpc("create_booking_with_locking", {
       p_booking_data: bookingData,
@@ -539,12 +624,18 @@ export async function createBookingFromRecurringSeries(
       p_end_at: endAt.toISOString(),
       p_entitlement_id: null,
       p_entitlement_customer_id: null,
+      p_resource_ids: requiredResourceIds.length > 0 ? requiredResourceIds : null,
+      p_resource_start_at: requiredResourceIds.length > 0 ? startAt.toISOString() : null,
+      p_resource_end_at: requiredResourceIds.length > 0 ? endAt.toISOString() : null,
     });
 
     if (rpcError) {
       const msg = (rpcError as { message?: string }).message ?? "";
       if (msg.includes("BOOKING_SLOT_CONFLICT")) {
         return { error: "slot_conflict" };
+      }
+      if (msg.includes("RESOURCE_CONFLICT")) {
+        return { error: "resource_conflict" };
       }
       return { error: msg || "rpc_failed" };
     }
@@ -573,7 +664,8 @@ export async function createBookingFromRecurringSeries(
         addonNameById,
         row,
         occurrenceDateYmd,
-        recurringTotalAmount
+        recurringTotalAmount,
+        currency,
       );
     } catch (lineErr) {
       await admin
@@ -586,6 +678,23 @@ export async function createBookingFromRecurringSeries(
     }
 
     return { bookingId: bookingId as string };
+  }
+
+  if (requiredResourceIds.length > 0) {
+    try {
+      const { checkResourceAvailability } = await import("@/lib/resources/assignment");
+      const resourceCheck = await checkResourceAvailability(
+        admin,
+        requiredResourceIds,
+        startAt,
+        endAt,
+      );
+      if (!resourceCheck.available) {
+        return { error: "resource_conflict" };
+      }
+    } catch (resourceErr) {
+      console.warn("[recurring] resource pre-check skipped", resourceErr);
+    }
   }
 
   const { data: inserted, error: bErr } = await admin
@@ -618,6 +727,25 @@ export async function createBookingFromRecurringSeries(
     return { error: `booking_services_failed: ${bsErr.message}` };
   }
 
+  if (requiredResourceIds.length > 0) {
+    try {
+      const { assignResourcesToBooking } = await import("@/lib/resources/assignment");
+      await assignResourcesToBooking(
+        admin,
+        requiredResourceIds.map((resourceId) => ({
+          booking_id: bookingId,
+          resource_id: resourceId,
+          scheduled_start_at: startAt.toISOString(),
+          scheduled_end_at: endAt.toISOString(),
+        })),
+      );
+    } catch (resourceErr) {
+      await admin.from("bookings").delete().eq("id", bookingId);
+      console.warn("[recurring] resource assignment failed", resourceErr);
+      return { error: "resource_conflict" };
+    }
+  }
+
   try {
     await insertRecurringBookingProductsAndAudit(
       admin,
@@ -628,6 +756,7 @@ export async function createBookingFromRecurringSeries(
       row,
       occurrenceDateYmd,
       recurringTotalAmount,
+      currency,
     );
   } catch (lineErr) {
     await admin.from("bookings").delete().eq("id", bookingId);
@@ -648,6 +777,7 @@ async function insertRecurringBookingProductsAndAudit(
   row: SeriesRow,
   occurrenceDateYmd: string,
   totalAmount: number,
+  currency: string,
 ): Promise<void> {
   if (addonLines.length > 0) {
     const { error } = await admin.from("booking_addons").insert(
@@ -660,7 +790,7 @@ async function insertRecurringBookingProductsAndAudit(
           "Add-on",
         quantity: addon.quantity,
         price: addon.price,
-        currency: addon.currency ?? LAST_RESORT_CURRENCY,
+        currency: addon.currency || currency,
       }))
     );
     if (error) {

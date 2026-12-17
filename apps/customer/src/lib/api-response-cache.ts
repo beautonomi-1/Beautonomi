@@ -23,7 +23,18 @@ export function clearApiCache(): void {
   inflightRequests.clear();
 }
 
-/** Drop cached support-ticket GETs (any query). Use after CSAT or ticket mutations so list rows stay in sync. */
+/** Drop cached `/api/me/profile` reads so a saved currency or timezone is what the next screen shows. */
+export function invalidateMeProfileCache(): void {
+  const isProfile = (key: string) =>
+    key.includes("::/api/me/profile") && !key.includes("::/api/me/profile-");
+  for (const key of responseCache.keys()) {
+    if (isProfile(key)) responseCache.delete(key);
+  }
+  for (const key of inflightRequests.keys()) {
+    if (isProfile(key)) inflightRequests.delete(key);
+  }
+}
+
 export function invalidateSupportTicketsListCache(): void {
   const needles = ["/api/me/support-tickets", "/api/provider/support-tickets"];
   for (const key of responseCache.keys()) {

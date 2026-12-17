@@ -106,7 +106,10 @@ function bookingRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+let currentPayRemainingBooking: ReturnType<typeof bookingRow> | null = null;
+
 function makeSupabaseMock(booking: ReturnType<typeof bookingRow> | null) {
+  currentPayRemainingBooking = booking;
   return {
     from: vi.fn((table: string) => {
       if (table === "bookings") {
@@ -194,6 +197,10 @@ function makeAdminMock(
                 return {
                   eq: vi.fn(() => ({
                     maybeSingle: vi.fn(async () => ({ data: clearRow, error: null })),
+                    single: vi.fn(async () => ({
+                      data: currentPayRemainingBooking,
+                      error: currentPayRemainingBooking ? null : { message: "not found" },
+                    })),
                   })),
                   maybeSingle: vi.fn(async () => ({
                     data: { payment_reference: null },

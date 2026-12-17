@@ -17,6 +17,7 @@ import { scheduleRetentionSyncOnSession } from "@/lib/retention/client-sync";
 import { clearFetcherCache } from "@/lib/http/fetcher";
 import { readAllowsFunctionalFromStorage } from "@/lib/cookie-consent/guards";
 import { signIn as signInViaProxy } from "@/lib/supabase/auth";
+import { signupWalletCurrencyFromBrowser } from "@/lib/auth/signup-wallet-currency-browser";
 import { resolveMailableAccountEmail } from "@beautonomi/utils";
 import { getAmplitudeInstance } from "@/lib/analytics/amplitude/client";
 
@@ -1117,6 +1118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       let data;
       let error;
       try {
+        const signupCurrency = await signupWalletCurrencyFromBrowser();
         const result = await supabase.auth.signUp({
           email,
           password,
@@ -1125,6 +1127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               full_name: fullName,
               phone: phone,
               role: 'customer', // Default role
+              ...(signupCurrency ? { currency: signupCurrency } : {}),
             },
           },
         });

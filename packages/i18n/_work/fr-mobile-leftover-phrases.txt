@@ -1,0 +1,121 @@
+A visit to the client does not need a room. Add a chair only when one client has it to themselves.
+Adjustments {{amount}}
+Advanced reports & exports (web)
+All {{total}} guests are checked in.
+Already have a stylist?
+Approve a new sign-in
+Authenticator app
+Authenticator app, recovery codes and trusted devices
+Auto-book when a slot opens
+Can't find it? Check spam or promotions. We'll remember this device so you won't be asked again here.
+Cash and card-machine takings stay in your till.
+Check in guests
+Checking in the first guest also starts the session.
+Checking out the last guest also completes the session when the group is paid.
+Checking your session…
+Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.
+Commission {{commission}} · Tips {{tips}}
+Confirm it's you to continue this action.
+Couldn't create recovery codes. Try generating them again.
+Create a pending booking for the next matching waitlist client when an appointment is cancelled.
+Devices you've confirmed for your business account. Remove any you don't recognise.
+Download payout statements and ledger exports from the provider portal.
+Enable rebook
+Equipment for this visit
+Everyday visits
+Extra verification
+Finance export (web)
+Finish verifying this session to continue.
+For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit.
+Full front desk (web)
+Generate new recovery codes
+Hand over pickup items or finish delivery before you leave this screen.
+How many people can use this at the same time. A private chair is 1. A treatment room can be more. Leave rooms empty for a house call.
+How people are paid
+How was this client?
+How was your experience with this client? You can submit a rating as soon as the booking is completed or marked no-show — the customer does not need to leave a review first.
+How you are paid. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays.
+I'll send it myself
+Keep your business secure
+Last active {{date}}
+Last visit
+Let a second client book you or a stylist who is already with someone. Leave this off when each client is promised one person. If you use a room, it still stops when it is full.
+Long jobs and house calls
+Lost your phone? Use a recovery code
+Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app.
+Nothing was sent. Send the message yourself, or add a number.
+One product order still needs pickup or delivery.
+One quick check before you continue.
+Online checkout may include booking protection; your stylist still receives their listed service price.
+Open the complete front-desk workspace on the provider portal.
+Open the full provider portal for deep exports and Mangomint-style reports.
+Open the group receipt to share or print it.
+Open your authenticator app and enter the 6-digit code for Beautonomi.
+Opened WhatsApp
+Opened WhatsApp on this device
+Optional — search and save them so they are easy to find later.
+Paid vs unpaid is not configured here. Labels are read-only until payroll policy is defined.
+Paid {{amount}}
+Pausing hides the listing. The paid day still runs out.
+Payslip
+Refundable now
+Salary, hourly pay, commission, and tax. Payroll uses this. Commission and tips count on the day the client pays, not the appointment day.
+Scan this QR code with your authenticator app, or copy the key below.
+Send a new code
+Send the receipt
+Session steps
+Set as delivery
+Set as pickup
+Setup key (tap to copy):
+Share your booking link when they're ready for the next visit.
+Start session
+Start the session
+Started, but not completed. Tap Complete again.
+Text message
+That code isn't right. Use the current code from your authenticator app.
+The group is fully paid.
+The held appointment stays pending until the client confirms payment.
+The server took too long to respond, so the group may already have been created. Check the group bookings list before trying again.
+The session has started.
+The session is complete. The remaining balance can still be collected.
+Their booking link is included when you send this.
+Then enter the 6-digit code it shows.
+These checkouts are waiting for the customer to pay online.
+This is a new device for your business account. We sent a 6-digit code to {{email}}.
+This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one.
+This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist.
+Total deductions
+Trusted devices
+Turn off two-step verification
+Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Booking settings.
+Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves.
+Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Booking settings.
+Two-step verification
+Two-step verification is off
+Unknown device
+Use a recovery code
+Use recovery code
+Verify this device
+Verify your identity to continue.
+Waiting for online payment. Cancel the hold if they will pay in store instead.
+We couldn't check your session.
+We need to confirm this device before you can manage your business.
+When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.
+You can do this {{when}}, or from a device you've used before.
+You can leave this empty. Add a chair only when one client has it to themselves.
+You can skip this.
+You earn points for each completed booking—keep going to unlock badges.
+You receive your listed service price. Clients pay a separate protection amount to Beautonomi.
+You'll need to confirm this device again next time.
+You're signed in with your new password.
+Your payslips
+change payout details
+change your team
+connect a payout account
+{{amount}} is still due. Use Record payment or collect per guest below.
+{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.
+{{checkedIn}} of {{total}} guests were checked in.
+{{count}} product order(s) still need pickup or delivery.
+{{count}} product orders linked to this visit
+{{count}} product orders still need pickup or delivery.
+{{count}} recovery codes left

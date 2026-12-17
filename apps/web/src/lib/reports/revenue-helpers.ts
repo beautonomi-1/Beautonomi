@@ -2,7 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { addMoney } from "@beautonomi/utils";
 
 import { LEDGER_FULL_PROVIDER_NET_TYPES, MAX_FINANCE_TRANSACTIONS } from "./constants";
-import { fetchAllLedgerPages } from "./fetch-all-ledger-pages";
+import { fetchAllLedgerPages, fetchAllLedgerPagesWithMeta } from "./fetch-all-ledger-pages";
 import { filterLedgerRowsForLocation, reportDateKey } from "./provider-report-utils";
 import {
   RECOGNIZED_REVENUE_TYPES,
@@ -16,6 +16,8 @@ export type ProviderRevenueResult = {
   revenueByDate: Map<string, number>;
   latestSettlementAtByBooking: Map<string, string>;
   latestSettlementAtByProductOrder: Map<string, string>;
+  /** True when the ledger read stopped at the safety cap and more rows exist. */
+  truncated?: boolean;
 };
 
 export type ProviderRevenueOptions = {
@@ -66,10 +68,11 @@ export async function getProviderRevenue(
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
 
-  const financeTransactions = await fetchAllLedgerPages(
-    financeQuery as Parameters<typeof fetchAllLedgerPages>[0],
+  const loadedFinance = await fetchAllLedgerPagesWithMeta(
+    financeQuery as Parameters<typeof fetchAllLedgerPagesWithMeta>[0],
     MAX_FINANCE_TRANSACTIONS,
   );
+  const financeTransactions = loadedFinance.rows;
 
   const validTransactions = await filterLedgerRowsForLocation(
     supabaseAdmin,
@@ -133,6 +136,7 @@ export async function getProviderRevenue(
     revenueByDate,
     latestSettlementAtByBooking,
     latestSettlementAtByProductOrder,
+    truncated: loadedFinance.truncated,
   };
 }
 

@@ -75,7 +75,10 @@
     "change": "Verander",
     "useDifferentAccount": "Use a different rekening",
     "useDifferentAccountConfirmTitle": "Switch rekening?",
-    "useDifferentAccountConfirmBody": "Jy sal op hierdie toestel afmeld. Jou Google- of Apple-rekening bly gekoppel, en enige gestoorde opstelvordering bly op daardie rekening. Jy kan enige tyd weer aanmeld."
+    "useDifferentAccountConfirmBody": "Jy sal op hierdie toestel afmeld. Jou Google- of Apple-rekening bly gekoppel, en enige gestoorde opstelvordering bly op daardie rekening. Jy kan enige tyd weer aanmeld.",
+    "copyLink": "Kopieer skakel",
+    "linkCopied": "skakel Gekopieer",
+    "copyLinkFailed": "Kon nie kopieer skakel nie."
   },
   "authGate": {
     "checkingAccess": "Checking your rekening…",
@@ -153,6 +156,7 @@
     "atSalon": "By die salon",
     "atHome": "At My ligging",
     "atHomeSubtitle": "Ons kom na jou toe",
+    "providerHouseCallsNotReady": "Hierdie diensverskaffer neem nie nou huisbesprekings nie. Probeer by hul salon bespreek of kies 'n ander verskaffer.",
     "savedAddresses": "Stoord adresse",
     "loadingSavedAddresses": "Laai tans stoord adresse…",
     "enterDifferentAddress": "Voer different adres in",
@@ -1020,7 +1024,8 @@
           "numberAndIdCopied": "nommer and ID Gekopieer",
           "copyA11y": "Kopieer {{label}}",
           "copyBothA11y": "Kopieer bespreking nommer and ID",
-          "bookingReference": "bespreking reference"
+          "bookingReference": "bespreking reference",
+          "reportThisBooking": "verslag this bespreking"
         },
         "providerOrgSwitcher": {
           "owner": "Eienaar",
@@ -1926,7 +1931,10 @@
           "chargeNotePaystack": "U word slegs gehef nadat u op die veilige Paystack-bladsy bevestig het. Jou veldtog gaan lewendig sodra betaling geverifieer is — nog nooit tevore nie.",
           "openingAppStore": "Maak App Store-aankoop oop…",
           "openingCheckout": "Opening secure afhandeling…",
-          "introHint": "Geborgde lyste verskyn op die kliënt se tuisskerm en in soekresultate."
+          "introHint": "Geborgde lyste verskyn op die kliënt se tuisskerm en in soekresultate.",
+          "timeBoostBenefit4": "As jy dit tydelik stop, word die lysing verberg. Die betaalde dag loop steeds uit.",
+          "checkoutDidNotOpen": "Paystack het nie oopgemaak nie. Jy is nie gehef nie. Gebruik Voltooi betaling op die veldtog om weer te probeer.",
+          "notNow": "Nie nou nie"
         },
         "waitingRoom": {
           "title": "Voorkant Desk",
@@ -1985,7 +1993,9 @@
           "serviceWithDuration": "{{name}} · {{minutes}} min",
           "runningLate": "hardloop laat",
           "runningLateMinutes": "hardloop laat {{minutes}}m",
-          "introHint": "Vandag in een oogopslag: bevestig nuwe versoeke, meld kliënte in wanneer hulle aankom, en begin hul diens."
+          "introHint": "Vandag in een oogopslag: bevestig nuwe versoeke, meld kliënte in wanneer hulle aankom, en begin hul diens.",
+          "webFrontDeskTitle": "vol front desk (web)",
+          "webFrontDeskSubtitle": "Maak die volledige onthaalarea-werkruimte op die diensverskafferportaal oop."
         },
         "groupBookings": {
           "statusAll": "Alles",
@@ -2419,7 +2429,41 @@
           "refundConfirmSummaryBody": "Betaal {{amount}} terug via {{method}}.\n\nRede: {{reason}}",
           "refundWalletCapExceeded": "Daardie bedrag oorskry die beursie-terugbetalingsperk vir hierdie bespreking.",
           "refundMethodOriginal": "Kaartmasjien",
-          "refundOptionsLoadFailed": "Kon nie terugbetalingsperke laai nie. Bedrae kan verouderd wees."
+          "refundOptionsLoadFailed": "Kon nie terugbetalingsperke laai nie. Bedrae kan verouderd wees.",
+          "loadingServices": "Laai tans dienste…",
+          "servicesRetryInline": "Kon nie laai dienste. Tap to probeer weer nie",
+          "noServicesForGroup": "Nog geen aktiewe dienste nie. Voeg 'n diens by jou katalogus voordat jy 'n groepsbespreking skep.",
+          "addServiceCta": "Voeg 'n diens by",
+          "staffFilteredForService": "Wys spanlede wat aan hierdie diens toegeken is.",
+          "createUncertainTitle": "Still bevestig tans",
+          "createUncertainBody": "Die bediener het te lank geneem om te reageer, dus is die groep moontlik reeds geskep. Gaan die lys van groepsbesprekings na voordat jy weer probeer.",
+          "resendPayLink": "Restuur betaal skakel",
+          "participantPaidLine": "betaal {{amount}}",
+          "participantRefundedLine": "terugbetaal {{amount}}",
+          "refundPreviewTitle": "Terugbetalingable nou",
+          "refundPreviewBody": "Tot {{amount}} kan aan hierdie gaste terugbetaal word. Elke terugbetaling word per gas uitgereik en volg daardie gas se betaalmetode.",
+          "refundPreviewAction": "Terugbetaling",
+          "stepsTitle": "Sessie steps",
+          "step_start": "begin the Sessie",
+          "stepStartDetail": "Om die eerste gas in te registreer, begin ook die sessie.",
+          "stepStartDone": "The Sessie has begined.",
+          "stepStartAction": "begin Sessie",
+          "step_checkIn": "Teken in guests",
+          "stepCheckInDetail": "{{checkedIn}} van {{total}} gaste het ingeboek. Gebruik \"Inskrywing\" vir elke gas hier onder.",
+          "stepCheckInDone": "Al {{total}} gaste het ingeboek.",
+          "stepCheckInClosed": "{{checkedIn}} van {{total}} gaste het ingeboek.",
+          "step_collect": "Collect betaling",
+          "stepCollectDetail": "{{amount}} is nog verskuldig. Gebruik \"Teken betaling aan\" of \"Vorder per gas\" hier onder.",
+          "stepCollectDone": "The Groep is voly betaal.",
+          "step_complete": "voltooi the Sessie",
+          "stepCompleteDetail": "As die laaste gas uitklok, word die sessie ook voltooi wanneer die groep betaal is.",
+          "stepCompleteDone": "The Sessie is voltooi.",
+          "stepCompleteDoneUnpaid": "Die sessie is voltooi. Die oorblywende saldo kan steeds ingevorder word.",
+          "stepCompleteAction": "voltooi Sessie",
+          "step_receipt": "Stuur the kwitansie",
+          "stepReceiptDetail": "Open the Groep kwitansie to deel or Druk it.",
+          "stepReceiptAction": "Open kwitansie",
+          "createdCollectOnMachine": "Vorder betaling op die kaartmasjien wanneer die gaste aankom."
         },
         "settingsIndex": {
           "title": "Instellings",
@@ -2603,7 +2647,10 @@
           "unitMinutes": "min",
           "defaultStatusHint": "Nuwe aanstellings sal gemaak word met hierdie status",
           "unsavedChanges": "You have unstoord veranders",
-          "setDefaultStatusA11y": "Set verstek status to {{status}}"
+          "setDefaultStatusA11y": "Set verstek status to {{status}}",
+          "allowDoubleBooking": "Allow double bespreking",
+          "allowDoubleBookingDesc": "Laat 'n tweede kliënt jou of 'n stilis wat reeds by iemand is, bespreek. Laat dit af wanneer aan elke kliënt een persoon belowe word. As jy 'n kamer gebruik, stop dit steeds wanneer dit vol is.",
+          "allowDoubleBookingDescFreelancer": "Skakel dit aan as jy nog 'n kliënt kan neem terwyl kleur of vlegsels besig is. Laat dit af wanneer elke kliënt jou vir hulself het."
         },
         "paymentsSettings": {
           "title": "betaling instellings",
@@ -2860,7 +2907,8 @@
           "closeOutCompleteAllDone_one": "{{count}} afspraak voltooi",
           "closeOutCompleteAllDone_other": "{{count}} afsprake voltooi",
           "closeOutCompleteAllNone": "Geen afsprake kon uit hierdie keuse voltooi word nie",
-          "closeOutStartedRetryComplete": "Begint, maar nie voltooi nie. Tik Voltooi weer."
+          "closeOutStartedRetryComplete": "Begint, maar nie voltooi nie. Tik Voltooi weer.",
+          "closeOutProductsStillOpen": "{{count}} produk bestelling(s) still need Aflaai or Aflewering."
         },
         "bookingDetail": {
           "title": "Bespreking",
@@ -3312,7 +3360,12 @@
           "setPickupFulfillment": "Set as Aflaai",
           "setDeliveryFulfillment": "Set as Aflewering",
           "manageInProductOrders": "Bestuur in produk bestellings",
-          "couldNotUpdateFulfillment": "Kon nie dateer op fulfillment nie"
+          "couldNotUpdateFulfillment": "Kon nie dateer op fulfillment nie",
+          "stillOpen": "Nog oop",
+          "rateClientIntro": "Hoe was jou ervaring met hierdie kliënt? Jy kan ’n gradering indien sodra die bespreking voltooi is of as ’n geen-opdaag gemerk is – die kliënt hoef nie eers ’n resensie te plaas nie.",
+          "resourcesHintAtHome": "Hierdie besoek is by die kliënt, dus word daar nie 'n salonkamer bespreek nie. Jy kan steeds toerusting, of 'n kamer as jy een wil hê, koppel.",
+          "lastVisitMemory": "Laaste besoek",
+          "viewLook": "Sien look"
         },
         "operatingHoursSettings": {
           "title": "Opegradering ure",
@@ -3629,7 +3682,8 @@
           "payoutCompleteStripeConnectFirst": "Voltooi eers Stripe Connect-uitbetaling-opstelling",
           "stripeConnectReady": "Stripe Koppel Gereed for Uitbetalings",
           "stripeConnectLast4": "Stripe-koppel ···· {{last4}}",
-          "engagementSubtitleNoMarketing": "resensies & messaging"
+          "engagementSubtitleNoMarketing": "resensies & messaging",
+          "teamPaySubtitleOwn": "Jou payslips"
         },
         "paymentSetup": {
           "title": "betaling setup",
@@ -3853,7 +3907,8 @@
           "permissionA11y": "{{label}} toestemming {{state}}",
           "permissionEnabled": "aangeskakel",
           "permissionDisabled": "afgeskakel",
-          "staffRoleFallback": "personeel"
+          "staffRoleFallback": "personeel",
+          "splitRates": "diens {{service}}% · produk {{product}}%"
         },
         "marketingIntegrationsScreen": {
           "title": "Bemarkingsintegrasies",
@@ -4192,7 +4247,15 @@
           "refundAmountA11y": "terugbetaling bedrag",
           "refundAmountInvalid": "Voer 'n bedrag groter as 0 en nie meer as {{max}} in nie.",
           "partiallyRefundedRefundRemaining": "Hierdie bestelling is gedeeltelik terugbetaal. Merk dit terugbetaal vir die oorblywende bedrag — kanselleer is nie beskikbaar nie.",
-          "refundRemainingHint": "terugbetaling remaining"
+          "refundRemainingHint": "terugbetaling remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Wag tans op betaling",
+          "awaitingPaymentHint": "These afhandelings are Wag tans for the kliënt to betaal Aanlyn.",
+          "awaitingPaymentRowHint": "Wag vir aanlynbetaling. Kanselleer die vaslegging as hulle eerder in die winkel gaan betaal.",
+          "messageCustomer": "boodskap kliënt",
+          "messageTitle": "boodskap",
+          "messageFailedBody": "Kon nie begin conversation nie.",
+          "refunded": "Terugbetaal"
         },
         "yocoDevices": {
           "title": "Yoco toestelle",
@@ -4818,7 +4881,16 @@
               "no": "Nee"
             },
             "bookingProtectionTitle": "Besprekingsbeskerming",
-            "bookingProtectionHint": "Kies hoe kansellasies en wegblyers hanteer word. Jy kan dit later in Instellings verfyn."
+            "bookingProtectionHint": "Kies hoe kansellasies en wegblyers hanteer word. Jy kan dit later in Instellings verfyn.",
+            "allowDoubleBooking": "Allow double bespreking",
+            "allowDoubleBookingHint": "Skakel dit aan as 'n stilis 'n tweede kliënt kan neem terwyl hy reeds besig is. Laat dit af wanneer aan elke kliënt een stilist belowe word. Jy kan dit later in Besprekingsinstellings verander.",
+            "allowDoubleBookingHintFreelancer": "Skakel dit aan as jy nog 'n kliënt kan neem terwyl kleur of vlegsels besig is. Laat dit af wanneer elke kliënt jou vir hom- of haarself het. Jy kan dit later in Besprekingsinstellings verander.",
+            "roomCapacityHint": "Wanneer jy 'n kamer onder Hulpbronne byvoeg, stel jy die kapasiteit daarvan in. 'n Privaat stoel is 1. 'n Behandelingskamer kan meer wees.",
+            "bookingProtectionMoneyLine1": "Jy ontvang jou gelyste diensprys. Kliënte betaal ’n aparte beskermingsbedrag aan Beautonomi.",
+            "bookingProtectionMoneyLine2": "Kontant- en kaartmasjieninkomste bly in jou kassie.",
+            "policyEverydayVisits": "Daaglikse besoeke",
+            "policyLongJobs": "Long jobs and house bels",
+            "policyMoreOptions": "meer Opsies"
           },
           "software": {
             "intro": "Opsioneel — help ons om te verstaan waar jy vandaan kom. Ons sal op maat invoer wenke en aan boord wenke.",
@@ -5059,7 +5131,8 @@
             "periodAvailableOnWeb": "{{period}}-fakturering is slegs op die web vir hierdie plan beskikbaar."
           },
           "travelFees": {
-            "skipHint": "U kan hierdie stap oorslaan — ons sal die platformstandaard toepas en u kan dit later aanpas."
+            "skipHint": "U kan hierdie stap oorslaan — ons sal die platformstandaard toepas en u kan dit later aanpas.",
+            "houseCallDepositHint": "Vir huisbesoeke word 'n deposito van 50% gehef met die besprekingsbeskermingsopsie \"Lang werke en huisbesoeke\"."
           },
           "steps": {
             "team_size": {
@@ -5494,7 +5567,8 @@
           "assignAnyStaffA11y": "Wys enige beskikbare spanlid toe",
           "loadingTeam": "Span laai…",
           "staffRetryInline": "Kon nie die span laai nie. Tik om weer te probeer",
-          "staffRosterLoading": "Jou span laai voordat personeel toegewys kan word"
+          "staffRosterLoading": "Jou span laai voordat personeel toegewys kan word",
+          "resourcesHintAtHome": "Hierdie besoek is by die kliënt, dus word daar nie 'n salonkamer bespreek nie. Jy kan steeds toerusting, of 'n kamer as jy een wil hê, koppel."
         },
         "expressBooking": {
           "invalidJson": "Ongeldige JSON.",
@@ -6214,7 +6288,8 @@
           "pinInvalid": "PIN moet tot 4 syfers wees.",
           "partialSaveTitle": "Partially stoord",
           "partialSaveSettingsFailed": "profiel stoord, but bespreking instellings did not stoor. Pull to verfris and probeer weer.",
-          "clearBookableDate": "vee uit datum (bespreekable immediately)"
+          "clearBookableDate": "vee uit datum (bespreekable immediately)",
+          "splitRates": "diens {{service}}% · produk {{product}}%"
         },
         "serviceForm": {
           "serviceName": "diens naam *",
@@ -6760,7 +6835,9 @@
           "emDash": "—",
           "loadingTeam": "Span laai…",
           "noStaffPreference": "Geen voorkeur",
-          "staffRetryInline": "Kon nie die span laai nie. Tik om weer te probeer"
+          "staffRetryInline": "Kon nie die span laai nie. Tik om weer te probeer",
+          "statusDeclined": "Geweier",
+          "statusFinalizeFailed": "Needs ondersteuning"
         },
         "bookingLink": {
           "title": "bespreking skakel",
@@ -6898,7 +6975,9 @@
           "clawback": "Clawterug {{amount}}",
           "carryForwardIn": "Oordrag in {{amount}}",
           "carryForwardOut": "Oordrag uit {{amount}}",
-          "complianceWarningsTitle": "Compliance waarskuwings"
+          "complianceWarningsTitle": "Compliance waarskuwings",
+          "emp201": "EMP201",
+          "payslip": "Betaalstrokie"
         },
         "recurringAppointments": {
           "title": "Recurring afsprake",
@@ -7619,6 +7698,7 @@
           "errorTitle": "Fout",
           "savedTitle": "Stoord",
           "savedBody": "ligging added.",
+          "coordinatesMissingWarning": "Ons kon nie hierdie adres op die kaart plaas nie. Kies dit uit die voorstelle sodat kliënte huisbesoeke kan bespreek.",
           "ok": "OK",
           "defaultCountry": "Suid-Afrika",
           "currentLocationFallback": "huidig ligging",
@@ -8354,7 +8434,27 @@
           "shareBookingLink": "Deel besprekingskakel",
           "continueDraftBody": "Jy het reeds 'n plasing vir hierdie bespreking begin. Gaan voort waar jy opgehou het, of gradeer jou kliënt.",
           "continueDraftCta": "Gaan voort met konsep",
-          "continueDraftTitle": "Voltooi jou Explore-konsep"
+          "continueDraftTitle": "Voltooi jou Explore-konsep",
+          "pointsHint": "Jy verdien punte vir elke bespreking wat voltooi is – gaan voort om kentekens te ontsluit.",
+          "howWasClient": "How was this kliënt?",
+          "ratingSavedBody": "Jou gradering was stoord.",
+          "lockNextVisit": "Lock volgende visit",
+          "lockNextHintPrepaid": "Deel jou besprekingsskakel wanneer hulle gereed is vir die volgende besoek.",
+          "nextVisit": "volgende visit",
+          "editRebookMessage": "Wysig boodskap",
+          "linkIncluded": "Hul besprekingsskakel word ingesluit wanneer jy dit stuur.",
+          "sendFailed": "Kon nie stuur the bespreking skakel nie.",
+          "notDelivered": "Niks is gestuur nie. Stuur die boodskap self of voeg 'n nommer by.",
+          "shareFailed": "Kon nie WhatsApp oopmaak nie. Stuur die boodskap self.",
+          "clientPhoneForRebook": "nommer for {{name}}'s volgende visit",
+          "rebookStatusWhatsApp": "WhatsApp oopgemaak",
+          "rebookStatusOpened": "Geopen",
+          "rebookStatusBooked": "Bespreek",
+          "rebookRelease": "Release held tyd",
+          "rebookReleased": "Held tyd released",
+          "shareRebookYourself": "I'll stuur it myself",
+          "rebookStatusSent": "Gestuur",
+          "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this toestel"
         },
         "advancedPricing": {
           "title": "Gevorderd pryse",
@@ -9039,7 +9139,8 @@
           "fieldsCount_one": "{{count}} veld",
           "fieldsCount_other": "{{count}} velde",
           "attachedToBookings": "Attached to besprekings",
-          "inactive": "Onaktief"
+          "inactive": "Onaktief",
+          "roomsHintFreelancer": "'n Besoek aan die kliënt het nie 'n kamer nodig nie. Voeg slegs 'n stoel by wanneer een kliënt dit vir homself het."
         },
         "automationsCreate": {
           "errorTitle": "Fout",
@@ -9194,7 +9295,9 @@
           "paidLeave": "betaal Leave",
           "active": "Aktief",
           "updateType": "Dateer Tipe op",
-          "addType": "Voeg Tipe by"
+          "addType": "Voeg Tipe by",
+          "readOnlyCatalogNotice": "Betaal teenoor onbetaal word nie hier gekonfigureer nie. Etikette is slegs-lees totdat die loonbeleid gedefinieer is.",
+          "derivedLabel": "From tyd-off records"
         },
         "upselling": {
           "errorTitle": "Fout",
@@ -9300,7 +9403,10 @@
           "maxSize": "Max waglys size",
           "autoRemove": "Auto-verwyder after (dae)",
           "autoRemoveDesc": "Verwyder entries not converted to afspraak",
-          "save": "Stoor instellings"
+          "save": "Stoor instellings",
+          "autoBooking": "Auto-bespreek when a slot opens",
+          "autoBookingDesc": "Skep 'n hangende bespreking vir die volgende ooreenstemmende waglys-kliënt wanneer 'n afspraak gekanselleer word.",
+          "autoBookingNote": "Die afspraak wat teruggehou word, bly hangende totdat die kliënt betaling bevestig."
         },
         "supportTicketDetail": {
           "emptyValue": "—",
@@ -9621,7 +9727,9 @@
           "atHome": "By die huis",
           "atSalon": "By die salon",
           "viewBooking": "Sien bespreking",
-          "withdrawOffer": "Onttrek Aanbod"
+          "withdrawOffer": "Onttrek Aanbod",
+          "statusChangesRequested": "Changes versoeked",
+          "statusDeclined": "Geweier"
         },
         "moneyHub": {
           "title": "Geld",
@@ -9651,7 +9759,12 @@
           "netPay": "Net betaal",
           "clawback": "Commission clawterug",
           "carryForwardIn": "Oordrag (in)",
-          "carryForwardOut": "Oordrag (uit)"
+          "carryForwardOut": "Oordrag (uit)",
+          "commissionTips": "Commission {{commission}} · fooitjies {{tips}}",
+          "liveBasis": "Kommissie en fooie tel op die dag waarop die kliënt betaal, nie op die afspraakdag nie. 'n Terugbetaling, 'n teruggestuurde produk of 'n teruggestuurde fooi in daardie tydperk word afgetrek.",
+          "adjustments": "Aanpassings {{amount}}",
+          "payslip": "Betaalstrokie",
+          "totalDeductions": "totaal deductions"
         },
         "notifications": {
           "filterAll": "Alles",
@@ -9721,7 +9834,9 @@
           "custom": "Pasgemaak",
           "periodRangeLabel": "Betaaltydperk",
           "periodStart": "Period begin",
-          "periodEnd": "Period End"
+          "periodEnd": "Period End",
+          "basisHint": "Kommissie en fooie tel op die dag waarop die kliënt betaal, nie op die afspraakdag nie. 'n Terugbetaling, 'n teruggestuurde produk of 'n teruggestuurde fooi in daardie tydperk word afgetrek.",
+          "howPeopleArePaid": "How people are betaal"
         },
         "serviceZones": {
           "errorTitle": "Fout",
@@ -9867,7 +9982,10 @@
           "payModel_hourly": "Uurliks",
           "payModel_hourly_plus_commission": "Uurliks plus kommissie",
           "payModel_salary": "Salaris",
-          "payModel_booth_renter": "Stoelhuurder"
+          "payModel_booth_renter": "Stoelhuurder",
+          "payPlanSubtitle": "Salaris, uurloon, kommissie en belasting. Loonstaat gebruik dit. Kommissie en fooie tel op die dag waarop die kliënt betaal, nie op die afspraakdag nie.",
+          "payPlanSubtitleReadOnly": "Hoe jy betaal word. Slegs die eienaar, of iemand wat toegang tot die betaalstaat toegestaan is, kan dit verander. Kommissie en fooie tel op die dag waarop die kliënt betaal.",
+          "splitPercent": "{{service}}% dienste · {{product}}% produkte"
         },
         "supportTicketNew": {
           "screenTitle": "Nuwe ondersteuning kaartjie",
@@ -10450,7 +10568,12 @@
           "calendarScopeLabel": "kalender visibility",
           "calendarScopeOwn": "Own afsprake",
           "calendarScopeAll": "All span kalenders",
-          "permIssueRefunds": "Reik terugbetalings uit"
+          "permIssueRefunds": "Reik terugbetalings uit",
+          "groupTill": "Kas",
+          "groupBooks": "Finansies",
+          "groupCatalogue": "Dienste en produkte",
+          "groupMarketing": "Bemarking",
+          "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
         },
         "onboardingHub": {
           "title": "Stel in",
@@ -10565,7 +10688,9 @@
           "badgeDetail": "Detail",
           "badgeScreen": "Skerm",
           "badgeLink": "skakel",
-          "viewReportA11y": "Sien {{name}} verslag"
+          "viewReportA11y": "Sien {{name}} verslag",
+          "webAdvancedReportsTitle": "Gevorderd verslae & exports (web)",
+          "webAdvancedReportsSubtitle": "Maak die volledige diensverskafferportaal oop vir diepgaande uitvoere en verslae in Mangomint-styl."
         },
         "settingsChangePassword": {
           "validationTitle": "Geldigheid",
@@ -10757,7 +10882,8 @@
           "statusWaiting": "Wag tans",
           "statusContacted": "Kontaked",
           "statusBooked": "Bespreek",
-          "statusCancelled": "Gekanselleer"
+          "statusCancelled": "Gekanselleer",
+          "viewBooking": "Sien Bespreking"
         },
         "membershipReport": {
           "grossSales": "Bruto verkope (aanspreeklikheid)",
@@ -10954,7 +11080,10 @@
           "emptyDesc": "Voeg jou eerste diens by om in besprekings en op jou profiel te verskyn",
           "addService": "Voeg diens by",
           "serviceCount_one": "{{count}} diens",
-          "serviceCount_other": "{{count}} dienste"
+          "serviceCount_other": "{{count}} dienste",
+          "rebookOptIn": {
+            "enable": "skakel in rebespreek"
+          }
         },
         "settingsAccountHub": {
           "title": "instellings & rekening",
@@ -11221,7 +11350,20 @@
           "emailA11y": "E-posadres",
           "sendingA11y": "Stuuring Stel terug skakel",
           "sendA11y": "Stuur Stel terug skakel",
-          "send": "Stuur Stel terug skakel"
+          "send": "Stuur Stel terug skakel",
+          "codeA11y": "wagwoord Stel terug kode",
+          "invalidCodeTitle": "kode not accepted",
+          "invalidCodeBody": "Voer the {{digits}}-digit kode from the e-pos. in.",
+          "resend": "Restuur e-pos",
+          "resendA11y": "Restuur the Stel terug e-pos",
+          "signedInIntro": "We'll stuur a kode and a Stel terug skakel to your rekening e-pos.",
+          "back": "Terug",
+          "stepCode": "1. Enter the {{digits}}-digit kode",
+          "stepPassword": "2. kies a nuwe wagwoord",
+          "codeVerified": "kode geverifieer",
+          "submit": "Stel wagwoord terug",
+          "submittingA11y": "Stel terugting wagwoord",
+          "linkAlternative": "Gaan jy liewer vir die skakel? Maak dit oop vanuit die e-pos om jou nuwe wagwoord in die blaaier te stel."
         },
         "appIndex": {
           "unauthorizedTitle": "Meld aan weer asseblief",
@@ -11351,7 +11493,7 @@
           "subtitle": "Wissel waartoe hierdie spanlid toegang het",
           "save": "Stoor toestemmings",
           "readOnlyCta": "Toestemmings is lees-alleen",
-          "manageFinance": "Bestuur platform Fakturering",
+          "manageFinance": "Salonfinansies",
           "managePayroll": "Bestuur payroll",
           "viewOwnEarnings": "Sien own earnings",
           "detachRoleTitle": "Detach from Rol?",
@@ -11363,7 +11505,11 @@
           "calendarScopeAll": "All span kalenders",
           "fullAccessMemberHint": "Eienaars en personeel met bestuurdertoegang het altyd volle regte. Hul skakelaars kan hier net gelees word.",
           "manageMarketing": "Bestuur Bemarking",
-          "issueRefunds": "Reik terugbetalings uit"
+          "issueRefunds": "Reik terugbetalings uit",
+          "catTill": "Kas",
+          "catBooks": "Finansies",
+          "catMarketing": "Bemarking",
+          "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
         },
         "announcements": {
           "loadFailed": "Kon nie laai announcements nie",
@@ -12707,7 +12853,9 @@
           "retainedByPlatform": " · Behou deur platform",
           "loadMoreA11y": "laai meer transactions",
           "loading": "Laai tans…",
-          "loadMore": "laai meer ({{loaded}} of {{total}})"
+          "loadMore": "laai meer ({{loaded}} of {{total}})",
+          "webExportTitle": "Finansieringsuitvoer (web)",
+          "webExportSubtitle": "Laai uitbetaalstate en grootboekuitvoere van die verskafferportaal af."
         },
         "resources": {
           "typeRoom": "Kamer",
@@ -12765,7 +12913,11 @@
           "updateGroup": "Dateer Groep op",
           "createGroup": "Skep Groep",
           "title": "Hulpbronne",
-          "subtitle": "{{resources}} hulpbronne · {{groups}} groepe"
+          "subtitle": "{{resources}} hulpbronne · {{groups}} groepe",
+          "emptyResourcesBodyFreelancer": "Jy kan dit leeg laat. Voeg slegs 'n stoel by wanneer een kliënt dit vir homself het.",
+          "capacityHint": "Hoeveel mense kan dit gelyktydig gebruik? 'n Privaat stoel is 1. 'n Behandelingskamer kan meer wees. Laat kamers leeg vir 'n huisbesoek.",
+          "intro": "'n Privaat stoel het plek vir 1. 'n Behandelingskamer kan meer mense akkommodeer. 'n Besoek aan die kliënt gebruik nie 'n kamer nie.",
+          "introFreelancer": "'n Besoek aan die kliënt het nie 'n kamer nodig nie. Voeg slegs 'n stoel by wanneer een kliënt dit vir homself het."
         },
         "salesHistory": {
           "filterAll": "Alles",
@@ -13214,7 +13366,38 @@
           "submitFailedTitle": "Couldn't dien in",
           "submitFailedFallback": "Probeer weer or Kontak Partner ondersteuning asseblief.",
           "submitGenericError": "Iets het verkeerd geloop.",
-          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n vennootondersteuningskaartjie oop"
+          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n vennootondersteuningskaartjie oop",
+          "flow": {
+            "intro": "Vertel ons oor wie jy 'n verslag doen en wat gebeur het. As iemand in onmiddellike gevaar is, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar is, bel die nooddiens voordat jy 'n verslag indien.",
+            "callEmergency": "bel emergency dienste?",
+            "noSeparateAccount": "Ons kon nie hierdie persoon met 'n gebruikersrekening ooreen laat stem nie. Jy kan hulle steeds hier onder met hul naam rapporteer.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand van jou lys of rapporteer volgens naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "Who are you verslaging?",
+            "fromBooking": "From a bespreking",
+            "fromMessage": "From a boodskap",
+            "nameOnly": "By naam",
+            "loadingPeople": "Laai tans your besprekings and boodskappe…",
+            "nameLabel": "Their naam",
+            "namePlaceholder": "volle naam or Besigheidsnaam",
+            "detailLabel": "When and whier",
+            "detailPlaceholder": "e.g. salon in Sandton, 12 Maart",
+            "changePerson": "Kies someone else",
+            "emptyBookings": "No recent besprekings to verslag from.",
+            "emptyMessages": "No recent boodskappe to verslag from.",
+            "yourClient": "Jou kliënt",
+            "yourVisit": "Jou visit",
+            "whatTitle": "Wat het gebeur?",
+            "reportThisPerson": "verslag this person",
+            "reason": {
+              "harassment": "Teistering of boelies",
+              "threats": "Bedreigings of geweld",
+              "scam": "Bedrog of swendelary",
+              "no_show_or_payment": "No-wys or betaling issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "cardMachineCollect": {
           "title": "Kaartmasjien",
@@ -13244,6 +13427,115 @@
           "yocoPendingSection": "Yoco hangende",
           "paycloudSection": "PayCloud bedrag mismatch",
           "unavailable": "skakel in Yoco or Beautonomi kaartmasjiene to use this verslag."
+        },
+        "resetPassword": {
+          "newPasswordLabel": "Nuwe wagwoord",
+          "newPasswordPlaceholder": "Ten minste {{count}} karakters",
+          "confirmLabel": "Bevestig wagwoord",
+          "confirmPlaceholder": "Re-enter your nuwe wagwoord",
+          "validationTitle": "Check your wagwoord",
+          "minLength": "Ten minste {{count}} karakters",
+          "policyMix": "Jou wagwoord moet 'n kombinasie van letters en syfers hê wat aan die rekeningreëls voldoen.",
+          "mismatch": "Wagwoorde stem nie ooreen nie",
+          "passwordsMatch": "Wagwoords match",
+          "showPassword": "Wys wagwoord",
+          "hidePassword": "versteek wagwoord",
+          "policyHintLettersDigits": "Include letters and nommers",
+          "policyHintMixed": "Sluit hoof- en kleinletters en 'n syfer in",
+          "strength": "Sterkte: {{label}}",
+          "strengthTip": "langer, met syfers en simbole, is sterker",
+          "errorTitle": "Couldn't dateer op wagwoord",
+          "successTitle": "wagwoord dateer opd.",
+          "successBody": "Jy is met jou nuwe wagwoord aangemeld.",
+          "ok": "OK"
+        },
+        "security": {
+          "challengeTitle": "Bevestig it's you",
+          "challengeBody": "Verifieer your Identiteit to gaan voort.",
+          "continue": "Gaan voort",
+          "cancel": "Kanselleer",
+          "deviceVerifyTitle": "Verifieer this toestel",
+          "deviceVerifyBody": "Ons moet hierdie toestel bevestig voordat jy jou besigheid kan bestuur.",
+          "mfaRequiredTitle": "Twee-stap-verifikasie",
+          "mfaRequiredBody": "Voer die kode van jou verifikasie-app in om voort te gaan.",
+          "openSettings": "Open sekuriteit instellings",
+          "stepUpTitle": "Ekstra verifikasie",
+          "stepUpBody": "Bevestig it's you to gaan voort this action.",
+          "verifyScreenTitle": "Hou your Besigheid secure",
+          "verifyScreenBody": "Een vinnige kontrole voordat jy voortgaan.",
+          "twoStepTitle": "Twee-stap-verifikasie",
+          "twoStepRowDesc": "Verifikasie-app, herstelkodes en betroubare toestelle",
+          "trustedDevicesTitle": "Trusted toestelle",
+          "trustedDevicesBody": "Toestelle wat jy vir jou besigheidsrekening bevestig het. Verwyder enige wat jy nie herken nie.",
+          "deviceApprovalTitle": "keur goed a nuwe sign-in",
+          "deviceApprovalBody": "Someone is trying to meld aan on a nuwe toestel.",
+          "checking": "Checking your Sessie…",
+          "statusFailed": "Ons kon nie jou sessie nagaan nie.",
+          "tryAgain": "Probeer weer",
+          "signOut": "Meld af",
+          "close": "Sluit",
+          "verifyTotpTitle": "Voer your authenticator kode in",
+          "verifyTotpBody": "Maak jou verifikasie-app oop en voer die 6-syferkode vir Beautonomi in.",
+          "wrongTotp": "Daardie kode is nie reg nie. Gebruik die huidige kode van jou verifieerder-app.",
+          "useRecoveryLink": "Het jy jou foon verloor? Gebruik 'n herstelkode",
+          "recoveryTitle": "Use a recovery kode",
+          "recoveryBody": "Voer een van die herstelkodes in wat jy gestoor het toe jy tweestapverifikasie opgestel het. Dit skakel tweestapverifikasie af sodat jy 'n nuwe verifikasie-app kan opstel.",
+          "recoverySubmit": "Use recovery kode",
+          "recoveryNoCodes": "Geen herstelkodes nie? Kontak ondersteuning vanaf jou rekening-e-posadres om toegang te herstel.",
+          "backToAuthenticator": "terug to authenticator",
+          "deviceCodeTitle": "Bevestig it's you",
+          "deviceCodeBody": "Dit is 'n nuwe toestel vir jou besigheidsrekening. Ons het 'n 6-syferkode na {{email}} gestuur.",
+          "deviceCodeHint": "Kan jy dit nie vind nie? Kyk in strooipos of promosies. Ons sal hierdie toestel onthou sodat jy nie weer hier gevra sal word nie.",
+          "resend": "Restuur kode",
+          "resendIn": "Restuur kode in {{seconds}}s",
+          "smsTitle": "Bevestig with your foon",
+          "smsBody": "Ons sal 'n 6-syferkode na die telefoonnommer op jou rekening stuur.",
+          "smsNoPhone": "Thier's nee e-pos or foon we can stuur a kode to. Kontak ondersteuning to restore Toegang.",
+          "smsSend": "Teks me a kode",
+          "sessionChallengeBody": "voltooi verifying this Sessie to gaan voort.",
+          "deviceTooNewTitle": "Not beskikbaar on this toestel yet",
+          "deviceTooNewBody": "Jy kan dit {{when}} doen, of vanaf 'n toestel wat jy voorheen gebruik het.",
+          "deviceTooNewFallback": "Probeer weer vanaf 'n toestel wat jy voorheen gebruik het.",
+          "stepUpActionBody": "To {{action}}, bevestig it's really you.",
+          "actionPayout": "Verander payout besonderhede",
+          "actionStripe": "Koppel a uitbetalingsrekening",
+          "actionPassword": "Verander your wagwoord",
+          "actionTeam": "Verander your span",
+          "methodTotp": "Waarmerktoep",
+          "methodCode": "e-pos kode",
+          "methodPassword": "Wagwoord",
+          "methodSms": "Teks boodskap",
+          "smsSentBody": "Voer die 6-syferkode in wat ons na jou foon gesms het.",
+          "passwordPlaceholder": "Jou wagwoord",
+          "emailMeCode": "e-pos me a kode",
+          "codeSentTo": "Voer the 6-digit kode we Gestuur to {{email}}. in.",
+          "sendNewCode": "Stuur a nuwe kode",
+          "twoStepOn": "Aan. Jy sal 'n kode van jou verifikasie-app invoer wanneer jy op 'n nuwe toestel inteken of sensitiewe veranderinge aanbring.",
+          "twoStepOff": "Voeg 'n kode van 'n staaf-app (Google Authenticator, 1Password, Authy) by wanneer jy aanmeld.",
+          "recoveryLeft": "{{count}} recovery kodes left",
+          "setUp": "Stel in",
+          "turnOff": "Skakel tweestapverifikasie af",
+          "turnOffBody": "Voer 'n kode van jou verifikasie-app in om tweestapverifikasie af te skakel.",
+          "scanQr": "Skandeer hierdie QR-kode met jou verifikasie-app, of kopieer die sleutel hier onder.",
+          "manualKey": "Setup key (tap to kopieer):",
+          "enterCode": "Voer dan die 6-syferkode in wat dit wys.",
+          "regenerate": "Genereer nuwe recovery kodes",
+          "disabledToast": "Twee-stap-verifikasie is af",
+          "codesTitle": "Stoor your recovery kodes",
+          "codesBody": "As jy jou foon verloor, kan jy met elke kode een keer inteken. Hulle sal nie weer gewys word nie.",
+          "codesFailed": "Couldn't skep recovery kodes. Try genegradering them weer.",
+          "copy": "Kopieer",
+          "copied": "Gekopieer",
+          "share": "Deel",
+          "saved": "I've stoord them",
+          "noDevices": "No trusted toestelle yet.",
+          "thisDevice": "This toestel",
+          "unknownDevice": "onbekend toestel",
+          "lastActive": "Last Aktief {{date}}",
+          "remove": "Verwyder",
+          "removeTitle": "Verwyder this toestel?",
+          "removeCurrentBody": "Jy sal hierdie toestel volgende keer weer moet bevestig.",
+          "removeOtherBody": "Dit sal uitgeken word en 'n nuwe verifikasiekode sal nodig wees om weer in te teken."
         }
       },
       "bookingActions": {
@@ -13750,32 +14042,32 @@
       "stackLanguage": "Taal"
     },
     "preferencesScreen": {
-      "title": "Toepassingsvoorkeure",
-      "subtitle": "Pasgemaakise your taal, Geldeenheid, and tydzone",
-      "saving": "stoor tans...",
+      "title": "App-voorkeure",
+      "subtitle": "Kies jou taal, geldeenheid en tydsone",
+      "saving": "Stoor...",
       "languageLabel": "Taal",
       "currencyLabel": "Geldeenheid",
-      "timezoneLabel": "Tydzone",
+      "timezoneLabel": "Tydsone",
       "languageModal": "Kies taal",
-      "currencyModal": "Kies Geldeenheid",
-      "timezoneModal": "Kies tydzone",
-      "selectFallback": "kies",
-      "savePrefError": "Kon nie stoor preference nie",
-      "savePrefRetry": "Kon nie stoor preference. probeer asseblief weer nie.",
-      "appearanceTitle": "Ukubonakala",
-      "appearanceSubtitle": "Kies your preferred theme",
+      "currencyModal": "Kies geldeenheid",
+      "timezoneModal": "Kies tydsone",
+      "selectFallback": "Kies",
+      "savePrefError": "Kon nie voorkeur stoor nie",
+      "savePrefRetry": "Kon nie voorkeur stoor nie. Probeer asseblief weer.",
+      "appearanceTitle": "Voorkoms",
+      "appearanceSubtitle": "Kies jou tema",
       "appearanceLight": "Lig",
       "appearanceDark": "Donker",
-      "appearanceSystem": "System",
-      "appearanceHintDark": "Donker modus is aan. Nuwe skerms sal die donker oppervlak aanneem terwyl jy navigeer.",
-      "appearanceHintSystem": "Following your toestel setting.",
+      "appearanceSystem": "Stelsel",
+      "appearanceHintDark": "Donkermodus is aan. Nuwe skerms gebruik die donker oppervlak soos jy navigeer.",
+      "appearanceHintSystem": "Volg jou toestel se instelling.",
       "appearanceHintLight": "Ligmodus is aan.",
       "marketTitle": "Mark",
-      "marketSubtitle": "Kies watter markgasheer die toepassing vir huurderroetering gebruik",
-      "marketUpdatedTitle": "Market dateer opd",
-      "marketUpdatedBody": "Jou Aktief market is nou {{host}}.",
-      "marketLanguageFallbackBody": "Jou taal is na {{language}} oorgeskakel omdat {{previousLanguage}} nie in hierdie mark ondersteun word nie.",
-      "loadFailed": "Kon nie laai preferences nie."
+      "marketSubtitle": "Kies watter markgasheer die app vir die huurder gebruik",
+      "marketUpdatedTitle": "Mark bygewerk",
+      "marketUpdatedBody": "Jou aktiewe mark is nou {{host}}.",
+      "marketLanguageFallbackBody": "Jou taal is na {{language}} verander omdat {{previousLanguage}} nie in hierdie mark ondersteun word nie.",
+      "loadFailed": "Kon nie voorkeure laai nie"
     },
     "accountBookingsScreen": {
       "loadFailed": "Kon nie laai besprekings nie",
@@ -13931,7 +14223,23 @@
       "suggestionProvider": "diensverskaffer",
       "suggestionCategory": "kategorie",
       "promptDefault": "Voer a soek term or kies a kategorie to find diensverskaffers in",
-      "noMatchesForQuery": "Geen passings vir \"{{query}}\""
+      "noMatchesForQuery": "Geen passings vir \"{{query}}\"",
+      "nl": {
+        "interpreting": "Understanding your soek…",
+        "sample1": "Naelkunste in Pinelands onder R150",
+        "sample2": "Vlegsels naby my môreoggend",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} salonne",
+        "removeChip": "Verwyder {{label}}",
+        "placeNotFound": "Kon nie find that place nie.",
+        "needsLocation": "Voeg a place to soek near you. by.",
+        "customPrice": "Onder R{{price}}",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any tyd",
+        "fromPrice": "Van R{{price}}"
+      }
     },
     "chatScreen": {
       "messagePlaceholder": "boodskap...",
@@ -14467,7 +14775,8 @@
           "copyBothA11y": "Kopieer bespreking nommer and ID",
           "bookingReference": "bespreking reference",
           "copyFailedSelect": "Kon nie kopieer. kies the Teks instead nie.",
-          "labelCopied": "{{label}} Gekopieer"
+          "labelCopied": "{{label}} Gekopieer",
+          "reportThisBooking": "verslag this bespreking"
         },
         "imageCropper": {
           "adjustPhoto": "Adjust foto",
@@ -14540,7 +14849,9 @@
           "titleOrders": "Wag op betaling",
           "retry": "Kon nie elke onbetaalde bestelling laai nie. Probeer weer.",
           "showLess": "Wys minder",
-          "viewAll": "Sien alles"
+          "viewAll": "Sien alles",
+          "summary_one": "1 bestelling Wag tans op betaling",
+          "summary_other": "{{count}} bestellings Wag tans op betaling"
         }
       },
       "tabs": {
@@ -15881,7 +16192,16 @@
           "providerForms": "diensverskaffer forms",
           "yes": "Ja",
           "repeatThisBooking": "Repeat this bespreking",
-          "turnOnRepeatingVisits": "Skakel aan repeating visits"
+          "turnOnRepeatingVisits": "Skakel aan repeating visits",
+          "resourcesTitle": "Kamers en toerusting",
+          "resourcesBlocked": "'n Vereiste kamer of toerusting is vol vir hierdie tyd. Kies 'n ander tyd.",
+          "formDatePlaceholder": "YYYY-MM-DD",
+          "signPlaceholder": "Tipe your naam to sign",
+          "resourcesTitleAtHome": "Toerusting vir hierdie besoek",
+          "resourcesHintAtHome": "Hierdie besoek vind by jou adres plaas, dus word daar nie 'n salonkamer gebruik nie. Kies toerusting slegs as hierdie diens iets benodig wat saam met die stilis reis.",
+          "resourcesRequired": "Vereis",
+          "resourcesUnavailable": "Not beskikbaar at this tyd",
+          "resourcesCapacity": "Holds {{count}} at a tyd"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Bespreking nie gevind nie. Please Gaan terug and probeer weer.",
@@ -16714,7 +17034,38 @@
           "submitFailedTitle": "Couldn't dien in",
           "submitFailedFallback": "Probeer weer or Kontak ondersteuning asseblief.",
           "submitGenericError": "Iets het verkeerd geloop.",
-          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop"
+          "supportFallback": "Ken jy nie sy handeling nie? Maak eerder 'n ondersteuningskaartjie oop",
+          "flow": {
+            "intro": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+            "callEmergency": "bel emergency dienste?",
+            "noSeparateAccount": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "Who are you verslaging?",
+            "fromBooking": "From a bespreking",
+            "fromMessage": "From a boodskap",
+            "nameOnly": "By naam",
+            "loadingPeople": "Laai tans your besprekings and boodskappe…",
+            "nameLabel": "Their naam",
+            "namePlaceholder": "volle naam or Besigheidsnaam",
+            "detailLabel": "When and whier",
+            "detailPlaceholder": "e.g. salon in Sandton, 12 Maart",
+            "changePerson": "Kies someone else",
+            "emptyBookings": "No recent besprekings to verslag from.",
+            "emptyMessages": "No recent boodskappe to verslag from.",
+            "yourClient": "Jou kliënt",
+            "yourVisit": "Jou visit",
+            "whatTitle": "Wat het gebeur?",
+            "reportThisPerson": "verslag this person",
+            "reason": {
+              "harassment": "Teistering of afknouery",
+              "threats": "Dreigemente of geweld",
+              "scam": "Bedrogspul of bedrog",
+              "no_show_or_payment": "No-wys or betaling issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "blockedUsers": {
           "title": "Geblokkeer users",
@@ -16876,7 +17227,7 @@
           "becomeProvider": "Become a beauty diensverskaffer",
           "becomeProviderBody": "Offer your dienste on Beautonomi",
           "logOut": "Meld af",
-          "appVersion": "Beautoneemi v{{version}}",
+          "appVersion": "Beautochami v{{version}}",
           "guestPrompt": "Teken in om skoonheidsdienste te bespreek, jou afsprake te bestuur, en meer.",
           "logIn": "Meld aan",
           "dontHaveAccount": "Don't have an rekening?",
@@ -17346,7 +17697,9 @@
           "noEntriesBody": "Wanneer jou voorkeurtyd nie beskikbaar is nie, kan jy by 'n waglys op die verskaffer se besprekingsbladsy aansluit. Ons sal jou in kennis stel wanneer 'n tydslot oopmaak.",
           "statusWaiting": "Wag tans",
           "statusNotified": "In kennis gestel",
-          "statusExpired": "verval"
+          "statusExpired": "verval",
+          "statusBooked": "Bespreek",
+          "viewHeldBooking": "Sien bespreking en betaal"
         },
         "accountMembershipBilling": {
           "loadFailed": "Kon nie laai faktuurgeskiedenis nie",
@@ -17583,7 +17936,11 @@
           "couldNotSaveAvatar": "Kon nie stoor avatar nie",
           "couldNotSaveDob": "Kon nie stoor geboortedatum nie",
           "couldNotSaveAddress": "Kon nie stoor adres nie",
-          "couldNotSavePreferences": "Kon nie stoor preferences nie"
+          "couldNotSavePreferences": "Kon nie stoor preferences nie",
+          "saveStylistTitle": "Het jy reeds 'n stilis?",
+          "saveStylistHint": "Opsioneel – soek en stoor dit sodat dit later maklik is om te vind.",
+          "saveStylistPlaceholder": "Soek by salon or stylist naam",
+          "saveStylistSkip": "You can Slaan oor this."
         },
         "customRequestCreate": {
           "briefPlaceholder": "E.g. I need a bridal makeup look for my wedding in 2 weke. I'd like a natural glow with soft pink tones...",
@@ -17646,7 +18003,7 @@
           "loadFailed": "Kon nie laai preferences nie.",
           "updateError": "Kon nie dateer op preference. probeer asseblief weer nie.",
           "offersTitle": "Aanbiedinge and dateer ops",
-          "offersSubtitle": "Promotions, fooitjies, and nuwes from Beautoneemi.",
+          "offersSubtitle": "Promotions, fooitjies, and nuwes from Beautonomi.",
           "inspirationLabel": "Inspiration and Aanbiedinge",
           "inspirationDesc": "e-pos and SMS deals, fooitjies, and promosietions",
           "smsOffersLabel": "SMS Aanbiedinge",
@@ -18233,7 +18590,9 @@
           "customCancel": "Kanselleer",
           "customSending": "Stuuring versoek...",
           "customSend": "Stuur versoek",
-          "bookingProtectionCheckoutLine": "Aanlyn afrekening kan besprekingsbeskerming insluit; jou stilis ontvang steeds die gelyste diensprys."
+          "bookingProtectionCheckoutLine": "Aanlyn afrekening kan besprekingsbeskerming insluit; jou stilis ontvang steeds die gelyste diensprys.",
+          "openUntil": "open until {{time}}",
+          "closedOpens": "Gesluit · Maak {{day}} {{time}} oop"
         },
         "reviews": {
           "loadFailed": "Kon nie laai nie",
@@ -18311,7 +18670,25 @@
           "noSlots": "No tyds beskikbaar on this dag. Try anander datum."
         },
         "resetPassword": {
-          "policyMix": "Jou wagwoord benodig 'n mengsel van letters en syfers wat by die rekeningreëls pas."
+          "policyMix": "Jou wagwoord benodig 'n mengsel van letters en syfers wat by die rekeningreëls pas.",
+          "newPasswordLabel": "Nuwe wagwoord",
+          "newPasswordPlaceholder": "Ten minste {{count}} karakters",
+          "confirmLabel": "Bevestig wagwoord",
+          "confirmPlaceholder": "Re-enter your nuwe wagwoord",
+          "validationTitle": "Check your wagwoord",
+          "minLength": "Ten minste {{count}} karakters",
+          "mismatch": "Wagwoorde stem nie ooreen nie",
+          "passwordsMatch": "Wagwoords match",
+          "showPassword": "Wys wagwoord",
+          "hidePassword": "versteek wagwoord",
+          "policyHintLettersDigits": "Include letters and nommers",
+          "policyHintMixed": "Sluit hoof- en kleinletters en 'n syfer in",
+          "strength": "Sterkte: {{label}}",
+          "strengthTip": "langer, met syfers en simbole, is sterker",
+          "errorTitle": "Couldn't dateer op wagwoord",
+          "successTitle": "wagwoord dateer opd.",
+          "successBody": "Jy is met jou nuwe wagwoord aangemeld.",
+          "ok": "OK"
         }
       }
     },
@@ -18704,7 +19081,7 @@
       "exploreNotFoundDescription": "This Verken Plasing is onbeskikbaar on Beautonomi.",
       "providerProfileTitle": "diensverskaffer profiel | Beautonomi",
       "providerProfileDescription": "Ontdek skoonheidsdienste van geverifieerde verskaffers op Beautonomi",
-      "providerProfileNamedTitle": "{{name}} | Beautoneemi",
+      "providerProfileNamedTitle": "{{name}} | Beautohayimi",
       "providerProfileNamedDescription": "bespreek {{name}} on Beautonomi — geverifieer beauty professional.",
       "providerProfileNotFoundTitle": "diensverskaffer nie gevind nie | Beautonomi",
       "providerProfileNotFoundDescription": "Die verskaffer waarna jy soek, bestaan ​​nie op Beautonomi nie.",
@@ -19085,7 +19462,9 @@
         "productFallback": "produk",
         "guestFallback": "Gas",
         "userFallback": "Gebruiker",
-        "loadingEllipsis": "Laai tans…"
+        "loadingEllipsis": "Laai tans…",
+        "stylistReceives": "Your stylist receives",
+        "stylistReceivesFallback": "Your stylist"
       },
       "gate": {
         "title": "Beveilig jou gleuf",
@@ -19353,6 +19732,9 @@
         "bookAtHomeAria": "bespreek by die huis or kantoor",
         "atMyHomeOffice": "At My tuis/kantoor",
         "mobileNotAvailable": "Not beskikbaar for this diensverskaffer",
+        "salonNotAvailable": "Hierdie diensverskaffer bied nie salonbesoeke nie",
+        "serviceNotAtSalon": "Die gekose diens word net as 'n huisbesoek aangebied",
+        "providerHouseCallsNotReady": "Hierdie diensverskaffer neem nie nou huisbesprekings nie. Probeer by hul salon bespreek of kies 'n ander verskaffer.",
         "checkingAvailability": "Gaan tans beskikbaarheid na …",
         "wellComeToYou": "We'll come to your ligging",
         "loadingLocations": "Laai tans liggings...",
@@ -19835,7 +20217,8 @@
         "selected_one": "{{count}} resource Gekies",
         "selected_other": "{{count}} resources Gekies",
         "stepTitle": "Kies resources",
-        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak."
+        "stepSubtitle": "Kies enige kamers of toerusting wat nodig is vir jou afspraak.",
+        "stepSubtitleAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist."
       },
       "virtualWaitingRoom": {
         "title": "Virtual wagkamer",
@@ -19919,7 +20302,29 @@
         "service": "Diens",
         "provider": "Diensverskaffer",
         "category": "Kategorie"
-      }
+      },
+      "nl": {
+        "fieldLabel": "Soek treatments and places",
+        "interpreting": "Understanding your soek…",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} salonne",
+        "removeChip": "Verwyder {{label}}",
+        "placeNotFound": "Kon nie find that place nie.",
+        "needsLocation": "Voeg a place to soek near you. by.",
+        "customPrice": "Pasgemaak prys",
+        "removePrice": "Verwyder prys",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any tyd",
+        "sample1": "Naelkunste in Pinelands onder R150",
+        "sample2": "Vlegsels naby my môreoggend",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "fromPrice": "Van R{{price}}",
+        "tryHeading": "Try",
+        "recentHeading": "Recent",
+        "introHint": "New: soek in your own words"
+      },
+      "fromPrice": "Van R{{price}}"
     },
     "layout": {
       "searchProvidersPlaceholder": "Soek for diensverskaffers...",
@@ -21957,7 +22362,8 @@
         "footerNote": "Hierdie kwitansie word uit Beautonomi besprekings- en betalingsrekords gegenereer. Hou dit vir jou persoonlike betalingsgeskiedenis.",
         "chargePaid": "betaal",
         "chargePending": "hangende",
-        "chargeUnpaid": "onbetaal"
+        "chargeUnpaid": "onbetaal",
+        "stylistReceives": "{{name}} receives"
       },
       "payments": {
         "breadcrumbAccount": "Rekening",
@@ -22153,7 +22559,7 @@
           "reason": "Rede: {{reason}}",
           "reviewingDocuments": "Resiening your documents…",
           "checkingStatus": "Checking verification isimo…",
-          "consentBefore": "Beautoneemi uses",
+          "consentBefore": "Beautonomi gebruik",
           "didit": "Didit",
           "consentMid": "om jou identiteit te verifieer. Deur voort te gaan stem jy in tot ons",
           "privacyNotice": "Privaatheid notice",
@@ -22433,24 +22839,24 @@
         "accountSettings": "Rekeninginstellings",
         "breadcrumbHome": "Tuis",
         "title": "Globale voorkeure",
-        "loading": "Laai tans…",
-        "loadFailed": "Kon nie laai preferences nie.",
-        "saveFailed": "Kon nie stoor preference nie",
-        "languageUpdated": "taal dateer opd suksesvoly",
-        "currencyUpdated": "Geldeenheid dateer opd suksesvoly",
-        "timezoneUpdated": "Tydzone dateer opd suksesvoly",
+        "loading": "Laai…",
+        "loadFailed": "Kon nie voorkeure laai nie",
+        "saveFailed": "Kon nie voorkeur stoor nie",
+        "languageUpdated": "Taal is bygewerk",
+        "currencyUpdated": "Geldeenheid is bygewerk",
+        "timezoneUpdated": "Tydsone is bygewerk",
         "english": "Engels",
         "edit": "Wysig",
-        "saving": "Stoor tans…",
-        "selectLanguage": "Kies preferred taal",
-        "selectCurrency": "Kies preferred Geldeenheid",
-        "selectTimezone": "Kies tyd zone",
-        "preferredLanguage": "Preferred taal",
-        "preferredCurrency": "Preferred Geldeenheid",
-        "timeZone": "tyd zone",
-        "sidebarTitle": "Jou global preferences",
-        "sidebarProvider": "Taal en tydsone is van toepassing op jou rekening. Uitbetaling geldeenheid volg jou verskaffer uitbetaling instellings.",
-        "sidebarCustomer": "Deur jou geldeenheid te verander, dateer hoe jy pryse sien op. Jy kan verander hoe jy betalings kry in jou betalings- en uitbetalingsvoorkeure."
+        "saving": "Stoor…",
+        "selectLanguage": "Kies voorkeurtaal",
+        "selectCurrency": "Kies voorkeurgeldeenheid",
+        "selectTimezone": "Kies tydsone",
+        "preferredLanguage": "Voorkeurtaal",
+        "preferredCurrency": "Voorkeurgeldeenheid",
+        "timeZone": "Tydsone",
+        "sidebarTitle": "Jou globale voorkeure",
+        "sidebarProvider": "Taal en tydsone geld vir jou rekening. Uitbetalingsgeldeenheid volg jou verskaffer-uitbetalingsinstellings.",
+        "sidebarCustomer": "As jy jou geldeenheid verander, verander hoe pryse gewys word. By betaling word steeds in jou mark se geldeenheid gehef. Uitbetalings stel jy onder betalings en uitbetalings."
       },
       "messages": {
         "title": "Boodskappe",
@@ -22495,7 +22901,9 @@
         "returnStatus": "Terugsend {{status}}",
         "tracking": "Nasporing: {{number}}",
         "finishPaymentOnDetail": "Maak hierdie bestelling oop om aanlyn klaar te betaal.",
-        "paymentDueBadge": "Betaling verskuldig"
+        "paymentDueBadge": "Betaling verskuldig",
+        "paymentDueHeading": "Awaiting payment",
+        "paymentDueRetry": "Could not load every unpaid order. Try again."
       },
       "waitlist": {
         "loadFailed": "Kon nie laai waglys nie",
@@ -22513,7 +22921,10 @@
         "statusWaiting": "Wag tans",
         "statusContacted": "Kontaked",
         "statusBooked": "Bespreek",
-        "statusCancelled": "Gekanselleer"
+        "statusCancelled": "Gekanselleer",
+        "removed": "Van die waglys verwyder",
+        "statusNotified": "Notified",
+        "statusExpired": "Expired"
       },
       "safety": {
         "emergencyNumber": "Emergency nommer: 112",
@@ -22896,7 +23307,9 @@
           "waitMinutes": "{{minutes}} min",
           "waitHours": "{{hours}}h {{minutes}}m",
           "pageTitle": "Virtual wagkamer",
-          "pageSubtitle": "Monitor clients who have checked in and manage their service status"
+          "pageSubtitle": "Monitor clients who have checked in and manage their service status",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookingDialog": {
           "addressOutsideZones": "This address is outside your active service zones.",
@@ -23931,7 +24344,8 @@
           "assignLabel": "Ken resource toe",
           "selectPlaceholder": "Kies a resource",
           "assign": "Toewys",
-          "empty": "No resources beskikbaar"
+          "empty": "No resources beskikbaar",
+          "descriptionAtHome": "This visit is at the client, so a salon room is not held. Attach equipment that travels with the stylist, or a room if you want one."
         },
         "setDayOff": {
           "noStaff": "No Personeellid Gekies",
@@ -23995,11 +24409,11 @@
         "cardMachineCollect": {
           "title": "Kaartmasjien",
           "collectOn": "verstek: {{name}}",
-          "collectOnNamed": "Collect on {{name}} ({{provider}})",
+          "collectOnNamed": "Invorder op {{name}} ({{provider}})",
           "loadingMachines": "Laai tans machines…",
           "selectMachine": "Kies machine",
           "chargeNamed": "hef · {{name}}",
-          "switchMachine": "Switch machine",
+          "switchMachine": "Wissel kaartmasjien",
           "chooseMachine": "Kies 'n kaartmasjien",
           "noMachines": "No kaartmasjiene are Stel in yet.",
           "setUp": "Stel in kaartmasjiene",
@@ -24077,7 +24491,36 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "productsStillOpenAfterComplete": "{{count}} product order(s) still need pickup or delivery.",
+          "cardReferenceRequired": "A payment reference is required when recording manual card payments.",
+          "resendPayLink": "Resend pay link",
+          "inviteResendTooSoon": "A pay link was just sent. You can send another in a minute.",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "steps": {
+            "title": "Session steps",
+            "start": "Start the session",
+            "startDetail": "Checking in the first guest also starts the session.",
+            "startDone": "The session has started.",
+            "startAction": "Start session",
+            "checkIn": "Check in guests",
+            "checkInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+            "checkInDone": "All {{total}} guests are checked in.",
+            "checkInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+            "collect": "Collect payment",
+            "collectDetail": "{{amount}} is still due for the group.",
+            "collectDone": "The group is fully paid.",
+            "collectAction": "Collect payment",
+            "complete": "Complete the session",
+            "completeDetail": "Checking out the last guest also completes the session when the group is paid.",
+            "completeDone": "The session is complete.",
+            "completeDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+            "completeAction": "Complete session",
+            "receipt": "Send the receipt",
+            "receiptDetail": "Open the group receipt to share or print it.",
+            "receiptAction": "Open receipt"
+          }
         },
         "groupFinancials": {
           "title": "Ezezimali",
@@ -24092,7 +24535,16 @@
           "travelFee": "Reisfooi",
           "outstanding": "Outstanding",
           "productFallback": "produk {{index}}",
-          "productQty": "{{name}} ×{{quantity}}"
+          "productQty": "{{name}} ×{{quantity}}",
+          "guests": "Guest payments",
+          "guestPaid": "Paid {{amount}}",
+          "guestRefunded": "Refunded {{amount}}",
+          "guestBalanceDue": "{{amount}} due",
+          "guestSettled": "Settled",
+          "guestInactive": "Cancelled",
+          "shareOwed": "Own share: {{amount}} owed",
+          "shareSettled": "Own share paid",
+          "shareClosed": "Own share closed"
         },
         "pageTitle": "Besprekings",
         "pageSubtitle": "Bestuur all your kliënt besprekings and afsprake",
@@ -24194,7 +24646,14 @@
           "bookingsCount": "besprekings ({{count}})",
           "closeOutEmptyNow": "No afsprake need sluit-out right nou.",
           "noMatchFilter": "No bookings match this filter.",
-          "needCloseOut": "Need sluit af"
+          "needCloseOut": "Need sluit af",
+          "closeOutCompleted": "Appointment completed",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutCompleteFailed": "Could not complete this appointment",
+          "closeOutBalanceDue": "Balance due — open the booking to take payment before completing.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again.",
+          "closeOutConfirmTitle": "Mark as completed?",
+          "closeOutConfirmBody": "Service time will be recorded now."
         },
         "bulkActions": {
           "selectAll": "Kies alles",
@@ -24690,7 +25149,8 @@
           "resources": {
             "fallback": "Resource",
             "title": "Hulpbronvereistes",
-            "assignHint": "Assign resources after booking if needed."
+            "assignHint": "Assign resources after booking if needed.",
+            "assignHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
           },
           "audit": {
             "title": "Audit log",
@@ -24742,14 +25202,25 @@
             "title": "betaling Opsomming",
             "balanceDue": "saldo verskuldig",
             "paidInFull": "betaal in vol",
-            "statusLabel": "Status"
+            "statusLabel": "Status",
+            "platformFeeOnlineNote": "This platform fee was included in the online payment already collected. Cash or card only collects the balance still due."
           },
           "customFields": {
             "title": "Pasgemaak fields"
           },
           "completion": {
             "beforeCompleting": "Voor voltooiing",
-            "blockedItems": "Blocked: {{items}}"
+            "blockedItems": "Blocked: {{items}}",
+            "stillOpen": "Still open",
+            "handoverIntro": "Finish these steps, or choose Complete anyway if you're sure.",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set pickup",
+            "setDelivery": "Set delivery",
+            "prepareOrder": "Create product order",
+            "collectPayment": "Collect payment",
+            "viewCharges": "View charges",
+            "openBookingForPayment": "Open booking to collect payment"
           },
           "fallbacks": {
             "booking": "Bespreking",
@@ -25485,7 +25956,11 @@
           "bookingProtectionMoneyLine2": "Kontant- en kaartmasjienbetalings bly in jou kasregister.",
           "policyEverydayVisits": "Alledaagse besoeke",
           "policyLongJobs": "Lang werk en huisbesoeke",
-          "policyMoreOptions": "Meer opsies"
+          "policyMoreOptions": "Meer opsies",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Appointment settings.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Appointment settings.",
+          "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more."
         },
         "software": {
           "selectPlaceholder": "Kies or Tipe software naam...",
@@ -25738,7 +26213,8 @@
           "minimumFeeInput": "Minimum fooi ({{currency}})",
           "tierMaxKm": "Up to km",
           "tierFee": "Fee ({{currency}})",
-          "addTier": "Voeg tier by"
+          "addTier": "Voeg tier by",
+          "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit. You can change it anytime under Settings → Payments."
         },
         "submitLaunchFree": "Create my business",
         "submitLaunchPaid": "Create my business and continue to payment"
@@ -26282,7 +26758,10 @@
           "infoAlert": "These settings apply to all new appointments created through the provider portal. Existing appointments are not affected.",
           "lastUpdated": "Last dateer opd: {{date}}",
           "loadFailedTitle": "Kon nie laai instellings nie",
-          "retry": "Probeer weer"
+          "retry": "Probeer weer",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "When this is on, a second client can book a stylist who is already busy, and the booking is saved. When it is off, that second client is asked to choose another time. If you use a room, it still stops when it is full for the number of people it holds.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "common": {
           "saveChanges": "Stoor veranderinge",
@@ -26501,7 +26980,13 @@
             "paySecurely": "Pay securely",
             "unknownDays": "?",
             "dayCount": "Day Count",
-            "targetingCategory": "Targeting kategorie"
+            "targetingCategory": "Targeting kategorie",
+            "benefitClockRunsWhilePaused": "Pausing hides the listing. The paid day still runs out.",
+            "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+            "daysRemaining_one": "{{count}} day remaining",
+            "daysRemaining_other": "{{count}} days remaining",
+            "dayBoostPaid_one": "{{count}} day boost · {{amount}} paid",
+            "dayBoostPaid_other": "{{count}} day boost · {{amount}} paid"
           },
           "ai": {
             "aiStudio": "AI studio",
@@ -26776,7 +27261,8 @@
             "nameRequired": "naam *",
             "capacity": "Capastad",
             "capacityHint": "Number of people this resource can accommodate",
-            "capacityValue": "Capastad: {{count}}"
+            "capacityValue": "Capastad: {{count}}",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
           },
           "appointment-activity/waitlist": {
             "waitlistSettings": "waglys instellings",
@@ -27549,6 +28035,7 @@
             "failedToDeleteLocation": "Kon nie skrap ligging nie",
             "locationUpdated": "ligging dateer opd",
             "locationCreated": "ligging skepd",
+            "coordinatesMissingWarning": "Ons kon nie hierdie adres op die kaart plaas nie. Kies dit uit die voorstelle sodat kliënte afstand kan sien en huisbesoeke kan bespreek.",
             "enterAValidPhoneNumberOr": "Enter a valid phone number or leave the field blank.",
             "getStarted": "Get Started",
             "addANewLocation": "Voeg a nuwe ligging by",
@@ -28915,7 +29402,28 @@
             "statutoryManual": "Manual (enter on pay run)",
             "statutoryNone": "None (skip statutory)",
             "statutoryModeHint": "Controls whether PAYE and UIF are calculated automatically, entered manually, or skipped for this team member.",
-            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll."
+            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll.",
+            "modelCommissionOnly": "A percentage of the services and products they sell. No salary. For an employee, PAYE and UIF are calculated on that commission.",
+            "modelBasePlus": "A monthly salary plus a percentage of what they sell. The salary is reduced when employment dates cover only part of the pay period. Commission is what they earned in the period.",
+            "modelBaseOr": "They receive the monthly salary or the commission, whichever is higher that period.",
+            "modelThreshold": "Service and product percentages apply only to the sales above the target. Sales up to the target are not commissioned.",
+            "modelHourly": "Paid for the hours they work. Often used for assistants and juniors.",
+            "modelHourlyPlus": "Paid for hours worked, plus a percentage of what they sell.",
+            "modelSalary": "A monthly salary only. Commission is not added. A partial employment period reduces the salary.",
+            "boothRenterPayRun": "Booth renters are not included on a pay run or a payslip. They keep their own takings.",
+            "contractorTax": "Contractors stay on the pay run. PAYE and UIF are not calculated.",
+            "employeeTax": "Employees and apprentices are taxed on what the pay run pays them, including commission. PAYE is an estimate and UIF is the employee contribution. Apprentices use the same calculation, without a learnership allowance.",
+            "employmentStart": "Employment start",
+            "employmentEnd": "Employment end",
+            "contractorDates": "Leave the end date empty for an ongoing contract. A date inside a pay period limits pay. Contractors still get a payslip, without calculated PAYE or UIF.",
+            "employeeDates": "Leave the end date empty for an ongoing role. A date inside a pay period reduces a monthly salary. Commission is still what they earned in that period.",
+            "taxCalculate": "Calculate PAYE and UIF",
+            "taxEnter": "I'll enter PAYE and UIF",
+            "taxSkip": "Don't calculate PAYE or UIF",
+            "payPlanIntro": "This is where you set salary, hourly pay, commission, employment type, and tax. A pay run uses these settings. Commission and tips count on the day the client pays, not the appointment day. Payslips open after the run is approved.",
+            "payPlanIntroReadOnly": "This shows how pay is set. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays, not the appointment day. A manager does not get that access unless it is turned on.",
+            "payPlanOwnsRates": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. Tiers below are saved with it.",
+            "payPlanOwnsRatesNoLadder": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. This pay model does not use a commission ladder."
           },
           "team/notifications": {
             "staffNotifications": "personeel kennisgewings",
@@ -28988,7 +29496,7 @@
             "catClients": "kliënt Management",
             "catEngagement": "Engagement",
             "viewCalendar": "Sien Kalender",
-            "viewCalendarDesc": "Sien all afsprake and kalender",
+            "viewCalendarDesc": "Maak die kalender oop. Watter afsprake hulle sien, hang af van kalendersigbaarheid.",
             "createAppointments": "Skep afsprake",
             "createAppointmentsDesc": "Skep nuwe afsprake",
             "editAppointments": "Wysig afsprake",
@@ -29040,8 +29548,8 @@
             "createExplorePosts": "Skep Verken Plasings",
             "createExplorePostsDesc": "Skep and manage diensverskaffer Verken posts",
             "permissionCount": "toestemming Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Salonfinansies",
+            "manageFinanceDesc": "Maak finansies, BTW en die uitbetalingslys oop. Dit verander nie die bankrekening nie.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -29055,7 +29563,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Reik terugbetalings uit",
-            "issueRefundsDesc": "Betaal kliënte terug (beursie, kontant of kaartmasjien)"
+            "issueRefundsDesc": "Betaal kliënte terug (beursie, kontant of kaartmasjien)",
+            "catTill": "Kas",
+            "catBooks": "Finansies",
+            "mixHint": "Skakel enige kombinasie aan. Iemand kan kliënte sien en ook die ontvangs of die finansies hanteer.",
+            "calendarScopeHint": "Net eie afsprake versteek almal anders se besprekings op die kalender en die tuisskerm.",
+            "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
           },
           "team/roles": {
             "roles": "Rols",
@@ -29116,12 +29629,15 @@
               "create_explore_posts": "Skep Verken Plasings",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Salonfinansies",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Reik terugbetalings uit"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "toestemming Count"
+            "permissionCount": "toestemming Count",
+            "catTill": "Kas",
+            "catBooks": "Finansies",
+            "financeLockedHint": "Wysig instellings sluit salonfinansies in, so hierdie bly aan."
           },
           "team/time-off-types": {
             "timeOffTypes": "tyd Off Tipes",
@@ -29146,7 +29662,9 @@
             "createTitleHint": "Skep a nuwe tyd off Tipe for your span",
             "paid": "betaal",
             "unpaid": "onbetaal",
-            "paidTimeOff": "betaal tyd off"
+            "paidTimeOff": "betaal tyd off",
+            "readOnlyCatalogNotice": "Paid vs unpaid is not configured here yet. Types are derived from time-off entries and cannot be created as a separate catalog.",
+            "derivedLabel": "Derived label"
           },
           "tips/distribution": {
             "failedToLoadTipDistributionSettings": "Kon nie laai fooitjie distribution instellings nie",
@@ -29356,7 +29874,7 @@
           "placeholderCode": "SUMMER20",
           "newPromo": "New promo code",
           "percentOff": "{{value}}% off",
-          "amountOff": "{{amount}} off",
+          "amountOff": "{{amount}} afslag",
           "usedCount": "{{count}} uses",
           "hidden": "Hidden",
           "public": "Public",
@@ -29366,7 +29884,7 @@
           "startsOn": "Starts",
           "endsOn": "Ends",
           "noEndDate": "No end date",
-          "endsLabel": "Ends {{date}}",
+          "endsLabel": "Eindig {{date}}",
           "usedCountMax": "{{count}} of {{max}} used",
           "statusActive": "Active",
           "statusScheduled": "Scheduled",
@@ -29449,7 +29967,14 @@
           "deductions": "Deductions (Tax, UIF, ander)",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "freelancerSubtitle": "Payouts, not payslips",
+          "freelancerBody": "A freelancer account is paid through payouts. Payslips are for employees, apprentices, and contractors a salon pays. Upgrade to a salon account to run payroll.",
+          "totalDeductions": "Total deductions",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/payroll": {
           "failedToLoad": "Kon nie laai betaal runs nie",
@@ -29470,7 +29995,13 @@
           "creating": "Creating...",
           "biweekly": "Biweekly",
           "semiMonthly": "Semi-monthly",
-          "custom": "Custom range"
+          "custom": "Custom range",
+          "howPeopleArePaid": "How people are paid",
+          "myPayslips": "My payslips",
+          "howItWorks": "Set how each person is paid, then create a pay run. Approve it before payslips can be opened. Mark it paid when the money has gone out. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner and anyone granted payroll access can do this. Other staff only see their own payslip.",
+          "staffHowItWorks": "Your payslips are in My earnings. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner, or a teammate granted payroll access, creates the pay run and approves it. You only see your own line.",
+          "freelancerTitle": "Payroll is for salon staff",
+          "freelancerBody": "A freelancer account is paid through payouts, not payslips. Employees, apprentices, and contractors get payslips after a salon pay run is approved. Upgrade to a salon account to run payroll."
         },
         "join": {
           "loading": "Laai tans…",
@@ -29528,7 +30059,7 @@
           "returnMethod": "Terug metode",
           "refundMethod": "terugbetaling Method",
           "dropOff": "Aflaai",
-          "courier": "Courier",
+          "courier": "Koerier",
           "notRequired": "Not vereis",
           "walletCredit": "beursie crwysig",
           "cashInPerson": "Kontant persoonlik",
@@ -29646,7 +30177,15 @@
           "suggestedTopUp": "Suggested top-up {{amount}}",
           "csvClawback": "Commission clawback",
           "csvCarryForwardIn": "Carry-forward (in)",
-          "csvCarryForwardOut": "Carry-forward (out)"
+          "csvCarryForwardOut": "Carry-forward (out)",
+          "emp201Unavailable": "EMP201 is available after this pay run is approved.",
+          "emp201": "EMP201",
+          "draftNext": "Check each line, save, then approve. Payslips open after approval.",
+          "approvedNext": "Payslips are available. Mark paid when you have paid these amounts.",
+          "paidNext": "This pay run is paid. Each person can open their payslip from My earnings.",
+          "ownLineOnly": "You only see your own line. Your payslip opens after this pay run is approved.",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/time-clock": {
           "failedToLoadData": "Kon nie laai Data nie",
@@ -29978,7 +30517,10 @@
           "withdrawOffer": "Onttrekkingsaanbod",
           "couldNotLoadDetails": "Kon nie laai offer besonderhede nie.",
           "duration": "Duur",
-          "priceLabel": "Prys"
+          "priceLabel": "Prys",
+          "statusNeedsSupport": "Needs support",
+          "statusDeclined": "Declined",
+          "statusPaymentInProgress": "Payment in progress"
         },
         "packages/[id]/edit": {
           "packageNotFound": "pakket nie gevind nie",
@@ -30123,7 +30665,12 @@
           "refundOnlineOnly": "This order was paid online. Store credit returns the card charge and any wallet or gift-card portion to the customer.",
           "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",
-          "refundRemainingHint": "Refund remaining"
+          "refundRemainingHint": "Refund remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online. Fulfillment actions unlock after payment.",
+          "awaitingPaymentRowHint": "Waiting for the customer to finish online payment. Cancel this hold if they will pay in store instead.",
+          "refundedKept": "Refunded {{amount}}"
         },
         "team/shifts/dialog": {
           "overrideLocation": "Override ligging Opegradering ure",
@@ -32383,7 +32930,8 @@
           "contacted": "Kontaked",
           "booked": "Bespreek",
           "cancelled": "Gekanselleer"
-        }
+        },
+        "viewBooking": "View booking"
       },
       "packagesPage": {
         "loadFailed": "Kon nie laai pakkette nie",
@@ -32604,7 +33152,8 @@
           "newAppointment": "Nuwe Afspraak",
           "newClient": "Nuwe Kliënt",
           "newSale": "Nuwe verkoop",
-          "addToWaitlist": "Voeg to waglys by"
+          "addToWaitlist": "Voeg to waglys by",
+          "timeClock": "Time clock"
         },
         "quickActions": "Quick Actions",
         "openMenuAria": "open navigation menu",
@@ -33074,7 +33623,7 @@
         "noSound": "Geen",
         "soundOptional": "Voeg music (opsioneel) by",
         "addMusic": "Voeg music (opsioneel) by",
-        "originalAudio": "Original audio",
+        "originalAudio": "Oorspronklike klank",
         "soundViewerHint": "Kykers hoor hierdie musiek in plaas van jou knipsel se klank op Explore.",
         "soundsEmpty": "Nog geen katalogussnitte nie — gebruik oorspronklike klank of vra jou admin om platformklanke by te voeg.",
         "soundsSectionPlatform": "Gewild sounds",
@@ -33352,7 +33901,13 @@
         "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
         "nothingLeftToCollect": "Wallet or a gift card already covers this order. Nothing is left to collect in person.",
         "courierChargedAmount": "Bob Go charged (salon)",
-        "courierChargedWeight": "Charged weight (kg)"
+        "courierChargedWeight": "Charged weight (kg)",
+        "phone": "Phone",
+        "messageCustomer": "Message customer",
+        "openingMessage": "Opening chat…",
+        "messageFailed": "Could not open a chat with this customer.",
+        "awaitingPaymentHint": "This checkout is waiting for the customer to pay online. Fulfillment unlocks after payment.",
+        "refunded": "Refunded"
       },
       "appointmentEditSheet": {
         "updated": "bespreking dateer opd",
@@ -33431,7 +33986,35 @@
         "thanks": "Dankie!",
         "ratingSavedBody": "Jou gradering was stoord.",
         "freshCaption": "Fresh {{service}} ✨",
-        "starA11y": "Star A11y"
+        "starA11y": "Star A11y",
+        "lockNextVisit": "Lock next visit",
+        "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+        "nextVisit": "Next visit",
+        "linkIncluded": "Their booking link is included when you send this.",
+        "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+        "linkCopied": "Booking link copied",
+        "shareFailed": "Could not share the booking link",
+        "whatsAppOpenFailed": "Couldn't open WhatsApp on this device. Send the message yourself.",
+        "editRebookMessage": "Edit message",
+        "shareRebookYourself": "I'll send it myself",
+        "clientPhoneForRebook": "Number for {{name}}'s next visit",
+        "rebookStatusTitle": "Rebook",
+        "rebookStatusWhatsApp": "Opened WhatsApp",
+        "rebookStatusSent": "Sent",
+        "rebookStatusOpened": "Opened",
+        "rebookStatusBooked": "Booked",
+        "rebookStatusExpired": "Expired",
+        "rebookStatusCancelled": "Cancelled",
+        "rebookRelease": "Release held time",
+        "rebookReleased": "Held time released",
+        "sendRebookWhatsApp": "WhatsApp {{name}}",
+        "sendRebookSms": "Text {{name}}",
+        "sendRebookEmail": "Email {{name}}",
+        "sendRebookPush": "Notify {{name}}",
+        "rebookOpenedWhatsAppTo": "Opened WhatsApp to {{destination}}",
+        "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device",
+        "rebookLinkSent": "Rebook link sent",
+        "rebookLoading": "Loading rebook…"
       },
       "qrCodeDisplay": {
         "defaultTitle": "Verification QR kode",
@@ -33947,7 +34530,8 @@
         "emailPlaceholder": "e-pos@example.com",
         "moneyPlaceholder": "0.00",
         "removePhoto": "Remove photo",
-        "avatarUploadFailed": "Could not upload the photo. Try again."
+        "avatarUploadFailed": "Could not upload the photo. Try again.",
+        "payPlanOwnsPay": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan."
       },
       "expressBooking": {
         "loadFailed": "Kon nie laai express bespreking skakels nie",
@@ -34305,7 +34889,17 @@
         "titlePlaceholder": "e.g. kliënt intake",
         "descriptionLabel": "beskrywing (opsioneel)",
         "descriptionPlaceholder": "Kort beskrywing of this form",
-        "fieldsCount": "Fields Count"
+        "fieldsCount": "Fields Count",
+        "typeLabel": "Form type",
+        "typeIntake": "Intake",
+        "typeConsent": "Consent",
+        "typeWaiver": "Waiver",
+        "requiredLabel": "Require every field",
+        "requiredHint": "Clients must complete every field on this form before the booking can be made.",
+        "activeLabel": "Active",
+        "activeHint": "Active forms are shown on every booking. Turn off to stop collecting this form without deleting it.",
+        "requiredBadge": "Required",
+        "inactiveBadge": "Inactive"
       },
       "getStartedPage": {
         "title": "Get Started",
@@ -34337,7 +34931,9 @@
         "setUp": "Stel in",
         "stepsToGo": "Steps To Go",
         "verificationRequiredToGoLive": "Identiteitsverifikasie word vereis om live te gaan",
-        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings."
+        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings.",
+        "bookingLinkTitle": "Your booking link",
+        "bookingLinkBody": "Share this link so clients can hold their next slot in the app."
       },
       "shiftsPage": {
         "failedToLoad": "Kon nie laai skofte nie",
@@ -34491,7 +35087,10 @@
         "resourceWithType": "{{name}} ({{type}})",
         "addResource": "Voeg Resource by",
         "capacityCol": "Capastad",
-        "resourcesCount": "Resources Count"
+        "resourcesCount": "Resources Count",
+        "subtitleFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+        "emptyDescriptionFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+        "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more."
       },
       "catalogueProducts": {
         "loadFailed": "Kon nie produkte laai nie",
@@ -34977,7 +35576,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Neem afsprake",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34985,7 +35584,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Hulle sal nie vir kliënte verskyn om aanlyn te bespreek nie.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -35001,7 +35600,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "Ontvangs begin van die openbare bespreking af. Skakel Neem afsprake aan as hulle ook dienste doen.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -35014,7 +35613,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Stap {{current}} van {{total}}",
+        "jobAccess_stylist": "Begin met hul eie kalender en hul eie verdienste. Hulle kan nie betalings neem of die salon se finansies oopmaak nie.",
+        "jobAccess_senior": "Dieselfde as ’n stilist, plus hulle kan afsprake bespreek en betalings neem. Hulle sien steeds net hul eie kalender.",
+        "jobAccess_front_desk": "Sien die hele kalender en kan bespreek en betalings neem. Hulle sien nie die salon se finansies nie. Skakel Neem afsprake aan as hulle ook dienste doen.",
+        "jobAccess_manager": "Bestuur die vloer: die hele kalender, die span, verslae en betaalstaat. Hulle kan nie die bankrekening of besigheidsinstellings verander nie."
       },
       "teamReassign": {
         "title": "Upcoming bookings",
@@ -35022,6 +35626,10 @@
         "firstAvailable": "First available stylist",
         "confirm": "Reassign and continue",
         "cancel": "Cancel"
+      },
+      "sessionVerify": {
+        "title": "Keep your business secure",
+        "body": "One quick check before you continue."
       }
     },
     "global": {
@@ -35706,7 +36314,8 @@
         "withdrawOffer": "Onttrekkingsaanbod",
         "couldNotLoadOfferDetails": "Kon nie laai offer besonderhede nie.",
         "statusNeedsSupport": "Needs ondersteuning",
-        "resumePayment": "hervat betaling"
+        "resumePayment": "hervat betaling",
+        "reportThisPerson": "verslag this person"
       },
       "customOfferModal": {
         "loadOfferFailed": "Kon nie laai offer nie",
@@ -36016,8 +36625,8 @@
         "downloadImagesOnly": "aflaai is beskikbaar for beelds only",
         "downloadStarted": "aflaai begined",
         "downloadFailed": "Kon nie aflaai beeld nie",
-        "shareTitleWithCaption": "{{caption}} — @{{name}} on Beautoneemi",
-        "shareTitleDefault": "@{{name}} on Beautoneemi",
+        "shareTitleWithCaption": "{{caption}} — @{{name}} op Beautonomi",
+        "shareTitleDefault": "@{{name}} op Beautonomi",
         "untitledPost": "Untitled Plasing",
         "altPost": "Plasing",
         "altRelated": "Related",
@@ -36577,7 +37186,8 @@
         "googleFailed": "meld aan with Google misluk.",
         "appleFailed": "meld aan with Apple misluk.",
         "validPhoneWithCountry": "Voer 'n geldige foonnommer met landkode in (bv. +27 82 345 6789).",
-        "loginFailed": "Login misluk. Probeer asseblief weer."
+        "loginFailed": "Login misluk. Probeer asseblief weer.",
+        "weakPassword": "That password has appeared in a data breach. Choose a different password."
       },
       "loggedInSuccess": "Logged in suksesvoly!",
       "codeSentValidMin": "Kode gestuur. geldig for Meer oor {{minutes}} min.",
@@ -36684,7 +37294,9 @@
         "titleOrders": "Wag op betaling",
         "retry": "Kon nie elke onbetaalde bestelling laai nie. Probeer weer.",
         "showLess": "Wys minder",
-        "viewAll": "Sien alles"
+        "viewAll": "Sien alles",
+        "summary_one": "1 order awaiting payment",
+        "summary_other": "{{count}} orders awaiting payment"
       }
     }
   },

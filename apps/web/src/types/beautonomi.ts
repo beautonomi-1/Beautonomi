@@ -132,6 +132,8 @@ export interface PublicProviderCard {
   is_featured: boolean;
   is_verified: boolean;
   starting_price?: number;
+  /** Minimum offering price matching active search filters (category / price). */
+  matched_price?: number;
   currency: string;
   description?: string | null;
   distance_km?: number | null;

@@ -5,6 +5,7 @@ import Breadcrumb from "@/components/ui/breadcrumb";
 import BackButton from "@/components/ui/back-button";
 import BottomNav from "@/components/layout/bottom-nav";
 import { useAuth } from "@/providers/AuthProvider";
+import { useCookieConsent } from "@/providers/CookieConsentProvider";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useRouter } from "next/navigation";
 import { fetcher } from "@/lib/http/fetcher";
@@ -37,6 +38,7 @@ const GlobalPreferences: React.FC<{
     bundle?.meta?.tenant_region?.timezone?.trim() || "Africa/Johannesburg";
   const marketSupportedLanguages = bundle?.meta?.tenant_region?.supported_languages ?? [];
   const { user } = useAuth();
+  const { allowsFunctional } = useCookieConsent();
   const isProviderUser =
     user?.role === "provider_owner" || user?.role === "provider_staff";
   const [editingField, setEditingField] = useState<PreferenceField>(null);
@@ -96,7 +98,7 @@ const GlobalPreferences: React.FC<{
       const data = profileRes.data;
       const languageCode = data?.preferred_language || "en";
       const currencyCode = data?.preferred_currency || tenantCurrency;
-      const timezoneCode = data?.timezone || tenantTimezone;
+      const storedTimezone = data?.timezone?.trim() || "";
 
       const languageOption = loadedOptions.languages.find(l => l.code === languageCode) || 
         loadedOptions.languages.find(l => l.code === "en") || 
@@ -105,10 +107,13 @@ const GlobalPreferences: React.FC<{
         loadedOptions.currencies.find(c => c.code === tenantCurrency) || 
         loadedOptions.currencies.find(c => c.code === LAST_RESORT_CURRENCY) || 
         { code: tenantCurrency, name: tenantCurrency };
-      const timezoneOption = loadedOptions.timezones.find(tz => tz.code === timezoneCode) || 
-        loadedOptions.timezones.find(tz => tz.code === tenantTimezone) || 
-        loadedOptions.timezones.find(tz => tz.code === "Africa/Johannesburg") || 
-        { code: tenantTimezone, name: tenantTimezone };
+      // A stored offset code stays on screen until the customer picks a city zone.
+      const timezoneOption = loadedOptions.timezones.find((tz) => tz.code === storedTimezone) ||
+        (storedTimezone
+          ? { code: storedTimezone, name: storedTimezone }
+          : loadedOptions.timezones.find((tz) => tz.code === tenantTimezone) ||
+            loadedOptions.timezones.find((tz) => tz.code === "Africa/Johannesburg") ||
+            { code: tenantTimezone, name: tenantTimezone });
 
       setPreferences({
         language: { code: languageOption.code || "en", name: languageOption.name },
@@ -159,6 +164,22 @@ const GlobalPreferences: React.FC<{
         persistClientLanguage(tempValue);
       } else {
         await fetcher.patch("/api/me/profile", updateData);
+      }
+
+      if (field === "currency") {
+        const code = tempValue.trim().toUpperCase();
+        if (allowsFunctional) {
+          const { persistClientDisplayCurrency } = await import(
+            "@/lib/locale/persist-client-display-currency"
+          );
+          persistClientDisplayCurrency(code);
+        } else if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("beautonomi:preferred-display-currency-changed", {
+              detail: { currency: code },
+            }),
+          );
+        }
       }
       
       // Find the option to get the name

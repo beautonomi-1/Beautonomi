@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addMoney, multiplyMoney } from "@beautonomi/utils";
+import { addMoney, multiplyMoney, roundCurrency } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 type BookingProductRow = {
   id: string;
@@ -47,6 +48,16 @@ function orderStatusForBooking(status?: string | null): string {
 
 function paymentStatusForBooking(status?: string | null): string {
   return status === "paid" ? "paid" : "pending";
+}
+
+async function appointmentProductOrderCurrency(
+  supabase: SupabaseClient,
+  providerId: string,
+  bookingCurrency: unknown,
+): Promise<string> {
+  const stored = typeof bookingCurrency === "string" ? bookingCurrency.trim() : "";
+  if (/^[A-Za-z]{3}$/.test(stored)) return stored.toUpperCase();
+  return (await resolveProviderMoneyLocale(supabase, providerId)).currency;
 }
 
 function recurringSeriesAligned(
@@ -362,12 +373,21 @@ export async function syncAppointmentProductOrder(
     return { orderId: existing ? String((existing as any).id) : null, skipped: "no_products" };
   }
 
-  const subtotal = validProducts.reduce((sum, p) => {
-    const qty = Number(p.quantity || 0);
-    const unit = Number(p.unit_price || 0);
-    const total = Number(p.total_price || 0);
-    return addMoney(sum, total > 0 ? total : multiplyMoney(unit, qty));
-  }, 0);
+  const orderCurrency = await appointmentProductOrderCurrency(
+    supabase,
+    providerId,
+    (booking as any).currency,
+  );
+  const subtotal = roundCurrency(
+    validProducts.reduce((sum, p) => {
+      const qty = Number(p.quantity || 0);
+      const unit = Number(p.unit_price || 0);
+      const total = Number(p.total_price || 0);
+      const line = total > 0 ? total : multiplyMoney(unit, qty, orderCurrency);
+      return addMoney(sum, line, orderCurrency);
+    }, 0),
+    orderCurrency,
+  );
 
   const customer = one((booking as any).customers);
   const existingStatus = existing ? String((existing as any).status ?? "").toLowerCase() : "";
@@ -398,7 +418,7 @@ export async function syncAppointmentProductOrder(
     discount_amount: 0,
     platform_fee: 0,
     total_amount: subtotal,
-    currency: (booking as any).currency || "ZAR",
+    currency: orderCurrency,
     payment_status: paymentStatusForBooking((booking as any).payment_status),
     payment_method: "booking",
     order_source: "appointment",

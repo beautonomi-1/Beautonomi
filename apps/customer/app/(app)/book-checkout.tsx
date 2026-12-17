@@ -1487,7 +1487,9 @@ export default function BookCheckoutScreen() {
     Promise.all(
       offeringIds.map((offeringId) => {
         let url = `${baseUrl}?provider_id=${encodeURIComponent(hold!.provider_id)}&service_id=${encodeURIComponent(offeringId)}`;
-        if (hold!.location_id) url += `&location_id=${encodeURIComponent(hold!.location_id)}`;
+        if (hold!.location_type !== "at_home" && hold!.location_id) {
+          url += `&location_id=${encodeURIComponent(hold!.location_id)}`;
+        }
         return api
           .get<AddonOption[] | { data?: AddonOption[] }>(url)
           .then((res) => {
@@ -1699,7 +1701,9 @@ export default function BookCheckoutScreen() {
   useEffect(() => {
     if (!effectiveProviderSlug) return;
     let url = `/api/public/providers/${encodeURIComponent(effectiveProviderSlug)}/packages`;
-    if (hold?.location_id) url += `?location_id=${encodeURIComponent(hold.location_id)}`;
+    if (hold?.location_type !== "at_home" && hold?.location_id) {
+      url += `?location_id=${encodeURIComponent(hold.location_id)}`;
+    }
     api
       .get<
         | { id: string; name: string; description?: string; price: number; currency: string }[]
@@ -1769,7 +1773,7 @@ export default function BookCheckoutScreen() {
     let cancelled = false;
     api
       .get<CheckoutResource[]>(
-        `/api/public/providers/${encodeURIComponent(effectiveProviderSlug)}/resources?service_ids=${encodeURIComponent(resourceServiceKey)}`
+        `/api/public/providers/${encodeURIComponent(effectiveProviderSlug)}/resources?service_ids=${encodeURIComponent(resourceServiceKey)}&location_type=${hold?.location_type === "at_home" ? "at_home" : "at_salon"}`
       )
       .then((res) => {
         if (cancelled) return;
@@ -1786,7 +1790,7 @@ export default function BookCheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [effectiveProviderSlug, resourceServiceKey]);
+  }, [effectiveProviderSlug, resourceServiceKey, hold?.location_type]);
 
   const selectedResourceKey = selectedResourceIds.join(",");
   useEffect(() => {
@@ -2080,14 +2084,15 @@ export default function BookCheckoutScreen() {
       : 0;
   const subtotalAfterMembership = Math.max(0, subtractMoney(subtotalAfterPromo, membershipDiscountAmount));
   const subtotalAfterLoyalty = Math.max(0, subtractMoney(subtotalAfterMembership, loyaltyDiscountAmount));
+  const taxableBase = Math.max(0, subtractMoney(subtotalAfterLoyalty, travelFee));
 
-  // Tax from hold.tax_rate_percent (provider override or platform default from GET hold), after promo + loyalty
+  // Tax from hold.tax_rate_percent. VAT and the platform fee use the service amount.
   const taxRatePercent = hold?.tax_rate_percent ?? 0;
   const isTaxInclusive = hold?.tax_inclusive ?? false;
   const taxAmount =
     taxRatePercent > 0
       ? computeVat({
-          baseAmount: subtotalAfterLoyalty,
+          baseAmount: taxableBase,
           ratePercent: taxRatePercent,
           inclusive: isTaxInclusive,
         }).taxAmount
@@ -2099,7 +2104,7 @@ export default function BookCheckoutScreen() {
   let serviceFeeAmount = 0;
   if (sfConfig && sfConfig.show && subtotalAfterLoyalty >= minBookingForFee) {
     if (sfConfig.type === "percentage") {
-      serviceFeeAmount = percentOf(subtotalAfterLoyalty, sfConfig.percentage);
+      serviceFeeAmount = percentOf(taxableBase, sfConfig.percentage);
       if (sfConfig.max_fee_amount != null) {
         serviceFeeAmount = Math.min(serviceFeeAmount, Number(sfConfig.max_fee_amount));
       }
@@ -2295,7 +2300,7 @@ export default function BookCheckoutScreen() {
         provider_id: hold.provider_id,
         booking_amount: prePromoTotal,
         location_type: hold.location_type,
-        location_id: hold.location_id ?? undefined,
+        location_id: hold.location_type === "at_home" ? undefined : hold.location_id ?? undefined,
       });
       if (res.error) {
         setAppliedPromoDiscount(0);
@@ -2661,7 +2666,7 @@ export default function BookCheckoutScreen() {
         }),
         selected_datetime: hold.start_at,
         location_type: hold.location_type as "at_home" | "at_salon",
-        location_id: hold.location_id ?? null,
+        location_id: hold.location_type === "at_home" ? null : hold.location_id ?? null,
         address: hold.address_snapshot ?? null,
         addons: [],
         tip_amount: 0,
@@ -2799,7 +2804,6 @@ export default function BookCheckoutScreen() {
     if (
       checkoutResources.some(
         (resource) =>
-          resource.is_required &&
           selectedResourceIds.includes(resource.id) &&
           resourceAvailability[resource.id] === false
       )
@@ -3526,7 +3530,7 @@ export default function BookCheckoutScreen() {
         step,
         ...(offeringIds ? { service_ids: offeringIds } : {}),
         ...(hold.staff_id ? { staff_id: hold.staff_id } : {}),
-        ...(hold.location_id ? { location_id: hold.location_id } : {}),
+        ...(hold.location_type !== "at_home" && hold.location_id ? { location_id: hold.location_id } : {}),
         ...(hold.location_type ? { location_type: hold.location_type } : {}),
         ...(selectedPackageId ? { package: selectedPackageId } : {}),
         ...(routeRescheduleBookingId ? { reschedule_booking_id: routeRescheduleBookingId } : {}),
@@ -5292,8 +5296,11 @@ export default function BookCheckoutScreen() {
                 <Text
                   style={{ fontSize: 14, fontWeight: "600", color: "#111827", marginBottom: 10 }}
                 >
-                  {bc("resourcesTitle")}
+                  {hold?.location_type === "at_home" ? bc("resourcesTitleAtHome") : bc("resourcesTitle")}
                 </Text>
+                {hold?.location_type === "at_home" ? (
+                  <Text style={{ fontSize: 12, color: "#6B7280", marginBottom: 10 }}>{bc("resourcesHintAtHome")}</Text>
+                ) : null}
                 {checkoutResources.map((resource) => {
                   const selected = selectedResourceIds.includes(resource.id);
                   const unavailable = resourceAvailability[resource.id] === false;
@@ -5302,6 +5309,7 @@ export default function BookCheckoutScreen() {
                       key={resource.id}
                       onPress={() => {
                         if (resource.is_required) return;
+                        if (unavailable && !selected) return;
                         setSelectedResourceIds((prev) =>
                           prev.includes(resource.id)
                             ? prev.filter((id) => id !== resource.id)
@@ -5336,6 +5344,11 @@ export default function BookCheckoutScreen() {
                       {resource.description ? (
                         <Text style={{ marginTop: 4, marginStart: 28, fontSize: 12, color: "#6B7280" }}>
                           {resource.description}
+                        </Text>
+                      ) : null}
+                      {typeof resource.capacity === "number" && resource.capacity > 0 ? (
+                        <Text style={{ marginTop: 4, marginStart: 28, fontSize: 12, color: "#6B7280" }}>
+                          {bc("resourcesCapacity", { count: resource.capacity })}
                         </Text>
                       ) : null}
                       {unavailable ? (

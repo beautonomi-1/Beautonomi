@@ -14,6 +14,7 @@ import {
   notifyProviderEnRoute,
   notifyProviderRunningLate,
 } from "@/lib/notifications/notification-service";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * PATCH /api/provider/bookings/[id]/eta
@@ -44,6 +45,9 @@ export async function PATCH(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

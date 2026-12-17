@@ -18,6 +18,8 @@ export type LegacySelectedServiceLine = {
   baseServiceId?: string;
   base_price?: number;
   at_home_price_adjustment?: number;
+  supportsAtSalon?: boolean;
+  supportsAtHome?: boolean;
 };
 
 export function resolveLegacyParentAdjustment(

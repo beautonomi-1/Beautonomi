@@ -16,6 +16,15 @@
  */
 
 import { describe, it, expect } from "vitest";
+import {
+  isSalonFloorResource,
+  linksForVisitMode,
+  salonFloorAssignmentIds,
+  parseParticipantServicesParam,
+  peopleNeedingResource,
+  roomSeatsFit,
+  seatCountsForParticipantOfferings,
+} from "../assignment";
 
 // ─── Inline the capacity gate logic for deterministic testing ────────────────
 
@@ -150,5 +159,89 @@ describe("resource capacity gate: combined scenarios", () => {
     const bookings = [{ status: "completed" }, { status: "completed" }];
     const active = countActiveBookings(bookings);
     expect(isResourceAvailable(2, active)).toBe(false);
+  });
+});
+
+describe("roomSeatsFit", () => {
+  it("treats a missing capacity as one seat", () => {
+    expect(roomSeatsFit(null, 0, 1)).toBe(true);
+    expect(roomSeatsFit(null, 1, 1)).toBe(false);
+  });
+
+  it("lets a group fill a treatment room up to its capacity", () => {
+    expect(roomSeatsFit(4, 1, 3)).toBe(true);
+    expect(roomSeatsFit(4, 2, 3)).toBe(false);
+  });
+});
+
+describe("seatCountsForParticipantOfferings", () => {
+  it("asks for one seat per person and keeps one person in one seat", () => {
+    const links = [{ offering_id: "cut", resource_id: "room", required: true }];
+    expect(parseParticipantServicesParam("cut|colour,cut")).toEqual([["cut", "colour"], ["cut"]]);
+    expect(seatCountsForParticipantOfferings([["cut", "colour"], ["cut"]], links)).toEqual({ room: 2 });
+    expect(seatCountsForParticipantOfferings([["cut"]], links)).toEqual({});
+  });
+});
+
+describe("peopleNeedingResource", () => {
+  it("counts one seat for one person and one seat per group guest", () => {
+    const links = [
+      { offering_id: "cut", resource_id: "room", required: true },
+    ];
+    expect(
+      peopleNeedingResource(
+        [
+          { offering_id: "cut", group_participant_id: "primary" },
+          { offering_id: "cut", group_participant_id: "primary" },
+        ],
+        links,
+        "room",
+      ),
+    ).toBe(1);
+    expect(
+      peopleNeedingResource(
+        [
+          { offering_id: "cut", group_participant_id: "primary" },
+          { offering_id: "cut", group_participant_id: "guest-1" },
+          { offering_id: "cut", guest_name: "Amahle" },
+        ],
+        links,
+        "room",
+      ),
+    ).toBe(3);
+  });
+});
+
+describe("linksForVisitMode", () => {
+  const links = [
+    { resource_id: "chair", resource_type: "chair", required: true },
+    { resource_id: "room", resource_type: "room", required: true },
+    { resource_id: "kit", resource_type: "equipment", required: true },
+  ];
+
+  it("keeps every link for a salon visit", () => {
+    expect(linksForVisitMode(links, "at_salon").map((link) => link.resource_id)).toEqual([
+      "chair",
+      "room",
+      "kit",
+    ]);
+    expect(isSalonFloorResource(undefined)).toBe(true);
+  });
+
+  it("drops salon rooms and chairs for a house call and keeps equipment", () => {
+    expect(linksForVisitMode(links, "at_home").map((link) => link.resource_id)).toEqual(["kit"]);
+    expect(linksForVisitMode(links, "mobile").map((link) => link.resource_id)).toEqual(["kit"]);
+  });
+
+  it("frees a salon chair when a visit moves to the client and keeps equipment", () => {
+    expect(
+      salonFloorAssignmentIds(
+        [
+          { id: "a", resource_id: "chair" },
+          { id: "b", resource_id: "kit" },
+        ],
+        { chair: "chair", kit: "equipment" },
+      ),
+    ).toEqual(["a"]);
   });
 });

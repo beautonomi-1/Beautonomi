@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { checkBookingConflict, checkBookingConflictForProvider, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
+import { canOverrideDoubleBooking, checkBookingConflict, checkBookingConflictForProvider, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
 import { isProviderCalendarWindowBlocked } from "@/lib/public-booking/provider-calendar-block-overlap";
 
 /**
@@ -40,7 +40,7 @@ async function _revalidateBookingSlotBeforePaymentInner(
       .order("scheduled_start_at", { ascending: true }),
     supabase
       .from("bookings")
-      .select("provider_id, location_id, hold_id")
+      .select("provider_id, location_id, location_type, hold_id")
       .eq("id", bookingId)
       .maybeSingle(),
   ]);
@@ -63,7 +63,12 @@ async function _revalidateBookingSlotBeforePaymentInner(
 
   const overallStart = new Date(first.scheduled_start_at);
   const overallEnd = new Date(last.scheduled_end_at);
-  const bookingRow = booking as { provider_id?: string; location_id?: string | null; hold_id?: string | null } | null;
+  const bookingRow = booking as {
+    provider_id?: string;
+    location_id?: string | null;
+    location_type?: string | null;
+    hold_id?: string | null;
+  } | null;
   const providerId = bookingRow?.provider_id as string | undefined;
   /** Exclude the hold tied to this booking so pre-payment checks never false-positive on the customer's own lease. */
   let excludeHoldId: string | undefined =
@@ -88,8 +93,13 @@ async function _revalidateBookingSlotBeforePaymentInner(
     if (typeof hid === "string" && hid.length > 0) excludeHoldId = hid;
   }
 
-  // Check other customers' active holds against the full booking window
-  if (providerId) {
+  const allowStaffOverlap = providerId
+    ? await canOverrideDoubleBooking(supabase, providerId)
+    : false;
+
+  // A second client is allowed only when the salon has turned that on.
+  // Working hours, time off, and a full room are checked elsewhere.
+  if (providerId && !allowStaffOverlap) {
     const uniqueStaffIds = [...new Set(typedRows.map((r) => r.staff_id).filter(Boolean))] as string[];
     for (const sid of uniqueStaffIds.length > 0 ? uniqueStaffIds : [undefined]) {
       const holdOverlap = await checkActiveHoldOverlap(
@@ -115,6 +125,7 @@ async function _revalidateBookingSlotBeforePaymentInner(
 
   // Per-segment conflict checks: each service line is validated against its
   // own staff member's calendar, supporting multi-staff bookings correctly.
+  if (!allowStaffOverlap) {
   for (const row of typedRows) {
     const segStart = new Date(row.scheduled_start_at);
     const segEnd = new Date(row.scheduled_end_at);
@@ -153,6 +164,7 @@ async function _revalidateBookingSlotBeforePaymentInner(
       }
     }
   }
+  }
 
   // Per-segment calendar block checks
   if (providerId) {
@@ -166,7 +178,8 @@ async function _revalidateBookingSlotBeforePaymentInner(
       const segEnd = new Date(row.scheduled_end_at);
       const { blocked, reason } = await isProviderCalendarWindowBlocked(supabase, {
         providerId,
-        locationId: bookingRow?.location_id ?? undefined,
+        locationId: bookingRow?.location_type === "at_home" ? undefined : bookingRow?.location_id ?? undefined,
+        atHome: bookingRow?.location_type === "at_home",
         staffId: staffKey,
         startAt: segStart,
         endAt: segEnd,

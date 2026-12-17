@@ -8,6 +8,7 @@ import { Alert, View, Text, ScrollView, TouchableOpacity, RefreshControl } from 
 import { useRouter, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
+import { payPeriodCalendarDate } from "@/lib/pay-period-presets";
 import { useApi } from "@/hooks/useApi";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -175,8 +176,8 @@ export function MyEarningsContent({ embedded = false }: { embedded?: boolean } =
                 >
                   <View>
                     <Text style={twStyle("font-semibold text-gray-900")}>
-                      {format(new Date(stub.pay_period_start), "MMM d")} –{" "}
-                      {format(new Date(stub.pay_period_end), "MMM d, yyyy")}
+                      {format(payPeriodCalendarDate(stub.pay_period_start), "MMM d")} –{" "}
+                      {format(payPeriodCalendarDate(stub.pay_period_end), "MMM d, yyyy")}
                     </Text>
                     <Text style={twStyle("text-sm text-gray-500 mt-0.5")}>
                       {me("net", { amount: formatCurrency(Number(stub.net_pay), currency) })}

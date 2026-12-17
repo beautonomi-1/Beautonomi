@@ -82,13 +82,18 @@ export async function loadCancellationOutcomeForBooking(
     inPersonRefunded,
   });
 
-  const guestPayments = await listGroupGuestSharePayments(supabase, bookingId);
-  const guestSharesHeld = guestPayments.reduce((s, p) => addMoney(s, p.net), 0);
+  const bookingCurrency = (booking as { currency?: string | null }).currency;
+  const guestPayments = await listGroupGuestSharePayments(supabase, bookingId, null, bookingCurrency);
+  const guestSharesHeld = guestPayments.reduce(
+    (s, p) => addMoney(s, p.net, bookingCurrency ?? undefined),
+    0,
+  );
   const lead = computeLeadCancellationAmounts({
     platformCollected: outcome.platformCollected,
     guestSharesHeld,
     feeRetained: outcome.feeRetained,
     walletRefund: outcome.walletRefund,
+    currency: bookingCurrency,
   });
   const outcomeWithLead = { ...outcome, ...lead };
 

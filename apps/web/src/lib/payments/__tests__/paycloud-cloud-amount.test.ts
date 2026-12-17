@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   formatPaycloudCloudOrderAmount,
+  mergePaycloudCapturedMetadata,
   normalizePaycloudMajorAmount,
   parsePaycloudCloudCapturedAmount,
+  resolvePaycloudCapturedAmount,
 } from "../paycloud-cloud-amount";
 import { buildCreatePaycloudOrderBusinessParams } from "../paycloud-client";
 
@@ -22,6 +24,18 @@ describe("formatPaycloudCloudOrderAmount", () => {
 
   it("rounds before formatting", () => {
     expect(formatPaycloudCloudOrderAmount("ZAR", 10.005)).toBe("10.01");
+  });
+
+  it("sends a zero-decimal charge as a whole unit", () => {
+    expect(formatPaycloudCloudOrderAmount("XOF", 150.4)).toBe("150");
+    expect(parsePaycloudCloudCapturedAmount("XOF", "150.4")).toBe(150);
+  });
+
+  it("stores a zero-decimal capture in whole units", () => {
+    expect(mergePaycloudCapturedMetadata(null, 150.4, "XOF").captured_amount).toBe(150);
+    expect(
+      resolvePaycloudCapturedAmount({ amount: 150.4, currency: "XOF", metadata: { captured_amount: 150.4 } }),
+    ).toBe(150);
   });
 });
 

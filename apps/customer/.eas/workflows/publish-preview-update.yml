@@ -1,0 +1,66 @@
+name: Publish Customer Preview OTA
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - apps/customer/**
+      - packages/**
+      - tooling/expo/**
+      - tooling/eas-build-pre-install.mjs
+  workflow_dispatch: {}
+
+jobs:
+  update_ios:
+    name: Preview OTA (iOS)
+    type: update
+    environment: preview
+    env:
+      APP_ENV: preview
+      CI: "1"
+      EXPO_NO_DOTENV: "1"
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      SENTRY_ALLOW_FAILURE: "true"
+    hooks:
+      after_install_node_modules:
+        - name: Ensure babel-preset-expo resolves for Metro (monorepo)
+          run: pnpm install --filter customer... --prefer-offline
+        - name: Verify Babel JSX plugin for Metro workers
+          run: |
+            if [ -f tooling/expo/assert-babel-jsx-plugin.cjs ]; then
+              node tooling/expo/assert-babel-jsx-plugin.cjs
+            else
+              node ../../tooling/expo/assert-babel-jsx-plugin.cjs
+            fi
+    params:
+      channel: preview
+      platform: ios
+      message: Customer staging OTA (iOS)
+      upload_sentry_sourcemaps: false
+  update_android:
+    name: Preview OTA (Android)
+    type: update
+    environment: preview
+    env:
+      APP_ENV: preview
+      CI: "1"
+      EXPO_NO_DOTENV: "1"
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      SENTRY_ALLOW_FAILURE: "true"
+    hooks:
+      after_install_node_modules:
+        - name: Ensure babel-preset-expo resolves for Metro (monorepo)
+          run: pnpm install --filter customer... --prefer-offline
+        - name: Verify Babel JSX plugin for Metro workers
+          run: |
+            if [ -f tooling/expo/assert-babel-jsx-plugin.cjs ]; then
+              node tooling/expo/assert-babel-jsx-plugin.cjs
+            else
+              node ../../tooling/expo/assert-babel-jsx-plugin.cjs
+            fi
+    params:
+      channel: preview
+      platform: android
+      message: Customer staging OTA (Android)
+      upload_sentry_sourcemaps: false

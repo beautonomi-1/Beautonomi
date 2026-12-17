@@ -12,6 +12,7 @@ import {
   mintReceiptDownloadToken,
   resolveReceiptDownloadOrigin,
 } from "@/lib/receipts/receipt-download-token";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 
 function normalizeGroupBookingId(rawId: string): string {
   return rawId.startsWith("group:") ? rawId.slice("group:".length) : rawId;
@@ -51,6 +52,14 @@ export async function POST(
         403,
       );
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      authUser.id,
+      group.provider_id as string,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     if (!hasReceiptDownloadSigningSecret()) {
       return errorResponse(

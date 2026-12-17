@@ -7,6 +7,7 @@ import { getProviderNetAfterRefundsByBooking } from "@/lib/reports/revenue-helpe
 import { MAX_BOOKINGS_FOR_REPORT, MAX_REPORT_DAYS } from "@/lib/reports/constants";
 import { bookingLineShares } from "@/lib/reports/staff-ledger-revenue";
 import { getProviderReportContext, reportDateRangeFromParams } from "@/lib/reports/provider-report-utils";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest) {
       .limit(MAX_BOOKINGS_FOR_REPORT);
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;

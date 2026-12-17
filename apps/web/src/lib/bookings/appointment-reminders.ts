@@ -3,7 +3,10 @@
  * Automated reminder system for upcoming bookings
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { providerMoneyLocaleFromParts } from "@/lib/invoices/provider-money-locale";
+import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { sendTemplateNotification } from "@/lib/notifications/onesignal";
 import type { TemplateDispatchChannel } from "@/lib/notifications/channel-types";
 import { STAFF_REMINDER_BOOKING_SELECT } from "@/lib/bookings/staff-reminder-booking-select";
@@ -11,6 +14,30 @@ import { STAFF_REMINDER_BOOKING_SELECT } from "@/lib/bookings/staff-reminder-boo
 export interface ReminderConfig {
   hoursBefore: number[]; // e.g., [24, 2] for 24 hours and 2 hours before
   channels: ("push" | "email" | "sms" | "whatsapp")[];
+}
+
+async function reminderWallClock(
+  supabase: SupabaseClient,
+  provider: { id?: string; timezone?: string | null; tenant_id?: string | null } | null | undefined,
+  cache: Map<string, string>,
+): Promise<string> {
+  const stored = normalizeProviderTimezone(provider?.timezone);
+  if (stored) return stored;
+  const cacheKey = provider?.tenant_id || provider?.id || "";
+  const hit = cacheKey ? cache.get(cacheKey) : undefined;
+  if (hit) return hit;
+  let tenant: { default_timezone?: string | null } | null = null;
+  if (provider?.tenant_id) {
+    const { data } = await supabase
+      .from("tenants")
+      .select("default_timezone")
+      .eq("id", provider.tenant_id)
+      .maybeSingle();
+    tenant = data as { default_timezone?: string | null } | null;
+  }
+  const timezone = providerMoneyLocaleFromParts({ timezone: provider?.timezone }, tenant).timezone;
+  if (cacheKey) cache.set(cacheKey, timezone);
+  return timezone;
 }
 
 const DEFAULT_REMINDER_CONFIG: ReminderConfig = {
@@ -27,6 +54,7 @@ export async function sendAppointmentReminders(config: ReminderConfig = DEFAULT_
   try {
     const now = new Date();
     const remindersSent: string[] = [];
+    const reminderClocks = new Map<string, string>();
 
     // Process each reminder time
     for (const hoursBefore of config.hoursBefore) {
@@ -54,7 +82,8 @@ export async function sendAppointmentReminders(config: ReminderConfig = DEFAULT_
           providers!inner(
             id,
             business_name,
-            timezone
+            timezone,
+            tenant_id
           ),
           booking_services(
             id,
@@ -107,8 +136,7 @@ export async function sendAppointmentReminders(config: ReminderConfig = DEFAULT_
         // clock they will be greeted with. Previously these rendered in the
         // Next.js server's locale/timezone, which drifted for any provider
         // outside that region.
-        const providerTz =
-          (provider?.timezone as string | null | undefined) || "Africa/Johannesburg";
+        const providerTz = await reminderWallClock(supabaseAdmin, provider, reminderClocks);
         const dateStr = scheduledDate.toLocaleDateString("en-ZA", {
           weekday: "long",
           year: "numeric",
@@ -490,7 +518,8 @@ export async function sendBookingReminder(bookingId: string, hoursBefore: number
         providers!inner(
           id,
           business_name,
-          timezone
+          timezone,
+          tenant_id
         ),
         booking_services(
           id,
@@ -512,8 +541,7 @@ export async function sendBookingReminder(bookingId: string, hoursBefore: number
     const services = (booking.booking_services || []).map((bs: any) => bs.offering?.title || "Service").join(", ");
 
     const scheduledDate = new Date(booking.scheduled_at);
-    const providerTz =
-      (provider?.timezone as string | null | undefined) || "Africa/Johannesburg";
+    const providerTz = await reminderWallClock(supabaseAdmin, provider, new Map());
     const dateStr = scheduledDate.toLocaleDateString("en-ZA", {
       weekday: "long",
       year: "numeric",
@@ -635,6 +663,7 @@ export async function sendStaffAppointmentReminders() {
   const supabaseAdmin = getSupabaseAdmin();
   const now = new Date();
   const remindersSent: string[] = [];
+  const staffReminderClocks = new Map<string, string>();
 
   const { data: staffRows, error: staffErr } = await supabaseAdmin
     .from("provider_staff")
@@ -709,7 +738,7 @@ export async function sendStaffAppointmentReminders() {
       if (assignedStaff.length === 0) continue;
 
       const provider = assignedStaff[0].providers;
-      const providerTz = provider?.timezone || "Africa/Johannesburg";
+      const providerTz = await reminderWallClock(supabaseAdmin, provider, staffReminderClocks);
       const customer = (booking as { customers?: { full_name?: string } | null }).customers;
       const customerName = customer?.full_name || "Customer";
       const services = (

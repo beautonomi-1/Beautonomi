@@ -118,6 +118,7 @@
     "sharp": "^0.35.5",
     "sonner": "^2.0.7",
     "stripe": "^17.7.0",
+    "undici": "6.29.1",
     "tailwind-merge": "^2.6.1",
     "tailwindcss-animate": "^1.0.7",
     "web-vitals": "^5.2.0",

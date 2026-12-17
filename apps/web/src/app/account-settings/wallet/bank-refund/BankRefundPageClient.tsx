@@ -37,6 +37,7 @@ type RefundRequest = {
 type RefundsPayload = {
   settings: BankRefundClientSettings;
   eligible_amount: number;
+  currency?: string;
   open_request: RefundRequest | null;
   requests: RefundRequest[];
 };
@@ -90,6 +91,7 @@ export default function BankRefundPageClient() {
   const [data, setData] = useState<RefundsPayload | null>(null);
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [balance, setBalance] = useState(0);
+  const [walletCurrency, setWalletCurrency] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [step, setStep] = useState<"retention" | "form" | "submitted">("retention");
   const [accountId, setAccountId] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export default function BankRefundPageClient() {
       const [refunds, bankAccounts, wallet] = await Promise.all([
         fetcher.get<{ data: RefundsPayload }>("/api/me/wallet/bank-refunds?limit=20", { staleTimeMs: 0 }),
         fetcher.get<{ data: BankAccount[] | null }>("/api/me/bank-accounts", { staleTimeMs: 0 }),
-        fetcher.get<{ data: { wallet?: { balance?: number } } }>("/api/me/wallet", { staleTimeMs: 0 }),
+        fetcher.get<{ data: { wallet?: { balance?: number; currency?: string } } }>("/api/me/wallet", { staleTimeMs: 0 }),
       ]);
       setData(refunds.data);
       const list = Array.isArray(bankAccounts?.data) ? bankAccounts.data : [];
@@ -113,6 +115,7 @@ export default function BankRefundPageClient() {
         prev && list.some((a) => a.id === prev) ? prev : list.find((a) => a.is_primary)?.id ?? list[0]?.id ?? null,
       );
       setBalance(Number(wallet?.data?.wallet?.balance ?? 0));
+      setWalletCurrency(refunds.data?.currency || wallet?.data?.wallet?.currency || null);
     } catch {
       setLoadError(true);
     }
@@ -124,9 +127,11 @@ export default function BankRefundPageClient() {
 
   const settings = data?.settings ?? {};
   const eligible = Number(data?.eligible_amount ?? 0);
-  const amount = parseRefundAmount(amountRaw);
-  const amountError: BankRefundAmountError | null = amountRaw.trim() ? validateBankRefundAmount(amount, settings, eligible) : null;
-  const fee = Number.isFinite(amount) && amount > 0 ? bankRefundFee(amount, settings) : null;
+  const amount = parseRefundAmount(amountRaw, walletCurrency);
+  const amountError: BankRefundAmountError | null = amountRaw.trim()
+    ? validateBankRefundAmount(amount, settings, eligible, walletCurrency)
+    : null;
+  const fee = Number.isFinite(amount) && amount > 0 ? bankRefundFee(amount, settings, walletCurrency) : null;
 
   const amountErrorText = (err: BankRefundAmountError): string => {
     switch (err) {
@@ -146,7 +151,7 @@ export default function BankRefundPageClient() {
   };
 
   const submit = async () => {
-    const err = validateBankRefundAmount(amount, settings, eligible);
+    const err = validateBankRefundAmount(amount, settings, eligible, walletCurrency);
     if (err || !accountId) {
       toast.error(err ? amountErrorText(err) : wb("invalidAmount"));
       return;

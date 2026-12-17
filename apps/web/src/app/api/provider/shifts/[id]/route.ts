@@ -7,6 +7,7 @@ import {
   STAFF_TIME_RECORD_FORBIDDEN_MESSAGE,
 } from "@/lib/auth/staff-time-record-access";
 import { z } from "zod";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
 
 /** F3-10: editing/deleting a colleague's shift requires manage_team. Returns a 403 response or null. */
 async function shiftAccessDenied(
@@ -82,7 +83,7 @@ export async function GET(
         notes,
         is_recurring,
         recurring_pattern,
-        provider_staff:staff_id(id, name:users(full_name))
+        provider_staff:staff_id(id, name)
       `)
       .eq("id", id)
       .eq("provider_id", providerId)
@@ -95,7 +96,7 @@ export async function GET(
     const transformedShift = {
       id: shift.id,
       team_member_id: shift.staff_id,
-      team_member_name: (shift as any).provider_staff?.name?.full_name || "Staff",
+      team_member_name: staffRecordName((shift as any).provider_staff, "Staff"),
       date: shift.date,
       start_time: shift.start_time.substring(0, 5),
       end_time: shift.end_time.substring(0, 5),

@@ -27,6 +27,7 @@ vi.mock("@/lib/auth/requirePermission", async (importOriginal) => {
   return {
     ...actual,
     requirePermission: (...args: unknown[]) => mockRequirePermission(...args),
+    requireAnyPermission: (...args: unknown[]) => mockRequirePermission(...args),
   };
 });
 
@@ -340,6 +341,15 @@ describe("POST /api/provider/product-sales", () => {
         }
         if (table === "user_wallets") {
           return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { id: "wallet-1", balance: 0, currency: "ZAR" },
+                  error: null,
+                })),
+              })),
+            })),
+            insert: vi.fn(async () => ({ error: null })),
             update: vi.fn(() => ({
               eq: vi.fn(async () => ({ error: null, data: null })),
             })),

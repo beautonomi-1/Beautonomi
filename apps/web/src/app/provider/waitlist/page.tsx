@@ -17,6 +17,12 @@ import { useWaitlistEntriesRealtime } from "@/hooks/useSupabaseRealtime";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
+function formatCalendarDay(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString();
+}
+
 interface WaitlistEntry {
   id: string;
   customer_name: string;
@@ -29,6 +35,7 @@ interface WaitlistEntry {
   preferred_time_end: string | null;
   notes: string | null;
   status: "waiting" | "contacted" | "booked" | "cancelled";
+  booking_id?: string | null;
   priority: number;
   created_at: string;
   service: {
@@ -241,7 +248,7 @@ export default function ProviderWaitlistPage() {
                         <div>
 <p className="text-sm font-semibold">{t("web.provider.waitlistPage.preferredDate")}</p>
                           <p className="text-sm text-gray-600">
-                            {new Date(entry.preferred_date).toLocaleDateString()}
+                            {formatCalendarDay(entry.preferred_date)}
                           </p>
                         </div>
                       </div>
@@ -297,6 +304,13 @@ export default function ProviderWaitlistPage() {
                         </a>
                       </Button>
                     )}
+                    {entry.status === "booked" && entry.booking_id ? (
+                      <Button variant="default" size="sm" asChild>
+                        <a href={`/provider/bookings/${entry.booking_id}`}>
+                          {t("web.provider.waitlistPage.viewBooking")}
+                        </a>
+                      </Button>
+                    ) : null}
                     {entry.status !== "booked" && (
                       <Button
                         variant="default"

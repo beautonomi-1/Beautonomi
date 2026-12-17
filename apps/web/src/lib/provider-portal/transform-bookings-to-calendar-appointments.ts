@@ -202,6 +202,16 @@ export function transformBookingRowsToAppointments(
     filtered = filtered.filter((a) => a.team_member_id === filters.team_member_id);
   }
 
+  if (pagination?.fetchAll) {
+    return {
+      data: filtered,
+      total: filtered.length,
+      page: 1,
+      limit: filtered.length,
+      total_pages: 1,
+    };
+  }
+
   const page = pagination?.page || 1;
   const limit = pagination?.limit || 20;
   const start = (page - 1) * limit;
@@ -212,6 +222,6 @@ export function transformBookingRowsToAppointments(
     total: filtered.length,
     page,
     limit,
-    total_pages: Math.ceil(filtered.length / limit),
+    total_pages: Math.ceil(filtered.length / limit) || 1,
   };
 }

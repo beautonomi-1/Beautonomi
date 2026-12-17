@@ -38,6 +38,23 @@ describe("calculateProductDeliveryFee", () => {
     expect(result.fee).toBe(47.5);
   });
 
+  it("uses whole units for a zero-decimal delivery fee and free-delivery threshold", () => {
+    expect(
+      calculateProductDeliveryFee({
+        subtotal: 150.4,
+        config: { delivery_fee: 10.6 },
+        currency: "XOF",
+      }).fee,
+    ).toBe(11);
+    expect(
+      calculateProductDeliveryFee({
+        subtotal: 150.6,
+        config: { delivery_fee: 10, free_delivery_threshold: 151 },
+        currency: "XOF",
+      }).fee,
+    ).toBe(0);
+  });
+
   it("rounds fees with roundCurrency (half away from zero)", () => {
     expect(
       calculateProductDeliveryFee({

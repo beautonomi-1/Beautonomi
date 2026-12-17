@@ -8,6 +8,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { getCalendarScopeForUser, visibleGroupBookingIdsForStaff } from "@/lib/auth/calendar-scope";
 import { computeCompletedGroupBookingStats } from "@/lib/bookings/group-booking-completed-stats";
 
 export const maxDuration = 30;
@@ -28,7 +29,12 @@ export async function GET(request: NextRequest) {
     }
 
     const admin = getSupabaseAdmin();
-    const stats = await computeCompletedGroupBookingStats(admin, providerId);
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const onlyGroupIds =
+      scope !== "all" && staffId
+        ? await visibleGroupBookingIdsForStaff(admin, providerId, staffId)
+        : null;
+    const stats = await computeCompletedGroupBookingStats(admin, providerId, onlyGroupIds);
     return successResponse({ stats });
   } catch (error) {
     return handleApiError(error, "Failed to fetch group booking stats");

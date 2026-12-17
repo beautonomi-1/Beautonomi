@@ -118,14 +118,26 @@ export default function LocationsSettings() {
   const handleSave = async (locationData: Record<string, unknown> & { label?: string }) => {
     try {
       if (editingLocation) {
-        await fetcher.patch(`/api/provider/locations/${editingLocation.id}`, locationData);
+        const res = await fetcher.patch<{ data: { coordinates_missing?: boolean } }>(
+          `/api/provider/locations/${editingLocation.id}`,
+          locationData,
+        );
         toast.success(t("web.provider.settings.pages.locations.locationUpdated"));
+        if (res?.data?.coordinates_missing) {
+          toast.warning(t("web.provider.settings.pages.locations.coordinatesMissingWarning"));
+        }
       } else {
-        await fetcher.post("/api/provider/locations", {
-          name: (locationData.label as string) || "Location",
-          ...locationData,
-        });
+        const res = await fetcher.post<{ data: { coordinates_missing?: boolean } }>(
+          "/api/provider/locations",
+          {
+            name: (locationData.label as string) || "Location",
+            ...locationData,
+          },
+        );
         toast.success(t("web.provider.settings.pages.locations.locationCreated"));
+        if (res?.data?.coordinates_missing) {
+          toast.warning(t("web.provider.settings.pages.locations.coordinatesMissingWarning"));
+        }
       }
       setShowDialog(false);
       setEditingLocation(null);

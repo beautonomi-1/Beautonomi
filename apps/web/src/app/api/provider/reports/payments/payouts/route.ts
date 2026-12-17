@@ -20,6 +20,7 @@ import {
   summarizeLedgerLocationAttribution,
 } from "@/lib/reports/provider-report-utils";
 import { isCashRefundComponent } from "@/lib/ledger/refund-components";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export const maxDuration = 60;
 
@@ -82,7 +83,7 @@ export async function GET(request: NextRequest) {
         .eq("provider_id", providerId)
         .in("id", slice);
       if (locationId) {
-        bq = bq.eq("location_id", locationId);
+        bq = bq.or(dashboardBookingLocationOrFilter(locationId));
       }
       const { data: rows } = await bq;
       for (const row of (rows ?? []) as Array<{ id: string; scheduled_at?: string; status?: string; total_amount?: number }>) {

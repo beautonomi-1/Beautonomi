@@ -108,6 +108,44 @@ describe("provider roles permission ceiling (F3-15)", () => {
     expect(rolesUpdate).not.toHaveBeenCalled();
   });
 
+  it("POST allows legacy keys when the editor holds the canonical permissions they grant", async () => {
+    mockGetStaffPermissions.mockResolvedValue({
+      view_calendar: true,
+      manage_team: true,
+      view_clients: true,
+      edit_clients: true,
+    });
+    const { POST } = await import("../route");
+    const res = await POST(
+      createMockNextRequest({
+        method: "POST",
+        url: "http://localhost:3000/api/provider/roles",
+        body: { name: "Client desk", permissions: { manage_clients: true, view_calendar: true } },
+      }),
+    );
+    expect(res.status).toBe(200);
+    const inserted = rolesInsert.mock.calls[0]?.[0] as { permissions: Record<string, unknown> };
+    expect(inserted.permissions.view_clients).toBe(true);
+    expect(inserted.permissions.edit_clients).toBe(true);
+    expect(inserted.permissions.manage_clients).toBeUndefined();
+  });
+
+  it("POST rejects legacy keys that expand to permissions the editor does not hold", async () => {
+    const { POST } = await import("../route");
+    const res = await POST(
+      createMockNextRequest({
+        method: "POST",
+        url: "http://localhost:3000/api/provider/roles",
+        body: { name: "Settings", permissions: { manage_settings: true } },
+      }),
+    );
+    expect(res.status).toBe(403);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain("edit_settings");
+    expect(text).toContain("manage_finance");
+    expect(rolesInsert).not.toHaveBeenCalled();
+  });
+
   it("POST allows a role whose permissions are within the editor's own set", async () => {
     const { POST } = await import("../route");
     const res = await POST(

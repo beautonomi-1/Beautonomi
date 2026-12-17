@@ -179,7 +179,11 @@ export default function EditLocationScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(ld("savedTitle"), ld("savedBody"));
+    const coordsWarn =
+      (res.data as { coordinates_missing?: boolean } | undefined)?.coordinates_missing === true
+        ? `\n\n${t("provider.mobile.screens.addLocation.coordinatesMissingWarning")}`
+        : "";
+    Alert.alert(ld("savedTitle"), `${ld("savedBody")}${coordsWarn}`);
     refresh();
   }, [locationId, name, address_line1, address_line2, neighborhood, metro, city, state, postal_code, country, phoneE164, latitude, longitude, is_primary, is_active, refresh, t, ld, FIELD_LABELS]);
 

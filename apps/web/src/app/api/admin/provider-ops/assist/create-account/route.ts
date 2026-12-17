@@ -60,6 +60,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { getTenantRegionConfig } = await import("@/lib/regions/config");
+    const { LAST_RESORT_CURRENCY } = await import("@/lib/regions/last-resort-currency");
+    const { alignEmptyWalletCurrency, normalizeSignupCurrency } = await import(
+      "@/lib/auth/signup-wallet-currency"
+    );
+    const accountCurrency =
+      normalizeSignupCurrency((await getTenantRegionConfig(tenantId))?.defaultCurrency) ??
+      LAST_RESORT_CURRENCY;
     const tempPassword = crypto.randomBytes(16).toString("hex");
 
     const { data: authData, error: authErr } =
@@ -71,6 +79,7 @@ export async function POST(request: NextRequest) {
           role: "provider_owner",
           full_name: fullName,
           tenant_id: tenantId,
+          currency: accountCurrency,
         },
       });
 
@@ -80,6 +89,7 @@ export async function POST(request: NextRequest) {
     }
 
     const newUserId = authData.user.id;
+    await alignEmptyWalletCurrency(getSupabaseAdmin(), newUserId, accountCurrency);
 
     // Wait for handle_new_user trigger with retry
     let publicUserExists = false;

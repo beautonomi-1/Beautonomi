@@ -15,6 +15,7 @@ import { haptic } from "@/lib/haptics";
 import { api } from "@/lib/api-client";
 import { shouldClearStoredReferralAfterAttach } from "@/lib/referral-attach-storage";
 import { navigateAfterNewCustomerSignup } from "@/lib/customer-auth-routing";
+import { messageFromAuthPasswordError } from "@/lib/auth-password-errors";
 import { trackSignUp, trackSignUpStart } from "@/lib/analytics";
 import {
   coerceMobileUiLanguage,
@@ -360,7 +361,7 @@ export default function SignupScreen() {
     try {
       const result = await signUpWithEmail(email.trim(), password.trim(), fullName.trim());
       if (result.error) {
-        const msg = result.error.message ?? "";
+        const msg = messageFromAuthPasswordError(result.error.message ?? "");
         const lower = msg.toLowerCase();
         if (
           lower.includes("already registered") ||

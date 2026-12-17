@@ -4,6 +4,7 @@ import Footer from "@/components/layout/footer";
 import BottomNav from "@/components/layout/bottom-nav";
 import { createSupabaseAnonPublicClient } from "@/lib/supabase/public-read";
 import { PLATFORM_CONTACT_HREF } from "@/lib/routes/platform-contact";
+import { sanitizeRichPageHtml } from "@/lib/html/rich-page-html";
 import { Mail, Phone, HelpCircle } from "lucide-react";
 
 export interface AboutSection {
@@ -32,7 +33,10 @@ async function getAboutSections(): Promise<AboutSection[]> {
       .eq("is_active", true)
       .order("display_order", { ascending: true });
     if (error) throw error;
-    return (data || []) as AboutSection[];
+    return ((data || []) as AboutSection[]).map((section) => ({
+      ...section,
+      content: sanitizeRichPageHtml(section.content),
+    }));
   } catch (error) {
     console.error("Failed to load about page content:", error);
     return [];

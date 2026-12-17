@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireAdminSection, handleApiError, successResponse  } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_CONTENT_CATALOG } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { sanitizeRichPageHtml } from "@/lib/html/rich-page-html";
 
 export async function GET(
   request: NextRequest,
@@ -44,7 +45,7 @@ async function updateAboutUsSection(
 
     const updateData: Record<string, unknown> = {};
     if (title !== undefined) updateData.title = title;
-    if (content !== undefined) updateData.content = content;
+    if (content !== undefined) updateData.content = sanitizeRichPageHtml(content);
     if (display_order !== undefined) updateData.display_order = display_order;
     if (is_active !== undefined) updateData.is_active = is_active;
     if (image_url !== undefined) updateData.image_url = image_url ?? null;

@@ -146,6 +146,21 @@ describe("computeBookingOutstandingDisplay — no wallet/gift double-subtract", 
     expect(additionalChargeAmountStillDue(100, 40)).toBe(60);
     expect(additionalChargeAmountStillDue(100, 100)).toBe(0);
     expect(additionalChargeAmountStillDue(100, 0)).toBe(100);
+    expect(additionalChargeAmountStillDue(150.4, 0.4, "XOF")).toBe(150);
+  });
+
+  it("rounds the balance still owed in the booking currency", () => {
+    expect(
+      computeBookingOutstandingDisplay({
+        totalAmount: 150.4,
+        totalPaid: 0,
+        totalRefunded: 0,
+        walletAmount: 0,
+        giftCardAmount: 0,
+        unpaidAdditionalCharges: 0,
+        currency: "XOF",
+      }),
+    ).toBe(150);
   });
 
   it("keeps a deposit and a pending wallet hold together", () => {

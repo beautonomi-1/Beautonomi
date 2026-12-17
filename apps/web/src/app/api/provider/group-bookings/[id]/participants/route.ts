@@ -10,6 +10,7 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { z } from "zod";
@@ -90,6 +91,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(admin, user.id, providerId, groupId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: group, error: gErr } = await admin
       .from("group_bookings")

@@ -14,6 +14,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { dateRangeBoundsUtc, formatDateYmd, formatInTz } from "@/lib/dates/provider-tz";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 type BookingLite = { customer_id: string | null; scheduled_at: string };
 
@@ -33,7 +34,7 @@ async function fetchCompletedBookings(
       .gte("scheduled_at", fromIso)
       .lte("scheduled_at", toIso)
       .order("id", { ascending: true });
-    if (locationId) q = q.eq("location_id", locationId);
+    if (locationId) q = q.or(dashboardBookingLocationOrFilter(locationId));
     const { data, error } = await q.range(from, to);
     return { data: data as BookingLite[] | null, error };
   });

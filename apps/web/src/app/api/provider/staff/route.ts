@@ -5,7 +5,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { isProviderOwner } from "@/lib/auth/permissions";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getDefaultStaffPermissionsForDbRole } from "@/lib/provider/staff-invite-default-permissions";
-import { parseStaffJobPreset, resolveStaffJobPreset } from "@/lib/provider/staff-job-presets";
+import { applyTakesAppointments, parseStaffJobPreset, resolveStaffJobPreset } from "@/lib/provider/staff-job-presets";
 import { seedStaffSchedulesOnCreate, type HoursSourceInput } from "@/lib/provider/seed-staff-schedules";
 import { replaceStaffServicesForStaff } from "@/lib/provider/sync-staff-services";
 import { sendStaffInvite, STAFF_INVITE_EXPIRY_DAYS } from "@/lib/provider/staff-invite";
@@ -22,6 +22,7 @@ import { checkStaffManagementFeatureAccess } from "@/lib/subscriptions/feature-a
 import { checkStaffLimit } from "@/lib/subscriptions/limit-checker";
 import { formatLimitUpgradeMessage, getUpgradeMessage } from "@/lib/subscriptions/subscription-upgrade-copy";
 import { resolveStaffLocationScope } from "@/lib/provider/staff-location-scope";
+import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { z } from "zod";
 
 type PublicUserRow = {
@@ -201,17 +202,18 @@ export async function GET(request: NextRequest) {
     const idsForServiceAssignments = (staff || []).map((m: StaffMemberRow) => m.id);
     const clockedInIds = new Set<string>();
     if (idsForServiceAssignments.length > 0) {
-      const { data: openCards, error: openCardsError } = await getSupabaseAdmin()
-        .from("staff_time_cards")
-        .select("staff_id")
-        .eq("provider_id", providerId)
-        .is("clock_out_time", null)
-        .in("staff_id", idsForServiceAssignments);
-      if (!openCardsError) {
-        for (const row of openCards ?? []) {
-          const id = (row as { staff_id?: string }).staff_id;
-          if (id) clockedInIds.add(id);
-        }
+      const openCards = await fetchInIdChunks<{ staff_id?: string }>(
+        idsForServiceAssignments,
+        (slice) =>
+          getSupabaseAdmin()
+            .from("staff_time_cards")
+            .select("staff_id")
+            .eq("provider_id", providerId)
+            .is("clock_out_time", null)
+            .in("staff_id", slice),
+      );
+      for (const row of openCards) {
+        if (row.staff_id) clockedInIds.add(row.staff_id);
       }
     }
     const serviceIdsByStaff = new Map<string, string[]>();
@@ -489,12 +491,19 @@ export async function POST(request: Request) {
       }
     }
 
-    if (takes_appointments !== undefined) {
-      isServiceProvider = takes_appointments;
-      enableInOnlineBooking = takes_appointments;
-      if (!takes_appointments) {
-        skipServiceAssignment = true;
-      }
+    const bookable = applyTakesAppointments(
+      {
+        is_service_provider: isServiceProvider,
+        enable_in_online_booking: enableInOnlineBooking,
+        skipServiceAssignment,
+      },
+      takes_appointments,
+    );
+    isServiceProvider = bookable.is_service_provider;
+    enableInOnlineBooking = bookable.enable_in_online_booking;
+    skipServiceAssignment = bookable.skipServiceAssignment;
+    if (jobPreset === "front_desk" && takes_appointments === true) {
+      permissions = { ...permissions, view_own_earnings: true };
     }
 
     const normalizedPublicTitle =
@@ -521,6 +530,14 @@ export async function POST(request: Request) {
         // Create auth user with a temporary password (user will need to reset)
         const tempPassword = `Temp${Math.random().toString(36).slice(-12)}!`;
         console.log("Creating auth user for staff invitee");
+        const { resolveProviderMoneyLocale } = await import("@/lib/invoices/provider-money-locale");
+        const { alignEmptyWalletCurrency, normalizeSignupCurrency } = await import(
+          "@/lib/auth/signup-wallet-currency"
+        );
+        const { LAST_RESORT_CURRENCY } = await import("@/lib/regions/last-resort-currency");
+        const staffCurrency =
+          normalizeSignupCurrency((await resolveProviderMoneyLocale(supabaseAdmin, providerId)).currency) ??
+          LAST_RESORT_CURRENCY;
         const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.createUser({
           email: email,
           password: tempPassword,
@@ -530,6 +547,7 @@ export async function POST(request: Request) {
             name: name || email.split("@")[0], // Also set 'name' for trigger compatibility
             phone: phone || null,
             role: "customer", // Default role
+            currency: staffCurrency,
           },
         });
 
@@ -636,6 +654,7 @@ export async function POST(request: Request) {
 
         console.log("User profile found:", createdUser.id);
         foundUser = createdUser;
+        await alignEmptyWalletCurrency(supabaseAdmin, createdUser.id, staffCurrency);
         }
       } catch (error: unknown) {
         console.error("Error creating user:", error);

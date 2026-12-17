@@ -28,12 +28,18 @@ export type OnlineTenderOrder = {
 
 const GATEWAY_METHODS = new Set(["paystack", "stripe", "flutterwave", "card", "online"]);
 
+function onlineTenderCurrency(currency?: string | null): string {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : "ZAR";
+}
+
 /** Pure: card/gateway portion of the order total (never negative). */
 export function computeProductOrderOnlinePortion(order: OnlineTenderOrder): number {
-  const total = Math.max(0, Number(order.total_amount ?? 0));
-  const wallet = Math.max(0, Number(order.wallet_amount ?? 0));
-  const gift = Math.max(0, Number(order.gift_card_amount ?? 0));
-  return Math.max(0, subtractMoney(subtractMoney(total, wallet), gift));
+  const currency = onlineTenderCurrency(order.currency);
+  const total = roundCurrency(Math.max(0, Number(order.total_amount ?? 0)), currency);
+  const wallet = roundCurrency(Math.max(0, Number(order.wallet_amount ?? 0)), currency);
+  const gift = roundCurrency(Math.max(0, Number(order.gift_card_amount ?? 0)), currency);
+  return Math.max(0, subtractMoney(subtractMoney(total, wallet, currency), gift, currency));
 }
 
 export type RefundOnlineTenderResult = {
@@ -48,19 +54,19 @@ export async function refundProductOrderOnlineTender(
   order: OnlineTenderOrder,
   opts: { reason: string; idempotencyKey: string; amountMajor?: number },
 ): Promise<RefundOnlineTenderResult> {
+  const currency = onlineTenderCurrency(order.currency);
   const onlineCap = computeProductOrderOnlinePortion(order);
   const requested =
     typeof opts.amountMajor === "number" && Number.isFinite(opts.amountMajor)
-      ? Math.max(0, opts.amountMajor)
+      ? roundCurrency(Math.max(0, opts.amountMajor), currency)
       : onlineCap;
-  const portion = Math.min(onlineCap, requested);
+  const portion = roundCurrency(Math.min(onlineCap, requested), currency);
   const method = String(order.payment_method ?? "").toLowerCase();
   const reference = order.payment_reference ?? null;
   if (order.payment_status !== "paid" || portion <= 0 || !GATEWAY_METHODS.has(method)) {
     return { attempted: false, refundedAmount: 0, refundId: null };
   }
 
-  const currency = order.currency ?? "ZAR";
   const tenantId = order.tenant_id ?? null;
   type ChargeRow = {
     id?: string;
@@ -97,9 +103,13 @@ export async function refundProductOrderOnlineTender(
     return refunded;
   };
   const alreadyRefunded = roundCurrency(
-    Math.min(portion, gatewayRows.reduce((sum, row) => addMoney(sum, refundedOnRow(row)), 0)),
+    Math.min(
+      portion,
+      gatewayRows.reduce((sum, row) => addMoney(sum, refundedOnRow(row), currency), 0),
+    ),
+    currency,
   );
-  let remaining = subtractMoney(portion, alreadyRefunded);
+  let remaining = subtractMoney(portion, alreadyRefunded, currency);
   if (gatewayRows.length > 0 && remaining <= 0.009) {
     return { attempted: false, refundedAmount: portion, refundId: null };
   }
@@ -139,17 +149,20 @@ export async function refundProductOrderOnlineTender(
     if (remaining <= 0.009) break;
     if (String(row.status ?? "") !== "success" || !row.id) continue;
     const chargeReference = String(row.reference ?? "").trim();
-    const available = Math.max(0, subtractMoney(Number(row.amount ?? 0), Number(row.refund_amount ?? 0)));
+    const available = Math.max(
+      0,
+      subtractMoney(Number(row.amount ?? 0), Number(row.refund_amount ?? 0), currency),
+    );
     if (!chargeReference || available <= 0.009) continue;
-    const slice = roundCurrency(Math.min(available, remaining));
+    const slice = roundCurrency(Math.min(available, remaining), currency);
     const provider = String(row.provider ?? "").toLowerCase();
     try {
       const result = await refundOne(chargeReference, slice, provider);
       refundId = result.refundId;
-      refundedNow = addMoney(refundedNow, slice);
-      remaining = subtractMoney(remaining, slice);
-      const refundAmount = addMoney(Number(row.refund_amount ?? 0), slice);
-      const fullyRefunded = refundAmount + 0.009 >= Number(row.amount ?? 0);
+      refundedNow = addMoney(refundedNow, slice, currency);
+      remaining = subtractMoney(remaining, slice, currency);
+      const refundAmount = addMoney(Number(row.refund_amount ?? 0), slice, currency);
+      const fullyRefunded = refundAmount + 0.009 >= roundCurrency(Number(row.amount ?? 0), currency);
       await (admin.from("payment_transactions") as any)
         .update({
           refund_amount: refundAmount,
@@ -169,7 +182,7 @@ export async function refundProductOrderOnlineTender(
 
   return {
     attempted: true,
-    refundedAmount: addMoney(alreadyRefunded, refundedNow),
+    refundedAmount: addMoney(alreadyRefunded, refundedNow, currency),
     refundId,
     ...(remaining > 0.009 ? { error: errorMessage ?? "Card refund did not cover the amount" } : {}),
   };

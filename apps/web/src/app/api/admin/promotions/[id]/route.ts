@@ -1,4 +1,4 @@
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdminSection,
   handleApiError,
   successResponse,
@@ -35,7 +35,7 @@ export async function PATCH(
 ) {
   try {
     const { user: admin } = await requireAdminSection(ADMIN_SECTION_MARKETING_COMMS, request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveAdminApiTenantId(request);
     const { id } = await params;
     const body = await request.json();
@@ -156,7 +156,7 @@ export async function DELETE(
 ) {
   try {
     const { user: admin } = await requireAdminSection(ADMIN_SECTION_MARKETING_COMMS, request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveAdminApiTenantId(request);
     const { id } = await params;
 

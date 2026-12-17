@@ -1,4 +1,5 @@
 import { getPublicPageContent } from "@/lib/content/getPublicPageContent";
+import { sanitizeLegalIntroHtml, sanitizeLegalSections } from "@/lib/html/legal-page-sanitize";
 import TermsClient from "./terms-client";
 import type { TermsData } from "./terms-client";
 
@@ -30,8 +31,8 @@ export default async function TermsOfServicePage() {
   const data: TermsData = {
     pageTitle: get("hero_title") || get("page_title") || "Terms of Service",
     introHeading: get("intro_heading") || "Applicability of Terms",
-    introHtml: get("intro") || get("hero_description") || get("hero_content") || "",
-    sections: safeJsonParse(get("sections"), DEFAULT_SECTIONS),
+    introHtml: sanitizeLegalIntroHtml(get("intro") || get("hero_description") || get("hero_content") || ""),
+    sections: sanitizeLegalSections(safeJsonParse(get("sections"), DEFAULT_SECTIONS)),
     sidebarHeading: get("sidebar_heading") || "Need to get in touch?",
     sidebarDescription:
       get("sidebar_description") || "We're here to help with any questions about our terms of service.",

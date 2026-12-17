@@ -60,6 +60,11 @@ function buildLocalDateFromYmd(
   return date;
 }
 
+/** Calendar day at local noon. A date-only UTC midnight is the previous day west of UTC. */
+export function calendarDayFromYmd(ymd: string): Date {
+  return buildLocalDateFromYmd(ymd.slice(0, 10), 12, 0, 0, 0) ?? new Date(NaN);
+}
+
 /**
  * Shift a YYYY-MM-DD label by `deltaDays` on the Gregorian calendar (no IANA conversion).
  * Matches portal date-key iteration and exclusive range ends.

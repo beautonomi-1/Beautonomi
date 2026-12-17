@@ -2,6 +2,7 @@ import {
   appendBookingsQueryParts,
   BOOKINGS_TO_REVIEW_STATUS,
   buildDateStripInfo,
+  closedDateKeysFromBlocks,
   buildOverviewDateParams,
   buildOverviewDateRangeLabel,
   buildStatsReconciliationLine,
@@ -357,6 +358,46 @@ describe("buildBookingsStatsSnapshot", () => {
       cancelledCount: 1,
       noShowCount: 0,
     });
+  });
+});
+
+describe("closedDateKeysFromBlocks", () => {
+  const day = (y: number, m: number, d: number, h = 0, min = 0) =>
+    new Date(y, m - 1, d, h, min, 0).toISOString();
+
+  it("marks a full-day holiday closed", () => {
+    const keys = closedDateKeysFromBlocks([
+      { start_at: day(2026, 6, 1, 0, 0), end_at: day(2026, 6, 1, 23, 59), block_type: "unavailable" },
+    ]);
+    expect(keys.has("2026-06-01")).toBe(true);
+  });
+
+  it("leaves a break, one stylist, a short window, and another branch open", () => {
+    const keys = closedDateKeysFromBlocks(
+      [
+        { start_at: day(2026, 6, 2, 0, 0), end_at: day(2026, 6, 2, 23, 59), block_type: "break" },
+        { start_at: day(2026, 6, 3, 0, 0), end_at: day(2026, 6, 3, 23, 59), block_type: "unavailable", staff_id: "stylist-1" },
+        { start_at: day(2026, 6, 4, 12, 0), end_at: day(2026, 6, 4, 13, 0), block_type: "unavailable" },
+        { start_at: day(2026, 6, 5, 0, 0), end_at: day(2026, 6, 5, 23, 59), block_type: "unavailable", location_id: "other-branch" },
+      ],
+      "this-branch",
+    );
+    expect(keys.size).toBe(0);
+  });
+
+  it("marks the selected branch when that branch is closed all day", () => {
+    const keys = closedDateKeysFromBlocks(
+      [
+        {
+          start_at: day(2026, 6, 6, 0, 0),
+          end_at: day(2026, 6, 6, 23, 59),
+          block_type: "unavailable",
+          location_id: "this-branch",
+        },
+      ],
+      "this-branch",
+    );
+    expect(keys.has("2026-06-06")).toBe(true);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   getDayInTz,
   resolveTz,
 } from "@/lib/dates/provider-tz";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 
 /**
  * GET /api/provider/payouts/next-date
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
     const minimum = payouts.minimum_payout_amount ?? 100;
     const holdDays = payouts.payout_hold_days ?? 0;
 
-    const tz = resolveTz((prow as { timezone?: string | null } | null)?.timezone);
+    const tz = resolveTz((await resolveProviderMoneyLocale(supabase, providerId)).timezone);
     const now = new Date();
     const todayYmd = formatDateYmd(now, tz);
     let nextPayoutYmd: string | null = null;

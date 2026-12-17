@@ -596,7 +596,13 @@ export async function PATCH(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
     const rawBody = (await request.json()) as Record<string, unknown>;
-    const { scope: _scope, tenant_id: _tenantId, tenantId: _tenantIdAlt, ...rawSettingsPatch } = rawBody;
+    const {
+      scope: _scope,
+      tenant_id: _tenantId,
+      tenantId: _tenantIdAlt,
+      security: _securityIgnored,
+      ...rawSettingsPatch
+    } = rawBody;
     const body = rawSettingsPatch as Partial<PlatformSettings>;
     const { currentTenantId, requestedScope } = await resolveAdminTenantContext(request, rawBody, user.role ?? null);
     const scopeTenantId = requestedScope.scope === "global" ? null : requestedScope.tenantId ?? currentTenantId;

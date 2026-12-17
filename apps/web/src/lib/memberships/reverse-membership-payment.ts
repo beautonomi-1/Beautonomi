@@ -10,6 +10,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { subtractMoney, addMoney, multiplyMoney, roundCurrency } from "@beautonomi/utils";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function reversalCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 
 export type ReverseMembershipPaymentParams = {
   supabase: SupabaseClient;
@@ -78,12 +84,22 @@ export async function reverseMembershipPayment(
   if (prior.length > 0 && (!reference || prior.some((r) => r.metadata?.reference === reference))) {
     return { ...none, alreadyReversed: true };
   }
+  const { data: saleRows } = await supabase
+    .from("finance_transactions")
+    .select("amount, fees, currency")
+    .eq("transaction_type", "membership_sale")
+    .eq("provider_id", providerId)
+    .contains("metadata", { membership_order_id: membershipOrderId })
+    .limit(1);
+  const saleRow = Array.isArray(saleRows) ? saleRows[0] : null;
+  const currency = reversalCurrency((saleRow as { currency?: string | null } | null)?.currency);
+
   const priorProvider = prior
     .filter((r) => r.refund_component === "membership_provider_earnings")
-    .reduce((s, r) => addMoney(s, Math.abs(Number(r.amount ?? 0))), 0);
+    .reduce((s, r) => addMoney(s, Math.abs(Number(r.amount ?? 0)), currency), 0);
   const priorSale = prior
     .filter((r) => r.refund_component === "membership_sale")
-    .reduce((s, r) => addMoney(s, Math.abs(Number(r.amount ?? 0))), 0);
+    .reduce((s, r) => addMoney(s, Math.abs(Number(r.amount ?? 0)), currency), 0);
 
   const financeTenantId = await resolveTenantIdForFinanceLedger(supabase, {
     tenant_id: tenantIdHint,
@@ -101,26 +117,21 @@ export async function reverseMembershipPayment(
   const earnRow = Array.isArray(earnRows) ? earnRows[0] : null;
   const providerNet = Math.abs(Number(earnRow?.net ?? earnRow?.amount ?? refundAmountMajor));
 
-  const { data: saleRows } = await supabase
-    .from("finance_transactions")
-    .select("amount, fees")
-    .eq("transaction_type", "membership_sale")
-    .eq("provider_id", providerId)
-    .contains("metadata", { membership_order_id: membershipOrderId })
-    .limit(1);
-
-  const saleRow = Array.isArray(saleRows) ? saleRows[0] : null;
   const grossAmount = Math.abs(Number(saleRow?.amount ?? refundAmountMajor));
   const fees = Math.abs(Number(saleRow?.fees ?? earnRow?.fees ?? 0));
   const ratio = grossAmount > 0 ? Math.min(1, refundAmountMajor / grossAmount) : 1;
   const providerReversed = roundCurrency(
-    Math.max(0, Math.min(multiplyMoney(providerNet, ratio), subtractMoney(providerNet, priorProvider))),
+    Math.max(0, Math.min(multiplyMoney(providerNet, ratio, currency), subtractMoney(providerNet, priorProvider, currency))),
+    currency,
   );
-  const saleReversed = roundCurrency(Math.max(0, Math.min(multiplyMoney(grossAmount, ratio), subtractMoney(grossAmount, priorSale))));
+  const saleReversed = roundCurrency(
+    Math.max(0, Math.min(multiplyMoney(grossAmount, ratio, currency), subtractMoney(grossAmount, priorSale, currency))),
+    currency,
+  );
   if (providerReversed <= 0 && saleReversed <= 0) {
     return { ...none, alreadyReversed: true, fullyReversed: priorSale + 0.01 >= grossAmount };
   }
-  const fullyReversed = addMoney(priorSale, saleReversed) + 0.01 >= grossAmount;
+  const fullyReversed = addMoney(priorSale, saleReversed, currency) + 0.01 >= grossAmount;
   const legRatio = grossAmount > 0 ? saleReversed / grossAmount : ratio;
 
   const nowIso = new Date().toISOString();
@@ -141,6 +152,7 @@ export async function reverseMembershipPayment(
       transaction_type: "refund",
       refund_component: "membership_provider_earnings",
       amount: providerReversed,
+      currency,
       fees: 0,
       commission: 0,
       net: -providerReversed,
@@ -155,7 +167,8 @@ export async function reverseMembershipPayment(
       transaction_type: "refund",
       refund_component: "membership_sale",
       amount: saleReversed,
-      fees: multiplyMoney(fees, legRatio),
+      currency,
+      fees: multiplyMoney(fees, legRatio, currency),
       commission: 0,
       net: -saleReversed,
       description: `${descBase} — membership liability reversed`,

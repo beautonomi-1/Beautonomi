@@ -7,6 +7,7 @@ export type ProductOrderForPaymentResolve = {
   payment_reference?: string | null;
   total_amount?: number | string | null;
   wallet_amount?: number | string | null;
+  currency?: string | null;
 };
 
 export type PaymentTransactionForProductOrder = {
@@ -30,6 +31,7 @@ export function resolveProductOrderRecordPaymentInput(
   "reference" | "amountMajor" | "feesMajor" | "provider" | "source"
 > {
   const method = String(order.payment_method ?? "").trim().toLowerCase();
+  const currency = order.currency ?? undefined;
   const total = num(order.total_amount);
   const wallet = num(order.wallet_amount);
   const id = order.id;
@@ -63,7 +65,7 @@ export function resolveProductOrderRecordPaymentInput(
       provider: "paystack",
       source: "paystack_webhook",
       reference: ref,
-      amountMajor: paymentTx != null ? num(paymentTx.amount) : Math.max(0, subtractMoney(total, wallet)),
+      amountMajor: paymentTx != null ? num(paymentTx.amount) : Math.max(0, subtractMoney(total, wallet, currency)),
       feesMajor: paymentTx != null ? num(paymentTx.fees) : 0,
     };
   }
@@ -77,7 +79,7 @@ export function resolveProductOrderRecordPaymentInput(
       provider: method,
       source: method === "flutterwave" ? "flutterwave_webhook" : "stripe_webhook",
       reference: ref,
-      amountMajor: paymentTx != null ? num(paymentTx.amount) : Math.max(0, subtractMoney(total, wallet)),
+      amountMajor: paymentTx != null ? num(paymentTx.amount) : Math.max(0, subtractMoney(total, wallet, currency)),
       feesMajor: paymentTx != null ? num(paymentTx.fees) : 0,
     };
   }

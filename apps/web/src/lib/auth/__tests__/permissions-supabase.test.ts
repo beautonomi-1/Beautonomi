@@ -5,7 +5,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { getStaffPermissions, getAllPermissions, isProviderOwner, normalizeStaffPermissions } from "../permissions";
+import {
+  getStaffPermissions,
+  getAllPermissions,
+  isProviderOwner,
+  isProviderOwnerOrManager,
+  normalizeStaffPermissions,
+} from "../permissions";
 
 vi.mock("@/lib/supabase/server", () => ({
   getSupabaseServer: vi.fn(),
@@ -54,6 +60,23 @@ describe("permissions + Supabase request context", () => {
     expect(normalized.process_payments).toBe(true);
     expect(normalized.manage_team).toBe(true);
     expect(normalized.view_reports).toBe(true);
+  });
+
+  it("honors legacy team-settings keys that were stored but not enforced", () => {
+    const normalized = normalizeStaffPermissions({
+      manage_clients: true,
+      manage_payments: true,
+      manage_services: true,
+      manage_settings: true,
+    });
+    expect(normalized.edit_clients).toBe(true);
+    expect(normalized.view_clients).toBe(true);
+    expect(normalized.process_payments).toBe(true);
+    expect(normalized.edit_services).toBe(true);
+    expect(normalized.view_services).toBe(true);
+    expect(normalized.edit_settings).toBe(true);
+    expect(normalized.view_settings).toBe(true);
+    expect(normalized.manage_finance).toBe(true);
   });
 
   it("isProviderOwner uses getSupabaseAdmin for provider ownership lookup", async () => {
@@ -131,5 +154,67 @@ describe("permissions + Supabase request context", () => {
     expect(perms.process_payments).toBe(false);
     expect(perms.create_sales).toBe(false);
     expect(perms.view_team).toBe(false);
+  });
+
+  it("treats an employee who was also given team or finance access as a manager", async () => {
+    const req = new Request("https://example.com/api");
+    const staffRow = {
+      provider_id: "prov-1",
+      role: "employee",
+      permissions: { manage_team: true, view_calendar: true, process_payments: true },
+      role_id: null,
+      is_admin: false,
+      user_id: "staff-user",
+    };
+    const chain = (data: unknown) => {
+      const api: Record<string, unknown> = {};
+      const self = () => api;
+      api.select = self;
+      api.eq = self;
+      api.limit = self;
+      api.maybeSingle = vi.fn().mockResolvedValue({ data, error: null });
+      return api;
+    };
+    mockedGetSupabaseAdmin.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "providers") return chain(null);
+        if (table === "provider_staff") return chain(staffRow);
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    } as never);
+    mockedGetSupabaseServer.mockResolvedValue({ from: vi.fn() } as never);
+
+    await expect(isProviderOwnerOrManager("staff-user", req)).resolves.toBe(true);
+  });
+
+  it("does not treat till access on its own as manager access", async () => {
+    const req = new Request("https://example.com/api");
+    const staffRow = {
+      provider_id: "prov-1",
+      role: "employee",
+      permissions: { process_payments: true, create_sales: true, view_calendar: true },
+      role_id: null,
+      is_admin: false,
+      user_id: "staff-user",
+    };
+    const chain = (data: unknown) => {
+      const api: Record<string, unknown> = {};
+      const self = () => api;
+      api.select = self;
+      api.eq = self;
+      api.limit = self;
+      api.maybeSingle = vi.fn().mockResolvedValue({ data, error: null });
+      return api;
+    };
+    mockedGetSupabaseAdmin.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "providers") return chain(null);
+        if (table === "provider_staff") return chain(staffRow);
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    } as never);
+    mockedGetSupabaseServer.mockResolvedValue({ from: vi.fn() } as never);
+
+    await expect(isProviderOwnerOrManager("staff-user", req)).resolves.toBe(false);
   });
 });

@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { sanitizeLearnArticleHtml } from "@/lib/html/learn-article-html";
 
 async function getCategoryLineage(
   supabase: Awaited<ReturnType<typeof getSupabaseServer>>,
@@ -84,9 +85,16 @@ export async function GET(
       .order("updated_at", { ascending: false })
       .limit(3);
 
+    const articleRow = article as { body?: string; content_format?: string };
+    const safeBody =
+      articleRow.content_format === "html"
+        ? sanitizeLearnArticleHtml(articleRow.body ?? "")
+        : articleRow.body;
+
     return NextResponse.json({
       data: {
         ...article,
+        body: safeBody,
         parents,
         parent_slugs,
         stats: stat ?? { view_count: 0, helpful_yes_count: 0, helpful_no_count: 0 },

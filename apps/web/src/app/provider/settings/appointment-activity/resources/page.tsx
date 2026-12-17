@@ -22,6 +22,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
 
 interface Resource {
   id: string;
@@ -35,6 +36,12 @@ interface Resource {
 
 export default function ResourcesSettings() {
   const { t } = useTranslation();
+  const { provider } = useProviderPortal();
+  const businessType = provider?.business_type as string | undefined;
+  const houseCallOnly = businessType === "freelancer" || businessType === "mobile";
+  const roomIntroKey = houseCallOnly
+    ? "web.provider.settings.pages.appointment-activity/resources.emptyHintFreelancer"
+    : "web.provider.settings.pages.appointment-activity/resources.emptyHint";
   const [resources, setResources] = useState<Resource[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -176,7 +183,7 @@ export default function ResourcesSettings() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <p className="text-sm text-gray-600">
-              {t("web.provider.settings.pages.appointment-activity/resources.emptyHint")}
+              {t(roomIntroKey)}
             </p>
           </div>
           <Button
@@ -192,7 +199,7 @@ export default function ResourcesSettings() {
           <SectionCard className="p-8 sm:p-12">
             <EmptyState
               title={t("web.provider.settings.pages.appointment-activity/resources.noResourcesYet")}
-              description={t("web.provider.settings.pages.appointment-activity/resources.emptyHint")}
+              description={t(roomIntroKey)}
               action={{
                 label: t("web.provider.settings.pages.appointment-activity/resources.addResource"),
                 onClick: handleCreate,
@@ -210,11 +217,9 @@ export default function ResourcesSettings() {
                       <p className="text-sm text-gray-600 mb-2">{resource.description}</p>
                     )}
                     <div className="flex flex-wrap gap-2">
-                      {resource.capacity && (
-                        <Badge variant="outline" className="text-xs">
-                          {t("web.provider.settings.pages.appointment-activity/resources.capacityValue", { count: resource.capacity })}
-                        </Badge>
-                      )}
+                      <Badge variant="outline" className="text-xs">
+                        {t("web.provider.settings.pages.appointment-activity/resources.capacityValue", { count: resource.capacity ?? 1 })}
+                      </Badge>
                       <Badge
                         className={resource.is_active ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}
                       >

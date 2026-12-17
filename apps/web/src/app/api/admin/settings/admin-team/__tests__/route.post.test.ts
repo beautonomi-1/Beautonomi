@@ -118,6 +118,42 @@ describe("POST /api/admin/settings/admin-team", () => {
       "admin_support",
       undefined,
       req,
+      { throwOnError: true },
     );
+  });
+
+  it("fails the invite when tenant assignment fails", async () => {
+    mockSyncAdminUserTenantRole.mockRejectedValue(new Error("tenant sync failed"));
+    mockGetSupabaseAdmin.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "users") {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: { id: EXISTING_ID, role: "customer", email: "existing@example.com" },
+              error: null,
+            }),
+            update: vi.fn(() => ({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            })),
+          };
+        }
+        return {};
+      }),
+      auth: { admin: {} },
+    });
+
+    const { POST } = await import("../route");
+    const req = new NextRequest("http://localhost/api/admin/settings/admin-team", {
+      method: "POST",
+      body: JSON.stringify({
+        email: "existing@example.com",
+        full_name: "Existing",
+        role: "admin_support",
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(500);
   });
 });

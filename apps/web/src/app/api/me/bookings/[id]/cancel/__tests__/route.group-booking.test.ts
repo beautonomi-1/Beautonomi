@@ -234,6 +234,27 @@ function buildSupabaseMocks(options: {
           }),
         };
       }
+      if (table === "group_bookings") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: options.primaryGroup ?? null,
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "providers") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: { tenant_id: null }, error: null }),
+            }),
+          }),
+        };
+      }
       if (table === "booking_participants") {
         return {
           select: vi.fn().mockReturnValue({

@@ -36,16 +36,23 @@ export async function fetchBookingCommissionContext(
   /** Existing tip/tax/travel/platform_fee/service_fee types on this booking. */
   existingBookingLevelTypes: Set<string>;
 }> {
-  const [{ data: payments }, { data: ledgerRows }] = await Promise.all([
-    supabase
-      .from("booking_payments")
-      .select("id, amount, status, payment_provider_id")
-      .eq("booking_id", bookingId),
-    supabase
-      .from("finance_transactions")
-      .select("transaction_type, net")
-      .eq("booking_id", bookingId),
-  ]);
+  const [{ data: payments, error: paymentsError }, { data: ledgerRows, error: ledgerError }] =
+    await Promise.all([
+      supabase
+        .from("booking_payments")
+        .select("id, amount, status, payment_provider_id")
+        .eq("booking_id", bookingId),
+      supabase
+        .from("finance_transactions")
+        .select("transaction_type, net")
+        .eq("booking_id", bookingId),
+    ]);
+  if (paymentsError) {
+    throw new Error(paymentsError.message || "Failed to read booking payments");
+  }
+  if (ledgerError) {
+    throw new Error(ledgerError.message || "Failed to read the booking ledger");
+  }
 
   const excludeReference = input.excludeReference ?? null;
   const excludePaymentId = input.excludePaymentId ?? null;

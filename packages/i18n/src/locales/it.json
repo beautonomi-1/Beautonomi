@@ -75,7 +75,10 @@
     "change": "Modifier",
     "useDifferentAccount": "Use a different cuenta",
     "useDifferentAccountConfirmTitle": "Switch cuenta?",
-    "useDifferentAccountConfirmBody": "Uscirai da questo dispositivo. Il tuo profilo Google o Apple resta collegato e ogni avanzamento della configurazione salvato resta su quel profilo. Puoi accedere di nuovo in qualsiasi momento."
+    "useDifferentAccountConfirmBody": "Uscirai da questo dispositivo. Il tuo profilo Google o Apple resta collegato e ogni avanzamento della configurazione salvato resta su quel profilo. Puoi accedere di nuovo in qualsiasi momento.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "copyLinkFailed": "Could not copy link."
   },
   "authGate": {
     "checkingAccess": "Verifica del tuo account…",
@@ -153,6 +156,7 @@
     "atSalon": "Au salon",
     "atHome": "Chez moi",
     "atHomeSubtitle": "Nous venons chez vous",
+    "providerHouseCallsNotReady": "Questo professionista non accetta prenotazioni a domicilio in questo momento. Prenota nel salone o scegli un altro professionista.",
     "savedAddresses": "Adresses enregistrées",
     "loadingSavedAddresses": "Chargement des adresses enregistrées…",
     "enterDifferentAddress": "Saisir une autre adresse",
@@ -1020,7 +1024,8 @@
           "numberAndIdCopied": "Number and ID copied",
           "copyA11y": "Copy {{label}}",
           "copyBothA11y": "Copy booking number and ID",
-          "bookingReference": "Booking reference"
+          "bookingReference": "Booking reference",
+          "reportThisBooking": "Report this booking"
         },
         "providerOrgSwitcher": {
           "owner": "Owner",
@@ -1926,7 +1931,10 @@
           "chargeNotePaystack": "You are only charged after you confirm on the secure Paystack page. Your campaign goes live once payment is verified — never before.",
           "openingAppStore": "Opening App Store purchase…",
           "openingCheckout": "Opening secure checkout…",
-          "introHint": "Sponsored listings appear on the customer home screen and in search results."
+          "introHint": "Sponsored listings appear on the customer home screen and in search results.",
+          "timeBoostBenefit4": "Pausing hides the listing. The paid day still runs out.",
+          "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+          "notNow": "Not now"
         },
         "waitingRoom": {
           "title": "Front Desk",
@@ -1985,7 +1993,9 @@
           "serviceWithDuration": "{{name}} · {{minutes}} min",
           "runningLate": "Running late",
           "runningLateMinutes": "Running late {{minutes}}m",
-          "introHint": "Today at a glance: confirm new requests, check clients in when they arrive, and start their service."
+          "introHint": "Today at a glance: confirm new requests, check clients in when they arrive, and start their service.",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookings": {
           "statusAll": "All",
@@ -2419,7 +2429,41 @@
           "refundConfirmSummaryBody": "Rimborsa {{amount}} tramite {{method}}.\n\nMotivo: {{reason}}",
           "refundWalletCapExceeded": "Quell'importo supera il limite di rimborso sul portafoglio per questa prenotazione.",
           "refundMethodOriginal": "Terminale",
-          "refundOptionsLoadFailed": "Impossibile caricare i limiti di rimborso. Gli importi potrebbero essere obsoleti."
+          "refundOptionsLoadFailed": "Impossibile caricare i limiti di rimborso. Gli importi potrebbero essere obsoleti.",
+          "loadingServices": "Loading services…",
+          "servicesRetryInline": "Could not load services. Tap to retry",
+          "noServicesForGroup": "No active services yet. Add a service to your catalogue before creating a group booking.",
+          "addServiceCta": "Add a service",
+          "staffFilteredForService": "Showing team members assigned to this service.",
+          "createUncertainTitle": "Still confirming",
+          "createUncertainBody": "The server took too long to respond, so the group may already have been created. Check the group bookings list before trying again.",
+          "resendPayLink": "Resend pay link",
+          "participantPaidLine": "Paid {{amount}}",
+          "participantRefundedLine": "Refunded {{amount}}",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "refundPreviewAction": "Refund",
+          "stepsTitle": "Session steps",
+          "step_start": "Start the session",
+          "stepStartDetail": "Checking in the first guest also starts the session.",
+          "stepStartDone": "The session has started.",
+          "stepStartAction": "Start session",
+          "step_checkIn": "Check in guests",
+          "stepCheckInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+          "stepCheckInDone": "All {{total}} guests are checked in.",
+          "stepCheckInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+          "step_collect": "Collect payment",
+          "stepCollectDetail": "{{amount}} is still due. Use Record payment or collect per guest below.",
+          "stepCollectDone": "The group is fully paid.",
+          "step_complete": "Complete the session",
+          "stepCompleteDetail": "Checking out the last guest also completes the session when the group is paid.",
+          "stepCompleteDone": "The session is complete.",
+          "stepCompleteDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+          "stepCompleteAction": "Complete session",
+          "step_receipt": "Send the receipt",
+          "stepReceiptDetail": "Open the group receipt to share or print it.",
+          "stepReceiptAction": "Open receipt",
+          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive."
         },
         "settingsIndex": {
           "title": "Settings",
@@ -2603,7 +2647,10 @@
           "unitMinutes": "min",
           "defaultStatusHint": "New appointments will be created with this status",
           "unsavedChanges": "You have unsaved changes",
-          "setDefaultStatusA11y": "Set default status to {{status}}"
+          "setDefaultStatusA11y": "Set default status to {{status}}",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingDesc": "Let a second client book you or a stylist who is already with someone. Leave this off when each client is promised one person. If you use a room, it still stops when it is full.",
+          "allowDoubleBookingDescFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "paymentsSettings": {
           "title": "Payment Settings",
@@ -2859,7 +2906,9 @@
           "closeOutCompleteAllBody_other": "Mark {{count}} checked-in or in-progress appointments as completed.",
           "closeOutCompleteAllDone_one": "{{count}} appointment completed",
           "closeOutCompleteAllDone_other": "{{count}} appointments completed",
-          "closeOutCompleteAllNone": "No appointments could be completed from this selection"
+          "closeOutCompleteAllNone": "No appointments could be completed from this selection",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again."
         },
         "bookingDetail": {
           "title": "Booking",
@@ -3294,7 +3343,29 @@
           "unpaidCompleteReasonTitle": "Completa con saldo non pagato",
           "unpaidCompleteReasonLabel": "Motivo (obbligatorio)",
           "unpaidCompleteReasonPlaceholder": "es. Il cliente pagherà con bonifico domani",
-          "unpaidCompleteNotAllowed": "Solo il titolare o un responsabile può completare una prenotazione con saldo aperto. Incassa prima o chiedi a un responsabile."
+          "unpaidCompleteNotAllowed": "Solo il titolare o un responsabile può completare una prenotazione con saldo aperto. Incassa prima o chiedi a un responsabile.",
+          "stillOpen": "Still open",
+          "customerRequestedTime": "Customer requested: {{datetime}}",
+          "emailCustomerA11y": "Email {{name}}",
+          "rateClientIntro": "How was your experience with this client? You can submit a rating as soon as the booking is completed or marked no-show — the customer does not need to leave a review first.",
+          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one.",
+          "lastVisitMemory": "Last visit",
+          "viewLook": "View look",
+          "productHandoverBannerTitle": "{{count}} product orders still open",
+          "productHandoverBannerTitle_one": "1 product order still open",
+          "productHandoverBannerBody": "Hand over pickup items or finish delivery before you leave this screen.",
+          "productHandoverBannerA11y": "Open products section, {{count}} orders pending",
+          "productOrdersLinked": "{{count}} product orders linked to this visit",
+          "productPickupLabel": "Product pickup",
+          "productDeliveryLabel": "Product delivery",
+          "productFulfillmentUnknownLabel": "Product fulfillment",
+          "productQtyLine": "Qty {{count}}",
+          "appointmentPaymentLine": "Appointment payment: {{status}}",
+          "appointmentPaymentPaidNote": "— product payment is on this booking",
+          "setPickupFulfillment": "Set as pickup",
+          "setDeliveryFulfillment": "Set as delivery",
+          "manageInProductOrders": "Manage in product orders",
+          "couldNotUpdateFulfillment": "Could not update fulfillment"
         },
         "operatingHoursSettings": {
           "title": "Operating Hours",
@@ -3611,7 +3682,8 @@
           "payoutCompleteStripeConnectFirst": "Complete Stripe Connect payout setup first",
           "stripeConnectReady": "Stripe Connect ready for payouts",
           "stripeConnectLast4": "Stripe Connect ···· {{last4}}",
-          "engagementSubtitleNoMarketing": "Reviews & messaging"
+          "engagementSubtitleNoMarketing": "Reviews & messaging",
+          "teamPaySubtitleOwn": "Your payslips"
         },
         "paymentSetup": {
           "title": "Payment setup",
@@ -3835,7 +3907,8 @@
           "permissionA11y": "{{label}} permission {{state}}",
           "permissionEnabled": "enabled",
           "permissionDisabled": "disabled",
-          "staffRoleFallback": "staff"
+          "staffRoleFallback": "staff",
+          "splitRates": "Service {{service}}% · Product {{product}}%"
         },
         "marketingIntegrationsScreen": {
           "title": "Marketing integrations",
@@ -4174,7 +4247,15 @@
           "refundAmountA11y": "Refund amount",
           "refundAmountInvalid": "Enter an amount greater than 0 and no more than {{max}}.",
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",
-          "refundRemainingHint": "Refund remaining"
+          "refundRemainingHint": "Refund remaining",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online.",
+          "awaitingPaymentRowHint": "Waiting for online payment. Cancel the hold if they will pay in store instead.",
+          "messageCustomer": "Message customer",
+          "messageTitle": "Message",
+          "messageFailedBody": "Failed to start conversation.",
+          "refunded": "Refunded"
         },
         "yocoDevices": {
           "title": "Yoco Devices",
@@ -4800,7 +4881,16 @@
               "no": "No"
             },
             "bookingProtectionTitle": "Booking protection",
-            "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings."
+            "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings.",
+            "allowDoubleBooking": "Allow double booking",
+            "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Booking settings.",
+            "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Booking settings.",
+            "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.",
+            "bookingProtectionMoneyLine1": "You receive your listed service price. Clients pay a separate protection amount to Beautonomi.",
+            "bookingProtectionMoneyLine2": "Cash and card-machine takings stay in your till.",
+            "policyEverydayVisits": "Everyday visits",
+            "policyLongJobs": "Long jobs and house calls",
+            "policyMoreOptions": "More options"
           },
           "software": {
             "intro": "Optional — helps us understand where you're coming from. We'll tailor import tips and onboarding hints.",
@@ -5041,7 +5131,8 @@
             "periodAvailableOnWeb": "{{period}} billing is available on web only for this plan."
           },
           "travelFees": {
-            "skipHint": "You can skip this step — we'll apply the platform standard and you can adjust it later."
+            "skipHint": "You can skip this step — we'll apply the platform standard and you can adjust it later.",
+            "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit."
           },
           "steps": {
             "team_size": {
@@ -5476,7 +5567,8 @@
           "assignAnyStaffA11y": "Assegna un membro disponibile",
           "loadingTeam": "Caricamento del personale…",
           "staffRetryInline": "Impossibile caricare il personale. Tocca per riprovare",
-          "staffRosterLoading": "Caricamento del personale prima dell'assegnazione"
+          "staffRosterLoading": "Caricamento del personale prima dell'assegnazione",
+          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
         },
         "expressBooking": {
           "invalidJson": "Invalid JSON.",
@@ -5919,7 +6011,8 @@
           "activityDefaultHint": "Latest updates across bookings, payments, and reviews — not filtered by the period above.",
           "noRecentActivity": "No recent activity",
           "giftCardLedgerIssuance": "Gift card ledger issuance (all time)",
-          "membershipSalesAllTime": "Membership sales (all time)"
+          "membershipSalesAllTime": "Membership sales (all time)",
+          "channelMixNudge": "Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app."
         },
         "staffSchedule": {
           "title": "Staff Schedules",
@@ -6195,7 +6288,8 @@
           "pinInvalid": "PIN must be up to 4 digits.",
           "partialSaveTitle": "Partially saved",
           "partialSaveSettingsFailed": "Profile saved, but booking settings did not save. Pull to refresh and try again.",
-          "clearBookableDate": "Clear date (bookable immediately)"
+          "clearBookableDate": "Clear date (bookable immediately)",
+          "splitRates": "Service {{service}}% · Product {{product}}%"
         },
         "serviceForm": {
           "serviceName": "Service name *",
@@ -6741,7 +6835,9 @@
           "emDash": "—",
           "loadingTeam": "Caricamento del personale…",
           "noStaffPreference": "Nessuna preferenza",
-          "staffRetryInline": "Impossibile caricare il personale. Tocca per riprovare"
+          "staffRetryInline": "Impossibile caricare il personale. Tocca per riprovare",
+          "statusDeclined": "Declined",
+          "statusFinalizeFailed": "Needs support"
         },
         "bookingLink": {
           "title": "Booking Link",
@@ -6879,7 +6975,9 @@
           "clawback": "Clawback {{amount}}",
           "carryForwardIn": "Carry in {{amount}}",
           "carryForwardOut": "Carry out {{amount}}",
-          "complianceWarningsTitle": "Compliance warnings"
+          "complianceWarningsTitle": "Compliance warnings",
+          "emp201": "EMP201",
+          "payslip": "Payslip"
         },
         "recurringAppointments": {
           "title": "Recurring Appointments",
@@ -7600,6 +7698,7 @@
           "errorTitle": "Error",
           "savedTitle": "Saved",
           "savedBody": "Location added.",
+          "coordinatesMissingWarning": "Non siamo riusciti a posizionare questo indirizzo sulla mappa. Sceglilo dai suggerimenti così i clienti possono prenotare a domicilio.",
           "ok": "OK",
           "defaultCountry": "South Africa",
           "currentLocationFallback": "Current location",
@@ -8335,7 +8434,27 @@
           "shareBookingLink": "Share booking link",
           "continueDraftBody": "Hai già iniziato un post per questa prenotazione. Riprendi da dove eri rimasto o valuta il cliente.",
           "continueDraftCta": "Continua la bozza",
-          "continueDraftTitle": "Completa la bozza Explore"
+          "continueDraftTitle": "Completa la bozza Explore",
+          "pointsHint": "You earn points for each completed booking—keep going to unlock badges.",
+          "howWasClient": "How was this client?",
+          "ratingSavedBody": "Your rating was saved.",
+          "lockNextVisit": "Lock next visit",
+          "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+          "nextVisit": "Next visit",
+          "editRebookMessage": "Edit message",
+          "linkIncluded": "Their booking link is included when you send this.",
+          "sendFailed": "Could not send the booking link.",
+          "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+          "shareFailed": "Could not open WhatsApp. Send the message yourself.",
+          "clientPhoneForRebook": "Number for {{name}}'s next visit",
+          "rebookStatusWhatsApp": "Opened WhatsApp",
+          "rebookStatusOpened": "Opened",
+          "rebookStatusBooked": "Booked",
+          "rebookRelease": "Release held time",
+          "rebookReleased": "Held time released",
+          "shareRebookYourself": "I'll send it myself",
+          "rebookStatusSent": "Sent",
+          "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device"
         },
         "advancedPricing": {
           "title": "Advanced pricing",
@@ -9020,7 +9139,8 @@
           "fieldsCount_one": "{{count}} field",
           "fieldsCount_other": "{{count}} fields",
           "attachedToBookings": "Attached to bookings",
-          "inactive": "Inactive"
+          "inactive": "Inactive",
+          "roomsHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
         },
         "automationsCreate": {
           "errorTitle": "Error",
@@ -9175,7 +9295,9 @@
           "paidLeave": "Paid Leave",
           "active": "Active",
           "updateType": "Update Type",
-          "addType": "Add Type"
+          "addType": "Add Type",
+          "readOnlyCatalogNotice": "Paid vs unpaid is not configured here. Labels are read-only until payroll policy is defined.",
+          "derivedLabel": "From time-off records"
         },
         "upselling": {
           "errorTitle": "Error",
@@ -9281,7 +9403,10 @@
           "maxSize": "Max waitlist size",
           "autoRemove": "Auto-remove after (days)",
           "autoRemoveDesc": "Remove entries not converted to appointment",
-          "save": "Save settings"
+          "save": "Save settings",
+          "autoBooking": "Auto-book when a slot opens",
+          "autoBookingDesc": "Create a pending booking for the next matching waitlist client when an appointment is cancelled.",
+          "autoBookingNote": "The held appointment stays pending until the client confirms payment."
         },
         "supportTicketDetail": {
           "emptyValue": "—",
@@ -9602,7 +9727,9 @@
           "atHome": "At home",
           "atSalon": "At salon",
           "viewBooking": "View booking",
-          "withdrawOffer": "Withdraw offer"
+          "withdrawOffer": "Withdraw offer",
+          "statusChangesRequested": "Changes requested",
+          "statusDeclined": "Declined"
         },
         "moneyHub": {
           "title": "Money",
@@ -9632,7 +9759,12 @@
           "netPay": "Net pay",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "commissionTips": "Commission {{commission}} · Tips {{tips}}",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "payslip": "Payslip",
+          "totalDeductions": "Total deductions"
         },
         "notifications": {
           "filterAll": "All",
@@ -9702,7 +9834,9 @@
           "custom": "Custom",
           "periodRangeLabel": "Pay period range",
           "periodStart": "Period start",
-          "periodEnd": "Period end"
+          "periodEnd": "Period end",
+          "basisHint": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "howPeopleArePaid": "How people are paid"
         },
         "serviceZones": {
           "errorTitle": "Error",
@@ -9848,7 +9982,10 @@
           "payModel_hourly": "Hourly",
           "payModel_hourly_plus_commission": "Hourly plus commission",
           "payModel_salary": "Salary",
-          "payModel_booth_renter": "Booth renter"
+          "payModel_booth_renter": "Booth renter",
+          "payPlanSubtitle": "Salary, hourly pay, commission, and tax. Payroll uses this. Commission and tips count on the day the client pays, not the appointment day.",
+          "payPlanSubtitleReadOnly": "How you are paid. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays.",
+          "splitPercent": "{{service}}% services · {{product}}% products"
         },
         "supportTicketNew": {
           "screenTitle": "New support ticket",
@@ -10431,7 +10568,12 @@
           "calendarScopeLabel": "Calendar visibility",
           "calendarScopeOwn": "Own appointments",
           "calendarScopeAll": "All team calendars",
-          "permIssueRefunds": "Emettere rimborsi"
+          "permIssueRefunds": "Emettere rimborsi",
+          "groupTill": "Cassa",
+          "groupBooks": "Conti",
+          "groupCatalogue": "Servizi e prodotti",
+          "groupMarketing": "Marketing",
+          "financeLockedHint": "Modifica impostazioni include le finanze del salone, quindi questa resta attiva."
         },
         "onboardingHub": {
           "title": "Set up",
@@ -10546,7 +10688,9 @@
           "badgeDetail": "Detail",
           "badgeScreen": "Screen",
           "badgeLink": "Link",
-          "viewReportA11y": "View {{name}} report"
+          "viewReportA11y": "View {{name}} report",
+          "webAdvancedReportsTitle": "Advanced reports & exports (web)",
+          "webAdvancedReportsSubtitle": "Open the full provider portal for deep exports and Mangomint-style reports."
         },
         "settingsChangePassword": {
           "validationTitle": "Validation",
@@ -10738,7 +10882,8 @@
           "statusWaiting": "Waiting",
           "statusContacted": "Contacted",
           "statusBooked": "Booked",
-          "statusCancelled": "Cancelled"
+          "statusCancelled": "Cancelled",
+          "viewBooking": "View booking"
         },
         "membershipReport": {
           "grossSales": "Gross sales (liability)",
@@ -10935,7 +11080,10 @@
           "emptyDesc": "Add your first service to appear in bookings and on your profile",
           "addService": "Add service",
           "serviceCount_one": "{{count}} service",
-          "serviceCount_other": "{{count}} services"
+          "serviceCount_other": "{{count}} services",
+          "rebookOptIn": {
+            "enable": "Enable rebook"
+          }
         },
         "settingsAccountHub": {
           "title": "Settings & account",
@@ -11202,7 +11350,20 @@
           "emailA11y": "Email address",
           "sendingA11y": "Sending reset link",
           "sendA11y": "Send reset link",
-          "send": "Send reset link"
+          "send": "Send reset link",
+          "codeA11y": "Password reset code",
+          "invalidCodeTitle": "Code not accepted",
+          "invalidCodeBody": "Enter the {{digits}}-digit code from the email.",
+          "resend": "Resend email",
+          "resendA11y": "Resend the reset email",
+          "signedInIntro": "We'll send a code and a reset link to your account email.",
+          "back": "Back",
+          "stepCode": "1. Enter the {{digits}}-digit code",
+          "stepPassword": "2. Choose a new password",
+          "codeVerified": "Code verified",
+          "submit": "Reset password",
+          "submittingA11y": "Resetting password",
+          "linkAlternative": "Prefer the link? Open it from the email to set your new password in the browser instead."
         },
         "appIndex": {
           "unauthorizedTitle": "Please sign in again",
@@ -11332,7 +11493,7 @@
           "subtitle": "Toggle what this team member can access",
           "save": "Save permissions",
           "readOnlyCta": "Permissions are read only",
-          "manageFinance": "Manage platform billing",
+          "manageFinance": "Finanze del salone",
           "managePayroll": "Manage payroll",
           "viewOwnEarnings": "View own earnings",
           "detachRoleTitle": "Detach from role?",
@@ -11344,7 +11505,11 @@
           "calendarScopeAll": "All team calendars",
           "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
           "manageMarketing": "Manage marketing",
-          "issueRefunds": "Emettere rimborsi"
+          "issueRefunds": "Emettere rimborsi",
+          "catTill": "Cassa",
+          "catBooks": "Conti",
+          "catMarketing": "Marketing",
+          "financeLockedHint": "Modifica impostazioni include le finanze del salone, quindi questa resta attiva."
         },
         "announcements": {
           "loadFailed": "Could not load announcements",
@@ -12688,7 +12853,9 @@
           "retainedByPlatform": " · Retained by platform",
           "loadMoreA11y": "Load more transactions",
           "loading": "Loading…",
-          "loadMore": "Load more ({{loaded}} of {{total}})"
+          "loadMore": "Load more ({{loaded}} of {{total}})",
+          "webExportTitle": "Finance export (web)",
+          "webExportSubtitle": "Download payout statements and ledger exports from the provider portal."
         },
         "resources": {
           "typeRoom": "Room",
@@ -12746,7 +12913,11 @@
           "updateGroup": "Update Group",
           "createGroup": "Create Group",
           "title": "Resources",
-          "subtitle": "{{resources}} resources · {{groups}} groups"
+          "subtitle": "{{resources}} resources · {{groups}} groups",
+          "emptyResourcesBodyFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+          "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more. Leave rooms empty for a house call.",
+          "intro": "A private chair holds 1. A treatment room can hold more. A visit to the client does not use a room.",
+          "introFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
         },
         "salesHistory": {
           "filterAll": "All",
@@ -13121,7 +13292,8 @@
           "atHome": "At home",
           "atSalon": "At salon",
           "budgetRange": " · Budget {{min}} – {{max}}",
-          "introHint": "Requests aren't on your calendar yet. Send an offer with a price and time; it's booked once the client pays."
+          "introHint": "Requests aren't on your calendar yet. Send an offer with a price and time; it's booked once the client pays.",
+          "preferred": "Preferred: {{datetime}}"
         },
         "deleteAccount": {
           "pleaseWaitTitle": "Please wait",
@@ -13194,7 +13366,38 @@
           "submitFailedTitle": "Couldn't wasilisha",
           "submitFailedFallback": "Tafadhali jaribu tena or contact Partner support.",
           "submitGenericError": "Kuna tatizo limetokea.",
-          "supportFallback": "Don't know their handle? Open a Partner support ticket instead"
+          "supportFallback": "Don't know their handle? Open a Partner support ticket instead",
+          "flow": {
+            "intro": "Tell us who you're reporting and what happened. If someone is in immediate danger, call emergency services first.",
+            "emergency": "If anyone is in immediate danger, call emergency services before submitting a report.",
+            "callEmergency": "Call emergency services",
+            "noSeparateAccount": "We couldn't match this person to a user account. You can still report them by name below.",
+            "notOnAccount": "We couldn't find that booking or message on your account. Pick someone from your list or report by name.",
+            "loadFailed": "Couldn't load your recent bookings and messages. Try again in a moment.",
+            "whoTitle": "Who are you reporting?",
+            "fromBooking": "From a booking",
+            "fromMessage": "From a message",
+            "nameOnly": "By name",
+            "loadingPeople": "Loading your bookings and messages…",
+            "nameLabel": "Their name",
+            "namePlaceholder": "Full name or business name",
+            "detailLabel": "When and where",
+            "detailPlaceholder": "e.g. Salon in Sandton, 12 March",
+            "changePerson": "Choose someone else",
+            "emptyBookings": "No recent bookings to report from.",
+            "emptyMessages": "No recent messages to report from.",
+            "yourClient": "Your client",
+            "yourVisit": "Your visit",
+            "whatTitle": "What happened?",
+            "reportThisPerson": "Report this person",
+            "reason": {
+              "harassment": "Harassment or bullying",
+              "threats": "Threats or violence",
+              "scam": "Scam or fraud",
+              "no_show_or_payment": "No-show or payment issue",
+              "other": "Something else"
+            }
+          }
         },
         "cardMachineCollect": {
           "title": "Macchina per carte",
@@ -13224,6 +13427,115 @@
           "yocoPendingSection": "Yoco pending",
           "paycloudSection": "PayCloud amount mismatch",
           "unavailable": "Enable Yoco or Beautonomi card machines to use this report."
+        },
+        "resetPassword": {
+          "newPasswordLabel": "New password",
+          "newPasswordPlaceholder": "At least {{count}} characters",
+          "confirmLabel": "Confirm password",
+          "confirmPlaceholder": "Re-enter your new password",
+          "validationTitle": "Check your password",
+          "minLength": "At least {{count}} characters",
+          "policyMix": "Your password needs a mix of letters and numbers that meets the account rules.",
+          "mismatch": "Passwords do not match",
+          "passwordsMatch": "Passwords match",
+          "showPassword": "Show password",
+          "hidePassword": "Hide password",
+          "policyHintLettersDigits": "Include letters and numbers",
+          "policyHintMixed": "Include upper and lower case letters and a number",
+          "strength": "Strength: {{label}}",
+          "strengthTip": "longer, with numbers and symbols, is stronger",
+          "errorTitle": "Couldn't update password",
+          "successTitle": "Password updated",
+          "successBody": "You're signed in with your new password.",
+          "ok": "OK"
+        },
+        "security": {
+          "challengeTitle": "Confirm it's you",
+          "challengeBody": "Verify your identity to continue.",
+          "continue": "Continue",
+          "cancel": "Cancel",
+          "deviceVerifyTitle": "Verify this device",
+          "deviceVerifyBody": "We need to confirm this device before you can manage your business.",
+          "mfaRequiredTitle": "Two-step verification",
+          "mfaRequiredBody": "Enter the code from your authenticator app to continue.",
+          "openSettings": "Open security settings",
+          "stepUpTitle": "Extra verification",
+          "stepUpBody": "Confirm it's you to continue this action.",
+          "verifyScreenTitle": "Keep your business secure",
+          "verifyScreenBody": "One quick check before you continue.",
+          "twoStepTitle": "Two-step verification",
+          "twoStepRowDesc": "Authenticator app, recovery codes and trusted devices",
+          "trustedDevicesTitle": "Trusted devices",
+          "trustedDevicesBody": "Devices you've confirmed for your business account. Remove any you don't recognise.",
+          "deviceApprovalTitle": "Approve a new sign-in",
+          "deviceApprovalBody": "Someone is trying to sign in on a new device.",
+          "checking": "Checking your session…",
+          "statusFailed": "We couldn't check your session.",
+          "tryAgain": "Try again",
+          "signOut": "Sign out",
+          "close": "Close",
+          "verifyTotpTitle": "Enter your authenticator code",
+          "verifyTotpBody": "Open your authenticator app and enter the 6-digit code for Beautonomi.",
+          "wrongTotp": "That code isn't right. Use the current code from your authenticator app.",
+          "useRecoveryLink": "Lost your phone? Use a recovery code",
+          "recoveryTitle": "Use a recovery code",
+          "recoveryBody": "Enter one of the recovery codes you saved when you set up two-step verification. This turns off two-step verification so you can set up a new authenticator.",
+          "recoverySubmit": "Use recovery code",
+          "recoveryNoCodes": "No recovery codes? Contact support from your account email to restore access.",
+          "backToAuthenticator": "Back to authenticator",
+          "deviceCodeTitle": "Confirm it's you",
+          "deviceCodeBody": "This is a new device for your business account. We sent a 6-digit code to {{email}}.",
+          "deviceCodeHint": "Can't find it? Check spam or promotions. We'll remember this device so you won't be asked again here.",
+          "resend": "Resend code",
+          "resendIn": "Resend code in {{seconds}}s",
+          "smsTitle": "Confirm with your phone",
+          "smsBody": "We'll text a 6-digit code to the phone number on your account.",
+          "smsNoPhone": "There's no email or phone we can send a code to. Contact support to restore access.",
+          "smsSend": "Text me a code",
+          "sessionChallengeBody": "Finish verifying this session to continue.",
+          "deviceTooNewTitle": "Not available on this device yet",
+          "deviceTooNewBody": "You can do this {{when}}, or from a device you've used before.",
+          "deviceTooNewFallback": "Try again from a device you've used before.",
+          "stepUpActionBody": "To {{action}}, confirm it's really you.",
+          "actionPayout": "change payout details",
+          "actionStripe": "connect a payout account",
+          "actionPassword": "change your password",
+          "actionTeam": "change your team",
+          "methodTotp": "Authenticator app",
+          "methodCode": "Email code",
+          "methodPassword": "Password",
+          "methodSms": "Text message",
+          "smsSentBody": "Enter the 6-digit code we texted to your phone.",
+          "passwordPlaceholder": "Your password",
+          "emailMeCode": "Email me a code",
+          "codeSentTo": "Enter the 6-digit code we sent to {{email}}.",
+          "sendNewCode": "Send a new code",
+          "twoStepOn": "On. You'll enter a code from your authenticator app when you sign in on a new device or make sensitive changes.",
+          "twoStepOff": "Add a code from an authenticator app (Google Authenticator, 1Password, Authy) when you sign in.",
+          "recoveryLeft": "{{count}} recovery codes left",
+          "setUp": "Set up",
+          "turnOff": "Turn off two-step verification",
+          "turnOffBody": "Enter a code from your authenticator app to turn off two-step verification.",
+          "scanQr": "Scan this QR code with your authenticator app, or copy the key below.",
+          "manualKey": "Setup key (tap to copy):",
+          "enterCode": "Then enter the 6-digit code it shows.",
+          "regenerate": "Generate new recovery codes",
+          "disabledToast": "Two-step verification is off",
+          "codesTitle": "Save your recovery codes",
+          "codesBody": "If you lose your phone, each code lets you sign in once. They won't be shown again.",
+          "codesFailed": "Couldn't create recovery codes. Try generating them again.",
+          "copy": "Copy",
+          "copied": "Copied",
+          "share": "Share",
+          "saved": "I've saved them",
+          "noDevices": "No trusted devices yet.",
+          "thisDevice": "This device",
+          "unknownDevice": "Unknown device",
+          "lastActive": "Last active {{date}}",
+          "remove": "Remove",
+          "removeTitle": "Remove this device?",
+          "removeCurrentBody": "You'll need to confirm this device again next time.",
+          "removeOtherBody": "It will be signed out and will need a new verification code to get back in."
         }
       },
       "bookingActions": {
@@ -13254,6 +13566,13 @@
           "review": {
             "title": "Needs close-out",
             "body": "The appointment window has ended. Complete, reschedule, or mark no-show so reports stay accurate."
+          }
+        },
+        "products": {
+          "handOver": {
+            "title": "Hand over products",
+            "body": "{{count}} product orders still need pickup or delivery.",
+            "body_one": "One product order still needs pickup or delivery."
           }
         }
       }
@@ -13723,32 +14042,32 @@
       "stackLanguage": "Langue"
     },
     "preferencesScreen": {
-      "title": "Préférences de l’app",
-      "subtitle": "Personnalisez la langue, la devise et le fuseau horaire",
-      "saving": "Enregistrement…",
-      "languageLabel": "Langue",
-      "currencyLabel": "Devise",
-      "timezoneLabel": "Fuseau horaire",
-      "languageModal": "Sélectionner language",
-      "currencyModal": "Sélectionner currency",
-      "timezoneModal": "Sélectionner timezone",
-      "selectFallback": "Sélectionner",
-      "savePrefError": "Impossible de Enregistrer preference",
-      "savePrefRetry": "Impossible de Enregistrer preference. Veuillez réessayer.",
-      "appearanceTitle": "Apparence",
-      "appearanceSubtitle": "Choisissez votre thème",
-      "appearanceLight": "Clair",
-      "appearanceDark": "Sombre",
-      "appearanceSystem": "Système",
-      "appearanceHintDark": "Le mode sombre est activé. Les nouveaux écrans adopteront le thème sombre.",
-      "appearanceHintSystem": "Selon le réglage de votre appareil.",
-      "appearanceHintLight": "Le mode clair est activé.",
-      "marketTitle": "Marché",
-      "marketSubtitle": "Choisissez l’hôte de marché utilisé par l’app",
-      "marketUpdatedTitle": "Market mis à jour",
-      "marketUpdatedBody": "Tu Activo market is ahora {{host}}.",
-      "marketLanguageFallbackBody": "Ulimi lwakho lushintshelwe ku-{{language}} ngoba {{previousLanguage}} ayisekelwe kule makethe.",
-      "loadFailed": "Impossible de load preferences"
+      "title": "Preferenze dell’app",
+      "subtitle": "Scegli lingua, valuta e fuso orario",
+      "saving": "Salvataggio...",
+      "languageLabel": "Lingua",
+      "currencyLabel": "Valuta",
+      "timezoneLabel": "Fuso orario",
+      "languageModal": "Scegli la lingua",
+      "currencyModal": "Scegli la valuta",
+      "timezoneModal": "Scegli il fuso orario",
+      "selectFallback": "Scegli",
+      "savePrefError": "Impossibile salvare la preferenza",
+      "savePrefRetry": "Impossibile salvare la preferenza. Riprova.",
+      "appearanceTitle": "Aspetto",
+      "appearanceSubtitle": "Scegli il tema",
+      "appearanceLight": "Chiaro",
+      "appearanceDark": "Scuro",
+      "appearanceSystem": "Sistema",
+      "appearanceHintDark": "La modalità scura è attiva. Le nuove schermate usano la superficie scura.",
+      "appearanceHintSystem": "Segue l’impostazione del dispositivo.",
+      "appearanceHintLight": "La modalità chiara è attiva.",
+      "marketTitle": "Mercato",
+      "marketSubtitle": "Scegli l’host di mercato usato dall’app",
+      "marketUpdatedTitle": "Mercato aggiornato",
+      "marketUpdatedBody": "Il tuo mercato attivo ora è {{host}}.",
+      "marketLanguageFallbackBody": "La lingua è passata a {{language}} perché {{previousLanguage}} non è supportata in questo mercato.",
+      "loadFailed": "Impossibile caricare le preferenze"
     },
     "accountBookingsScreen": {
       "loadFailed": "Impossible de load réservations",
@@ -13899,7 +14218,23 @@
       "suggestionProvider": "prestataire",
       "suggestionCategory": "catégorie",
       "promptDefault": "Introduce a buscar term or seleccionar a categoría to find profesionales",
-      "noMatchesForQuery": "Non matches for \"{{query}}\""
+      "noMatchesForQuery": "Non matches for \"{{query}}\"",
+      "nl": {
+        "interpreting": "Understanding your buscar…",
+        "sample1": "Uñas in Pinelands under R150",
+        "sample2": "Braids near me mañana morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} salóns",
+        "removeChip": "Quitar {{label}}",
+        "placeNotFound": "No se pudo find that place.",
+        "needsLocation": "Añadir a place to buscar near you.",
+        "customPrice": "Onder R{{price}}",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any heure",
+        "fromPrice": "Van R{{price}}"
+      }
     },
     "chatScreen": {
       "messagePlaceholder": "Message…",
@@ -14435,7 +14770,8 @@
           "copyBothA11y": "Copy réservation number and ID",
           "bookingReference": "Réservation reference",
           "copyFailedSelect": "No se pudo copiar. seleccionar the Texto instead.",
-          "labelCopied": "{{label}} Copiado"
+          "labelCopied": "{{label}} Copiado",
+          "reportThisBooking": "informe this reserva"
         },
         "imageCropper": {
           "adjustPhoto": "Ajuster la photo",
@@ -14508,7 +14844,9 @@
           "titleOrders": "In attesa di pagamento",
           "retry": "Impossibile caricare tutti gli ordini non pagati. Riprova.",
           "showLess": "Mostra meno",
-          "viewAll": "Vedi tutto"
+          "viewAll": "Vedi tutto",
+          "summary_one": "1 order awaiting payment",
+          "summary_other": "{{count}} orders awaiting payment"
         }
       },
       "tabs": {
@@ -15849,7 +16187,16 @@
           "providerForms": "Prestataire forms",
           "yes": "Oui",
           "repeatThisBooking": "Repeat this réservation",
-          "turnOnRepeatingVisits": "Activer les visites répétées"
+          "turnOnRepeatingVisits": "Activer les visites répétées",
+          "resourcesTitle": "Sale e attrezzature",
+          "resourcesBlocked": "Una sala o un'attrezzatura necessaria è al completo per questo orario. Scegli un altro orario.",
+          "formDatePlaceholder": "YYYY-MM-DD",
+          "signPlaceholder": "Type your name to sign",
+          "resourcesTitleAtHome": "Equipment for this visit",
+          "resourcesHintAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist.",
+          "resourcesRequired": "Required",
+          "resourcesUnavailable": "Not available at this time",
+          "resourcesCapacity": "Holds {{count}} at a time"
         },
         "bookingDetail": {
           "loadBookingNotFound": "Reserva no encontrada. Please Volver and intentarlo de nuevo.",
@@ -16682,7 +17029,38 @@
           "submitFailedTitle": "Couldn't envoyer",
           "submitFailedFallback": "Veuillez réessayer or contacter l’assistance.",
           "submitGenericError": "Une erreur s’est produite.",
-          "supportFallback": "Vous ne connaissez pas leur identifiant ? Ouvrez un ticket d’assistance"
+          "supportFallback": "Vous ne connaissez pas leur identifiant ? Ouvrez un ticket d’assistance",
+          "flow": {
+            "intro": "Vertel ons wie jy rapporteer en wat gebeur het. As iemand in onmiddellike gevaar verkeer, bel eers die nooddienste.",
+            "emergency": "As iemand in onmiddellike gevaar verkeer, bel die nooddienste voordat jy 'n verslag indien.",
+            "callEmergency": "llamar emergency servicios",
+            "noSeparateAccount": "Ons kon nie hierdie persoon by 'n gebruikerrekening pas nie. U kan hulle steeds by die naam hieronder aanmeld.",
+            "notOnAccount": "Ons kon nie daardie bespreking of boodskap op jou rekening vind nie. Kies iemand uit jou lys of rapporteer by naam.",
+            "loadFailed": "Kon nie jou onlangse besprekings en boodskappe laai nie. Probeer oor 'n oomblik weer.",
+            "whoTitle": "Who are you informeing?",
+            "fromBooking": "From a reserva",
+            "fromMessage": "From a mensaje",
+            "nameOnly": "By nombre",
+            "loadingPeople": "Cargando your reservas and mensajes…",
+            "nameLabel": "Their nombre",
+            "namePlaceholder": "nombre completo or Nombre del negocio",
+            "detailLabel": "When and waquí",
+            "detailPlaceholder": "e.g. salón in Sandton, 12 marzo",
+            "changePerson": "Elegir someone else",
+            "emptyBookings": "No recent reservas to informe from.",
+            "emptyMessages": "No recent mensajes to informe from.",
+            "yourClient": "Tu cliente",
+            "yourVisit": "Tu visit",
+            "whatTitle": "Que s’est-il passé ?",
+            "reportThisPerson": "informe this person",
+            "reason": {
+              "harassment": "Teistering of afknouery",
+              "threats": "Dreigemente of geweld",
+              "scam": "Bedrogspul of bedrog",
+              "no_show_or_payment": "No-mostrar or pago issue",
+              "other": "Iets anders"
+            }
+          }
         },
         "blockedUsers": {
           "title": "Utilisateurs bloqués",
@@ -17314,7 +17692,9 @@
           "noEntriesBody": "Si votre horaire préféré n’est pas disponible, rejoignez la liste d’attente sur la page de réservation du prestataire. Nous vous préviendrons dès qu’un créneau se libère.",
           "statusWaiting": "En attente",
           "statusNotified": "Notifié",
-          "statusExpired": "Expiré"
+          "statusExpired": "Expiré",
+          "statusBooked": "Prenotato",
+          "viewHeldBooking": "Vedi la prenotazione e paga"
         },
         "accountMembershipBilling": {
           "loadFailed": "Impossible de load billing history",
@@ -17551,7 +17931,11 @@
           "couldNotSaveAvatar": "Impossible de Enregistrer avatar",
           "couldNotSaveDob": "Impossible de Enregistrer date de naissance",
           "couldNotSaveAddress": "Impossible de Enregistrer adresse",
-          "couldNotSavePreferences": "Impossible de Enregistrer preferences"
+          "couldNotSavePreferences": "Impossible de Enregistrer preferences",
+          "saveStylistTitle": "Already have a stylist?",
+          "saveStylistHint": "Optional — search and save them so they are easy to find later.",
+          "saveStylistPlaceholder": "Search by salon or stylist name",
+          "saveStylistSkip": "You can skip this."
         },
         "customRequestCreate": {
           "briefPlaceholder": "E.g. I need a bridal makeup look for my wedding in 2 weeks. I'd like a natural glow with soft pink tones...",
@@ -18200,7 +18584,10 @@
           "customShareVision": "Share up to 6 inspiration images to help us understand your vision",
           "customCancel": "Annuler",
           "customSending": "Invio richiesta...",
-          "customSend": "Envoyer la demande"
+          "customSend": "Envoyer la demande",
+          "openUntil": "Open until {{time}}",
+          "closedOpens": "Closed · Opens {{day}} {{time}}",
+          "bookingProtectionCheckoutLine": "Online checkout may include booking protection; your stylist still receives their listed service price."
         },
         "reviews": {
           "loadFailed": "Impossible de load",
@@ -18278,7 +18665,25 @@
           "noSlots": "No horas disponible on this día. Try anotro fecha."
         },
         "resetPassword": {
-          "policyMix": "La parola d'ordine deve unire lettere e cifre che rispettano le regole dell'utenza."
+          "policyMix": "La parola d'ordine deve unire lettere e cifre che rispettano le regole dell'utenza.",
+          "newPasswordLabel": "New password",
+          "newPasswordPlaceholder": "At least {{count}} characters",
+          "confirmLabel": "Confirm password",
+          "confirmPlaceholder": "Re-enter your new password",
+          "validationTitle": "Check your password",
+          "minLength": "At least {{count}} characters",
+          "mismatch": "Passwords do not match",
+          "passwordsMatch": "Passwords match",
+          "showPassword": "Show password",
+          "hidePassword": "Hide password",
+          "policyHintLettersDigits": "Include letters and numbers",
+          "policyHintMixed": "Include upper and lower case letters and a number",
+          "strength": "Strength: {{label}}",
+          "strengthTip": "longer, with numbers and symbols, is stronger",
+          "errorTitle": "Couldn't update password",
+          "successTitle": "Password updated",
+          "successBody": "You're signed in with your new password.",
+          "ok": "OK"
         }
       }
     },
@@ -19057,7 +19462,9 @@
         "productFallback": "Produit",
         "guestFallback": "Invité",
         "userFallback": "Utilisateur",
-        "loadingEllipsis": "Chargement…"
+        "loadingEllipsis": "Chargement…",
+        "stylistReceives": "Your stylist receives",
+        "stylistReceivesFallback": "Your stylist"
       },
       "gate": {
         "title": "Vikela indawo yakho",
@@ -19325,6 +19732,9 @@
         "bookAtHomeAria": "Réserver à domicile ou au bureau",
         "atMyHomeOffice": "Chez moi / au bureau",
         "mobileNotAvailable": "Not disponible for this prestataire",
+        "salonNotAvailable": "Questo professionista non offre visite in salone",
+        "serviceNotAtSalon": "Il servizio scelto è offerto solo a domicilio",
+        "providerHouseCallsNotReady": "Questo professionista non accetta prenotazioni a domicilio in questo momento. Prenota nel salone o scegli un altro professionista.",
         "checkingAvailability": "Vérification des disponibilités...",
         "wellComeToYou": "We'll come to your lieu",
         "loadingLocations": "Chargement de lieux...",
@@ -19807,7 +20217,8 @@
         "selected_one": "{{count}} resource selected",
         "selected_other": "{{count}} resources Seleccionado",
         "stepTitle": "Elegir resources",
-        "stepSubtitle": "Khetha noma yimaphi amagumbi noma okokusebenza okudingekayo ngesikhathi sakho sokuqokwa."
+        "stepSubtitle": "Khetha noma yimaphi amagumbi noma okokusebenza okudingekayo ngesikhathi sakho sokuqokwa.",
+        "stepSubtitleAtHome": "This visit is at your address, so a salon room is not used. Choose equipment only if this service needs something that travels with the stylist."
       },
       "virtualWaitingRoom": {
         "title": "Virtual sala de espera",
@@ -19891,7 +20302,29 @@
         "service": "Service",
         "provider": "Prestataire",
         "category": "Catégorie"
-      }
+      },
+      "nl": {
+        "fieldLabel": "Buscar treatments and places",
+        "interpreting": "Understanding your buscar…",
+        "summary": "Wys tans {{summary}}",
+        "resultCount": "{{count}} salóns",
+        "removeChip": "Quitar {{label}}",
+        "placeNotFound": "No se pudo find that place.",
+        "needsLocation": "Añadir a place to buscar near you.",
+        "customPrice": "Personalizado precio",
+        "removePrice": "Quitar precio",
+        "widenArea": "Verbreed area",
+        "removeTime": "Any heure",
+        "sample1": "Uñas in Pinelands under R150",
+        "sample2": "Braids near me mañana morning",
+        "sample3": "Wimperextensions by my huis",
+        "distanceFrom": "{{km}} km vanaf {{place}}",
+        "fromPrice": "Van R{{price}}",
+        "tryHeading": "Try",
+        "recentHeading": "Recent",
+        "introHint": "New: buscar in your own words"
+      },
+      "fromPrice": "Van R{{price}}"
     },
     "layout": {
       "searchProvidersPlaceholder": "Rechercher for prestataires...",
@@ -21929,7 +22362,8 @@
         "footerNote": "Le residi ikhiqizwa Beautonomi ukubhukha kanye namarekhodi okukhokha. Yigcine kumlando wakho wokukhokha womuntu siqu.",
         "chargePaid": "payé",
         "chargePending": "en attente",
-        "chargeUnpaid": "impayé"
+        "chargeUnpaid": "impayé",
+        "stylistReceives": "{{name}} receives"
       },
       "payments": {
         "breadcrumbAccount": "Compte",
@@ -22402,27 +22836,27 @@
         "providerReply": "Prestataire reply"
       },
       "preferences": {
-        "accountSettings": "Réglages du compte",
-        "breadcrumbHome": "Accueil",
-        "title": "Izintandokazi zomhlaba wonke",
-        "loading": "Chargement…",
-        "loadFailed": "Impossible de load preferences",
-        "saveFailed": "Impossible de Enregistrer preference",
-        "languageUpdated": "Language mis à jour successfully",
-        "currencyUpdated": "Currency mis à jour successfully",
-        "timezoneUpdated": "Timezone mis à jour successfully",
-        "english": "Anglais",
-        "edit": "Modifier",
-        "saving": "Enregistrement…",
-        "selectLanguage": "Sélectionner preferred language",
-        "selectCurrency": "Sélectionner preferred currency",
-        "selectTimezone": "Sélectionner heure zone",
-        "preferredLanguage": "Langue préférée",
-        "preferredCurrency": "Preferred Moneda",
-        "timeZone": "Heure zone",
-        "sidebarTitle": "Tu global preferences",
-        "sidebarProvider": "Ulimi nendawo yesikhathi kuyasebenza ku-akhawunti yakho. Imali yokukhokha ilandela izilungiselelo zakho zokukhokha zomhlinzeki.",
-        "sidebarCustomer": "Ukushintsha uhlobo lwakho lwemali lubuyekeza indlela ozibona ngayo izintengo. Ungashintsha indlela ozithola ngayo izinkokhelo ezinkokhelweni zakho nasezinkokhelweni zakho."
+        "accountSettings": "Impostazioni account",
+        "breadcrumbHome": "Home",
+        "title": "Preferenze generali",
+        "loading": "Caricamento…",
+        "loadFailed": "Impossibile caricare le preferenze",
+        "saveFailed": "Impossibile salvare la preferenza",
+        "languageUpdated": "Lingua aggiornata",
+        "currencyUpdated": "Valuta aggiornata",
+        "timezoneUpdated": "Fuso orario aggiornato",
+        "english": "Inglese",
+        "edit": "Modifica",
+        "saving": "Salvataggio…",
+        "selectLanguage": "Scegli la lingua",
+        "selectCurrency": "Scegli la valuta",
+        "selectTimezone": "Scegli il fuso orario",
+        "preferredLanguage": "Lingua preferita",
+        "preferredCurrency": "Valuta preferita",
+        "timeZone": "Fuso orario",
+        "sidebarTitle": "Le tue preferenze generali",
+        "sidebarProvider": "Lingua e fuso orario valgono per il tuo account. La valuta dei pagamenti segue le impostazioni di pagamento.",
+        "sidebarCustomer": "Cambiare la valuta cambia come vengono mostrati i prezzi. Al pagamento si addebita ancora la valuta del tuo mercato. Gli incassi si impostano in pagamenti e incassi."
       },
       "messages": {
         "title": "Mensajes",
@@ -22467,7 +22901,9 @@
         "returnStatus": "Retour {{status}}",
         "tracking": "Suivi : {{number}}",
         "finishPaymentOnDetail": "Apri questo ordine per completare il pagamento online.",
-        "paymentDueBadge": "Pagamento dovuto"
+        "paymentDueBadge": "Pagamento dovuto",
+        "paymentDueHeading": "Awaiting payment",
+        "paymentDueRetry": "Could not load every unpaid order. Try again."
       },
       "waitlist": {
         "loadFailed": "Impossible de load waitlist",
@@ -22485,7 +22921,10 @@
         "statusWaiting": "En attente",
         "statusContacted": "Contacté",
         "statusBooked": "Réservé",
-        "statusCancelled": "Annulé"
+        "statusCancelled": "Annulé",
+        "removed": "Rimosso dalla lista d'attesa",
+        "statusNotified": "Notified",
+        "statusExpired": "Expired"
       },
       "safety": {
         "emergencyNumber": "Numero di emergenza: 112",
@@ -22868,7 +23307,9 @@
           "waitMinutes": "{{minutes}} min",
           "waitHours": "{{hours}}h {{minutes}}m",
           "pageTitle": "Virtual Waiting Room",
-          "pageSubtitle": "Monitor clients who have checked in and manage their service status"
+          "pageSubtitle": "Monitor clients who have checked in and manage their service status",
+          "webFrontDeskTitle": "Full front desk (web)",
+          "webFrontDeskSubtitle": "Open the complete front-desk workspace on the provider portal."
         },
         "groupBookingDialog": {
           "addressOutsideZones": "This address is outside your active service zones.",
@@ -23864,7 +24305,8 @@
           "notes": "Notes",
           "message": "Message",
           "book": "Book",
-          "viewFullProfile": "View Full Profile"
+          "viewFullProfile": "View Full Profile",
+          "serviceNote": "Look / service note"
         },
         "dragDropCalendar": {
           "cannotPlace": "Cannot place appointment here",
@@ -23902,7 +24344,8 @@
           "assignLabel": "Assign Resource",
           "selectPlaceholder": "Select a resource",
           "assign": "Assign",
-          "empty": "No resources available"
+          "empty": "No resources available",
+          "descriptionAtHome": "This visit is at the client, so a salon room is not held. Attach equipment that travels with the stylist, or a room if you want one."
         },
         "setDayOff": {
           "noStaff": "No staff member selected",
@@ -24048,7 +24491,36 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "productsStillOpenAfterComplete": "{{count}} product order(s) still need pickup or delivery.",
+          "cardReferenceRequired": "A payment reference is required when recording manual card payments.",
+          "resendPayLink": "Resend pay link",
+          "inviteResendTooSoon": "A pay link was just sent. You can send another in a minute.",
+          "refundPreviewTitle": "Refundable now",
+          "refundPreviewBody": "Up to {{amount}} can be refunded across these guests. Each refund is issued per guest and follows that guest's payment method.",
+          "steps": {
+            "title": "Session steps",
+            "start": "Start the session",
+            "startDetail": "Checking in the first guest also starts the session.",
+            "startDone": "The session has started.",
+            "startAction": "Start session",
+            "checkIn": "Check in guests",
+            "checkInDetail": "{{checkedIn}} of {{total}} guests checked in. Use Check in on each guest below.",
+            "checkInDone": "All {{total}} guests are checked in.",
+            "checkInClosed": "{{checkedIn}} of {{total}} guests were checked in.",
+            "collect": "Collect payment",
+            "collectDetail": "{{amount}} is still due for the group.",
+            "collectDone": "The group is fully paid.",
+            "collectAction": "Collect payment",
+            "complete": "Complete the session",
+            "completeDetail": "Checking out the last guest also completes the session when the group is paid.",
+            "completeDone": "The session is complete.",
+            "completeDoneUnpaid": "The session is complete. The remaining balance can still be collected.",
+            "completeAction": "Complete session",
+            "receipt": "Send the receipt",
+            "receiptDetail": "Open the group receipt to share or print it.",
+            "receiptAction": "Open receipt"
+          }
         },
         "groupFinancials": {
           "title": "Financials",
@@ -24063,7 +24535,16 @@
           "travelFee": "Travel fee",
           "outstanding": "Outstanding",
           "productFallback": "Product {{index}}",
-          "productQty": "{{name}} ×{{quantity}}"
+          "productQty": "{{name}} ×{{quantity}}",
+          "guests": "Guest payments",
+          "guestPaid": "Paid {{amount}}",
+          "guestRefunded": "Refunded {{amount}}",
+          "guestBalanceDue": "{{amount}} due",
+          "guestSettled": "Settled",
+          "guestInactive": "Cancelled",
+          "shareOwed": "Own share: {{amount}} owed",
+          "shareSettled": "Own share paid",
+          "shareClosed": "Own share closed"
         },
         "pageTitle": "Bookings",
         "pageSubtitle": "Manage all your customer bookings and appointments",
@@ -24165,7 +24646,14 @@
           "bookingsCount": "Bookings ({{count}})",
           "closeOutEmptyNow": "No appointments need close-out right now.",
           "noMatchFilter": "No bookings match this filter.",
-          "needCloseOut": "Need Close Out"
+          "needCloseOut": "Need Close Out",
+          "closeOutCompleted": "Appointment completed",
+          "closeOutProductsStillOpen": "{{count}} product order(s) still need pickup or delivery.",
+          "closeOutCompleteFailed": "Could not complete this appointment",
+          "closeOutBalanceDue": "Balance due — open the booking to take payment before completing.",
+          "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again.",
+          "closeOutConfirmTitle": "Mark as completed?",
+          "closeOutConfirmBody": "Service time will be recorded now."
         },
         "bulkActions": {
           "selectAll": "Select All",
@@ -24359,12 +24847,30 @@
             "empty": "No services",
             "customOrder": "Custom Order",
             "clientRequest": "Client's request",
-            "yourNotes": "Your notes"
+            "yourNotes": "Your notes",
+            "customerRequestedTime": "Customer requested: {{datetime}}"
           },
           "products": {
             "title": "Products",
             "fallback": "Product",
-            "quantity": "Quantity: {{count}}"
+            "quantity": "Quantity: {{count}}",
+            "pickupLabel": "Product pickup",
+            "deliveryLabel": "Product delivery",
+            "unknownFulfillmentLabel": "Product fulfillment",
+            "orderStatus": "Status: {{status}}",
+            "paidOnAppointment": "Paid on this appointment",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set as pickup",
+            "setDelivery": "Set as delivery",
+            "openProductOrders": "Open product order",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected",
+            "fulfillmentTypeSaved": "Fulfillment type updated",
+            "fulfillmentTypeFailed": "Could not update fulfillment type",
+            "handoverBannerTitle": "{{count}} product orders still open",
+            "handoverBannerTitle_one": "1 product order still open",
+            "handoverBannerBody": "Hand over pickup items or finish delivery."
           },
           "specialInstructions": {
             "title": "Special Instructions",
@@ -24643,7 +25149,8 @@
           "resources": {
             "fallback": "Resource",
             "title": "Resource requirements",
-            "assignHint": "Assign resources after booking if needed."
+            "assignHint": "Assign resources after booking if needed.",
+            "assignHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
           },
           "audit": {
             "title": "Audit log",
@@ -24687,20 +25194,33 @@
             "title": "Product pickup",
             "linkedOrder": "Linked product order",
             "linkedOrderStatus": "Linked product order · {{status}}",
-            "fulfillOrder": "Fulfill order"
+            "fulfillOrder": "Fulfill order",
+            "collected": "Marked as collected",
+            "collectFailed": "Could not mark collected"
           },
           "paymentSummaryBlock": {
             "title": "Payment summary",
             "balanceDue": "Balance due",
             "paidInFull": "Paid in full",
-            "statusLabel": "Status"
+            "statusLabel": "Status",
+            "platformFeeOnlineNote": "This platform fee was included in the online payment already collected. Cash or card only collects the balance still due."
           },
           "customFields": {
             "title": "Custom fields"
           },
           "completion": {
             "beforeCompleting": "Before completing",
-            "blockedItems": "Blocked: {{items}}"
+            "blockedItems": "Blocked: {{items}}",
+            "stillOpen": "Still open",
+            "handoverIntro": "Finish these steps, or choose Complete anyway if you're sure.",
+            "markCollected": "Mark collected",
+            "manageDelivery": "Manage delivery",
+            "setPickup": "Set pickup",
+            "setDelivery": "Set delivery",
+            "prepareOrder": "Create product order",
+            "collectPayment": "Collect payment",
+            "viewCharges": "View charges",
+            "openBookingForPayment": "Open booking to collect payment"
           },
           "fallbacks": {
             "booking": "Booking",
@@ -24739,6 +25259,17 @@
             "yocoRecordCta": "Rimborsato sulla macchina: registra il rimborso",
             "pendingCashTitle": "{{amount}} to return in person",
             "pendingCashBody": "The customer must confirm they received this refund in the app. Do not record another cash refund while this is pending."
+          },
+          "clientMemory": {
+            "title": "Last visit",
+            "serviceNote": "Look / service note",
+            "viewLook": "View look",
+            "noNote": "No note yet",
+            "edit": "Edit",
+            "save": "Save",
+            "cancel": "Cancel",
+            "noteSaved": "Note saved",
+            "noteSaveFailed": "Could not save note"
           }
         },
         "createPayment": {
@@ -24895,6 +25426,23 @@
             "booking_location": "Huduma anwani",
             "booking_intake": "Client forms",
             "booking_recurring": "Repeating series"
+          }
+        },
+        "tillPayment": {
+          "online": "Online",
+          "yoco": "Yoco",
+          "cardMachine": "Card machine",
+          "paystackTerminal": "Paystack terminal",
+          "wallet": "Wallet",
+          "giftCard": "Gift card",
+          "cash": "Cash",
+          "manualCard": "Manual card"
+        },
+        "scheduleCard": {
+          "closeOutDue": "Due",
+          "actions": {
+            "review_booking": "Review",
+            "complete_service": "Complete"
           }
         }
       },
@@ -25403,7 +25951,16 @@
           "bookingProtectionTitle": "Booking protection",
           "bookingProtectionHint": "Choose how cancellations and no-shows are handled. You can fine-tune this later in Settings.",
           "pricesIncludeTax": "My service prices include VAT",
-          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended)."
+          "pricesIncludeTaxDesc": "Most South African salons show VAT-inclusive prices (recommended).",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "Turn this on if a stylist can take a second client while already busy. Leave it off when each client is promised one stylist. You can change this later in Appointment settings.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves. You can change this later in Appointment settings.",
+          "roomCapacityHint": "When you add a room under Resources, set how many people it holds. A private chair is 1. A treatment room can be more.",
+          "bookingProtectionMoneyLine1": "You receive your listed service price. Clients pay a separate protection amount to Beautonomi.",
+          "bookingProtectionMoneyLine2": "Cash and card-machine takings stay in your till.",
+          "policyEverydayVisits": "Everyday visits",
+          "policyLongJobs": "Long jobs and house calls",
+          "policyMoreOptions": "More options"
         },
         "software": {
           "selectPlaceholder": "Select or type software name...",
@@ -25656,7 +26213,8 @@
           "minimumFeeInput": "Minimum fee ({{currency}})",
           "tierMaxKm": "Up to km",
           "tierFee": "Fee ({{currency}})",
-          "addTier": "Add tier"
+          "addTier": "Add tier",
+          "houseCallDepositHint": "For house calls, the “Long jobs and house calls” booking protection option takes a 50% deposit. You can change it anytime under Settings → Payments."
         },
         "submitLaunchFree": "Create my business",
         "submitLaunchPaid": "Create my business and continue to payment"
@@ -25824,7 +26382,8 @@
           "truncatedBookings": "Booking status counts may be incomplete for very high-volume accounts.",
           "truncatedLedger": "Period earnings may be incomplete for very high-volume accounts.",
           "bookingsCount": "Bookings ({{count}})",
-          "saleCount": "Sale ({{count}})"
+          "saleCount": "Sale ({{count}})",
+          "channelMixNudge": "Most visits this period were not booked online — sharing your booking link helps clients hold their next slot in the app."
         },
         "giftCardLedgerIssuance": "Gift card ledger issuance (all time)",
         "membershipSalesAllTime": "Membership sales (all time)"
@@ -26199,7 +26758,10 @@
           "infoAlert": "These settings apply to all new appointments created through the provider portal. Existing appointments are not affected.",
           "lastUpdated": "Last updated: {{date}}",
           "loadFailedTitle": "Failed to load settings",
-          "retry": "Retry"
+          "retry": "Retry",
+          "allowDoubleBooking": "Allow double booking",
+          "allowDoubleBookingHint": "When this is on, a second client can book a stylist who is already busy, and the booking is saved. When it is off, that second client is asked to choose another time. If you use a room, it still stops when it is full for the number of people it holds.",
+          "allowDoubleBookingHintFreelancer": "Turn this on if you can take another client while color or braids are processing. Leave it off when each client has you to themselves."
         },
         "common": {
           "saveChanges": "Save Changes",
@@ -26418,7 +26980,13 @@
             "paySecurely": "Pay securely",
             "unknownDays": "?",
             "dayCount": "Day Count",
-            "targetingCategory": "Targeting Category"
+            "targetingCategory": "Targeting Category",
+            "benefitClockRunsWhilePaused": "Pausing hides the listing. The paid day still runs out.",
+            "checkoutDidNotOpen": "Paystack did not open. You have not been charged. Use Complete payment on the campaign to try again.",
+            "daysRemaining_one": "{{count}} day remaining",
+            "daysRemaining_other": "{{count}} days remaining",
+            "dayBoostPaid_one": "{{count}} day boost · {{amount}} paid",
+            "dayBoostPaid_other": "{{count}} day boost · {{amount}} paid"
           },
           "ai": {
             "aiStudio": "AI studio",
@@ -26693,7 +27261,8 @@
             "nameRequired": "Name *",
             "capacity": "Capacity",
             "capacityHint": "Number of people this resource can accommodate",
-            "capacityValue": "Capacity: {{count}}"
+            "capacityValue": "Capacity: {{count}}",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves."
           },
           "appointment-activity/waitlist": {
             "waitlistSettings": "Waitlist Settings",
@@ -27466,6 +28035,7 @@
             "failedToDeleteLocation": "Failed to delete location",
             "locationUpdated": "Location updated",
             "locationCreated": "Location created",
+            "coordinatesMissingWarning": "Non siamo riusciti a posizionare questo indirizzo sulla mappa. Sceglilo dai suggerimenti così i clienti vedono la distanza e possono prenotare a domicilio.",
             "enterAValidPhoneNumberOr": "Enter a valid phone number or leave the field blank.",
             "getStarted": "Get Started",
             "addANewLocation": "Add a new location",
@@ -28832,7 +29402,28 @@
             "statutoryManual": "Manual (enter on pay run)",
             "statutoryNone": "None (skip statutory)",
             "statutoryModeHint": "Controls whether PAYE and UIF are calculated automatically, entered manually, or skipped for this team member.",
-            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll."
+            "legacyCompensationReadOnly": "Commission, hourly, and salary tabs are read-only without Manage payroll.",
+            "modelCommissionOnly": "A percentage of the services and products they sell. No salary. For an employee, PAYE and UIF are calculated on that commission.",
+            "modelBasePlus": "A monthly salary plus a percentage of what they sell. The salary is reduced when employment dates cover only part of the pay period. Commission is what they earned in the period.",
+            "modelBaseOr": "They receive the monthly salary or the commission, whichever is higher that period.",
+            "modelThreshold": "Service and product percentages apply only to the sales above the target. Sales up to the target are not commissioned.",
+            "modelHourly": "Paid for the hours they work. Often used for assistants and juniors.",
+            "modelHourlyPlus": "Paid for hours worked, plus a percentage of what they sell.",
+            "modelSalary": "A monthly salary only. Commission is not added. A partial employment period reduces the salary.",
+            "boothRenterPayRun": "Booth renters are not included on a pay run or a payslip. They keep their own takings.",
+            "contractorTax": "Contractors stay on the pay run. PAYE and UIF are not calculated.",
+            "employeeTax": "Employees and apprentices are taxed on what the pay run pays them, including commission. PAYE is an estimate and UIF is the employee contribution. Apprentices use the same calculation, without a learnership allowance.",
+            "employmentStart": "Employment start",
+            "employmentEnd": "Employment end",
+            "contractorDates": "Leave the end date empty for an ongoing contract. A date inside a pay period limits pay. Contractors still get a payslip, without calculated PAYE or UIF.",
+            "employeeDates": "Leave the end date empty for an ongoing role. A date inside a pay period reduces a monthly salary. Commission is still what they earned in that period.",
+            "taxCalculate": "Calculate PAYE and UIF",
+            "taxEnter": "I'll enter PAYE and UIF",
+            "taxSkip": "Don't calculate PAYE or UIF",
+            "payPlanIntro": "This is where you set salary, hourly pay, commission, employment type, and tax. A pay run uses these settings. Commission and tips count on the day the client pays, not the appointment day. Payslips open after the run is approved.",
+            "payPlanIntroReadOnly": "This shows how pay is set. Only the owner, or someone granted payroll access, can change it. Commission and tips count on the day the client pays, not the appointment day. A manager does not get that access unless it is turned on.",
+            "payPlanOwnsRates": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. Tiers below are saved with it.",
+            "payPlanOwnsRatesNoLadder": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan. This pay model does not use a commission ladder."
           },
           "team/notifications": {
             "staffNotifications": "Staff Notifications",
@@ -28905,7 +29496,7 @@
             "catClients": "Client Management",
             "catEngagement": "Engagement",
             "viewCalendar": "View Calendar",
-            "viewCalendarDesc": "View all appointments and calendar",
+            "viewCalendarDesc": "Apri il calendario. Quali appuntamenti sono visibili dipende dalla visibilità del calendario.",
             "createAppointments": "Create Appointments",
             "createAppointmentsDesc": "Create new appointments",
             "editAppointments": "Edit Appointments",
@@ -28957,8 +29548,8 @@
             "createExplorePosts": "Create Explore Posts",
             "createExplorePostsDesc": "Create and manage provider Explore posts",
             "permissionCount": "Permission Count",
-            "manageFinance": "Platform billing",
-            "manageFinanceDesc": "View platform invoices, bills paid, VAT reports, and exports",
+            "manageFinance": "Finanze del salone",
+            "manageFinanceDesc": "Apri finanze, IVA e l’elenco dei pagamenti. Questo non modifica il conto bancario.",
             "managePayroll": "Manage payroll",
             "managePayrollDesc": "Run payroll and pay runs for the team",
             "manageMarketing": "Manage marketing",
@@ -28972,7 +29563,12 @@
             "fullAccessMemberHint": "Owners and staff with admin access always have full permissions. Their toggles are read-only here.",
             "readOnlySubtitle": "You can view permissions here. Only owners or users with Manage team can change them.",
             "issueRefunds": "Emettere rimborsi",
-            "issueRefundsDesc": "Rimborsare i clienti (portafoglio, contanti o terminale)"
+            "issueRefundsDesc": "Rimborsare i clienti (portafoglio, contanti o terminale)",
+            "catTill": "Cassa",
+            "catBooks": "Conti",
+            "mixHint": "Attiva qualsiasi combinazione. Una persona può seguire i clienti e anche gestire la reception o i conti.",
+            "calendarScopeHint": "Solo i propri appuntamenti nasconde gli appuntamenti degli altri nel calendario e nella home.",
+            "financeLockedHint": "Modifica impostazioni include le finanze del salone, quindi questa resta attiva."
           },
           "team/roles": {
             "roles": "Roles",
@@ -29033,12 +29629,15 @@
               "create_explore_posts": "Create Explore Posts",
               "manage_marketing": "Manage marketing",
               "manage_payroll": "Manage payroll",
-              "manage_finance": "Platform billing",
+              "manage_finance": "Finanze del salone",
               "view_own_earnings": "View own earnings",
               "issue_refunds": "Emettere rimborsi"
             },
             "catEngagement": "Engagement",
-            "permissionCount": "Permission Count"
+            "permissionCount": "Permission Count",
+            "catTill": "Cassa",
+            "catBooks": "Conti",
+            "financeLockedHint": "Modifica impostazioni include le finanze del salone, quindi questa resta attiva."
           },
           "team/time-off-types": {
             "timeOffTypes": "Time Off Types",
@@ -29063,7 +29662,9 @@
             "createTitleHint": "Create a new time off type for your team",
             "paid": "Paid",
             "unpaid": "Unpaid",
-            "paidTimeOff": "Paid time off"
+            "paidTimeOff": "Paid time off",
+            "readOnlyCatalogNotice": "Paid vs unpaid is not configured here yet. Types are derived from time-off entries and cannot be created as a separate catalog.",
+            "derivedLabel": "Derived label"
           },
           "tips/distribution": {
             "failedToLoadTipDistributionSettings": "Failed to load tip distribution settings",
@@ -29366,7 +29967,14 @@
           "deductions": "Deductions (Tax, UIF, Other)",
           "clawback": "Commission clawback",
           "carryForwardIn": "Carry-forward (in)",
-          "carryForwardOut": "Carry-forward (out)"
+          "carryForwardOut": "Carry-forward (out)",
+          "liveBasis": "Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off.",
+          "adjustments": "Adjustments {{amount}}",
+          "freelancerSubtitle": "Payouts, not payslips",
+          "freelancerBody": "A freelancer account is paid through payouts. Payslips are for employees, apprentices, and contractors a salon pays. Upgrade to a salon account to run payroll.",
+          "totalDeductions": "Total deductions",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/payroll": {
           "failedToLoad": "Failed to load pay runs",
@@ -29387,7 +29995,13 @@
           "creating": "Creating...",
           "biweekly": "Biweekly",
           "semiMonthly": "Semi-monthly",
-          "custom": "Custom range"
+          "custom": "Custom range",
+          "howPeopleArePaid": "How people are paid",
+          "myPayslips": "My payslips",
+          "howItWorks": "Set how each person is paid, then create a pay run. Approve it before payslips can be opened. Mark it paid when the money has gone out. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner and anyone granted payroll access can do this. Other staff only see their own payslip.",
+          "staffHowItWorks": "Your payslips are in My earnings. Commission and tips count on the day the client pays, not the appointment day. A refund, a returned product, or a returned tip in that period comes off. The owner, or a teammate granted payroll access, creates the pay run and approves it. You only see your own line.",
+          "freelancerTitle": "Payroll is for salon staff",
+          "freelancerBody": "A freelancer account is paid through payouts, not payslips. Employees, apprentices, and contractors get payslips after a salon pay run is approved. Upgrade to a salon account to run payroll."
         },
         "join": {
           "loading": "Loading…",
@@ -29563,7 +30177,15 @@
           "suggestedTopUp": "Suggested top-up {{amount}}",
           "csvClawback": "Commission clawback",
           "csvCarryForwardIn": "Carry-forward (in)",
-          "csvCarryForwardOut": "Carry-forward (out)"
+          "csvCarryForwardOut": "Carry-forward (out)",
+          "emp201Unavailable": "EMP201 is available after this pay run is approved.",
+          "emp201": "EMP201",
+          "draftNext": "Check each line, save, then approve. Payslips open after approval.",
+          "approvedNext": "Payslips are available. Mark paid when you have paid these amounts.",
+          "paidNext": "This pay run is paid. Each person can open their payslip from My earnings.",
+          "ownLineOnly": "You only see your own line. Your payslip opens after this pay run is approved.",
+          "payslipUnavailable": "Payslip is available after this pay run is approved.",
+          "payslip": "Payslip"
         },
         "team/time-clock": {
           "failedToLoadData": "Failed to load data",
@@ -29895,7 +30517,10 @@
           "withdrawOffer": "Withdraw Offer",
           "couldNotLoadDetails": "Could not load offer details.",
           "duration": "Duration",
-          "priceLabel": "Price"
+          "priceLabel": "Price",
+          "statusNeedsSupport": "Needs support",
+          "statusDeclined": "Declined",
+          "statusPaymentInProgress": "Payment in progress"
         },
         "packages/[id]/edit": {
           "packageNotFound": "Package not found",
@@ -30040,7 +30665,12 @@
           "estimatedDeliveryDate": "Estimated delivery date (optional)",
           "partialWalletRefundHint": "Partial wallet refunds credit the customer's store balance only. Card and gift-card payments are not returned unless you refund the full order total.",
           "refundOnlineOnly": "This order was paid online. Store credit returns the card charge and any wallet or gift-card portion to the customer.",
-          "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person."
+          "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
+          "queueFulfillment": "Fulfillment",
+          "queueAwaitingPayment": "Awaiting payment",
+          "awaitingPaymentHint": "These checkouts are waiting for the customer to pay online. Fulfillment actions unlock after payment.",
+          "awaitingPaymentRowHint": "Waiting for the customer to finish online payment. Cancel this hold if they will pay in store instead.",
+          "refundedKept": "Refunded {{amount}}"
         },
         "team/shifts/dialog": {
           "overrideLocation": "Override Location Operating Hours",
@@ -32006,7 +32636,13 @@
           "descriptionOptional": "Description (Optional)",
           "descriptionPlaceholder": "Add a short summary that helps clients understand what types of services are included in this category",
           "descriptionHint": "Help clients understand what types of services are included in this category",
-          "homePriceAdjustmentHint": "Added to this service's price for home visits. The travel fee is charged separately."
+          "homePriceAdjustmentHint": "Added to this service's price for home visits. The travel fee is charged separately.",
+          "rebookOptIn": {
+            "hint": "Rebook reminders are off for this service.",
+            "enable": "Enable",
+            "enabled": "Rebook reminders enabled",
+            "failed": "Could not enable reminders"
+          }
         },
         "serviceDialog": {
           "shortHair": "Short Hair",
@@ -32294,7 +32930,8 @@
           "contacted": "Contacted",
           "booked": "Booked",
           "cancelled": "Cancelled"
-        }
+        },
+        "viewBooking": "View booking"
       },
       "packagesPage": {
         "loadFailed": "Failed to load packages",
@@ -32515,7 +33152,8 @@
           "newAppointment": "New Appointment",
           "newClient": "New Client",
           "newSale": "New Sale",
-          "addToWaitlist": "Add to Waitlist"
+          "addToWaitlist": "Add to Waitlist",
+          "timeClock": "Time clock"
         },
         "quickActions": "Quick Actions",
         "openMenuAria": "Open navigation menu",
@@ -33263,7 +33901,13 @@
         "refundNoWallet": "This order was paid online and has no customer wallet, so it cannot be refunded in person.",
         "nothingLeftToCollect": "Wallet or a gift card already covers this order. Nothing is left to collect in person.",
         "courierChargedAmount": "Bob Go charged (salon)",
-        "courierChargedWeight": "Charged weight (kg)"
+        "courierChargedWeight": "Charged weight (kg)",
+        "phone": "Phone",
+        "messageCustomer": "Message customer",
+        "openingMessage": "Opening chat…",
+        "messageFailed": "Could not open a chat with this customer.",
+        "awaitingPaymentHint": "This checkout is waiting for the customer to pay online. Fulfillment unlocks after payment.",
+        "refunded": "Refunded"
       },
       "appointmentEditSheet": {
         "updated": "Booking updated",
@@ -33342,7 +33986,35 @@
         "thanks": "Thanks!",
         "ratingSavedBody": "Your rating was saved.",
         "freshCaption": "Fresh {{service}} ✨",
-        "starA11y": "Star A11y"
+        "starA11y": "Star A11y",
+        "lockNextVisit": "Lock next visit",
+        "lockNextHintPrepaid": "Share your booking link when they're ready for the next visit.",
+        "nextVisit": "Next visit",
+        "linkIncluded": "Their booking link is included when you send this.",
+        "notDelivered": "Nothing was sent. Send the message yourself, or add a number.",
+        "linkCopied": "Booking link copied",
+        "shareFailed": "Could not share the booking link",
+        "whatsAppOpenFailed": "Couldn't open WhatsApp on this device. Send the message yourself.",
+        "editRebookMessage": "Edit message",
+        "shareRebookYourself": "I'll send it myself",
+        "clientPhoneForRebook": "Number for {{name}}'s next visit",
+        "rebookStatusTitle": "Rebook",
+        "rebookStatusWhatsApp": "Opened WhatsApp",
+        "rebookStatusSent": "Sent",
+        "rebookStatusOpened": "Opened",
+        "rebookStatusBooked": "Booked",
+        "rebookStatusExpired": "Expired",
+        "rebookStatusCancelled": "Cancelled",
+        "rebookRelease": "Release held time",
+        "rebookReleased": "Held time released",
+        "sendRebookWhatsApp": "WhatsApp {{name}}",
+        "sendRebookSms": "Text {{name}}",
+        "sendRebookEmail": "Email {{name}}",
+        "sendRebookPush": "Notify {{name}}",
+        "rebookOpenedWhatsAppTo": "Opened WhatsApp to {{destination}}",
+        "rebookOpenedWhatsAppDevice": "Opened WhatsApp on this device",
+        "rebookLinkSent": "Rebook link sent",
+        "rebookLoading": "Loading rebook…"
       },
       "qrCodeDisplay": {
         "defaultTitle": "Verification QR Code",
@@ -33858,7 +34530,8 @@
         "emailPlaceholder": "email@example.com",
         "moneyPlaceholder": "0.00",
         "removePhoto": "Remove photo",
-        "avatarUploadFailed": "Could not upload the photo. Try again."
+        "avatarUploadFailed": "Could not upload the photo. Try again.",
+        "payPlanOwnsPay": "Salary, hourly pay, and commission rates are set on the pay plan above. A pay run and a payslip use that plan."
       },
       "expressBooking": {
         "loadFailed": "Failed to load express booking links",
@@ -34216,7 +34889,17 @@
         "titlePlaceholder": "e.g. Client intake",
         "descriptionLabel": "Description (optional)",
         "descriptionPlaceholder": "Brief description of this form",
-        "fieldsCount": "Fields Count"
+        "fieldsCount": "Fields Count",
+        "typeLabel": "Form type",
+        "typeIntake": "Intake",
+        "typeConsent": "Consent",
+        "typeWaiver": "Waiver",
+        "requiredLabel": "Require every field",
+        "requiredHint": "Clients must complete every field on this form before the booking can be made.",
+        "activeLabel": "Active",
+        "activeHint": "Active forms are shown on every booking. Turn off to stop collecting this form without deleting it.",
+        "requiredBadge": "Required",
+        "inactiveBadge": "Inactive"
       },
       "getStartedPage": {
         "title": "Get Started",
@@ -34248,7 +34931,9 @@
         "setUp": "Set up",
         "stepsToGo": "Steps To Go",
         "verificationRequiredToGoLive": "Identity verification required to go live",
-        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings."
+        "verificationRequiredBody": "Your checklist is complete, but we still need to verify your identity before you can accept public bookings.",
+        "bookingLinkTitle": "Your booking link",
+        "bookingLinkBody": "Share this link so clients can hold their next slot in the app."
       },
       "shiftsPage": {
         "failedToLoad": "Failed to load shifts",
@@ -34402,7 +35087,10 @@
         "resourceWithType": "{{name}} ({{type}})",
         "addResource": "Add Resource",
         "capacityCol": "Capacity",
-        "resourcesCount": "Resources Count"
+        "resourcesCount": "Resources Count",
+        "subtitleFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+        "emptyDescriptionFreelancer": "You can leave this empty. Add a chair only when one client has it to themselves.",
+        "capacityHint": "How many people can use this at the same time. A private chair is 1. A treatment room can be more."
       },
       "catalogueProducts": {
         "loadFailed": "Failed to load products",
@@ -34725,7 +35413,9 @@
           "noShow": "No Show",
           "noShows": "No Shows",
           "booked": "Booked",
-          "started": "Started"
+          "started": "Started",
+          "checkedIn": "Checked in",
+          "waiting": "Waiting"
         },
         "locationType": {
           "houseCall": "House call",
@@ -34886,7 +35576,7 @@
         "shareLink": "Share link",
         "publicTitle": "Title customers see (optional)",
         "publicTitleHint": "Shown on your booking page instead of their role, e.g. Senior stylist.",
-        "takesAppointments": "Takes appointments",
+        "takesAppointments": "Prende appuntamenti",
         "takesAppointmentsHint": "Turn off for managers who only run the calendar, not the chair.",
         "branches": "Branches",
         "servicesOffered": "Services they perform",
@@ -34894,7 +35584,7 @@
         "selectBranch": "Select at least one branch",
         "bookableSummary": "Customers can book them for {{count}} service(s), starting {{from}}.",
         "bookableNow": "immediately",
-        "notOnPublicBooking": "They will not appear for online booking (front desk role).",
+        "notOnPublicBooking": "Non comparirà per le prenotazioni online.",
         "hintNoCommission": "Commission was left off — you can turn it on in their profile.",
         "hintNoTimeClock": "Time clock is off — enable it in their profile if they should clock in.",
         "hintNoServices": "No services were linked — assign services before customers can book them online.",
@@ -34910,7 +35600,7 @@
         "job_senior": "Senior stylist",
         "job_front_desk": "Front desk",
         "job_manager": "Manager",
-        "frontDeskHint": "Front desk can manage the calendar but will not show up for customers to book.",
+        "frontDeskHint": "La reception parte fuori dalla prenotazione pubblica. Attiva Prende appuntamenti se fa anche i servizi.",
         "commissionOptional": "Commission % (optional)",
         "servicesDefaultAll": "All bookable services are selected by default.",
         "hoursSource": "Working hours",
@@ -34923,7 +35613,12 @@
         "cancel": "Cancel",
         "done": "Done",
         "saving": "Adding…",
-        "addAndInvite": "Add and send invite"
+        "addAndInvite": "Add and send invite",
+        "stepLabel": "Passo {{current}} di {{total}}",
+        "jobAccess_stylist": "Inizia con il proprio calendario e i propri guadagni. Non può incassare né aprire i conti del salone.",
+        "jobAccess_senior": "Come uno stilista, e in più può prenotare e incassare. Vede ancora solo il proprio calendario.",
+        "jobAccess_front_desk": "Vede tutto il calendario e può prenotare e incassare. Non vede i conti del salone. Attiva Prende appuntamenti se fa anche i servizi.",
+        "jobAccess_manager": "Gestisce il salone: tutto il calendario, il team, i report e gli stipendi. Non può cambiare il conto bancario né le impostazioni dell’attività."
       },
       "teamReassign": {
         "title": "Upcoming bookings",
@@ -34931,6 +35626,10 @@
         "firstAvailable": "First available stylist",
         "confirm": "Reassign and continue",
         "cancel": "Cancel"
+      },
+      "sessionVerify": {
+        "title": "Keep your business secure",
+        "body": "One quick check before you continue."
       }
     },
     "global": {
@@ -35615,7 +36314,8 @@
         "withdrawOffer": "Retirer l’offre",
         "couldNotLoadOfferDetails": "Impossible de load offer details.",
         "statusNeedsSupport": "Assistance requise",
-        "resumePayment": "Riprendi pagamento"
+        "resumePayment": "Riprendi pagamento",
+        "reportThisPerson": "informe this person"
       },
       "customOfferModal": {
         "loadOfferFailed": "Impossible de load offer",
@@ -36486,7 +37186,8 @@
         "googleFailed": "Échec : Se connecter avec Google",
         "appleFailed": "Échec : Se connecter with Apple",
         "validPhoneWithCountry": "Inserisci un numero valido con prefisso (es. +27 82 345 6789).",
-        "loginFailed": "Login échec. Veuillez réessayer."
+        "loginFailed": "Login échec. Veuillez réessayer.",
+        "weakPassword": "That password has appeared in a data breach. Choose a different password."
       },
       "loggedInSuccess": "Accesso riuscito!",
       "codeSentValidMin": "Code envoyé. Valable environ {{minutes}} min.",
@@ -36593,7 +37294,9 @@
         "titleOrders": "In attesa di pagamento",
         "retry": "Impossibile caricare tutti gli ordini non pagati. Riprova.",
         "showLess": "Mostra meno",
-        "viewAll": "Vedi tutto"
+        "viewAll": "Vedi tutto",
+        "summary_one": "1 order awaiting payment",
+        "summary_other": "{{count}} orders awaiting payment"
       }
     }
   },

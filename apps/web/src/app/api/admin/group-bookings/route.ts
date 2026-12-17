@@ -3,6 +3,7 @@ import { ADMIN_SECTION_PROVIDERS_OPERATIONS } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { handleApiError, requireAdminSection, successResponse } from "@/lib/supabase/api-helpers";
+import { escapeOrSearchTerm } from "@/lib/supabase/postgrest-safe";
 
 type GroupRow = Record<string, unknown> & {
   id: string;
@@ -16,10 +17,6 @@ type GroupRow = Record<string, unknown> & {
   booking_participants?: Array<Record<string, unknown>>;
   providers?: { id?: string | null; business_name?: string | null; tenant_id?: string | null } | null;
 };
-
-function safeLike(raw: string): string {
-  return raw.replace(/[%_]/g, "").trim();
-}
 
 function mapGroup(row: GroupRow) {
   const participants = Array.isArray(row.booking_participants) ? row.booking_participants : [];
@@ -52,7 +49,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
 
     const status = searchParams.get("status")?.trim();
-    const search = safeLike(searchParams.get("search") ?? "");
+    const search = escapeOrSearchTerm(searchParams.get("search"));
     const limit = Math.min(100, Math.max(1, Number(searchParams.get("limit") ?? 50) || 50));
     const page = Math.max(0, Number(searchParams.get("page") ?? 0) || 0);
     const from = page * limit;

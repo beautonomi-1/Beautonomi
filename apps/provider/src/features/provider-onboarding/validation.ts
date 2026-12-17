@@ -317,6 +317,7 @@ export function buildSubmitPayload(formData: Partial<OnboardingFormData>): Recor
     tips_enabled: formData.tips_enabled ?? true,
     booking_policy: {
       preset: formData.booking_policy?.preset ?? DEFAULT_BOOKING_POLICY_PRESET,
+      allow_double_booking: formData.booking_policy?.allow_double_booking === true,
     },
     include_in_search_engines: true,
     selected_plan_id: formData.selected_plan_id ?? null,

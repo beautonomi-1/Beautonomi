@@ -47,6 +47,8 @@ export interface BookingScheduleCardBooking {
   till_payment_label?: string | null;
   additional_charges?: { amount?: number | string | null; status?: string | null }[] | null;
   location_type?: "at_salon" | "at_home" | null;
+  display_time_zone?: string | null;
+  provider_timezone?: string | null;
   is_group_booking?: boolean;
   group_booking_id?: string | null;
   group_booking_ref?: string | null;
@@ -155,21 +157,33 @@ export function BookingScheduleCard({
     [sc],
   );
 
+  const salonTimeZone = booking.display_time_zone?.trim() || booking.provider_timezone?.trim() || undefined;
+
   const formatScheduledDay = useCallback(
     (value: string | null | undefined): string => {
       if (!value) return sc("unscheduled");
       const parsed = new Date(value);
       if (!Number.isFinite(parsed.getTime())) return sc("unscheduled");
-      return parsed.toLocaleDateString(appLocale, { weekday: "short", month: "short", day: "numeric" });
+      return parsed.toLocaleDateString(appLocale, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        ...(salonTimeZone ? { timeZone: salonTimeZone } : {}),
+      });
     },
-    [appLocale, sc],
+    [appLocale, salonTimeZone, sc],
   );
 
   const formatBookingTime = (value: string | null | undefined): string => {
     if (!value) return "—";
     const parsed = new Date(value);
     if (!Number.isFinite(parsed.getTime())) return "—";
-    return parsed.toLocaleTimeString(appLocale, { hour: "numeric", minute: "2-digit", hour12: true });
+    return parsed.toLocaleTimeString(appLocale, {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+      ...(salonTimeZone ? { timeZone: salonTimeZone } : {}),
+    });
   };
 
   const actionLabel = useCallback(
@@ -234,7 +248,10 @@ export function BookingScheduleCard({
   const scheduledTime = formatBookingTime(booking.scheduled_at);
   const staffName = booking.services?.find((s) => s.staff_name)?.staff_name ?? null;
   const totalDuration = booking.services?.reduce((n, s) => n + (s.duration_minutes ?? 0), 0) ?? 0;
-  const actionModel = buildProviderBookingActionModel(booking, { listContext: true });
+  const actionModel = buildProviderBookingActionModel(
+    { ...booking, display_time_zone: salonTimeZone },
+    { listContext: true },
+  );
   const cta = closeOutMode ? null : actionModel.primaryListAction;
   const suggestedCloseOut = booking.suggested_close_out_action ?? "review";
   const closeOutCta =

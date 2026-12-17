@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
   successResponse,
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
     const permissionCheck = await requirePermission("manage_marketing", request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     const permissionCheck = await requirePermission("manage_marketing", request);
     if (!permissionCheck.authorized) return permissionCheck.response!;
     const { user } = permissionCheck;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const body = await request.json();
 
     const providerId = await getProviderIdForUser(user.id, supabase);

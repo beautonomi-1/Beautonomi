@@ -63,6 +63,7 @@ interface DashboardMetrics {
   balance_owed_to_platform?: number;
   pending_payments_amount: number;
   pending_payments_count?: number;
+  salon_money_visible?: boolean;
   unrecognized_payments_today?: number;
   completion_rate: number;
   no_show_rate: number;
@@ -448,6 +449,16 @@ export default function DashboardScreen() {
   );
   const [isFocused, setIsFocused] = useState(true);
   const { provider, selectedLocationId } = useProvider();
+  const { data: permissionData } = useApi<{
+    isOwner?: boolean;
+    permissions?: Record<string, boolean>;
+  }>("/api/provider/permissions", { staleTimeMs: 60_000 });
+  const canCreateAppointments =
+    permissionData?.isOwner === true || permissionData?.permissions?.create_appointments === true;
+  const canRunTill =
+    permissionData?.isOwner === true ||
+    permissionData?.permissions?.create_sales === true ||
+    permissionData?.permissions?.process_payments === true;
   const unifiedPosEnabled = useFeatureFlag("provider.unified_pos_checkout");
   const { isTablet, columns } = useResponsive();
   const [refreshing, setRefreshing] = useState(false);
@@ -590,7 +601,7 @@ export default function DashboardScreen() {
   } = useApi<unknown>(
     `/api/provider/reports/top-services?limit=5&from=${topServicesRange.from}&to=${topServicesRange.to}${locQ}`,
     {
-      enabled: isFocused && secondaryEnabled && metrics !== null,
+      enabled: isFocused && secondaryEnabled && metrics?.salon_money_visible === true,
       staleTimeMs: 60_000,
     },
   );
@@ -1148,7 +1159,10 @@ export default function DashboardScreen() {
         screen so a provider can take a front-desk customer or a retail
         sale in two taps, matching the web portal's front-desk parity.
       */}
+      {permissionData != null && (canCreateAppointments || canRunTill) ? (
       <View style={{ marginBottom: 16, flexDirection: "row" }}>
+        {canCreateAppointments ? (
+        <>
         <TouchableOpacity
           style={{ minHeight: 48, flex: 1, marginEnd: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: Colors.gray[900] }}
           onPress={() => {
@@ -1186,6 +1200,9 @@ export default function DashboardScreen() {
           <Ionicons name="walk-outline" size={18} color="#111" />
           <Text style={{ marginStart: 8, fontWeight: "600", color: Colors.gray[900] }}>{db("walkInAppt")}</Text>
         </TouchableOpacity>
+        </>
+        ) : null}
+        {canRunTill ? (
         <TouchableOpacity
           style={{ minHeight: 48, flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white }}
           onPress={() => {
@@ -1199,9 +1216,11 @@ export default function DashboardScreen() {
           <Ionicons name="pricetag-outline" size={18} color="#111" />
           <Text style={{ marginStart: 8, fontWeight: "600", color: Colors.gray[900] }}>{db("retail")}</Text>
         </TouchableOpacity>
+        ) : null}
       </View>
+      ) : null}
 
-      {unifiedPosEnabled ? (
+      {unifiedPosEnabled && canRunTill ? (
       <TouchableOpacity
         style={{
           minHeight: 48,
@@ -1240,11 +1259,14 @@ export default function DashboardScreen() {
       </View>
 
       <SectionHeader title={db("thisPeriod", { period: periodLabel })} />
+      {metrics?.salon_money_visible === true ? (
       <Text style={{ fontSize: 12, color: Colors.gray[500], marginBottom: 12, marginTop: -4 }}>
         {db("ledgerFootnote")}
       </Text>
+      ) : null}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {metrics?.salon_money_visible === true ? (
         <View style={{ width: isTablet && columns >= 3 ? "31%" : "48.5%", marginEnd: 12, marginBottom: 12 }}>
           <StatCard
             title={db("revenueEarned")}
@@ -1257,6 +1279,7 @@ export default function DashboardScreen() {
             compact={!isTablet}
           />
         </View>
+        ) : null}
         <View style={{ width: isTablet && columns >= 3 ? "31%" : "48.5%", marginEnd: 12, marginBottom: 12 }}>
           <StatCard
             title={db("appointments")}
@@ -1269,6 +1292,7 @@ export default function DashboardScreen() {
             compact={!isTablet}
           />
         </View>
+        {metrics?.salon_money_visible === true ? (
         <View style={{ width: isTablet && columns >= 3 ? "31%" : "48.5%", marginBottom: 12 }}>
           <TouchableOpacity
             activeOpacity={0.85}
@@ -1290,8 +1314,11 @@ export default function DashboardScreen() {
             />
           </TouchableOpacity>
         </View>
+        ) : null}
       </View>
 
+      {metrics?.salon_money_visible === true ? (
+      <>
       <SectionHeader title={db("howYouEarnedIt")} />
       <View style={{ borderRadius: 16, borderWidth: 1, borderColor: Colors.gray[100], backgroundColor: Colors.white, padding: 14, marginBottom: 12 }}>
         {activePeriod?.earnings_mix_is_all_time ? (
@@ -1379,6 +1406,8 @@ export default function DashboardScreen() {
       ) : (
         <WeeklyRevenueChart data={chartData} todayYmd={today} />
       )}
+      </>
+      ) : null}
 
       <SectionHeader
         title={db("bookingStatus", { period: periodLabelLower })}
@@ -1556,6 +1585,8 @@ export default function DashboardScreen() {
         </>
       ) : null}
 
+      {metrics?.salon_money_visible === true ? (
+      <>
       <SectionHeader
         title={
           topServicesArePeriodScoped
@@ -1620,6 +1651,8 @@ export default function DashboardScreen() {
           })}
         </View>
       )}
+      </>
+      ) : null}
 
       <SectionHeader title={db("performance", { period: periodLabelLower })} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
@@ -1662,6 +1695,8 @@ export default function DashboardScreen() {
         </Text>
       )}
 
+      {metrics?.salon_money_visible === true ? (
+      <>
       <SectionHeader title={db("balancesNow")} />
       <Text style={{ fontSize: 12, color: Colors.gray[500], marginBottom: 12, marginTop: -4 }}>
         {db("balancesFootnote")}
@@ -1714,6 +1749,9 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      </>
+      ) : null}
 
       <SectionHeader title={db("yourStanding")} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 8 }}>

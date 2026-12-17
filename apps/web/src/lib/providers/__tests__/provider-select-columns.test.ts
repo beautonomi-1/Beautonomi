@@ -138,7 +138,29 @@ describe("providers queries only use columns/relationships that exist", () => {
           break;
         }
       }
+
+      const anyFrom = /\b([A-Za-z0-9_]+)\s*\.from\(\s*["'][^"']+["']\s*\)/g;
+      for (let match = anyFrom.exec(src); match; match = anyFrom.exec(src)) {
+        if (!sessionClients.has(match[1])) continue;
+        const snippet = fromChain(src, match.index);
+        if (!embedNamesDenyColumn(snippet)) continue;
+        offenders.push(`${rel} (embedded private column)`);
+        break;
+      }
     }
     expect(offenders).toEqual([]);
   });
 });
+
+function embedNamesDenyColumn(snippet: string): boolean {
+  const embedRe = /(?:providers|provider_staff|provider_locations)\s*!/g;
+  for (let match = embedRe.exec(snippet); match; match = embedRe.exec(snippet)) {
+    const window = snippet.slice(match.index, match.index + 500);
+    const close = window.indexOf(")");
+    const body = close === -1 ? window : window.slice(0, close);
+    for (const col of DENY_COLUMNS) {
+      if (new RegExp(`\\b${col}\\b`).test(body)) return true;
+    }
+  }
+  return false;
+}

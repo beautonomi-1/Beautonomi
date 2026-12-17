@@ -70,7 +70,6 @@ describe("rebook-from-booking", () => {
       slug: "salon-a",
       service_id: "off-1",
       staff_id: "staff-1",
-      location_id: "loc-1",
       location_type: "at_home",
     });
   });

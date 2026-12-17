@@ -296,19 +296,20 @@ export function DomainAiQueuePage({
                     className="mt-6 h-4 w-4 shrink-0 rounded border-gray-300"
                     checked={checked}
                     onChange={() => {
+                      if (
+                        !selectedIds.has(row.id) &&
+                        selectedIds.size >= PROVIDER_OPS_BULK_AGENT_ACTION_MAX
+                      ) {
+                        adminToast.warning(
+                          `Bulk actions are limited to ${PROVIDER_OPS_BULK_AGENT_ACTION_MAX} suggestions at a time`,
+                          "agent-assist-bulk-cap",
+                        );
+                        return;
+                      }
                       setSelectedIds((prev) => {
                         const next = new Set(prev);
-                        if (next.has(row.id)) {
-                          next.delete(row.id);
-                          return next;
-                        }
-                        if (next.size >= PROVIDER_OPS_BULK_AGENT_ACTION_MAX) {
-                          adminToast.warning(
-                            `Bulk actions are limited to ${PROVIDER_OPS_BULK_AGENT_ACTION_MAX} suggestions at a time`,
-                          );
-                          return prev;
-                        }
-                        next.add(row.id);
+                        if (next.has(row.id)) next.delete(row.id);
+                        else next.add(row.id);
                         return next;
                       });
                     }}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { canAccessSection } from "@beautonomi/admin-access";
 import { getAgentApprovalPolicy, listPolicedActionTypes } from "../actions/approval-policy";
 
 const webRoot = join(__dirname, "../../../..");
@@ -57,6 +58,9 @@ describe("agent approval policy matrix", () => {
       const policy = getAgentApprovalPolicy(actionType)!;
       expect(policy.approverRoles.length).toBeGreaterThan(0);
       expect(policy.requiredCount).toBeGreaterThanOrEqual(1);
+      for (const role of policy.approverRoles) {
+        expect(canAccessSection(role, policy.section), `${role} cannot approve ${actionType}`).toBe(true);
+      }
     }
   });
 });

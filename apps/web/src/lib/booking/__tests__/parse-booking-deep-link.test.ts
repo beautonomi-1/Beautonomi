@@ -22,6 +22,14 @@ describe("parseBookingDeepLink", () => {
     expect(p.embed).toBe(true);
   });
 
+  it("leaves a salon off a house-call link", () => {
+    const p = parseBookingDeepLink(
+      new URLSearchParams("slug=salon-a&service=s1&location=loc1&location_type=at_home"),
+    );
+    expect(p.locationType).toBe("at_home");
+    expect(p.locationId).toBeNull();
+  });
+
   it("treats anyone=true as no staff id", () => {
     const p = parseBookingDeepLink(new URLSearchParams("slug=x&anyone=1&service=s1"));
     expect(p.anyone).toBe(true);

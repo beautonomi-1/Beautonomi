@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
+
+function calendarDay(value: string): Date {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 import { cn } from "@/lib/utils";
 import {
   CreditCard,
@@ -479,7 +484,7 @@ export function CheckoutDialog({
             </div>
             <div className="text-end">
               <p className="text-sm text-white/70">
-                {new Date(checkoutData.scheduled_date).toLocaleDateString(locale, {
+                {calendarDay(checkoutData.scheduled_date).toLocaleDateString(locale, {
                   weekday: "short",
                   month: "short",
                   day: "numeric",

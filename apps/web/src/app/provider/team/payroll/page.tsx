@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@beautonomi/i18n";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { PageHeader } from "@/components/provider/PageHeader";
 import { SectionCard } from "@/components/provider/SectionCard";
@@ -19,7 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DollarSign, Plus, ChevronRight, Calendar } from "lucide-react";
 import { format, subDays } from "date-fns";
-import { boundsForPayPeriodPreset, type PayPeriodTypePreset } from "@/lib/payroll/pay-period-presets";
+import { boundsForPayPeriodPreset, payPeriodYmdInTimezone, type PayPeriodTypePreset } from "@/lib/payroll/pay-period-presets";
 import { toast } from "sonner";
 import Link from "next/link";
 import { fetcher } from "@/lib/http/fetcher";
@@ -50,6 +50,17 @@ export default function PayrollPage() {
   const [periodEnd, setPeriodEnd] = useState(initialBounds.end);
   const [periodType, setPeriodType] = useState<PayPeriodTypePreset>("weekly");
   const [isCreating, setIsCreating] = useState(false);
+  const seededPeriod = useRef(false);
+  const salonTimezone = provider?.timezone?.trim() || "Africa/Johannesburg";
+
+  useEffect(() => {
+    if (seededPeriod.current || portalLoading) return;
+    seededPeriod.current = true;
+    const anchor = payPeriodYmdInTimezone(new Date(), salonTimezone, -7);
+    const bounds = boundsForPayPeriodPreset("weekly", new Date(`${anchor}T12:00:00`));
+    setPeriodStart(bounds.start);
+    setPeriodEnd(bounds.end);
+  }, [portalLoading, salonTimezone]);
 
   useEffect(() => {
     if (portalLoading) return;
@@ -65,7 +76,7 @@ export default function PayrollPage() {
   }, [canManagePayroll, isCreateOpen]);
 
   useEffect(() => {
-    if (periodType === "custom") return;
+    if (!seededPeriod.current || periodType === "custom") return;
     const bounds = boundsForPayPeriodPreset(periodType, new Date(periodEnd + "T12:00:00"));
     setPeriodStart(bounds.start);
     setPeriodEnd(bounds.end);
@@ -201,7 +212,7 @@ export default function PayrollPage() {
                   <Calendar className="w-5 h-5 text-gray-500" />
                   <div>
                     <p className="font-medium">
-                      {format(new Date(pr.pay_period_start), "MMM d")} – {format(new Date(pr.pay_period_end), "MMM d, yyyy")}
+                      {format(new Date(`${pr.pay_period_start.slice(0, 10)}T12:00:00`), "MMM d")} – {format(new Date(`${pr.pay_period_end.slice(0, 10)}T12:00:00`), "MMM d, yyyy")}
                     </p>
                     <p className="text-xs text-gray-500">{t("web.provider.pages.team/payroll.createdOn", { date: format(new Date(pr.created_at), "MMM d, yyyy") })}</p>
                   </div>

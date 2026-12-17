@@ -160,13 +160,11 @@ export default function CustomRequestDetailScreen() {
   const { data: locationsData } = useApi<{ id: string; name: string }[]>("/api/provider/locations", {
     enabled: !!request,
   });
-  const teamUrl = useMemo(
-    () =>
-      selectedLocationId
-        ? `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}`
-        : "/api/provider/team",
-    [selectedLocationId],
-  );
+  const teamUrl = useMemo(() => {
+    const houseCall = request?.location_type === "at_home";
+    if (houseCall || !selectedLocationId) return "/api/provider/team";
+    return `/api/provider/team?location_id=${encodeURIComponent(selectedLocationId)}`;
+  }, [request?.location_type, selectedLocationId]);
   const {
     data: teamData,
     loading: teamListLoading,
@@ -196,6 +194,8 @@ export default function CustomRequestDetailScreen() {
   const travelFeeUserLockedRef = useRef(false);
   const [travelFeePreviewLoading, setTravelFeePreviewLoading] = useState(false);
   const [travelPreviewMinutes, setTravelPreviewMinutes] = useState<number | null>(null);
+  const [travelPreviewBuffer, setTravelPreviewBuffer] = useState<number | null>(null);
+  const [previewCoords, setPreviewCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [offerDetailVisible, setOfferDetailVisible] = useState(false);
   const [offerDetailLoading, setOfferDetailLoading] = useState(false);
@@ -228,11 +228,14 @@ export default function CustomRequestDetailScreen() {
     expDaysNum >= 1;
   const atHomeTravelBufferMinutes = useMemo(() => {
     if (!isAtHome) return 0;
+    if (travelPreviewBuffer != null && Number.isFinite(travelPreviewBuffer) && travelPreviewBuffer >= 0) {
+      return Math.min(360, travelPreviewBuffer);
+    }
     if (travelPreviewMinutes != null && Number.isFinite(travelPreviewMinutes) && travelPreviewMinutes > 0) {
       return Math.ceil(travelPreviewMinutes);
     }
     return 30;
-  }, [isAtHome, travelPreviewMinutes]);
+  }, [isAtHome, travelPreviewBuffer, travelPreviewMinutes]);
 
   const slotsUrl = useMemo(() => {
     if (!request || !selectedDateKey) return "";
@@ -243,8 +246,15 @@ export default function CustomRequestDetailScreen() {
     q += isAtHome
       ? `&mode=mobile&travel_buffer=${encodeURIComponent(String(atHomeTravelBufferMinutes))}`
       : "&mode=salon&travel_buffer=0";
+    if (isAtHome && previewCoords) {
+      q += `&latitude=${encodeURIComponent(String(previewCoords.latitude))}&longitude=${encodeURIComponent(String(previewCoords.longitude))}`;
+      if (request.address_line1) q += `&address_line1=${encodeURIComponent(request.address_line1)}`;
+      if (request.address_city) q += `&city=${encodeURIComponent(request.address_city)}`;
+      if (request.address_country) q += `&country=${encodeURIComponent(request.address_country)}`;
+      if (request.address_postal_code) q += `&postal_code=${encodeURIComponent(request.address_postal_code)}`;
+    }
     return q;
-  }, [durationNum, isAtHome, locationId, request, selectedDateKey, staffId, atHomeTravelBufferMinutes]);
+  }, [durationNum, isAtHome, locationId, previewCoords, request, selectedDateKey, staffId, atHomeTravelBufferMinutes]);
   const { data: slotsData, loading: slotsLoading } = useApi<AvailableSlotsResponse>(slotsUrl, {
     enabled: slotsUrl.length > 0,
   });
@@ -299,6 +309,8 @@ export default function CustomRequestDetailScreen() {
             valid?: boolean;
             travelFee?: number;
             travelTimeMinutes?: number;
+            travelBufferMinutes?: number;
+            coordinates?: { latitude?: number; longitude?: number };
           }>("/api/location/validate", {
             address: addressString,
             provider_id: providerFromContext.id,
@@ -306,25 +318,41 @@ export default function CustomRequestDetailScreen() {
           if (cancelled) return;
           if (res.error) {
             setTravelPreviewMinutes(null);
+            setTravelPreviewBuffer(null);
+            setPreviewCoords(null);
             return;
           }
           const d = res.data;
           if (d?.valid === true) {
             const fee = Math.max(0, Number(d.travelFee ?? 0));
+            const lat = Number(d.coordinates?.latitude);
+            const lng = Number(d.coordinates?.longitude);
+            setPreviewCoords(Number.isFinite(lat) && Number.isFinite(lng) ? { latitude: lat, longitude: lng } : null);
             setTravelPreviewMinutes(
               typeof d.travelTimeMinutes === "number" && Number.isFinite(d.travelTimeMinutes)
                 ? d.travelTimeMinutes
                 : null,
             );
+            setTravelPreviewBuffer(
+              typeof d.travelBufferMinutes === "number" && Number.isFinite(d.travelBufferMinutes)
+                ? d.travelBufferMinutes
+                : null,
+            );
             if (!travelFeeUserLockedRef.current) {
-              setTravelFee(fee === 0 ? "" : fee.toFixed(2));
+              setTravelFee(fee === 0 ? "0" : fee.toFixed(2));
             }
           } else {
             setTravelPreviewMinutes(null);
+            setTravelPreviewBuffer(null);
+            setPreviewCoords(null);
             if (!travelFeeUserLockedRef.current) setTravelFee("");
           }
         } catch {
-          if (!cancelled) setTravelPreviewMinutes(null);
+          if (!cancelled) {
+            setTravelPreviewMinutes(null);
+            setTravelPreviewBuffer(null);
+            setPreviewCoords(null);
+          }
         } finally {
           if (!cancelled) setTravelFeePreviewLoading(false);
         }
@@ -386,7 +414,7 @@ export default function CustomRequestDetailScreen() {
         expiration_at: expDate.toISOString(),
         notes: notes.trim() || null,
         staff_id: staffId || null,
-        location_id: locationId || null,
+        location_id: isAtHome ? null : locationId || null,
         scheduled_at: buildZonedIsoForWallClock(
           selectedDateKey,
           selectedTimeKey,
@@ -396,6 +424,10 @@ export default function CustomRequestDetailScreen() {
       if (isAtHome) {
         const fee = Number(travelFee);
         if (!Number.isNaN(fee) && fee >= 0) payload.travel_fee = fee;
+        if (previewCoords) {
+          payload.address_latitude = previewCoords.latitude;
+          payload.address_longitude = previewCoords.longitude;
+        }
       }
       const res = editingOfferId
         ? await api.patch(`/api/provider/custom-offers/${editingOfferId}`, payload)
@@ -430,6 +462,7 @@ export default function CustomRequestDetailScreen() {
     providerTz,
     isAtHome,
     travelFee,
+    previewCoords,
     tenantCurrency,
     requestCurrency,
     router,

@@ -36,6 +36,15 @@ export default function StepResources({
     () => (serviceIdsKey ? serviceIdsKey.split(",") : []),
     [serviceIdsKey],
   );
+  const participantServices = useMemo(
+    () =>
+      bookingState.isGroupBooking
+        ? (bookingState.groupParticipants ?? [])
+            .map((participant) => [...new Set(participant.serviceIds.filter(Boolean))])
+            .filter((ids) => ids.length > 0)
+        : undefined,
+    [bookingState.isGroupBooking, bookingState.groupParticipants],
+  );
 
   const totalDuration =
     bookingState.selectedServices.reduce((sum, s) => sum + (s.duration || 0), 0) || 60;
@@ -74,7 +83,13 @@ export default function StepResources({
         <h2 className="text-lg font-semibold text-gray-900">
           {t("web.booking.resources.stepTitle")}
         </h2>
-        <p className="text-sm text-gray-500 mt-1">{t("web.booking.resources.stepSubtitle")}</p>
+        <p className="text-sm text-gray-500 mt-1">
+          {t(
+            bookingState.mode === "mobile"
+              ? "web.booking.resources.stepSubtitleAtHome"
+              : "web.booking.resources.stepSubtitle",
+          )}
+        </p>
       </div>
       <ResourceSelection
         providerId={providerSlug}
@@ -83,6 +98,8 @@ export default function StepResources({
         selectedTimeSlot={bookingState.selectedTimeSlot}
         selectedResources={bookingState.selectedResourceIds ?? []}
         durationMinutes={totalDuration}
+        participantServices={participantServices}
+        locationType={bookingState.mode === "mobile" ? "at_home" : "at_salon"}
         onResourceChange={(resourceIds) =>
           updateBookingState({ selectedResourceIds: resourceIds })
         }

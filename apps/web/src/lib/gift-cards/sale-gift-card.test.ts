@@ -7,6 +7,7 @@ import {
   saleGiftCardRejectReason,
   saleGiftTenderMismatch,
   settleReservedSaleGiftCard,
+  sumSuccessfulSaleCardTakenBySaleIds,
 } from "./sale-gift-card";
 
 describe("saleCardAmountStillDue", () => {
@@ -21,9 +22,36 @@ describe("saleCardAmountStillDue", () => {
     expect(heldSaleGiftAmount(40, "voided")).toBe(0);
     expect(saleCardAmountStillDue(100, heldSaleGiftAmount(40, "voided"), 0)).toBe(100);
     expect(saleCardAmountStillDue(100, 0, 60)).toBe(40);
+    expect(saleCardAmountStillDue(150.4, 0.4, 0, "XOF")).toBe(150);
     expect(saleChargeMatchesDue(60, 60)).toBe(true);
     expect(saleChargeMatchesDue(10, 60)).toBe(false);
     expect(saleChargeMatchesDue(60, null)).toBe(false);
+  });
+});
+
+describe("sumSuccessfulSaleCardTakenBySaleIds", () => {
+  it("converts a Yoco capture from that payment's minor units", async () => {
+    const supabase = {
+      from(table: string) {
+        const rows =
+          table === "provider_yoco_payments"
+            ? [
+                { sale_id: "xof", amount: 15000, refund_amount: 0, refund_status: null, currency: "XOF" },
+                { sale_id: "zar", amount: 11500, refund_amount: 0, refund_status: null, currency: "ZAR" },
+              ]
+            : [];
+        return {
+          select: () => ({
+            in: () => ({
+              eq: async () => ({ data: rows, error: null }),
+            }),
+          }),
+        };
+      },
+    };
+    const totals = await sumSuccessfulSaleCardTakenBySaleIds(supabase as never, ["xof", "zar"]);
+    expect(totals.get("xof")).toBe(15000);
+    expect(totals.get("zar")).toBe(115);
   });
 });
 

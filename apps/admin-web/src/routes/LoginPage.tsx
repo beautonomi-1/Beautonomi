@@ -5,7 +5,8 @@ import { AlertCircle, Shield } from "lucide-react";
 import { AdminApiError } from "@beautonomi/admin-api-client";
 import { ALL_ADMIN_ROLES } from "@beautonomi/admin-access";
 import type { UserRole } from "@beautonomi/types";
-import { signInWithPassword, signOut } from "@/lib/authSignIn";
+import { signInWithPassword, signOut, SignInCaptchaRequiredError } from "@/lib/authSignIn";
+import { AdminTurnstile } from "@/components/AdminTurnstile";
 import { useAdminSession } from "@/providers/AdminSessionProvider";
 import { adminApi } from "@/lib/adminClient";
 import { adminQueryKeys } from "@/lib/adminQueryKeys";
@@ -72,6 +73,9 @@ export function LoginPage() {
   const [otp, setOtp] = useState("");
   const [factorId, setFactorId] = useState<string | null>(null);
   const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   useEffect(() => {
     void fetchMfaPolicy().then(setMfaPolicy);
@@ -156,7 +160,9 @@ export function LoginPage() {
     }
     setLoading(true);
     try {
-      await signInWithPassword({ email: em, password });
+      await signInWithPassword({ email: em, password, captchaToken });
+      setCaptchaRequired(false);
+      setCaptchaToken(undefined);
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setFormError("Sign-in client not available.");
@@ -165,7 +171,14 @@ export function LoginPage() {
       }
       await enforcePolicyAndMfa(supabase);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Sign in failed.");
+      if (err instanceof SignInCaptchaRequiredError) {
+        setCaptchaRequired(true);
+        setCaptchaToken(undefined);
+        setCaptchaKey((k) => k + 1);
+        setFormError(err.message);
+      } else {
+        setFormError(err instanceof Error ? err.message : "Sign in failed.");
+      }
       setLoading(false);
     }
   }
@@ -273,9 +286,18 @@ export function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
+            {captchaRequired ? (
+              <AdminTurnstile
+                key={captchaKey}
+                onToken={(token) => {
+                  setCaptchaToken(token);
+                  setFormError(null);
+                }}
+              />
+            ) : null}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (captchaRequired && !captchaToken)}
               className="w-full rounded-xl bg-primary py-3 text-sm font-medium text-white shadow-sm transition hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? "Signing in…" : "Sign in"}

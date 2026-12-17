@@ -274,6 +274,7 @@ export function KnowledgeBaseArticlePage() {
               )}
             </div>
 
+            {/* sanitized-server-side via /api/admin/learning/articles */}
             <article className={LEARNING_ARTICLE_PROSE_CLASS} dangerouslySetInnerHTML={{ __html: html }} />
 
             {currentPath && pathSlug ? (

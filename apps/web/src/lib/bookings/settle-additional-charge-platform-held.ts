@@ -15,7 +15,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { convertFromSmallestUnit } from "@/lib/payments/paystack";
-import { addMoney, percentOf, subtractMoney } from "@beautonomi/utils";
+import { addMoney, percentOf, roundCurrency, subtractMoney } from "@beautonomi/utils";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { resolveCommissionPercentageForBooking } from "@/lib/finance/resolve-commission-percentage-for-booking";
 import type { CommissionMode } from "@/lib/bookings/record-booking-online-charge-ledger";
@@ -119,9 +119,9 @@ export async function settleAdditionalChargePlatformHeld(
     return { ok: true, alreadySettled: true };
   }
 
-  const chargeAmountMajor = Number(chargeData.amount ?? 0);
+  const chargeAmountMajor = roundCurrency(Number(chargeData.amount ?? 0), settleCurrency);
   const totalEconomicAmount = chargeAmountMajor > 0 ? chargeAmountMajor : amountInCurrency;
-  const netAmount = subtractMoney(amountInCurrency, feesInCurrency);
+  const netAmount = subtractMoney(amountInCurrency, feesInCurrency, settleCurrency);
 
   // Commission + provider earnings
   const financeTenantId = await resolveTenantIdForFinanceLedger(admin as any, {
@@ -137,17 +137,18 @@ export async function settleAdditionalChargePlatformHeld(
           providerId: bookingData.provider_id ?? null,
         });
   const platformCommission =
-    commissionRate > 0 ? percentOf(totalEconomicAmount, commissionRate) : 0;
+    commissionRate > 0 ? percentOf(totalEconomicAmount, commissionRate, settleCurrency) : 0;
   const providerEarnings =
     commissionMode === "provider_collected"
       ? totalEconomicAmount
-      : subtractMoney(totalEconomicAmount, platformCommission);
+      : subtractMoney(totalEconomicAmount, platformCommission, settleCurrency);
 
   // Idempotency guard — unique on (provider, reference)
   const { error: ptInsertError } = await admin.from("payment_transactions").insert({
     booking_id: bookingId,
     reference,
     amount: amountInCurrency,
+    currency: settleCurrency,
     fees: feesInCurrency,
     net_amount: netAmount,
     status: "success",
@@ -181,7 +182,7 @@ export async function settleAdditionalChargePlatformHeld(
   await admin
     .from("bookings")
     .update({
-      total_amount: addMoney(Number(bookingData.total_amount ?? 0), chargeAmountMajor),
+      total_amount: addMoney(Number(bookingData.total_amount ?? 0), chargeAmountMajor, settleCurrency),
       updated_at: now,
     })
     .eq("id", bookingId);
@@ -193,6 +194,7 @@ export async function settleAdditionalChargePlatformHeld(
     tenant_id: financeTenantId,
     transaction_type: "additional_charge_payment",
     amount: totalEconomicAmount,
+    currency: settleCurrency,
     fees: feesInCurrency,
     commission: platformCommission,
     net: platformCommission,
@@ -206,6 +208,7 @@ export async function settleAdditionalChargePlatformHeld(
     tenant_id: financeTenantId,
     transaction_type: "provider_earnings",
     amount: providerEarnings,
+    currency: settleCurrency,
     fees: 0,
     commission: 0,
     net: providerEarnings,
@@ -218,6 +221,7 @@ export async function settleAdditionalChargePlatformHeld(
     await admin.from("booking_payments").insert({
       booking_id: bookingId,
       amount: amountInCurrency,
+      currency: settleCurrency,
       payment_method: "card",
       payment_provider: "paystack",
       payment_provider_id: reference,

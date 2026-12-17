@@ -16,6 +16,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
+import { setStaffPermission } from "@/lib/staff-permission-editor";
 
 interface PermissionsResponse {
   permissions: Record<string, boolean | string>;
@@ -48,18 +49,26 @@ const PERMISSION_CATEGORIES: {
     ],
   },
   {
-    titleKey: "catSales",
+    titleKey: "catTill",
     permissions: [
       { id: "view_sales", labelKey: "viewSales" },
       { id: "create_sales", labelKey: "createSales" },
       { id: "process_payments", labelKey: "processPayments" },
       { id: "issue_refunds", labelKey: "issueRefunds" },
+    ],
+  },
+  {
+    titleKey: "catBooks",
+    permissions: [
       { id: "view_reports", labelKey: "viewReports" },
       { id: "manage_finance", labelKey: "manageFinance" },
       { id: "manage_payroll", labelKey: "managePayroll" },
       { id: "view_own_earnings", labelKey: "viewOwnEarnings" },
-      { id: "manage_marketing", labelKey: "manageMarketing" },
     ],
+  },
+  {
+    titleKey: "catMarketing",
+    permissions: [{ id: "manage_marketing", labelKey: "manageMarketing" }],
   },
   {
     titleKey: "catServices",
@@ -227,8 +236,9 @@ export default function StaffPermissionEditScreen() {
 
   function setPermission(key: string, value: boolean) {
     if (!canEdit) return;
+    if (key === "manage_finance" && local.edit_settings && !value) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLocal((p) => ({ ...p, [key]: value }));
+    setLocal((p) => setStaffPermission(p, key, value));
   }
 
   if (!id) {
@@ -311,18 +321,20 @@ export default function StaffPermissionEditScreen() {
                     i < group.permissions.length - 1 && twStyle("border-b border-gray-50"),
                   ]}
                 >
-                  <Text
-                    style={twStyle("text-sm text-gray-700 flex-1")}
-                    numberOfLines={2}
-                  >
-                    {pe(perm.labelKey)}
-                  </Text>
+                  <View style={twStyle("flex-1 me-3")}>
+                    <Text style={twStyle("text-sm text-gray-700")} numberOfLines={2}>
+                      {pe(perm.labelKey)}
+                    </Text>
+                    {perm.id === "manage_finance" && local.edit_settings === true ? (
+                      <Text style={twStyle("mt-1 text-xs text-gray-500")}>{pe("financeLockedHint")}</Text>
+                    ) : null}
+                  </View>
                   <Switch
                     value={local[perm.id] ?? false}
                     onValueChange={(v) => setPermission(perm.id, v)}
                     trackColor={{ false: "#d1d5db", true: "#6366f1" }}
                     thumbColor="#fff"
-                    disabled={!canEdit}
+                    disabled={!canEdit || (perm.id === "manage_finance" && local.edit_settings === true)}
                   />
                 </View>
               ))}

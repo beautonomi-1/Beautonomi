@@ -17,6 +17,21 @@ export const rolePermissionsPayloadSchema = z.object({
   calendar_scope: calendarScopeSchema,
 });
 
+/**
+ * True canonical keys after alias mapping and the edit_settings → manage_finance rule.
+ * Legacy keys such as manage_clients are included here so a save cannot drop them.
+ */
+export function grantedStaffPermissionBooleans(
+  source: Record<string, boolean> | Record<string, unknown> | null | undefined,
+): Record<string, boolean> {
+  const normalized = normalizeStaffPermissions((source ?? {}) as Record<string, unknown>);
+  const out: Record<string, boolean> = {};
+  for (const [key, value] of Object.entries(normalized)) {
+    if (key !== "calendar_scope" && value === true) out[key] = true;
+  }
+  return out;
+}
+
 /** Merge boolean toggles + scope for DB JSON on provider_staff / provider_roles. */
 export function staffPermissionsToStoredJson(
   booleans: Record<string, boolean>,
@@ -26,15 +41,12 @@ export function staffPermissionsToStoredJson(
   const scope =
     calendarScope ??
     normalized.calendar_scope ??
-    (normalized.view_calendar
-      ? normalized.manage_team || normalized.edit_settings
-        ? "all"
-        : "own"
-      : undefined);
-  const out: Record<string, unknown> = { ...normalized };
-  if (scope) out.calendar_scope = scope;
-  else delete out.calendar_scope;
-  return out;
+    (normalized.view_calendar && (normalized.manage_team || normalized.edit_settings)
+      ? "all"
+      : "own");
+  // Always persist a scope. An empty object is the stored signal for
+  // "use the role default pack", so a save of all-off must not write {}.
+  return { ...normalized, calendar_scope: scope };
 }
 
 export function booleanKeysFromStaffPermissions(): string[] {

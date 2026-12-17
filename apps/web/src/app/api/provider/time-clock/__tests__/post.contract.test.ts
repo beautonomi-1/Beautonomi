@@ -27,6 +27,10 @@ vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: (...args: unknown[]) => mockGetSupabaseAdmin(...args),
 }));
 
+vi.mock("@/lib/time-clock/feature-gate", () => ({
+  isStaffTimeTrackingEnabledForProvider: vi.fn(async () => true),
+}));
+
 const providersTable = () => ({
   select: vi.fn().mockReturnThis(),
   eq: vi.fn().mockReturnThis(),
@@ -81,6 +85,7 @@ describe("POST /api/provider/time-clock (clock-in PIN contract)", () => {
       from: vi.fn(() => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
         single: vi.fn().mockResolvedValue({ data: null, error: { message: "not found" } }),
       })),
     };
@@ -107,6 +112,7 @@ describe("POST /api/provider/time-clock (clock-in PIN contract)", () => {
           return {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn().mockResolvedValue({ data: staff, error: null }),
             single: vi.fn().mockResolvedValue({ data: staff, error: null }),
           };
         }
@@ -116,6 +122,8 @@ describe("POST /api/provider/time-clock (clock-in PIN contract)", () => {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
             is: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnThis(),
+            limit: vi.fn().mockReturnThis(),
             maybeSingle: vi.fn().mockResolvedValue({ data: { id: "card-1" }, error: null }),
           };
         }
@@ -150,6 +158,7 @@ describe("POST /api/provider/time-clock (clock-in PIN contract)", () => {
           return {
             select: vi.fn().mockReturnThis(),
             eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn().mockResolvedValue({ data: staff, error: null }),
             single: vi.fn().mockResolvedValue({ data: staff, error: null }),
           };
         }
@@ -161,6 +170,8 @@ describe("POST /api/provider/time-clock (clock-in PIN contract)", () => {
               select: vi.fn().mockReturnThis(),
               eq: vi.fn().mockReturnThis(),
               is: vi.fn().mockReturnThis(),
+              order: vi.fn().mockReturnThis(),
+              limit: vi.fn().mockReturnThis(),
               maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
             };
           }

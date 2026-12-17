@@ -89,8 +89,14 @@ export async function POST(
     const { data: provider } = await supabase.from("providers").select("tenant_id").eq("id", providerId).single();
     const voidMerchantOrderNo = buildMerchantOrderNo("BV");
     const notifyUrl = getPaycloudNotifyUrl(request);
+    const voidCurrency = String(payment.currency ?? "ZAR");
     const voidAmount = normalizePaycloudMajorAmount(
-      addMoney(addMoney(Number(payment.amount), Math.max(0, Number(payment.tip_amount ?? 0))), Math.max(0, Number(payment.cashback_amount ?? 0))),
+      addMoney(
+        addMoney(Number(payment.amount), Math.max(0, Number(payment.tip_amount ?? 0)), voidCurrency),
+        Math.max(0, Number(payment.cashback_amount ?? 0)),
+        voidCurrency,
+      ),
+      voidCurrency,
     );
 
     const { data: voidPaymentRow, error: insertError } = await admin

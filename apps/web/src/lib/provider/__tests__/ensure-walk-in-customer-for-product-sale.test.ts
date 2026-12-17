@@ -53,6 +53,20 @@ function buildShadowCustomerAdmin(options: {
       if (table === "users") {
         return buildUsersTableMock(matchedExisting ? existingByPhone[0].id : newUserId, existingByPhone);
       }
+      if (table === "user_wallets") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: { id: "wallet-1", balance: 0, currency: "ZAR" },
+                error: null,
+              })),
+            })),
+          })),
+          insert: vi.fn(async () => ({ error: null })),
+          update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+        };
+      }
       if (table === "provider_clients") {
         return {
           select: vi.fn(() => ({
@@ -110,12 +124,50 @@ describe("ensureWalkInCustomerLinkedForProductSale", () => {
 
     expect(r).toEqual({ ok: true, customerId: newId });
     expect(admin.auth.admin.createUser).toHaveBeenCalledTimes(1);
+    expect(admin.auth.admin.createUser.mock.calls[0][0].user_metadata.currency).toBe("ZAR");
     expect(pcInsert).toHaveBeenCalledTimes(1);
     const row = pcInsert.mock.calls[0][0];
     expect(row.relationship_source).toBe("manual_new_customer");
     expect(row.privacy_level).toBe("standard");
     expect(row.source_metadata.linked_via).toBe("walk_in_product_sale");
     expect(mockHasActivity).not.toHaveBeenCalled();
+  });
+
+  it("realigns a new empty rand wallet to the salon currency", async () => {
+    const newId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const walletUpdate = vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) }));
+    const admin = buildShadowCustomerAdmin({ newUserId: newId });
+    const originalFrom = admin.from;
+    admin.from = vi.fn((table: string) => {
+      if (table === "user_wallets") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: { id: "wallet-usd", balance: 0, currency: "ZAR" },
+                error: null,
+              })),
+            })),
+          })),
+          insert: vi.fn(async () => ({ error: null })),
+          update: walletUpdate,
+        };
+      }
+      return originalFrom(table);
+    });
+
+    const r = await ensureWalkInCustomerLinkedForProductSale({
+      supabaseAdmin: asAdmin(admin),
+      providerId: "p1",
+      staffUserId: "staff-1",
+      walletCurrency: "USD",
+      customerName: "US Walk-in",
+      customerPhone: null,
+    });
+
+    expect(r.ok).toBe(true);
+    expect(admin.auth.admin.createUser.mock.calls[0][0].user_metadata.currency).toBe("USD");
+    expect(walletUpdate).toHaveBeenCalledWith({ currency: "USD" });
   });
 
   it("matches existing user by phone and uses limited privacy when no activity", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { format } from "date-fns";
 import {
   Plus,
   UserRound,
@@ -14,6 +15,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@beautonomi/i18n";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { resolveTz, wallClockPartsInTz } from "@/lib/dates/provider-tz";
 import { openCreateMode, openGroupSheet, openWalkInSaleSheet } from "@/stores/appointment-sidebar-store";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
@@ -34,12 +37,13 @@ export function BookingsQuickActions({
   onWaitlistQuickBook,
 }: BookingsQuickActionsProps) {
   const { t } = useTranslation();
+  const { provider } = useProviderPortal();
   const unifiedPos = useFeatureFlag(FEATURE_FLAG_KEYS.PROVIDER_UNIFIED_POS);
   const mobileShell = useProviderBookingMobileShell();
   const { hasPermission, isOwner } = usePermissions();
   const canCreateAppointments = isOwner || hasPermission("create_appointments");
 
-  const dateStr = selectedDate.toISOString().split("T")[0];
+  const dateStr = format(selectedDate, "yyyy-MM-dd");
 
   const guardCreate = (action: () => void) => {
     if (!canCreateAppointments) return;
@@ -73,7 +77,7 @@ export function BookingsQuickActions({
           openCreateMode({
             staffId: "",
             date: dateStr,
-            startTime: new Date().toTimeString().slice(0, 5),
+            startTime: wallClockPartsInTz(new Date(), resolveTz(provider?.timezone)).scheduled_time,
             appointmentKind: "walk_in",
           });
         });

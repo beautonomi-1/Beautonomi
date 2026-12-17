@@ -4,6 +4,14 @@ import { NextRequest } from "next/server";
 const mockRequirePermission = vi.fn();
 const mockHasPermission = vi.fn();
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsBooking: vi.fn(async () => ({ allowed: true, scope: "all", staffId: null })),
+  };
+});
+
 vi.mock("@/lib/auth/requirePermission", () => ({
   requirePermission: (...args: unknown[]) => mockRequirePermission(...args),
 }));

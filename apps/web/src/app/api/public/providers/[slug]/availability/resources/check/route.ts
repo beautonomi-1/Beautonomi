@@ -74,11 +74,35 @@ export async function POST(
       );
     }
 
+    const participantServices: string[][] = Array.isArray(body.participant_services)
+      ? body.participant_services
+          .filter((row: unknown): row is unknown[] => Array.isArray(row))
+          .map((row: unknown[]) => row.filter((id): id is string => typeof id === "string" && id.length > 0))
+          .filter((row: string[]) => row.length > 0)
+      : [];
+    let partySeats: Record<string, number> | undefined;
+    if (participantServices.length > 0) {
+      const { getActiveOfferingResourceLinks, seatCountsForParticipantOfferings, linksForVisitMode } = await import(
+        "@/lib/resources/assignment"
+      );
+      const offeringIds = [...new Set(participantServices.flat())];
+      partySeats = seatCountsForParticipantOfferings(
+        participantServices,
+        linksForVisitMode(
+          await getActiveOfferingResourceLinks(supabase, offeringIds),
+          typeof body.location_type === "string" ? body.location_type : null,
+        ),
+      );
+    }
+
     const result = await checkResourceAvailability(
       supabase,
       resourceIds,
       startAt,
-      endAt
+      endAt,
+      undefined,
+      undefined,
+      partySeats,
     );
 
     const available: Record<string, boolean> = {};

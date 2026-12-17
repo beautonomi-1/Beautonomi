@@ -74,6 +74,9 @@ export default function TimeOffTypesSettings() {
         <p className="text-sm text-gray-600">
           {t("web.provider.settings.pages.team/time-off-types.createHint")}
         </p>
+        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+          {t("web.provider.settings.pages.team/time-off-types.readOnlyCatalogNotice")}
+        </p>
 
         {types.length === 0 ? (
           <SectionCard className="p-8 sm:p-12">
@@ -91,15 +94,8 @@ export default function TimeOffTypesSettings() {
                   <p className="text-sm text-gray-600 mb-2">{type.description}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <Badge
-                    className={type.is_paid ? "bg-blue-100 text-blue-800" : "bg-gray-100 text-gray-800"}
-                  >
-                    {type.is_paid ? t("web.provider.settings.pages.team/time-off-types.paid") : t("web.provider.settings.pages.team/time-off-types.unpaid")}
-                  </Badge>
-                  <Badge
-                    className={type.is_active ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}
-                  >
-                    {type.is_active ? t("web.provider.common.active") : t("web.provider.common.inactive")}
+                  <Badge className="bg-gray-100 text-gray-800">
+                    {t("web.provider.settings.pages.team/time-off-types.derivedLabel")}
                   </Badge>
                 </div>
               </SectionCard>

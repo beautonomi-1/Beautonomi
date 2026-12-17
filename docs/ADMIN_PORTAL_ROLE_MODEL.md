@@ -7,6 +7,7 @@
 The admin portal supports section-based roles in addition to `superadmin`.
 
 - `superadmin`
+- `support_agent` (tenant-scoped support desk; admin shell via `ALL_ADMIN_ROLES`)
 - `admin_support`
 - `admin_finance`
 - `admin_trust`
@@ -16,6 +17,12 @@ The admin portal supports section-based roles in addition to `superadmin`.
 - `admin_integrations`
 - `admin_operations`
 - `admin_platform_config`
+- `admin_sales`
+- `admin_onboarding`
+- `admin_retention`
+- `admin_grc`
+
+Canonical list: `packages/admin-access/src/index.ts` (`ALL_ADMIN_ROLES`, `ADMIN_SECTION_ROLES`).
 
 ## Access model
 

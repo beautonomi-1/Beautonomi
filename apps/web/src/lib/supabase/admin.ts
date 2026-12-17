@@ -5,8 +5,7 @@
  * Requires SUPABASE_SERVICE_ROLE_KEY to be set.
  */
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -47,14 +46,10 @@ function isValidServiceRoleKey(apiKey: string, supabaseUrl: string): boolean {
 /** Dev-only: parent shells (IDE/CLI) sometimes inject a stale SUPABASE_SERVICE_ROLE_KEY. */
 function readServiceRoleFromEnvLocal(): string | null {
   if (process.env.NODE_ENV === "production") return null;
-  try {
-    const envPath = join(process.cwd(), ".env.local");
-    const text = readFileSync(envPath, "utf8");
-    const match = text.match(/^SUPABASE_SERVICE_ROLE_KEY=(.+)$/m);
-    return match?.[1]?.trim() ?? null;
-  } catch {
-    return null;
-  }
+  // Static import would pull node:fs into any client graph that reaches this module.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { readServiceRoleFromEnvLocalFile } = require("./admin-env-local") as typeof import("./admin-env-local");
+  return readServiceRoleFromEnvLocalFile();
 }
 
 function resolveServiceRoleKey(supabaseUrl: string): string {

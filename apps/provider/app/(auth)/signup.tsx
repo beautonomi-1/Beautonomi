@@ -33,6 +33,7 @@ import { supabase } from "@/lib/supabase/client";
 import { logLoginSuccessBreadcrumb } from "@/lib/sentry";
 import { webPartnerEulaUrl, webPrivacyPolicyUrl } from "@/lib/legal-web";
 import { getSocialAuthConfig } from "@/lib/third-party-config";
+import { messageFromAuthPasswordError } from "@/lib/auth-password-errors";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { coerceMobileUiLanguage, normalizeLanguageCode } from "@beautonomi/i18n";
 import * as Localization from "expo-localization";
@@ -382,7 +383,8 @@ export default function SignupScreen() {
       trackSignUp("email");
       await goToAppRoot("email_signup", marketingConsent);
     } catch (e: unknown) {
-      setFormError(e instanceof Error ? e.message : su("signUpFailed"));
+      const raw = e instanceof Error ? e.message : su("signUpFailed");
+      setFormError(messageFromAuthPasswordError(raw));
     } finally {
       setLoading(false);
     }

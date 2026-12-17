@@ -18,6 +18,7 @@ export const publicEnv = {
   defaultMarketHost: import.meta.env.VITE_DEFAULT_MARKET_HOST,
   marketOverrideTtlHours: import.meta.env.VITE_MARKET_OVERRIDE_TTL_HOURS,
   categoryIconCacheRevision: import.meta.env.VITE_CATEGORY_ICON_CACHE_REVISION,
+  turnstileSiteKey: import.meta.env.VITE_TURNSTILE_SITE_KEY,
 } as const;
 
 /**

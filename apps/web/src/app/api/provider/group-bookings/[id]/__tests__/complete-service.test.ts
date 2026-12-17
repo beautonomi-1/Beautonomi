@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsGroupBooking: vi.fn(async () => ({
+      allowed: true,
+      scope: "all" as const,
+      staffId: null,
+    })),
+  };
+});
+
 vi.mock("@/lib/payments/open-terminal-payments", () => ({
   findOpenTerminalPayments: vi.fn(async () => []),
   cancelOpenTerminalPaymentsForEntity: vi.fn(async () => ({ cancelled: [], errors: [] })),
@@ -116,6 +128,13 @@ describe("POST /api/provider/group-bookings/[id]?action=complete_service", () =>
             select: vi.fn().mockReturnValue(selectChain),
             update: vi.fn().mockReturnValue(bookingsUpdateChain),
           };
+        }
+        if (table === "booking_services" || table === "booking_resources") {
+          const occupancyChain: Record<string, unknown> = {};
+          occupancyChain.select = vi.fn().mockReturnValue(occupancyChain);
+          occupancyChain.eq = vi.fn().mockResolvedValue({ data: [], error: null });
+          occupancyChain.update = vi.fn().mockReturnValue(occupancyChain);
+          return occupancyChain;
         }
         if (table === "booking_products") {
           const productChain: Record<string, unknown> = {};

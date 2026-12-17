@@ -43,6 +43,52 @@ export function resolvePayPeriodBounds(
   };
 }
 
+function shiftCalendarYmd(ymd: string, days: number): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  const y = utc.getUTCFullYear();
+  const m = String(utc.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(utc.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function mondayOnOrBefore(ymd: string): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return shiftCalendarYmd(ymd, dow === 0 ? -6 : 1 - dow);
+}
+
+export type SalonDaySpan = { from: Date; to: Date; startYmd: string; endYmd: string };
+
+/** Today, this week (Monday), and this month in the salon timezone, plus the start of a lookback. */
+export function salonEarningsWindows(
+  now: Date,
+  timezone: string | null | undefined,
+  lookbackDays: number,
+): {
+  todayYmd: string;
+  lookbackYmd: string;
+  lookbackFrom: Date;
+  periods: { today: SalonDaySpan; week: SalonDaySpan; month: SalonDaySpan };
+} {
+  const todayYmd = calendarDayInTimezone(now, timezone);
+  const span = (startYmd: string, endYmd: string): SalonDaySpan => {
+    const { from, to } = resolvePayPeriodBounds(startYmd, endYmd, timezone);
+    return { from, to, startYmd, endYmd };
+  };
+  const lookbackYmd = shiftCalendarYmd(todayYmd, -lookbackDays);
+  return {
+    todayYmd,
+    lookbackYmd,
+    lookbackFrom: resolvePayPeriodBounds(lookbackYmd, lookbackYmd, timezone).from,
+    periods: {
+      today: span(todayYmd, todayYmd),
+      week: span(mondayOnOrBefore(todayYmd), todayYmd),
+      month: span(`${todayYmd.slice(0, 8)}01`, todayYmd),
+    },
+  };
+}
+
 /** Calendar day (YYYY-MM-DD) for a timestamp in the salon timezone. */
 export function calendarDayInTimezone(
   instant: Date | string,

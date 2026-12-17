@@ -12,6 +12,8 @@ import {
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
+import { holdRequiredRoomsForScheduledVisit } from "@/lib/provider-waiting-room/seat-waiting-client";
 
 /**
  * POST /api/provider/bookings/[id]/start-service
@@ -47,6 +49,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get booking
     const { data: booking, error: bookingError } = await supabase
@@ -115,6 +120,12 @@ export async function POST(
           allowed_stage: "provider_arrived",
         },
       );
+    }
+
+    const bookingsAdminForRooms = getBookingsAdminClient();
+    const roomHold = await holdRequiredRoomsForScheduledVisit(bookingsAdminForRooms, id);
+    if (!roomHold.ok) {
+      return errorResponse(roomHold.message, roomHold.code, roomHold.status);
     }
 
     // Create booking event

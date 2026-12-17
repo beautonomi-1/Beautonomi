@@ -9,6 +9,7 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 export type BookingAuditLogRow = {
   id: string;
@@ -41,6 +42,9 @@ export async function GET(
     if (!providerId) {
       return successResponse([]);
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

@@ -14,6 +14,14 @@ type RescheduleBookingView = {
   provider_id?: string | null;
   location_id?: string | null;
   location_type?: string | null;
+  address?: {
+    line1?: string;
+    city?: string;
+    country?: string;
+    postal_code?: string;
+    latitude?: number;
+    longitude?: number;
+  } | null;
   provider?: { slug?: string | null } | null;
   customer_reschedule?: { allowed?: boolean; code?: string; hours_before?: number };
   services?: Array<{
@@ -87,13 +95,29 @@ export default function RescheduleBookingPage() {
 
     try {
       setIsSubmitting(true);
-      await fetcher.post<{
-        data: { booking: RescheduleBookingView; message: string };
-        error: null;
-      }>(`/api/me/bookings/${bookingId}/reschedule`, {
+      const payload = {
         new_datetime: selectedDateTime.toISOString(),
         reason: "Customer request",
-      });
+      };
+      try {
+        await fetcher.post<{
+          data: { booking: RescheduleBookingView; message: string };
+          error: null;
+        }>(`/api/me/bookings/${bookingId}/reschedule`, payload);
+      } catch (firstErr: unknown) {
+        if (firstErr instanceof FetchError && firstErr.code === "TRAVEL_FEE_CHANGED") {
+          const proceed = window.confirm(
+            firstErr.message || "The travel fee for this visit has changed. Reschedule at the new fee?",
+          );
+          if (!proceed) return;
+          await fetcher.post(`/api/me/bookings/${bookingId}/reschedule`, {
+            ...payload,
+            accept_travel_fee_change: true,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
 
       toast.success(t("web.accountSettings.reschedule.success"));
       router.push(`/account-settings/bookings/${bookingId}`);
@@ -236,6 +260,12 @@ export default function RescheduleBookingPage() {
             ) || 0
           }
           locationType={(booking as any).location_type || undefined}
+          latitude={booking.address?.latitude}
+          longitude={booking.address?.longitude}
+          addressLine1={booking.address?.line1}
+          city={booking.address?.city}
+          country={booking.address?.country}
+          postalCode={booking.address?.postal_code}
           excludeBookingId={bookingId}
           onDateTimeSelection={(dateTime) => {
             setSelectedDateTime(dateTime);

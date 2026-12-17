@@ -300,7 +300,10 @@ export async function applyProductOrderCancelRefundSideEffects(
         giftRestoreFailed = true;
         giftDisposition = "failed";
       } else if (productOrderCancelIncludesGiftInWallet(voided)) {
-        walletCreditAmount = roundProductOrderMoney(addMoney(walletCreditAmount, giftPortion));
+        walletCreditAmount = roundProductOrderMoney(
+          addMoney(walletCreditAmount, giftPortion, order.currency),
+          order.currency,
+        );
         giftDisposition = "wallet";
       } else {
         giftDisposition = "restored";
@@ -878,7 +881,8 @@ export async function refundUnpaidProductOrderCardCharges(
     if (!UNPAID_CARD_GATEWAY_PROVIDERS.has(provider)) continue;
     const reference = String(row.reference ?? "").trim();
     const amount = roundProductOrderMoney(
-      Math.max(0, subtractMoney(Number(row.amount ?? 0), Number(row.refund_amount ?? 0))),
+      Math.max(0, subtractMoney(Number(row.amount ?? 0), Number(row.refund_amount ?? 0), order.currency)),
+      order.currency,
     );
     if (!reference || amount <= 0.009 || !row.id) continue;
 
@@ -895,7 +899,7 @@ export async function refundUnpaidProductOrderCardCharges(
         fallbackProvider:
           provider === "stripe" ? "stripe" : provider === "flutterwave" ? "flutterwave" : "paystack",
       });
-      onlineRefunded = roundProductOrderMoney(addMoney(onlineRefunded, amount));
+      onlineRefunded = roundProductOrderMoney(addMoney(onlineRefunded, amount, order.currency), order.currency);
       returned = true;
     } catch (e) {
       console.error("[product-order] unpaid card refund failed:", e, { orderId: order.id, reference });
@@ -911,7 +915,7 @@ export async function refundUnpaidProductOrderCardCharges(
           p_idempotency_key: `product_order_unpaid_card_refund:${order.id}:${reference}`,
         });
         if (!walletError) {
-          walletFallback = roundProductOrderMoney(addMoney(walletFallback, amount));
+          walletFallback = roundProductOrderMoney(addMoney(walletFallback, amount, order.currency), order.currency);
           returned = true;
         }
       }

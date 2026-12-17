@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { successResponse, badRequestResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { requirePublicTenant } from "@/lib/tenant/require-public-tenant";
 import { validatePromoCode } from "@/lib/promotions/validate";
@@ -35,7 +36,8 @@ export async function POST(request: NextRequest) {
     }
     const { tenantId } = tenantRes;
 
-    const supabase = await getSupabaseServer(request);
+    const sessionClient = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const body = await request.json();
 
     const parsed = validateBodySchema.safeParse(body);
@@ -47,11 +49,14 @@ export async function POST(request: NextRequest) {
 
     const { code, provider_id, booking_amount, location_type, location_id } = parsed.data;
 
-    const { data: providerOk } = await supabase
+    const { data: providerOk, error: providerLookupError } = await supabase
       .from("providers")
       .select("id")
       .eq("id", provider_id)
       .maybeSingle();
+    if (providerLookupError) {
+      throw new Error(providerLookupError.message || "Failed to look up provider");
+    }
     if (!providerOk) {
       return badRequestResponse("Invalid provider");
     }
@@ -60,7 +65,7 @@ export async function POST(request: NextRequest) {
 
     const {
       data: { user: sessionUser },
-    } = await supabase.auth.getUser();
+    } = await sessionClient.auth.getUser();
     const customerId = sessionUser?.id;
 
     // Same resolver as `validate-booking.ts` (promotions table + legacy coupons).

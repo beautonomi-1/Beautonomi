@@ -8,6 +8,7 @@ import {
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertPayrollEnabledForProvider } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
+import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 
 /**
  * GET /api/provider/reports/payroll/journal-export?pay_run_id=
@@ -35,18 +36,30 @@ export async function GET(request: NextRequest) {
       return handleApiError(new Error("pay_run_id is required"), "VALIDATION_ERROR", 400);
     }
 
-    const { data: items } = await admin
-      .from("provider_pay_run_items")
-      .select(
-        "gross_pay, tax_deduction, uif_contribution, net_pay, provider_pay_runs!inner(id, provider_id, pay_period_end)",
-      )
-      .eq("pay_run_id", payRunId);
-
-    const run = (items?.[0] as { provider_pay_runs?: { provider_id?: string; pay_period_end?: string } })
-      ?.provider_pay_runs;
-    if (!items?.length || run?.provider_id !== providerId) {
+    const { data: payRun } = await admin
+      .from("provider_pay_runs")
+      .select("id, provider_id, pay_period_end")
+      .eq("id", payRunId)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    if (!payRun) {
       return handleApiError(new Error("Pay run not found"), "NOT_FOUND", 404);
     }
+
+    const items = await fetchAllPaged<{
+      gross_pay?: number;
+      tax_deduction?: number;
+      uif_contribution?: number;
+      net_pay?: number;
+    }>(async (from, to) => {
+      const { data, error } = await admin
+        .from("provider_pay_run_items")
+        .select("id, gross_pay, tax_deduction, uif_contribution, net_pay")
+        .eq("pay_run_id", payRunId)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
 
     let gross = 0;
     let paye = 0;
@@ -59,7 +72,7 @@ export async function GET(request: NextRequest) {
       net = addMoney(net, Number((row as { net_pay?: number }).net_pay ?? 0));
     }
 
-    const date = run?.pay_period_end ?? "";
+    const date = payRun.pay_period_end ?? "";
     const lines = [
       "account,debit,credit,memo",
       `Wages expense,${gross.toFixed(2)},0,Pay run ${date}`,

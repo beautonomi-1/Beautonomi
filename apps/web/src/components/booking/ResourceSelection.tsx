@@ -32,6 +32,10 @@ interface ResourceSelectionProps {
   onResourceChange: (resourceIds: string[]) => void;
   /** Duration in minutes for the booking; used to compute end_at for availability check */
   durationMinutes?: number;
+  /** One entry per person, that person's offering ids. A group takes one seat per person. */
+  participantServices?: string[][];
+  /** at_home or mobile drops salon rooms and chairs. Equipment still loads. */
+  locationType?: string | null;
   className?: string;
   /**
    * Called after the resource list loads and zero resources are found.
@@ -50,6 +54,8 @@ export default function ResourceSelection({
   selectedResources,
   onResourceChange,
   durationMinutes = 60,
+  participantServices,
+  locationType,
   className,
   onNoResources,
   onResourcesLoaded,
@@ -63,19 +69,19 @@ export default function ResourceSelection({
     if (providerId && serviceIds.length > 0) {
       loadResources();
     }
-  }, [providerId, serviceIds]);
+  }, [providerId, serviceIds, locationType]);
 
   useEffect(() => {
     if (selectedDate && selectedTimeSlot && selectedResources.length > 0) {
       checkAvailability();
     }
-  }, [selectedDate, selectedTimeSlot, selectedResources]);
+  }, [selectedDate, selectedTimeSlot, selectedResources, participantServices]);
 
   const loadResources = async () => {
     setIsLoading(true);
     try {
       const response = await fetcher.get<{ resources?: Resource[]; data?: Resource[] }>(
-        `/api/public/providers/${providerId}/resources?service_ids=${serviceIds.join(",")}`
+        `/api/public/providers/${providerId}/resources?service_ids=${serviceIds.join(",")}&location_type=${locationType === "mobile" || locationType === "at_home" ? "at_home" : "at_salon"}`
       );
       const list = response.resources ?? response.data ?? [];
       const loaded = Array.isArray(list) ? list : [];
@@ -121,6 +127,10 @@ export default function ResourceSelection({
           date: dateStr,
           time: timeStr,
           duration_minutes: durationMinutes,
+          ...(participantServices && participantServices.length > 0
+            ? { participant_services: participantServices }
+            : {}),
+          location_type: locationType === "mobile" || locationType === "at_home" ? "at_home" : "at_salon",
         }
       );
       setAvailability(response.available || {});
@@ -129,23 +139,26 @@ export default function ResourceSelection({
     }
   };
 
+  useEffect(() => {
+    const takenOptional = selectedResources.filter((id) => {
+      const resource = resources.find((row) => row.id === id);
+      if (!resource || resource.is_required) return false;
+      return availability[id] === false;
+    });
+    if (takenOptional.length === 0) return;
+    onResourceChange(selectedResources.filter((id) => !takenOptional.includes(id)));
+  }, [availability, resources, selectedResources, onResourceChange]);
+
   const handleResourceToggle = (resourceId: string) => {
+    const resource = resources.find((row) => row.id === resourceId);
+    const isAvailable = availability[resourceId] !== false;
     if (selectedResources.includes(resourceId)) {
-      // Required resources are always reserved by the server; keep them selected.
-      if (resources.find((r) => r.id === resourceId)?.is_required) return;
+      if (resource?.is_required) return;
       onResourceChange(selectedResources.filter((id) => id !== resourceId));
-    } else {
-      // Check if resource is required
-      const resource = resources.find((r) => r.id === resourceId);
-      if (resource?.is_required) {
-        // If required, ensure it's selected
-        if (!selectedResources.includes(resourceId)) {
-          onResourceChange([...selectedResources, resourceId]);
-        }
-      } else {
-        onResourceChange([...selectedResources, resourceId]);
-      }
+      return;
     }
+    if (!isAvailable) return;
+    onResourceChange([...selectedResources, resourceId]);
   };
 
   const groupedResources = resources.reduce((acc, resource) => {

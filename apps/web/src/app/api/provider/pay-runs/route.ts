@@ -8,7 +8,8 @@ import {
   userCanManagePayroll,
 } from "@/lib/payroll/payroll-access";
 import { requireManagePayroll } from "@/lib/payroll/require-manage-payroll";
-import { payRunItemToInsertRow } from "@/lib/payroll/pay-run-item-rows";
+import { insertPayRunItemRows, payRunItemToInsertRow } from "@/lib/payroll/pay-run-item-rows";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { z } from "zod";
 
 const createSchema = z
@@ -135,6 +136,7 @@ export async function POST(request: NextRequest) {
       periodType,
     );
 
+    const moneyLocale = await resolveProviderMoneyLocale(supabaseAdmin, providerId);
     const { data: payRun, error: prError } = await supabaseAdmin
       .from("provider_pay_runs")
       .insert({
@@ -143,6 +145,7 @@ export async function POST(request: NextRequest) {
         pay_period_end: body.pay_period_end,
         period_type: periodType,
         status: "draft",
+        currency: moneyLocale.currency,
       })
       .select("id")
       .single();
@@ -153,10 +156,9 @@ export async function POST(request: NextRequest) {
     const itemsToInsert = items.map((item) => payRunItemToInsertRow(payRun.id, item));
 
     if (itemsToInsert.length > 0) {
-      const { error: itemsError } = await supabaseAdmin
-        .from("provider_pay_run_items")
-        .insert(itemsToInsert);
-      if (itemsError) {
+      try {
+        await insertPayRunItemRows(supabaseAdmin, itemsToInsert);
+      } catch (itemsError) {
         await supabaseAdmin.from("provider_pay_runs").delete().eq("id", payRun.id);
         throw itemsError;
       }

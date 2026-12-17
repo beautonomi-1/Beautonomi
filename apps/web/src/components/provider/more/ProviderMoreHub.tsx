@@ -156,7 +156,8 @@ export function ProviderMoreHub() {
   const canViewSales =
     isOwner ||
     hasPermission("view_sales") ||
-    hasPermission("create_sales");
+    hasPermission("create_sales") ||
+    hasPermission("process_payments");
 
   const permissionOpts = useMemo(
     () => ({

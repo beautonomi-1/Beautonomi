@@ -24,11 +24,17 @@ export type ChildBookingRow = {
   total_refunded?: number | null;
   wallet_amount?: number | null;
   gift_card_amount?: number | null;
+  currency?: string | null;
   additional_charges?: Array<{ amount?: number | null; status?: string | null }> | null;
 };
 
 const CHILD_SELECT =
-  "id, status, payment_status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, additional_charges(amount, status)";
+  "id, status, payment_status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, currency, additional_charges(amount, status)";
+
+function completionCurrency(currency?: string | null): string | undefined {
+  const code = String(currency ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : undefined;
+}
 
 /** Pure decision used by group completion; exported for tests. */
 export function decideCompletionBlockers(input: {
@@ -53,17 +59,25 @@ export function decideCompletionBlockers(input: {
     return st !== "cancelled" && st !== "no_show";
   });
 
-  const totalRefunded = active.reduce((s, b) => addMoney(s, Number(b.total_refunded ?? 0)), 0);
+  const groupCurrency = completionCurrency(
+    input.children.find((c) => completionCurrency(c.currency))?.currency,
+  );
+  const totalRefunded = active.reduce((s, b) => addMoney(s, Number(b.total_refunded ?? 0), groupCurrency), 0);
   const netKept = active.reduce(
-    (s, b) => addMoney(s, Math.max(0, subtractMoney(Number(b.total_paid ?? 0), Number(b.total_refunded ?? 0)))),
+    (s, b) =>
+      addMoney(
+        s,
+        Math.max(0, subtractMoney(Number(b.total_paid ?? 0), Number(b.total_refunded ?? 0), groupCurrency)),
+        groupCurrency,
+      ),
     0,
   );
   const everyChildRefunded =
     active.length > 0 &&
     active.every((b) => {
       const pay = String(b.payment_status ?? "").toLowerCase();
-      const refunded = Number(b.total_refunded ?? 0);
-      const paid = Number(b.total_paid ?? 0);
+      const refunded = roundCurrency(Number(b.total_refunded ?? 0), groupCurrency);
+      const paid = roundCurrency(Number(b.total_paid ?? 0), groupCurrency);
       return pay === "refunded" || (refunded > 0.01 && refunded + 0.01 >= paid);
     });
   if (totalRefunded > 0.01 && netKept <= 0.01 && everyChildRefunded) {
@@ -76,9 +90,10 @@ export function decideCompletionBlockers(input: {
   let balanceDue = 0;
   for (const b of active) {
     if (!childBookingEligibleForCompletionComplete(b)) continue;
+    const childCurrency = completionCurrency(b.currency) ?? groupCurrency;
     const unpaidAdditionalCharges = (b.additional_charges ?? [])
       .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
-      .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0)), 0);
+      .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0), childCurrency), 0);
     balanceDue = addMoney(balanceDue, computeWalletGiftCoverageOutstanding({
       totalAmount: Number(b.total_amount ?? 0),
       totalPaid: Number(b.total_paid ?? 0),
@@ -87,9 +102,10 @@ export function decideCompletionBlockers(input: {
       giftCardAmount: Number(b.gift_card_amount ?? 0),
       unpaidAdditionalCharges,
       pendingWalletGiftAmount: input.pendingWalletGiftByChild?.get(b.id) ?? 0,
-    }));
+      currency: childCurrency,
+    }), childCurrency);
   }
-  balanceDue = roundCurrency(balanceDue);
+  balanceDue = roundCurrency(balanceDue, groupCurrency);
 
   if (balanceDue > 0.01 && !input.allowUnpaid) {
     blockers.push({
@@ -126,7 +142,10 @@ export async function evaluateGroupCompletion(
 
   const pendingWalletGiftByChild = new Map<string, number>();
   for (const c of childRows) {
-    pendingWalletGiftByChild.set(c.id, await sumPendingWalletGiftBookingPayments(admin, c.id));
+    pendingWalletGiftByChild.set(
+      c.id,
+      await sumPendingWalletGiftBookingPayments(admin, c.id, completionCurrency(c.currency)),
+    );
   }
 
   return decideCompletionBlockers({
@@ -180,9 +199,10 @@ export async function evaluateSingleBookingCompletion(
     const { data } = await admin.from("additional_charges").select("amount, status").eq("booking_id", b.id);
     charges = (data ?? []) as ChildBookingRow["additional_charges"];
   }
+  const bookingCurrency = completionCurrency(b.currency);
   const unpaidAdditionalCharges = (charges ?? [])
     .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
-    .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0)), 0);
+    .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0), bookingCurrency), 0);
   const balanceDue = roundCurrency(
     computeWalletGiftCoverageOutstanding({
       totalAmount: Number(b.total_amount ?? 0),
@@ -191,8 +211,10 @@ export async function evaluateSingleBookingCompletion(
       walletAmount: Number(b.wallet_amount ?? 0),
       giftCardAmount: Number(b.gift_card_amount ?? 0),
       unpaidAdditionalCharges,
-      pendingWalletGiftAmount: await sumPendingWalletGiftBookingPayments(admin, b.id),
+      pendingWalletGiftAmount: await sumPendingWalletGiftBookingPayments(admin, b.id, bookingCurrency),
+      currency: bookingCurrency,
     }),
+    bookingCurrency,
   );
 
   if (balanceDue > 0.01 && !params.allowUnpaid) {

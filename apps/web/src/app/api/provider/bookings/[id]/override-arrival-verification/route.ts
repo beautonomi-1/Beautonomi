@@ -16,6 +16,7 @@ import { getVerificationSettings } from "@/lib/platform-settings";
 import { sendArrivalOverrideNotification } from "@/lib/otp/notifications";
 import { writeAuditLog, extractRequestMeta } from "@/lib/audit/audit";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const overrideSchema = z.object({
   reason_code: z.enum([
@@ -80,6 +81,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")

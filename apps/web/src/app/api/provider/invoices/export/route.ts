@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
   handleApiError,
@@ -8,9 +9,9 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import {
   applyInvoiceStatusFilter,
   exportableInvoiceAmountDue,
-  todayUtcYmd,
   withEffectiveStatus,
 } from "@/lib/invoices/provider-invoices-query";
+import { providerInvoiceTodayYmd } from "@/lib/invoices/provider-money-locale";
 
 function csvEscape(value: unknown): string {
   const s = String(value ?? "");
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
     const dateFrom = searchParams.get("date_from");
     const dateTo = searchParams.get("date_to");
     const q = searchParams.get("q")?.trim();
-    const today = todayUtcYmd();
+    const today = await providerInvoiceTodayYmd(getSupabaseAdmin(), providerId);
 
     let query = supabase
       .from("provider_invoices")

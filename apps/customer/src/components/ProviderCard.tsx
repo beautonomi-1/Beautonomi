@@ -24,6 +24,7 @@ interface ProviderCardProps {
   /** Same coords used for home feed distance — keeps profile distance consistent when opening from a card */
   feedOriginLat?: number | null;
   feedOriginLng?: number | null;
+  distanceFromPlace?: string;
 }
 
 const PLACEHOLDER = "https://placehold.co/400x300/f5f5f5/999?text=Beauty";
@@ -38,6 +39,7 @@ export const ProviderCard = React.memo(function ProviderCard({
   compact = false,
   feedOriginLat,
   feedOriginLng,
+  distanceFromPlace,
 }: ProviderCardProps) {
   const { user } = useAuth();
   const { t } = useTranslation();
@@ -272,8 +274,23 @@ export const ProviderCard = React.memo(function ProviderCard({
         {cardDescription ? (
           <Text style={{ fontSize: 10, color: Colors.gray[600], marginTop: 6, lineHeight: 14, flexShrink: 1 }} numberOfLines={2}>{cardDescription}</Text>
         ) : null}
+        {provider.matched_price != null ? (
+          <Text style={{ fontSize: 12, color: Colors.gray[700], marginTop: 4, fontWeight: "500" }}>
+            {t("customer.searchScreen.nl.fromPrice", {
+              defaultValue: "From R{{price}}",
+              price: provider.matched_price,
+            })}
+          </Text>
+        ) : null}
         {provider.distance_km != null ? (
-          <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 4 }}>{provider.distance_km.toFixed(0)} KM Away</Text>
+          <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 4 }}>
+            {distanceFromPlace
+              ? t("customer.searchScreen.nl.distanceFrom", {
+                  km: provider.distance_km.toFixed(1),
+                  place: distanceFromPlace,
+                })
+              : `${provider.distance_km.toFixed(0)} KM Away`}
+          </Text>
         ) : null}
       </View>
     </AnimatedPressable>

@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 
 import { format, addMinutes } from "date-fns";
 import { toast } from "sonner";
+import { fetcher } from "@/lib/http/fetcher";
 import { useTranslation } from "@beautonomi/i18n";
 import type { Appointment, AvailabilityBlockDisplay, TeamMember, TimeBlock } from "@/lib/provider-portal/types";
 import { 
@@ -148,6 +149,7 @@ export function DragDropProvider({
   onReschedule,
 }: DragDropProviderProps) {
   const { t } = useTranslation();
+  const [allowDoubleBooking, setAllowDoubleBooking] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
@@ -165,6 +167,23 @@ export function DragDropProvider({
   dragStateRef.current = dragState;
   const dropTargetRef = React.useRef<DropTarget | null>(null);
   dropTargetRef.current = dropTarget;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetcher.get<{ data?: { allowDoubleBooking?: boolean } }>(
+          "/api/provider/settings/appointments",
+        );
+        if (!cancelled) setAllowDoubleBooking(res.data?.allowDoubleBooking === true);
+      } catch {
+        if (!cancelled) setAllowDoubleBooking(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const startDrag = useCallback((appointment: Appointment) => {
     const next: DragState = {
@@ -196,13 +215,20 @@ export function DragDropProvider({
       .map(apt => toMangomintAppointment(apt));
 
     // Convert time blocks + availability / staff-unavailability overlays
+    const houseCall = appointment.location_type === "at_home";
     const fromTimeBlocks: MangomintBlock[] = timeBlocks
       .filter((block) => block.date === target.date)
       .filter((block) => !block.team_member_id || block.team_member_id === target.staffId)
+      .filter((block) => !houseCall || !block.location_id)
       .map((block) => toMangomintBlock(block));
     const fromAvailability: MangomintBlock[] = availabilityBlocks
       .filter((b) => b.date === target.date)
       .filter((b) => !b.team_member_id || b.team_member_id === target.staffId)
+      .filter((b) => {
+        if (!houseCall) return true;
+        if (b._source === "staff_unavailability" || b._source === "booking_hold") return true;
+        return !b.location_id;
+      })
       .map((b) => availabilityDisplayToMangomintBlock(b));
     const mangomintBlocks: MangomintBlock[] = [...fromTimeBlocks, ...fromAvailability];
 
@@ -224,13 +250,14 @@ export function DragDropProvider({
       mangomintAppointments,
       mangomintBlocks,
       {
-        locationOperatingHours: locationOperatingHours ?? undefined,
+        allowDoubleBooking,
+        locationOperatingHours: houseCall ? undefined : locationOperatingHours ?? undefined,
         staffWorkingHours: staffWh ?? undefined,
       }
     );
 
     return result;
-  }, [enableConflictValidation, allAppointments, timeBlocks, availabilityBlocks, teamMembers, locationOperatingHours]);
+  }, [enableConflictValidation, allAppointments, timeBlocks, availabilityBlocks, teamMembers, locationOperatingHours, allowDoubleBooking]);
 
   const updateDropTarget = useCallback((target: DropTarget | null) => {
     dropTargetRef.current = target;

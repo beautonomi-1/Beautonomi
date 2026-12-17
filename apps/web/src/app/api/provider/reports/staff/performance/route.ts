@@ -9,6 +9,7 @@ import { getProviderRevenue } from "@/lib/reports/revenue-helpers";
 import { allocateLedgerNetByStaff } from "@/lib/reports/staff-ledger-revenue";
 import { calculateStaffCommission } from "@/lib/payroll/commission-calculator";
 import { deliveredHoursForStaff } from "@/lib/reports/staff-scheduled-hours";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 export async function GET(request: NextRequest) {
   try {
@@ -98,7 +99,7 @@ export async function GET(request: NextRequest) {
       .lte('scheduled_at', toDate.toISOString());
 
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
 
     const { data: bookings, error: bookingsError } = await bookingsQuery;

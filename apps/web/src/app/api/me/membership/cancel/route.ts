@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, successResponse, handleApiError } from "@/lib/supabase/api-helpers";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
@@ -16,7 +15,7 @@ export async function POST(request: NextRequest) {
       ["customer", "provider_owner", "provider_staff", "superadmin"],
       request
     );
-    const supabase = await getSupabaseServer(request);
+    const admin = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const body = await request.json().catch(() => ({}));
     const providerMembershipId =
@@ -24,7 +23,7 @@ export async function POST(request: NextRequest) {
     const cancelImmediately = body?.cancel_immediately === true;
 
     if (providerMembershipId) {
-      const { data: activeSalon, error: salonFindError } = await (supabase
+      const { data: activeSalon, error: salonFindError } = await (admin
         .from("user_memberships") as any)
         .select(
           "id, user_id, status, expires_at, provider:providers(id, tenant_id, business_name), plan:membership_plans!user_memberships_plan_id_fkey(id, name)"
@@ -40,11 +39,14 @@ export async function POST(request: NextRequest) {
       const plan = Array.isArray(activeSalon?.plan)
         ? activeSalon?.plan[0]
         : activeSalon?.plan;
-      if (salonFindError || !activeSalon || provider?.tenant_id !== tenantId) {
+      if (salonFindError) {
+        return handleApiError(salonFindError, "Failed to read the membership");
+      }
+      if (!activeSalon || provider?.tenant_id !== tenantId) {
         return successResponse({ cancelled: false, message: "No active salon membership found" });
       }
 
-      const { error: salonUpdateError } = await (supabase.from("user_memberships") as any)
+      const { error: salonUpdateError } = await (admin.from("user_memberships") as any)
         .update({
           status: cancelImmediately ? "cancelled" : activeSalon.status,
           auto_renew: false,
@@ -66,7 +68,6 @@ export async function POST(request: NextRequest) {
       try {
         let customerName = "A customer";
         try {
-          const admin = getSupabaseAdmin();
           const { data: customer } = await (admin.from("users") as any)
             .select("full_name")
             .eq("id", user.id)
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
 
         let providerOwnerUserId: string | null = null;
         if (provider?.id) {
-          const { data: ownerRow } = await getSupabaseAdmin()
+          const { data: ownerRow } = await admin
             .from("providers")
             .select("user_id")
             .eq("id", provider.id)
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const { data: active, error: findError } = await supabase
+    const { data: active, error: findError } = await admin
       .from("customer_memberships")
       .select("id, status, expires_at")
       .eq("customer_id", user.id)
@@ -124,7 +125,10 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    if (findError || !active) {
+    if (findError) {
+      return handleApiError(findError, "Failed to read the membership");
+    }
+    if (!active) {
       return successResponse({ cancelled: false, message: "No active membership found" });
     }
 
@@ -133,7 +137,7 @@ export async function POST(request: NextRequest) {
     // and stamp cancelled_at, but keep the plan active until it expires so the
     // customer keeps the benefits they already paid for. `cancel_immediately`
     // still ends it now for support/refund flows.
-    const { error: updateError } = await supabase
+    const { error: updateError } = await admin
       .from("customer_memberships")
       .update({
         status: cancelImmediately ? "cancelled" : (active as { status?: string }).status ?? "active",

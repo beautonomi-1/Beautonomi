@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdminSection } from "@/lib/supabase/api-helpers";
 import { unauthorizedResponse } from "@/lib/auth/requireRole";
 import { ADMIN_SECTION_MARKETING_COMMS } from "@/lib/admin-sections";
@@ -21,7 +21,7 @@ export async function GET(
     }
 
     const { id } = await params;
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveAdminApiTenantId(request);
     const { searchParams } = new URL(request.url);
 

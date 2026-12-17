@@ -95,6 +95,7 @@ async function pickProviderStaffForLine(args: {
   supabaseAdmin: SupabaseClient;
   providerId: string;
   locationId: string | null;
+  atHome?: boolean;
   providerTimeZone: string | null;
   travelBufferMinutes: number;
   line: ServiceLineWindow;
@@ -104,6 +105,7 @@ async function pickProviderStaffForLine(args: {
     supabaseAdmin: args.supabaseAdmin,
     providerId: args.providerId,
     locationId: args.locationId,
+    atHome: args.atHome,
     bookingServicesData: [{ ...args.line, staff_id: null }],
     offeringBufferMinutesById: args.offeringBufferMinutesById,
     providerTimeZone: args.providerTimeZone,
@@ -160,7 +162,8 @@ export async function resolveProviderAnyStaffOnBookingBody(args: {
       const pick = await pickProviderStaffForLine({
         supabaseAdmin: args.supabaseAdmin,
         providerId: args.providerId,
-        locationId: args.locationId,
+        locationId: args.locationType === "at_home" ? null : args.locationId,
+        atHome: args.locationType === "at_home",
         providerTimeZone: args.providerTimeZone,
         travelBufferMinutes,
         line: lines[i]!,
@@ -214,7 +217,8 @@ export async function resolveProviderAnyStaffOnBookingBody(args: {
   const pick = await pickProviderStaffForLine({
     supabaseAdmin: args.supabaseAdmin,
     providerId: args.providerId,
-    locationId: args.locationId,
+    locationId: args.locationType === "at_home" ? null : args.locationId,
+    atHome: args.locationType === "at_home",
     providerTimeZone: args.providerTimeZone,
     travelBufferMinutes,
     line: {
@@ -279,7 +283,8 @@ export async function resolveProviderAnyStaffToken(args: {
   const pick = await pickProviderStaffForLine({
     supabaseAdmin: args.supabaseAdmin,
     providerId: args.providerId,
-    locationId: args.locationId,
+    locationId: args.locationType === "at_home" ? null : args.locationId,
+    atHome: args.locationType === "at_home",
     providerTimeZone: args.providerTimeZone,
     travelBufferMinutes,
     line: {

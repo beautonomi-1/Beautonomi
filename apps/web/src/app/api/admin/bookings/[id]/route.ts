@@ -6,6 +6,11 @@ import { ADMIN_SECTION_PROVIDERS_OPERATIONS } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
 import { writeAuditLog, extractRequestMeta } from "@/lib/audit/audit";
 import { isValidAdminBookingStatusTransition } from "@/lib/bookings/booking-status-transitions";
+import {
+  holdRequiredRoomsForScheduledVisit,
+  releaseSalonFloorResources,
+} from "@/lib/provider-waiting-room/seat-waiting-client";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 /** Embedded relations aligned with provider booking detail (variants, package, fees, tips, add-ons). */
 const ADMIN_BOOKING_DETAIL_SELECT = `
@@ -165,7 +170,7 @@ export async function PATCH(
     // Verify booking exists
     const { data: booking } = await supabase
       .from("bookings")
-      .select("id, status")
+      .select("id, status, location_type, provider_id, travel_fee, total_amount, address_line1, address_city, address_country, address_postal_code, address_latitude, address_longitude")
       .eq("id", id)
       .eq("tenant_id", tenantId)
       .single();
@@ -193,7 +198,11 @@ export async function PATCH(
 
     if (body.status !== undefined) updateData.status = body.status;
     if (body.scheduled_at !== undefined) updateData.scheduled_at = body.scheduled_at;
-    if (body.location_id !== undefined) updateData.location_id = body.location_id;
+    if (body.location_type === "at_home") {
+      updateData.location_id = null;
+    } else if (body.location_id !== undefined) {
+      updateData.location_id = body.location_id;
+    }
     if (body.location_type !== undefined) updateData.location_type = body.location_type;
     if (body.address_line1 !== undefined) updateData.address_line1 = body.address_line1;
     if (body.address_line2 !== undefined) updateData.address_line2 = body.address_line2;
@@ -223,6 +232,97 @@ export async function PATCH(
       updateData.provider_id = body.provider_id;
     }
 
+    const previousLocation = String((booking as { location_type?: string | null }).location_type ?? "at_salon");
+    const nextLocation = body.location_type !== undefined ? String(body.location_type) : previousLocation;
+    const movingHome = nextLocation === "at_home" && previousLocation !== "at_home";
+    const movingToSalon = nextLocation !== "at_home" && previousLocation === "at_home";
+    const visitStillOpen = !["completed", "cancelled", "no_show"].includes(currentStatus);
+    const roomsAddedForSalonMove: string[] = [];
+    if (movingToSalon && visitStillOpen) {
+      const beforeLoad = await supabase.from("booking_resources").select("resource_id").eq("booking_id", id);
+      if (beforeLoad.error && beforeLoad.error.code !== "42P01") {
+        return errorResponse(
+          "We could not confirm that room is free right now. Please try again in a moment.",
+          "SEAT_CHECK_UNAVAILABLE",
+          503,
+        );
+      }
+      const before = new Set(
+        ((beforeLoad.data ?? []) as Array<{ resource_id?: string }>)
+          .map((row) => String(row.resource_id ?? ""))
+          .filter(Boolean),
+      );
+      const roomHold = await holdRequiredRoomsForScheduledVisit(supabase, id, "at_salon");
+      if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+      const afterLoad = await supabase.from("booking_resources").select("resource_id").eq("booking_id", id);
+      for (const row of (afterLoad.data ?? []) as Array<{ resource_id?: string }>) {
+        const resourceId = String(row.resource_id ?? "");
+        if (resourceId && !before.has(resourceId)) roomsAddedForSalonMove.push(resourceId);
+      }
+    }
+
+    const row = booking as {
+      provider_id?: string;
+      travel_fee?: number | null;
+      total_amount?: number | null;
+      address_line1?: string | null;
+      address_city?: string | null;
+      address_country?: string | null;
+      address_postal_code?: string | null;
+      address_latitude?: number | null;
+      address_longitude?: number | null;
+    };
+    const addressTouched =
+      body.address_line1 !== undefined ||
+      body.address_city !== undefined ||
+      body.address_latitude != null ||
+      body.address_longitude != null;
+    if (nextLocation === "at_home" && (movingHome || addressTouched)) {
+      const lat = body.address_latitude != null ? Number(body.address_latitude) : Number(row.address_latitude);
+      const lng = body.address_longitude != null ? Number(body.address_longitude) : Number(row.address_longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return errorResponse(
+          "A house call needs a validated customer address.",
+          "VALIDATION_ERROR",
+          400,
+        );
+      }
+      const providerId = String(updateData.provider_id ?? row.provider_id ?? "");
+      const quote = await calculateTravelFeeForHold(supabase, providerId, {
+        latitude: lat,
+        longitude: lng,
+        line1: String(body.address_line1 ?? row.address_line1 ?? ""),
+        city: String(body.address_city ?? body.city ?? row.address_city ?? ""),
+        country: String(body.address_country ?? body.country ?? row.address_country ?? ""),
+        postal_code: String(body.address_postal_code ?? row.address_postal_code ?? ""),
+      });
+      if (quote.errorCode === "SERVICE_UNAVAILABLE") {
+        return errorResponse("Could not verify the travel fee. Please try again.", "SERVICE_UNAVAILABLE", 503);
+      }
+      if (!quote.withinServiceArea) {
+        return errorResponse(
+          "This address is outside the provider's service area.",
+          quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
+          400,
+        );
+      }
+      const nextFee = Math.max(0, Number(quote.travelFee) || 0);
+      const previousFee = Math.max(0, Number(row.travel_fee) || 0);
+      updateData.travel_fee = nextFee;
+      updateData.address_latitude = lat;
+      updateData.address_longitude = lng;
+      if (body.total_amount === undefined) {
+        updateData.total_amount = Math.max(0, Number(row.total_amount ?? 0) + (nextFee - previousFee));
+      }
+    }
+    if (movingToSalon) {
+      const previousFee = Math.max(0, Number(row.travel_fee) || 0);
+      updateData.travel_fee = 0;
+      if (body.total_amount === undefined) {
+        updateData.total_amount = Math.max(0, Number(row.total_amount ?? 0) - previousFee);
+      }
+    }
+
     const { error: updateError } = await supabase
       .from("bookings")
       .update(updateData)
@@ -230,7 +330,14 @@ export async function PATCH(
       .eq("tenant_id", tenantId);
 
     if (updateError) {
+      if (roomsAddedForSalonMove.length > 0) {
+        await supabase.from("booking_resources").delete().eq("booking_id", id).in("resource_id", roomsAddedForSalonMove);
+      }
       return handleApiError(updateError, "Failed to update booking");
+    }
+
+    if (movingHome) {
+      await releaseSalonFloorResources(supabase, id);
     }
 
     const { data: updatedPayload, error: reloadError } = await loadAdminBookingPayload(supabase, id, tenantId);

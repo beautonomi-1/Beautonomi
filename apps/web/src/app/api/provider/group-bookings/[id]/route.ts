@@ -11,8 +11,10 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { evaluateProviderSlotAgainstGrid } from "@/lib/provider-booking/compute-provider-slot-grid";
-import { checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
+import { canOverrideDoubleBooking, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
 import { rescheduleBookingServicesSequential } from "@/lib/bookings/reschedule-booking-services";
+import { holdRequiredRoomsForScheduledVisit, releaseSalonFloorResources } from "@/lib/provider-waiting-room/seat-waiting-client";
+import { releaseFinishedVisitTails } from "@/lib/bookings/release-finished-visit-tail";
 import { requirePermission, requireAnyPermission } from "@/lib/auth/requirePermission";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
@@ -24,6 +26,10 @@ import {
   groupProductLineTotal,
   validateAndPriceGroupPackage,
 } from "@/lib/bookings/group-booking-package-pricing";
+import {
+  applySessionTravelFeeToCarrier,
+  resolveGroupTravelFeeServerSide,
+} from "@/lib/bookings/group-participant-server-pricing";
 import { requireManualCardEnabledForProvider } from "@/lib/payments/require-manual-card-enabled";
 import { computeWalletGiftCoverageOutstanding } from "@/lib/bookings/provider-booking-finance";
 import {
@@ -59,6 +65,7 @@ import {
   evaluateGroupCompletion,
 } from "@/lib/bookings/completion-guards";
 import { isProviderOwnerOrManager } from "@/lib/auth/permissions";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 
 function normalizeGroupBookingId(rawId: string): string {
   return rawId.startsWith("group:") ? rawId.slice("group:".length) : rawId;
@@ -86,6 +93,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      providerId,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // §Group-booking-audit 2026-05: differentiate a truly missing group
     // booking from an embed/select failure (which previously returned a
@@ -378,6 +394,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      providerId,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     const allowedFields = [
       "title",
       "scheduled_at",
@@ -414,7 +439,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     if (sanitized.location_type === "at_home") {
       sanitized.location_id = null;
-      sanitized.travel_fee = Math.max(0, Number(sanitized.travel_fee || 0));
     } else if (sanitized.location_type === "at_salon") {
       sanitized.address_line1 = null;
       sanitized.address_city = null;
@@ -465,7 +489,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       "location_id" in sanitized ||
       "duration_minutes" in sanitized ||
       "service_id" in sanitized;
-    const allowOverride = body?.allow_override === true;
+    const bodyOverride = body?.allow_override === true;
     const { data: existing } = slotFieldPresent
       ? await admin
           .from("group_bookings")
@@ -475,8 +499,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           .maybeSingle()
       : { data: null };
 
+    let slotOnlyTravelFee: { previous: number; next: number } | null = null;
     const movingSlot =
-      !allowOverride &&
+      !bodyOverride &&
       !!existing &&
       slotFieldPresent &&
       (("scheduled_at" in sanitized &&
@@ -520,15 +545,63 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (nextScheduledAt) {
         const d = new Date(nextScheduledAt);
         if (!Number.isNaN(d.getTime())) {
+          let homeBufferMinutes = 0;
+          if (nextLocationType === "at_home") {
+            const { data: addrRow } = await admin
+              .from("group_bookings")
+              .select(
+                "address_line1, address_city, address_state, address_country, address_postal_code, address_latitude, address_longitude, travel_fee",
+              )
+              .eq("id", id)
+              .eq("provider_id", providerId)
+              .maybeSingle();
+            const travelQuote = await resolveGroupTravelFeeServerSide({
+              supabaseAdmin: admin,
+              providerId,
+              locationType: "at_home",
+              address: {
+                latitude: sanitized.address_latitude ?? addrRow?.address_latitude,
+                longitude: sanitized.address_longitude ?? addrRow?.address_longitude,
+                line1: sanitized.address_line1 ?? addrRow?.address_line1,
+                city: sanitized.address_city ?? addrRow?.address_city,
+                state: sanitized.address_state ?? addrRow?.address_state,
+                country: sanitized.address_country ?? addrRow?.address_country,
+                postal_code: sanitized.address_postal_code ?? addrRow?.address_postal_code,
+              },
+              clientTravelFee: sanitized.travel_fee ?? addrRow?.travel_fee,
+              serviceAreaOverride: body?.service_area_override === true,
+            });
+            if (travelQuote.ok === false) {
+              return errorResponse(
+                travelQuote.message,
+                travelQuote.code,
+                travelQuote.code === "SERVICE_UNAVAILABLE" ? 503 : 400,
+              );
+            }
+            homeBufferMinutes = travelQuote.bufferMinutes;
+            const storedFee = Math.max(0, Number(addrRow?.travel_fee) || 0);
+            const pricingAlreadyTouched =
+              "products" in sanitized ||
+              "travel_fee" in sanitized ||
+              "address_latitude" in sanitized ||
+              "address_line1" in sanitized ||
+              "location_type" in sanitized ||
+              "total_price" in sanitized ||
+              "package_id" in sanitized ||
+              "service_id" in sanitized;
+            if (!pricingAlreadyTouched && Math.abs(travelQuote.travelFee - storedFee) > 0.009) {
+              slotOnlyTravelFee = { previous: storedFee, next: travelQuote.travelFee };
+            }
+          }
           const holdEnd = addMinutes(
             d,
-            (Number.isFinite(nextDuration) ? nextDuration : 60) +
-              (nextLocationType === "at_home" ? 30 : 0)
+            (Number.isFinite(nextDuration) ? nextDuration : 60) + homeBufferMinutes,
           );
           const holdOverlap = await checkActiveHoldOverlap(admin, providerId, d, holdEnd, {
             dbStaffId: nextStaff ? String(nextStaff) : null,
           });
-          if (holdOverlap) {
+          const salonAllowsOverlap = await canOverrideDoubleBooking(admin, providerId);
+          if (holdOverlap && !salonAllowsOverlap) {
             return errorResponse(
               "This time slot is no longer available. Please select another time.",
               "CONFLICT",
@@ -546,7 +619,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             excludeBookingId: undefined,
             excludeGroupBookingId: id,
             mode: nextLocationType === "at_home" ? "mobile" : "salon",
-            travelBufferRaw: nextLocationType === "at_home" ? "30" : null,
+            travelBufferRaw: nextLocationType === "at_home" ? String(homeBufferMinutes) : null,
             minNoticeMinutes: 0,
             maxAdvanceDays: 365,
             resourceOfferingIds: nextService ? [String(nextService)] : [],
@@ -558,6 +631,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
               409
             );
           }
+          const previousGroupStart = existing?.scheduled_at
+            ? new Date(String(existing.scheduled_at)).getTime()
+            : Number.NaN;
+          if (Number.isFinite(previousGroupStart) && d.getTime() !== previousGroupStart) {
+            const { data: movingChildren, error: movingChildrenError } = await admin
+              .from("bookings")
+              .select("id")
+              .eq("group_booking_id", id)
+              .eq("provider_id", providerId)
+              .not("status", "in", "(completed,no_show,cancelled)");
+            if (movingChildrenError) throw movingChildrenError;
+            const { reservedRoomsFitAfterShift } = await import("@/lib/resources/assignment");
+            const roomsFit = await reservedRoomsFitAfterShift(
+              admin,
+              (movingChildren ?? []).map((row: { id: string }) => row.id),
+              d.getTime() - previousGroupStart,
+            );
+            if (!roomsFit) {
+              return errorResponse(
+                "A required room or piece of equipment is full for this time. Choose another time.",
+                "RESOURCE_CONFLICT",
+                409,
+              );
+            }
+          }
         }
       }
     }
@@ -565,6 +663,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (
       "products" in sanitized ||
       "travel_fee" in sanitized ||
+      "address_latitude" in sanitized ||
+      "address_line1" in sanitized ||
       "location_type" in sanitized ||
       "total_price" in sanitized ||
       "package_id" in sanitized ||
@@ -587,10 +687,41 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const nextLocationType = String(
         sanitized.location_type ?? existingTotals?.location_type ?? "at_salon"
       );
-      const nextTravelFee =
-        nextLocationType === "at_home"
-          ? Math.max(0, Number(sanitized.travel_fee ?? existingTotals?.travel_fee ?? 0))
-          : 0;
+      let nextTravelFee = 0;
+      if (nextLocationType === "at_home") {
+        const { data: addrRow } = await admin
+          .from("group_bookings")
+          .select(
+            "address_line1, address_city, address_state, address_country, address_postal_code, address_latitude, address_longitude",
+          )
+          .eq("id", id)
+          .eq("provider_id", providerId)
+          .maybeSingle();
+        const travelQuote = await resolveGroupTravelFeeServerSide({
+          supabaseAdmin: admin,
+          providerId,
+          locationType: "at_home",
+          address: {
+            latitude: sanitized.address_latitude ?? addrRow?.address_latitude,
+            longitude: sanitized.address_longitude ?? addrRow?.address_longitude,
+            line1: sanitized.address_line1 ?? addrRow?.address_line1,
+            city: sanitized.address_city ?? addrRow?.address_city,
+            state: sanitized.address_state ?? addrRow?.address_state,
+            country: sanitized.address_country ?? addrRow?.address_country,
+            postal_code: sanitized.address_postal_code ?? addrRow?.address_postal_code,
+          },
+          clientTravelFee: sanitized.travel_fee ?? existingTotals?.travel_fee,
+          serviceAreaOverride: body?.service_area_override === true,
+        });
+        if (travelQuote.ok === false) {
+          return errorResponse(
+            travelQuote.message,
+            travelQuote.code,
+            travelQuote.code === "SERVICE_UNAVAILABLE" ? 503 : 400,
+          );
+        }
+        nextTravelFee = travelQuote.travelFee;
+      }
       const participantTotal = (participantRows ?? []).reduce(
         (sum: number, p: any) => addMoney(sum, Math.max(0, Number(p.price || 0))),
         0
@@ -683,6 +814,59 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         (pre as { scheduled_at?: string | null } | null)?.scheduled_at ?? null;
     }
 
+    let groupMovingHome = false;
+    const salonMoveAdded: Array<{ bookingId: string; resourceId: string }> = [];
+    if ("location_type" in sanitized) {
+      const { data: locationRow } = await admin
+        .from("group_bookings")
+        .select("location_type")
+        .eq("id", id)
+        .eq("provider_id", providerId)
+        .maybeSingle();
+      const previousGroupLocation = String(
+        (locationRow as { location_type?: string | null } | null)?.location_type ?? "at_salon",
+      );
+      const nextGroupLocation = String(sanitized.location_type ?? previousGroupLocation);
+      groupMovingHome = nextGroupLocation === "at_home" && previousGroupLocation !== "at_home";
+      if (nextGroupLocation !== "at_home" && previousGroupLocation === "at_home") {
+        const { data: openChildren, error: openChildrenError } = await admin
+          .from("bookings")
+          .select("id")
+          .eq("group_booking_id", id)
+          .eq("provider_id", providerId)
+          .not("status", "in", "(completed,no_show,cancelled)");
+        if (openChildrenError) throw openChildrenError;
+        const openChildIds = (openChildren ?? []).map((row: { id: string }) => row.id);
+        const resourceIdsFor = async (bookingId: string) => {
+          const loaded = await admin.from("booking_resources").select("resource_id").eq("booking_id", bookingId);
+          return new Set(
+            ((loaded.data ?? []) as Array<{ resource_id?: string }>)
+              .map((row) => String(row.resource_id ?? ""))
+              .filter(Boolean),
+          );
+        };
+        const dropAdded = async () => {
+          await Promise.all(
+            salonMoveAdded.map((row) =>
+              admin.from("booking_resources").delete().eq("booking_id", row.bookingId).eq("resource_id", row.resourceId),
+            ),
+          );
+        };
+        for (const childId of openChildIds) {
+          const before = await resourceIdsFor(childId);
+          const roomHold = await holdRequiredRoomsForScheduledVisit(admin, childId, "at_salon");
+          if (!roomHold.ok) {
+            await dropAdded();
+            return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+          }
+          const after = await resourceIdsFor(childId);
+          for (const resourceId of after) {
+            if (!before.has(resourceId)) salonMoveAdded.push({ bookingId: childId, resourceId });
+          }
+        }
+      }
+    }
+
     const { data, error } = await admin
       .from("group_bookings")
       .update(sanitized)
@@ -692,7 +876,35 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .single();
 
     if (error || !data) {
+      if (salonMoveAdded.length > 0) {
+        await Promise.all(
+          salonMoveAdded.map((row) =>
+            admin.from("booking_resources").delete().eq("booking_id", row.bookingId).eq("resource_id", row.resourceId),
+          ),
+        );
+      }
       return notFoundResponse("Group booking not found");
+    }
+
+    if (slotOnlyTravelFee) {
+      const nextTotal = Math.max(
+        0,
+        Number((data as { total_price?: unknown }).total_price ?? 0) +
+          (slotOnlyTravelFee.next - slotOnlyTravelFee.previous),
+      );
+      const { error: feeError } = await admin
+        .from("group_bookings")
+        .update({
+          travel_fee: slotOnlyTravelFee.next,
+          total_price: nextTotal,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .eq("provider_id", providerId);
+      if (feeError) throw feeError;
+      (data as { travel_fee?: number }).travel_fee = slotOnlyTravelFee.next;
+      (data as { total_price?: number }).total_price = nextTotal;
+      await applySessionTravelFeeToCarrier(admin, id, slotOnlyTravelFee.next);
     }
 
     if ("status" in sanitized) {
@@ -762,7 +974,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         "address_postal_code",
         "address_latitude",
         "address_longitude",
-        "travel_fee",
       ]) {
         if (key in sanitized) childUpdate[key] = sanitized[key];
       }
@@ -781,6 +992,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           .in("id", childIds)
           .eq("provider_id", providerId);
         if (childUpdateError) throw childUpdateError;
+        if ("travel_fee" in sanitized) {
+          await applySessionTravelFeeToCarrier(
+            admin,
+            id,
+            Math.max(0, Number(sanitized.travel_fee) || 0),
+          );
+        }
+        if (groupMovingHome) {
+          await Promise.all(childIds.map((bookingId: string) => releaseSalonFloorResources(admin, bookingId)));
+        }
         if ("scheduled_at" in sanitized && typeof sanitized.scheduled_at === "string") {
           await Promise.all(
             childIds.map((bookingId: string) =>
@@ -865,6 +1086,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      providerId,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     const { data: groupBooking, error: groupError } = await admin
       .from("group_bookings")
       .select("id, status, total_price")
@@ -878,6 +1108,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const now = new Date().toISOString();
 
     if (action === "start_service") {
+      const { data: childrenToStart, error: childrenError } = await admin
+        .from("bookings")
+        .select("id")
+        .eq("group_booking_id", id)
+        .eq("provider_id", providerId)
+        .in("status", ["confirmed", "waiting", "checked_in"]);
+      if (childrenError) throw childrenError;
+      for (const child of (childrenToStart ?? []) as Array<{ id: string }>) {
+        const roomHold = await holdRequiredRoomsForScheduledVisit(admin, child.id);
+        if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
+      }
       // §Group-booking-audit 2026-05: child booking updates are best-effort
       // so groups created via the web portal (inline participants without
       // booking_id) can still transition to "started". Without this guard,
@@ -924,7 +1165,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         const canOverride = await isProviderOwnerOrManager(user.id, request);
         if (!canOverride) {
           return errorResponse(
-            "Only the owner or a manager can complete with an outstanding balance.",
+            "Only someone who manages the team or the books can complete with an outstanding balance.",
             "FORBIDDEN",
             403,
           );
@@ -1048,6 +1289,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           });
         }
       }
+      await releaseFinishedVisitTails(admin, [...finishedIds], new Date(now));
       const { data, error } = await admin
         .from("group_bookings")
         .update({ status: "completed", updated_at: now })
@@ -1338,6 +1580,15 @@ export async function DELETE(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      providerId,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: groupBooking, error: groupError } = await admin
       .from("group_bookings")

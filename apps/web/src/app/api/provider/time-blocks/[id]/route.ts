@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
 import { z } from "zod";
+import { staffRecordName } from "@/lib/provider/staff-record-name";
+import {
+  CALENDAR_SCOPE_FORBIDDEN_CODE,
+  getCalendarScopeForUser,
+  timeBlockMutableByStaff,
+  timeBlockVisibleToStaff,
+} from "@/lib/auth/calendar-scope";
+import { formatDateYmd } from "@/lib/dates/provider-tz";
+import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 
 const updateTimeBlockSchema = z.object({
   staff_id: z.string().uuid().nullable().optional(),
@@ -50,7 +59,7 @@ export async function GET(
   try {
     const { user } = await requireRoleInApi(['provider_owner', 'provider_staff', 'superadmin'], request);
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     // Get provider ID
@@ -73,7 +82,7 @@ export async function GET(
         recurring_pattern,
         is_active,
         notes,
-        provider_staff:staff_id(id, name:users(full_name)),
+        provider_staff:staff_id(id, name),
         blocked_time_types:blocked_time_type_id(id, name, color)
       `)
       .eq("id", id)
@@ -83,11 +92,15 @@ export async function GET(
     if (error || !block) {
       return notFoundResponse("Time block not found");
     }
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    if (!timeBlockVisibleToStaff(block.staff_id, scope, staffId)) {
+      return notFoundResponse("Time block not found");
+    }
 
     const transformedBlock = {
       id: block.id,
       team_member_id: block.staff_id,
-      team_member_name: (block as any).provider_staff?.name?.full_name || null,
+      team_member_name: staffRecordName((block as any).provider_staff, "") || null,
       blocked_time_type_id: block.blocked_time_type_id,
       blocked_time_type_name: (block as any).blocked_time_types?.name || null,
       blocked_time_type_color: (block as any).blocked_time_types?.color || null,
@@ -123,7 +136,7 @@ export async function PATCH(
     }
     const { user } = permissionCheck;
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
     const body = await request.json();
 
@@ -146,7 +159,7 @@ export async function PATCH(
 
     const { data: existingBlock } = await supabase
       .from("time_blocks")
-      .select("id, date, start_time, end_time")
+      .select("id, staff_id, date, start_time, end_time")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
@@ -154,8 +167,19 @@ export async function PATCH(
     if (!existingBlock) {
       return notFoundResponse("Time block not found");
     }
-
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
     const data = validationResult.data;
+    const nextStaffId = data.staff_id !== undefined ? data.staff_id : existingBlock.staff_id;
+    if (
+      !timeBlockMutableByStaff(existingBlock.staff_id, scope, staffId) ||
+      !timeBlockMutableByStaff(nextStaffId, scope, staffId)
+    ) {
+      return errorResponse(
+        "You can only change time blocks on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
+    }
 
     // Validate the effective range (merge incoming values with the stored row,
     // since a partial update may change only one side of the window).
@@ -184,7 +208,9 @@ export async function PATCH(
     if (data.notes !== undefined) updateData.notes = data.notes;
 
     if (data.recurring_pattern !== undefined || data.is_recurring !== undefined) {
-      const anchorDate = data.date ?? (existingBlock as any).date ?? new Date().toISOString().split("T")[0];
+      const { timezone } = await getProviderReportContext(supabase, providerId);
+      const anchorDate =
+        data.date ?? (existingBlock as any).date ?? formatDateYmd(new Date(), timezone);
       const isRec = data.is_recurring ?? false;
       updateData.recurring_pattern = isRec
         ? normalizeRecurringPattern(data.recurring_pattern, anchorDate)
@@ -251,7 +277,7 @@ export async function DELETE(
     }
     const { user } = permissionCheck;
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const { id } = await params;
 
     // Get provider ID
@@ -263,13 +289,21 @@ export async function DELETE(
     // Verify block belongs to provider
     const { data: existingBlock } = await supabase
       .from("time_blocks")
-      .select("id")
+      .select("id, staff_id")
       .eq("id", id)
       .eq("provider_id", providerId)
       .single();
 
     if (!existingBlock) {
       return notFoundResponse("Time block not found");
+    }
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    if (!timeBlockMutableByStaff(existingBlock.staff_id, scope, staffId)) {
+      return errorResponse(
+        "You can only change time blocks on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
     }
 
     // Delete block

@@ -10,6 +10,28 @@ import {
   type CommissionMode,
 } from "./record-booking-online-charge-ledger";
 import { resolvePaystackFeeMajor } from "@/lib/payments/resolve-paystack-fee";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+
+function chargeCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+async function bookingChargeCurrency(
+  supabase: SupabaseClient,
+  bookingId: string,
+): Promise<string | null> {
+  try {
+    const { data } = await supabase
+      .from("bookings")
+      .select("currency")
+      .eq("id", bookingId)
+      .maybeSingle();
+    return chargeCurrencyCode((data as { currency?: string | null } | null)?.currency);
+  } catch {
+    return null;
+  }
+}
 
 export type RecordPaystackBookingSettlementInput = {
   bookingId: string;
@@ -37,6 +59,7 @@ export type RecordPaystackBookingSettlementInput = {
     saveCard?: boolean | null;
     paymentMethodId?: string | null;
     notes?: string | null;
+    currency?: string | null;
     providerData?: Record<string, unknown>;
   };
   auditLegStyle?: "shared" | "paystack_pay_remaining";
@@ -64,6 +87,10 @@ export async function recordPaystackBookingSettlement(
 ): Promise<RecordPaystackBookingSettlementResult> {
   try {
     let bookingPaymentId = input.bookingPaymentId?.trim() || null;
+    const chargeCurrency =
+      chargeCurrencyCode(input.recordPayment?.currency) ??
+      (await bookingChargeCurrency(supabase, input.bookingId)) ??
+      LAST_RESORT_CURRENCY;
 
     if (!bookingPaymentId && input.recordPayment) {
       const recorded = await recordBookingPaystackPayment(supabase, {
@@ -72,6 +99,7 @@ export async function recordPaystackBookingSettlement(
         reference: input.reference,
         transactionId: input.recordPayment.transactionId ?? null,
         amountMajor: input.amountMajor,
+        currency: chargeCurrency,
         source: input.recordPayment.source,
         paymentOption: input.recordPayment.paymentOption ?? null,
         requiresDeposit: input.recordPayment.requiresDeposit ?? null,
@@ -114,6 +142,7 @@ export async function recordPaystackBookingSettlement(
       feesSmallestOrMajor: input.feesSmallestOrMajor ?? 0,
       amountMajor: input.amountMajor,
       alreadyMajor: input.feesAlreadyMajor ?? false,
+      currency: chargeCurrency,
       gateway: "paystack",
     });
 

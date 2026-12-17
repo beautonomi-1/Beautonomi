@@ -169,4 +169,62 @@ describe("processBookingChargeback", () => {
     expect(result.reason).toBe("already_recorded");
     expect(insertMock).not.toHaveBeenCalled();
   });
+
+  it("stores a zero-decimal chargeback as a whole unit", async () => {
+    fromMock.mockImplementation((table: string) => {
+      if (table === "booking_refunds") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+          insert: insertMock,
+        };
+      }
+      if (table === "payment_transactions") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                in: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: "pt-1", booking_id: "booking-1", amount: 150.4, metadata: {} },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "bookings") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { total_paid: 200, total_refunded: 0, currency: "XOF" },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "booking_events") return { insert: vi.fn().mockResolvedValue({ error: null }) };
+      return {};
+    });
+
+    const result = await processBookingChargeback({
+      supabase: { from: fromMock } as never,
+      paymentProvider: "paystack",
+      reference: "ref_xof",
+      disputeId: "disp_xof",
+      amountMajor: 150.4,
+      currency: "XOF",
+    });
+
+    expect(result.processed).toBe(true);
+    expect(result.amount).toBe(150);
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ amount: 150 }));
+  });
 });

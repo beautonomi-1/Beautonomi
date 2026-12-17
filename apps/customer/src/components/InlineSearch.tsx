@@ -21,6 +21,9 @@ import { api } from "@/lib/api-client";
 import { haptic } from "@/lib/haptics";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
+import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { shouldInterpret } from "@beautonomi/utils";
+import { TypingPlaceholder } from "@/components/TypingPlaceholder";
 
 interface Suggestion {
   type: "service" | "provider" | "category";
@@ -50,6 +53,12 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 
 export function InlineSearch({ onSearch, contextCategorySlug, fillParent }: InlineSearchProps) {
   const { t } = useTranslation();
+  const nlEnabled = useFeatureFlag("search.natural_language");
+  const nlSamples = [
+    t("customer.searchScreen.nl.sample1"),
+    t("customer.searchScreen.nl.sample2"),
+    t("customer.searchScreen.nl.sample3"),
+  ];
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -109,6 +118,7 @@ export function InlineSearch({ onSearch, contextCategorySlug, fillParent }: Inli
       params: {
         ...(q ? { q } : {}),
         ...(contextCategorySlug ? { category: contextCategorySlug } : {}),
+        ...(nlEnabled && q && shouldInterpret(q) ? { interpret: "1" } : {}),
       },
     });
     if (q) onSearch?.(q);
@@ -214,22 +224,25 @@ export function InlineSearch({ onSearch, contextCategorySlug, fillParent }: Inli
               }}
             >
               <Ionicons name="search-outline" size={18} color="#9CA3AF" style={{ marginEnd: 8 }} />
-              <TextInput
-                ref={inputRef}
-                style={{
-                  flex: 1,
-                  paddingVertical: 12,
-                  fontSize: 15,
-                  color: "#111827",
-                }}
-                placeholder={t("customer.mobile.components.inlineSearch.placeholder")}
-                placeholderTextColor="#9CA3AF"
-                value={query}
-                onChangeText={handleTextChange}
-                onSubmitEditing={handleSubmit}
-                returnKeyType="search"
-                blurOnSubmit={false}
-              />
+              <View style={{ flex: 1, position: "relative" }}>
+                <TextInput
+                  ref={inputRef}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 12,
+                    fontSize: 15,
+                    color: "#111827",
+                  }}
+                  placeholder={nlEnabled && !query.trim() ? " " : t("customer.mobile.components.inlineSearch.placeholder")}
+                  placeholderTextColor="#9CA3AF"
+                  value={query}
+                  onChangeText={handleTextChange}
+                  onSubmitEditing={handleSubmit}
+                  returnKeyType="search"
+                  blurOnSubmit={false}
+                />
+                {nlEnabled && !query.trim() ? <TypingPlaceholder samples={nlSamples} active /> : null}
+              </View>
               {loading ? (
                 <ActivityIndicator size="small" color={Colors.primary} style={{ marginStart: 8 }} />
               ) : (

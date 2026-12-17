@@ -8,6 +8,7 @@ import {
   successResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 import { normalizeGroupBookingId } from "@/lib/bookings/me-group-access";
 import { resendGroupGuestInvite } from "@/lib/bookings/resend-group-guest-invite";
 import { resendInviteErrorResponse } from "@/lib/bookings/resend-invite-response";
@@ -31,6 +32,8 @@ export async function POST(
 
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) return notFoundResponse("Provider not found");
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(admin, user.id, providerId, groupId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
     const { data: gb, error } = await admin
       .from("group_bookings")
       .select("id")

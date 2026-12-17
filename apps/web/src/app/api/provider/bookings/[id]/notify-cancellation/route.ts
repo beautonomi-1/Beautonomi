@@ -9,6 +9,10 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
 import { sendCancellationNotification } from "@/lib/notifications/appointment-notifications";
+import {
+  assertCalendarScopeAllowsBooking,
+  assertCalendarScopeAllowsGroupBooking,
+} from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/notify-cancellation
@@ -50,6 +54,14 @@ export async function POST(
       if (!groupRow || groupRow.provider_id !== providerId) {
         return notFoundResponse("Group booking not found");
       }
+      const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+        supabase,
+        user.id,
+        providerId,
+        groupId,
+        request,
+      );
+      if (scopeGate.allowed === false) return scopeGate.response;
       if (!groupRow.primary_contact_booking_id) {
         return errorResponse(
           "This group session has no primary contact yet — notify participants individually.",
@@ -67,6 +79,8 @@ export async function POST(
       if (!booking || (booking as { provider_id?: string }).provider_id !== providerId) {
         return notFoundResponse("Booking not found");
       }
+      const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+      if (scopeGate.allowed === false) return scopeGate.response;
     }
 
     const result = await sendCancellationNotification(

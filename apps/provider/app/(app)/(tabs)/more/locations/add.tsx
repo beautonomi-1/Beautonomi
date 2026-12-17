@@ -115,7 +115,9 @@ export default function AddLocationScreen() {
     const trimmedCountry = country.trim();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setSaving(true);
-    const res = await api.post<{ id: string }>("/api/provider/locations", {
+    const res = await api.post<{ id: string; coordinates_missing?: boolean }>(
+      "/api/provider/locations",
+      {
       name: trimmedName,
       address_line1: trimmedAddress,
       address_line2: address_line2.trim() || undefined,
@@ -141,7 +143,10 @@ export default function AddLocationScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(al("savedTitle"), al("savedBody"), [
+    const savedMessage = res.data?.coordinates_missing
+      ? `${al("savedBody")}\n\n${al("coordinatesMissingWarning")}`
+      : al("savedBody");
+    Alert.alert(al("savedTitle"), savedMessage, [
       { text: al("ok"), onPress: () => router.back() },
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- FIELD_LABELS is static

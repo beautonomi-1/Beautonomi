@@ -8,7 +8,13 @@ import {
   type CommissionMode,
 } from "./record-booking-online-charge-ledger";
 import { resolveStripeGatewayFees } from "@/lib/payments/resolve-gateway-fees";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { roundCurrency, toMinorUnits } from "@beautonomi/utils";
+
+function chargeCurrencyCode(value: string | null | undefined): string | null {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
 
 export type RecordStripeBookingSettlementInput = {
   bookingId: string;
@@ -98,12 +104,23 @@ export async function recordStripeBookingSettlement(
       return { ok: false, stage: "booking_payment", reason: "missing_booking_payment_id" };
     }
 
+    const statedCurrency = chargeCurrencyCode(input.recordPayment?.currency);
+    let feeCurrency = statedCurrency;
+    if (!feeCurrency) {
+      const { data: booking } = await supabase
+        .from("bookings")
+        .select("currency")
+        .eq("id", input.bookingId)
+        .maybeSingle();
+      feeCurrency = chargeCurrencyCode((booking as { currency?: string | null } | null)?.currency);
+    }
+    feeCurrency = feeCurrency ?? LAST_RESORT_CURRENCY;
     const feeMinor = input.feesAlreadyMajor
-      ? toMinorUnits(Number(input.feesSmallestOrMajor ?? 0))
+      ? toMinorUnits(Number(input.feesSmallestOrMajor ?? 0), feeCurrency)
       : Number(input.feesSmallestOrMajor ?? 0);
-    const resolved = resolveStripeGatewayFees({ feeMinor, currency: "ZAR" });
+    const resolved = resolveStripeGatewayFees({ feeMinor, currency: feeCurrency });
     const feesMajor = input.feesAlreadyMajor
-      ? roundCurrency(Number(input.feesSmallestOrMajor ?? 0))
+      ? roundCurrency(Number(input.feesSmallestOrMajor ?? 0), feeCurrency)
       : resolved.feesMajor;
     const feeSource = input.feeSource ?? resolved.feeSource;
 

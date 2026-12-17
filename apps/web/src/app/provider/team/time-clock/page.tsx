@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@beautonomi/i18n";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { providerApi } from "@/lib/provider-portal/api";
 import type { TeamMember } from "@/lib/provider-portal/types";
 import { PageHeader } from "@/components/provider/PageHeader";
@@ -17,6 +17,10 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Clock, LogIn, LogOut, Edit, Users } from "lucide-react";
 import { format } from "date-fns";
+import { calendarDayFromYmd } from "@/lib/dates/provider-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -33,6 +37,8 @@ interface TimeCard {
   date: string;
   clock_in_time: string;
   clock_out_time?: string;
+  clock_in_at?: string | null;
+  clock_out_at?: string | null;
   total_hours?: number;
   status: "clocked_in" | "clocked_out";
 }
@@ -47,6 +53,10 @@ export default function TimeClockPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingTimeCard, setEditingTimeCard] = useState<TimeCard | null>(null);
   const { t } = useTranslation();
+  const { provider } = useProviderPortal();
+  const salonTz = resolveTz(provider?.timezone);
+  const clockInRef = useRef<HTMLInputElement>(null);
+  const clockOutRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadData();
@@ -106,7 +116,7 @@ export default function TimeClockPage() {
 
     try {
       const { fetcher } = await import("@/lib/http/fetcher");
-      const response = await fetcher.post<{ data: { staff_id: string } }>("/api/provider/time-clock/clock-in-pin", { pin });
+      const response = await fetcher.post<{ data: { staff_id: string } }>("/api/provider/time-clock", { pin });
       if (response.data) {
         toast.success(t("web.provider.pages.team/time-clock.clockedInSuccessfully"));
         setPin("");
@@ -128,7 +138,7 @@ export default function TimeClockPage() {
   };
 
   const getTodayTimeCards = () => {
-    const today = format(new Date(), "yyyy-MM-dd");
+    const today = formatDateYmd(new Date(), salonTz);
     return timeCards.filter((tc) => tc.date === today);
   };
 
@@ -336,7 +346,7 @@ export default function TimeClockPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-sm">
-                          {format(new Date(timeCard.date), "MMM d, yyyy")}
+                          {format(calendarDayFromYmd(timeCard.date), "MMM d, yyyy")}
                         </TableCell>
                         <TableCell className="text-sm">{timeCard.clock_in_time}</TableCell>
                         <TableCell className="text-sm">
@@ -345,7 +355,7 @@ export default function TimeClockPage() {
                           )}
                         </TableCell>
                         <TableCell className="text-sm font-medium">
-{timeCard.total_hours ? t("web.provider.pages.team/time-clock.hoursValue", { hours: timeCard.total_hours.toFixed(1) }) : "-"}
+{timeCard.total_hours != null ? t("web.provider.pages.team/time-clock.hoursValue", { hours: timeCard.total_hours.toFixed(1) }) : "-"}
                         </TableCell>
                         <TableCell className="text-end">
                           <Button
@@ -378,16 +388,28 @@ export default function TimeClockPage() {
               <div>
                 <Label className="text-sm font-medium">{t("web.provider.pages.team/time-clock.clockInTime")}</Label>
                 <Input
+                  key={`${editingTimeCard.id}-in`}
+                  ref={clockInRef}
                   type="time"
-                  defaultValue={editingTimeCard.clock_in_time}
+                  defaultValue={
+                    editingTimeCard.clock_in_at
+                      ? formatInTimeZone(editingTimeCard.clock_in_at, salonTz, "HH:mm")
+                      : ""
+                  }
                   className="mt-1.5 min-h-[44px] touch-manipulation"
                 />
               </div>
               <div>
                 <Label className="text-sm font-medium">{t("web.provider.pages.team/time-clock.clockOutTime")}</Label>
                 <Input
+                  key={`${editingTimeCard.id}-out`}
+                  ref={clockOutRef}
                   type="time"
-                  defaultValue={editingTimeCard.clock_out_time || ""}
+                  defaultValue={
+                    editingTimeCard.clock_out_at
+                      ? formatInTimeZone(editingTimeCard.clock_out_at, salonTz, "HH:mm")
+                      : ""
+                  }
                   className="mt-1.5 min-h-[44px] touch-manipulation"
                 />
               </div>
@@ -406,21 +428,16 @@ export default function TimeClockPage() {
                 if (!editingTimeCard) return;
                 try {
                   const { fetcher } = await import("@/lib/http/fetcher");
-                  const clockInInput = (document.querySelector('input[type="time"]') as HTMLInputElement)?.value;
-                  const clockOutInput = (document.querySelectorAll('input[type="time"]')[1] as HTMLInputElement)?.value;
-                  
-                  const updateData: any = {};
-                  if (clockInInput) {
-                    const today = editingTimeCard.date;
-                    updateData.clock_in_time = new Date(`${today}T${clockInInput}`).toISOString();
-                  }
-                  if (clockOutInput !== undefined) {
-                    if (clockOutInput) {
-                      const today = editingTimeCard.date;
-                      updateData.clock_out_time = new Date(`${today}T${clockOutInput}`).toISOString();
-                    } else {
-                      updateData.clock_out_time = null;
-                    }
+                  const clockInInput = clockInRef.current?.value ?? "";
+                  const clockOutInput = clockOutRef.current?.value ?? "";
+                  const wallToIso = (value: string) => {
+                    const hm = /^\d{2}:\d{2}$/.test(value) ? `${value}:00` : value;
+                    return fromZonedTime(`${editingTimeCard.date}T${hm}`, salonTz).toISOString();
+                  };
+                  const updateData: { clock_in_time?: string; clock_out_time?: string | null } = {};
+                  if (clockInInput) updateData.clock_in_time = wallToIso(clockInInput);
+                  if (clockOutInput) {
+                    updateData.clock_out_time = wallToIso(clockOutInput);
                   }
                   
                   await fetcher.put(`/api/provider/staff/${editingTimeCard.team_member_id}/time-clock/${editingTimeCard.id}`, updateData);

@@ -101,6 +101,8 @@ describe("create booking payload helpers", () => {
     });
 
     expect(payload.location_type).toBe("at_home");
+    expect(payload.location_id).toBeUndefined();
+    expect(payload.location_name).toBeUndefined();
     expect(payload.address_line1).toBe("12 Main Rd");
     expect(payload.travel_fee).toBe(50);
     expect(payload.deposit_required).toBeUndefined();

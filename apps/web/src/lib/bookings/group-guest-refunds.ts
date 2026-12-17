@@ -27,6 +27,7 @@ export async function listGroupGuestSharePayments(
   admin: SupabaseClient,
   bookingId: string,
   participantId?: string | null,
+  currency?: string | null,
 ): Promise<GroupGuestSharePayment[]> {
   const { data: payments, error } = await admin
     .from("booking_payments")
@@ -59,7 +60,7 @@ export async function listGroupGuestSharePayments(
   for (const r of (refunds ?? []) as Array<{ payment_id: string; amount: number | string }>) {
     refundedByPayment.set(
       r.payment_id,
-      addMoney(refundedByPayment.get(r.payment_id) ?? 0, Number(r.amount ?? 0)),
+      addMoney(refundedByPayment.get(r.payment_id) ?? 0, Number(r.amount ?? 0), currency ?? undefined),
     );
   }
 
@@ -69,15 +70,15 @@ export async function listGroupGuestSharePayments(
       const tagged =
         typeof data.group_participant_id === "string" ? data.group_participant_id : null;
       const fromNotes = PARTICIPANT_NOTE_RE.exec(p.notes ?? "")?.[1] ?? null;
-      const amount = roundCurrency2(Math.max(0, Number(p.amount ?? 0)));
-      const refunded = refundedByPayment.get(p.id) ?? 0;
+      const amount = roundCurrency2(Math.max(0, Number(p.amount ?? 0)), currency);
+      const refunded = roundCurrency2(refundedByPayment.get(p.id) ?? 0, currency);
       return {
         paymentId: p.id,
         participantId: tagged ?? fromNotes,
         reference: String(p.payment_provider_id ?? ""),
         amount,
         refunded,
-        net: Math.max(0, subtractMoney(amount, refunded)),
+        net: Math.max(0, subtractMoney(amount, refunded, currency ?? undefined)),
       };
     })
     .filter((p) => !participantId || p.participantId === participantId);
@@ -107,19 +108,24 @@ export async function refundGroupGuestSharePayments(
     maxAmount?: number;
   },
 ): Promise<GuestShareRefundOutcome> {
-  const payments = await listGroupGuestSharePayments(admin, input.bookingId, input.participantId);
-  const guestPaidNet = payments.reduce((s, p) => addMoney(s, p.net), 0);
+  const payments = await listGroupGuestSharePayments(
+    admin,
+    input.bookingId,
+    input.participantId,
+    input.currency,
+  );
+  const guestPaidNet = payments.reduce((s, p) => addMoney(s, p.net, input.currency), 0);
   let budget =
     typeof input.maxAmount === "number" && Number.isFinite(input.maxAmount)
-      ? roundCurrency2(Math.max(0, input.maxAmount))
+      ? roundCurrency2(Math.max(0, input.maxAmount), input.currency)
       : guestPaidNet;
 
   let refunded = 0;
   let failed = 0;
   for (const payment of payments) {
-    const amount = roundCurrency2(Math.min(payment.net, budget));
+    const amount = roundCurrency2(Math.min(payment.net, budget), input.currency);
     if (amount <= 0.009 || !payment.reference) continue;
-    budget = subtractMoney(budget, amount);
+    budget = subtractMoney(budget, amount, input.currency);
     const ok = await refundOneGuestPayment(admin, {
       bookingId: input.bookingId,
       payment,
@@ -128,8 +134,8 @@ export async function refundGroupGuestSharePayments(
       tenantId: input.tenantId ?? null,
       reason: input.reason,
     });
-    if (ok) refunded = addMoney(refunded, amount);
-    else failed = addMoney(failed, amount);
+    if (ok) refunded = addMoney(refunded, amount, input.currency);
+    else failed = addMoney(failed, amount, input.currency);
   }
 
   return { guestPaidNet, refunded, failed };

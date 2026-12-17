@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission, requireOwnerOrEditSettings } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { getAvailablePayoutBalance, roundMoney2 } from "@/lib/provider/available-payout-balance";
 import { fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
 import { getTenantRegionConfig } from "@/lib/regions/config";
@@ -29,7 +30,7 @@ export const maxDuration = 60;
 export async function GET(request: NextRequest) {
   try {
     const permissionCheck = await requireAnyPermission(
-      ["view_sales", "view_reports", "process_payments", "edit_settings"],
+      [...BOOKS_PERMISSIONS, "edit_settings"],
       request,
     );
     if (!permissionCheck.authorized) {
@@ -344,7 +345,9 @@ export async function POST(request: NextRequest) {
     // Payout number. F2-43: gap-free per-tenant sequence (PAY-YYYY-NNNNNN) via
     // `next_document_number` when deployed; legacy PAY-YYYYMMDD-XXXXX otherwise.
     const now = new Date();
-    const payoutTz = resolveTz((prow as { timezone?: string | null } | null)?.timezone);
+    const payoutTz = resolveTz(
+      (prow as { timezone?: string | null } | null)?.timezone || tenantRegion?.defaultTimezone,
+    );
     const businessYmd = formatDateYmd(now, payoutTz);
     let payoutNumber: string;
     const sequenced = await nextDocumentNumber(supabaseAdmin, {

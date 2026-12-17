@@ -25,6 +25,8 @@ interface ProviderCardProps {
   /** Label for sponsored/boosted cards (from Control Plane → Ads `disclosure_label`). */
   sponsoredBadgeText?: string;
   isInWishlistProp?: boolean; // Allow parent to pass wishlist status
+  /** When set (NL place chip), distance line uses “km from {place}”. */
+  distanceFromPlace?: string;
 }
 
 /**
@@ -41,6 +43,7 @@ const ProviderCard: React.FC<ProviderCardProps> = ({
   showUpcomingTalentBadge = false,
   sponsoredBadgeText,
   isInWishlistProp,
+  distanceFromPlace,
 }) => {
   const { t } = useTranslation();
   const { user, session, isLoading: authLoading } = useAuth();
@@ -396,13 +399,31 @@ const ProviderCard: React.FC<ProviderCardProps> = ({
             </p>
           )}
 
+          {provider.matched_price != null && (
+            <p className="mt-1 text-xs md:text-sm font-medium text-gray-700">
+              {t("web.search.fromPrice", { defaultValue: "From R{{price}}", price: provider.matched_price })}
+            </p>
+          )}
+
           {provider.distance_km != null && (
             <p
               className="mt-1 inline-flex items-center gap-1.5 whitespace-nowrap text-xs md:text-sm font-medium text-gray-600"
-              aria-label={t("web.search.distanceAway", { km: provider.distance_km.toFixed(1) })}
+              aria-label={
+                distanceFromPlace
+                  ? t("web.search.nl.distanceFrom", {
+                      km: provider.distance_km.toFixed(1),
+                      place: distanceFromPlace,
+                    })
+                  : t("web.search.distanceAway", { km: provider.distance_km.toFixed(1) })
+              }
             >
               <MapPin className="h-3.5 w-3.5 md:h-4 md:w-4 text-gray-500" aria-hidden />
-              {t("web.search.distanceAway", { km: provider.distance_km.toFixed(1) })}
+              {distanceFromPlace
+                ? t("web.search.nl.distanceFrom", {
+                    km: provider.distance_km.toFixed(1),
+                    place: distanceFromPlace,
+                  })
+                : t("web.search.distanceAway", { km: provider.distance_km.toFixed(1) })}
             </p>
           )}
         </div>

@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { verifyCronRequest } from "@/lib/cron-auth";
 import { runOpsSentinelWorkflow } from "@/lib/agents/workflows/ops-sentinel";
+import { resolveAgentCronEnvironment } from "@/lib/agents/config-loader";
+import { collectAgentResultErrors } from "@/lib/agents/workflows/sweep-errors";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { slackNotifyAgentRunFailed } from "@/lib/integrations/slack/agent-triggers";
 import { runLockedCronRoute } from "@/lib/cron/locked-cron-route";
@@ -43,7 +45,9 @@ async function runJob(request: NextRequest) {
 
     for (const t of tenants) {
       try {
-        results.push(await runOpsSentinelWorkflow({ tenantId: t.id, environment: "production" }));
+        results.push(
+          await runOpsSentinelWorkflow({ tenantId: t.id, environment: resolveAgentCronEnvironment() }),
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : "unknown_error";
         Sentry.captureException(error, {
@@ -64,5 +68,11 @@ async function runJob(request: NextRequest) {
     offset += pageSize;
   }
 
-  return Response.json({ ok: true, tenantCount: results.length, results });
+  const agentErrors = collectAgentResultErrors(results);
+  return Response.json({
+    ok: agentErrors.length === 0,
+    tenantCount: results.length,
+    agentErrors: agentErrors.length,
+    results,
+  });
 }

@@ -98,7 +98,7 @@ export async function computeCustomOfferPricing(
       ((provider as { tenant_id?: string | null } | null)?.tenant_id as string | undefined) ||
       tenantId ||
       "";
-    const promoResolved = await resolveCheckoutPromotionDiscount(supabase, {
+    const promoResolved = await resolveCheckoutPromotionDiscount(supabaseAdmin, {
       promoCode,
       providerId: providerId || undefined,
       promoTenantId,
@@ -120,7 +120,7 @@ export async function computeCustomOfferPricing(
   // Membership discount (same helper / subtotal input as validate-booking)
   const { resolveMembershipDiscount } = await import("@/lib/provider/salon-membership-entitlement");
   const membershipResolved = await resolveMembershipDiscount({
-    supabase,
+    supabase: supabaseAdmin,
     customerId,
     providerId,
     subtotal: combinedAfterPromo,
@@ -191,6 +191,8 @@ export async function computeCustomOfferPricing(
   }
 
   const baseAfterLoyalty = Math.max(0, subtractMoney(subtotalAfterMembership, loyaltyDiscountAmount));
+  // Travel is charged in the total and is not part of the VAT base. Same rule as checkout.
+  const taxableBase = Math.max(0, subtractMoney(baseAfterLoyalty, Math.max(0, travelFee)));
 
   const resolvedVat = await resolveProviderVat(supabaseAdmin, {
     tax_rate_percent: (provider as { tax_rate_percent?: number | null } | null)?.tax_rate_percent ?? null,
@@ -208,7 +210,7 @@ export async function computeCustomOfferPricing(
   const taxAmount =
     taxRate > 0
       ? computeVat({
-          baseAmount: baseAfterLoyalty,
+          baseAmount: taxableBase,
           ratePercent: taxRate,
           inclusive: taxIncluded,
           currency: input.currency,
@@ -234,7 +236,7 @@ export async function computeCustomOfferPricing(
       if (baseAfterLoyalty >= minBookingAmount) {
         if (feeConfig.fee_type === "percentage") {
           serviceFeePercentage = Number(feeConfig.fee_percentage || 0);
-          serviceFeeAmount = percentOf(baseAfterLoyalty, serviceFeePercentage);
+          serviceFeeAmount = percentOf(taxableBase, serviceFeePercentage);
           if (feeConfig.max_fee_amount) {
             serviceFeeAmount = Math.min(serviceFeeAmount, Number(feeConfig.max_fee_amount));
           }
@@ -270,7 +272,7 @@ export async function computeCustomOfferPricing(
 
     if (serviceFeeType === "percentage") {
       serviceFeePercentage = fallbackFeePercentage;
-      serviceFeeAmount = percentOf(baseAfterLoyalty, serviceFeePercentage);
+      serviceFeeAmount = percentOf(taxableBase, serviceFeePercentage);
     } else {
       serviceFeeAmount = fallbackFeeFixed;
     }

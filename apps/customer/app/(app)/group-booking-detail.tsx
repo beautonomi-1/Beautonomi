@@ -8,7 +8,7 @@ import { Colors, Shadows } from "@/constants/colors";
 import { useResponsive } from "@/hooks/useResponsive";
 import { useScreenTracking } from "@/hooks/useScreenTracking";
 import { haptic } from "@/lib/haptics";
-import { getApiErrorMessage } from "@/lib/api-error";
+import { getApiErrorMessage, getApiErrorCode } from "@/lib/api-error";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { subtractMoney, formatMoney, collectBookingProductLines } from "@beautonomi/utils";
 import { useTranslation } from "@beautonomi/i18n";
@@ -110,6 +110,20 @@ function formatTime(value?: string | null) {
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return "";
   return d.toLocaleTimeString(getTenantLocaleTag(), { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Date and time inputs use the same phone clock as the session heading and the save. */
+function localDateTimeInputs(value: string): { date: string; time: string } | null {
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const hour = String(parsed.getHours()).padStart(2, "0");
+  const minute = String(parsed.getMinutes()).padStart(2, "0");
+  return {
+    date: `${parsed.getFullYear()}-${month}-${day}`,
+    time: `${hour}:${minute}`,
+  };
 }
 
 function formatGroupMoney(value: number, currency?: string | null) {
@@ -280,7 +294,7 @@ export default function GroupBookingDetailScreen() {
     [gbd, id, load, t],
   );
 
-  const submitReschedule = useCallback(async () => {
+  const submitReschedule = useCallback(async (acceptTravelFeeChange = false) => {
     if (!id) return;
     const parsed = Date.parse(`${rescheduleDate}T${rescheduleTime}:00`);
     if (!Number.isFinite(parsed)) {
@@ -291,8 +305,16 @@ export default function GroupBookingDetailScreen() {
     try {
       const res = await api.post(`/api/me/group-bookings/${id}/reschedule`, {
         new_datetime: new Date(parsed).toISOString(),
+        ...(acceptTravelFeeChange ? { accept_travel_fee_change: true } : {}),
       });
       if (res.error) {
+        if (getApiErrorCode(res.error) === "TRAVEL_FEE_CHANGED") {
+          Alert.alert(gbd("couldNotReschedule"), getApiErrorMessage(res.error), [
+            { text: t("common.cancel"), style: "cancel" },
+            { text: t("common.confirm"), onPress: () => void submitReschedule(true) },
+          ]);
+          return;
+        }
         Alert.alert(gbd("couldNotReschedule"), getApiErrorMessage(res.error, gbd("rescheduleTryAnotherTime")));
         return;
       }
@@ -302,7 +324,7 @@ export default function GroupBookingDetailScreen() {
     } finally {
       setSavingReschedule(false);
     }
-  }, [gbd, id, load, rescheduleDate, rescheduleTime]);
+  }, [gbd, id, load, rescheduleDate, rescheduleTime, t]);
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.gray[50] }}>
@@ -372,10 +394,10 @@ export default function GroupBookingDetailScreen() {
                 {canRescheduleGroup ? (
                   <TouchableOpacity
                     onPress={() => {
-                      const parsed = new Date(data.scheduled_at);
-                      if (Number.isFinite(parsed.getTime())) {
-                        setRescheduleDate(parsed.toISOString().slice(0, 10));
-                        setRescheduleTime(parsed.toISOString().slice(11, 16));
+                      const inputs = localDateTimeInputs(data.scheduled_at);
+                      if (inputs) {
+                        setRescheduleDate(inputs.date);
+                        setRescheduleTime(inputs.time);
                       }
                       setShowReschedule(true);
                     }}

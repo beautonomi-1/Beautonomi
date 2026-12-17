@@ -39,6 +39,12 @@ export interface ProviderBookingDateTimePickerProps {
   staffIds?: string[];
   mode?: "salon" | "mobile";
   travelBufferMinutes?: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
   needsServiceFirst?: boolean;
   excludeBookingId?: string;
 }
@@ -60,6 +66,12 @@ export function ProviderBookingDateTimePicker({
   staffIds = [],
   mode = "salon",
   travelBufferMinutes = 0,
+  latitude,
+  longitude,
+  addressLine1,
+  city,
+  country,
+  postalCode,
   needsServiceFirst = false,
   excludeBookingId,
 }: ProviderBookingDateTimePickerProps) {
@@ -95,7 +107,7 @@ export function ProviderBookingDateTimePicker({
     setLoading(true);
     setError(null);
     try {
-      const url = buildAvailableSlotsUrl({
+      const url = `${buildAvailableSlotsUrl({
         date: debouncedDate,
         duration_minutes: durationMinutes,
         staff_ids: staffIds.filter(Boolean).join(",") || undefined,
@@ -104,7 +116,15 @@ export function ProviderBookingDateTimePicker({
         mode: mode === "mobile" ? "mobile" : "salon",
         travel_buffer: mode === "mobile" ? travelBufferMinutes : 0,
         exclude_booking_id: excludeBookingId,
-      });
+      })}${
+        mode === "mobile" && latitude != null && longitude != null
+          ? `&latitude=${encodeURIComponent(String(latitude))}&longitude=${encodeURIComponent(String(longitude))}${
+              addressLine1 ? `&address_line1=${encodeURIComponent(addressLine1)}` : ""
+            }${city ? `&city=${encodeURIComponent(city)}` : ""}${
+              country ? `&country=${encodeURIComponent(country)}` : ""
+            }${postalCode ? `&postal_code=${encodeURIComponent(postalCode)}` : ""}`
+          : ""
+      }`;
       const res = await fetcher.get<{
         data?: { slot_grid?: BookingSlotRow[]; slots?: string[]; provider_timezone?: string };
       }>(url, { staleTimeMs: 0 });
@@ -125,6 +145,12 @@ export function ProviderBookingDateTimePicker({
     serviceIds,
     mode,
     travelBufferMinutes,
+    latitude,
+    longitude,
+    addressLine1,
+    city,
+    country,
+    postalCode,
     excludeBookingId,
   ]);
 

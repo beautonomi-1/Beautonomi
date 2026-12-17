@@ -13,6 +13,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { isMissingUserReportColumnError } from "@/lib/safety/user-report-types";
 import { buildAgentPrincipal } from "../principal";
 import { loadAgentDefinition, loadAgentModuleConfig, loadAgentOperationalState } from "../config-loader";
 import { assertAgentReadAllowed } from "../safety-gate";
@@ -224,19 +225,41 @@ export async function runWorkforceSweepForTenant(params: {
         }
       }
 
-      const { data: reports } = await supabase
-        .from("user_reports")
-        .select("id, report_type, description, is_adverse_finding, reported_user_id")
-        .eq("tenant_id", params.tenantId)
-        .eq("status", "pending")
-        .order("created_at", { ascending: true })
-        .limit(PER_KIND_LIMIT);
-      for (const r of reports ?? []) {
+      const reportSelect = (columns: string) =>
+        supabase
+          .from("user_reports")
+          .select(columns)
+          .eq("tenant_id", params.tenantId)
+          .eq("status", "pending")
+          .order("created_at", { ascending: true })
+          .limit(PER_KIND_LIMIT);
+      let reportResult = await reportSelect(
+        "id, report_type, description, is_adverse_finding, reported_user_id, identity_source, subject_name, subject_detail",
+      );
+      if (isMissingUserReportColumnError(reportResult.error)) {
+        reportResult = await reportSelect(
+          "id, report_type, description, is_adverse_finding, reported_user_id",
+        );
+      }
+      type SweepReportRow = {
+        id: string;
+        report_type?: string | null;
+        description?: string | null;
+        is_adverse_finding?: boolean | null;
+        reported_user_id?: string | null;
+        subject_name?: string | null;
+      };
+      const reports = (reportResult.data ?? []) as unknown as SweepReportRow[];
+      for (const r of reports) {
         try {
           // Adverse-finding correlator: the reported user's cross-domain
           // history, so the reviewer sees patterns instead of one incident.
           const history: string[] = [];
           const reportedUserId = String(r.reported_user_id ?? "");
+          const unmatchedName = String(r.subject_name ?? "").trim();
+          if (!reportedUserId && unmatchedName) {
+            history.push(`Person not matched to an account: ${unmatchedName}`);
+          }
           if (reportedUserId) {
             const { count: priorReports } = await supabase
               .from("user_reports")
@@ -262,8 +285,9 @@ export async function runWorkforceSweepForTenant(params: {
 
           await proposeReportBriefing(mkPrincipal("report-briefing"), r.id, {
             summary: `Pending ${String(r.report_type ?? "").replace(/_/g, " ")}: ${String(r.description ?? "").slice(0, 160)}${r.is_adverse_finding ? " (flagged adverse finding)" : ""}.${history.length > 0 ? ` Subject history: ${history.join("; ")}.` : " No prior history for the reported user."}`,
-            suggestedNextStep:
-              history.length > 0
+            suggestedNextStep: !reportedUserId
+              ? "Find the person from the name, salon, and time, attach their account, then resolve or dismiss."
+              : history.length > 0
                 ? "Subject has prior history — review past cases together with this report before deciding."
                 : "First report against this user — resolve or dismiss with notes.",
           });

@@ -60,7 +60,11 @@ import {
   appendBookingEmbedQuery,
 } from "@beautonomi/utils";
 import { HouseCallLineFootnote } from "@/components/booking/HouseCallPricingNotes";
-import { findNextAvailableDate, type AvailabilitySlot } from "@/lib/booking/find-next-available-date";
+import {
+  findNextAvailableDate,
+  participantServicesQuery,
+  type AvailabilitySlot,
+} from "@/lib/booking/find-next-available-date";
 import {
   availabilityRouteDurationMinutes,
   slicesFromBookingCart,
@@ -983,7 +987,7 @@ export default function StepPayment({
       services: servicesForBooking,
       selected_datetime: bookingDateTime.toISOString(),
       location_type: bookingState.mode === "salon" ? "at_salon" : "at_home",
-      location_id: bookingState.selectedLocationId || null,
+      location_id: bookingState.mode === "salon" ? bookingState.selectedLocationId || null : null,
       address:
         bookingState.mode === "mobile" && bookingState.address
           ? {
@@ -1187,8 +1191,11 @@ export default function StepPayment({
         staffId,
         durationMinutes,
         bufferMinutes,
-        locationId: bookingState.selectedLocationId ?? null,
+        locationId: bookingState.mode === "mobile" ? null : bookingState.selectedLocationId ?? null,
         maxAdvanceDays: 365,
+        extraQuery: `${bookingState.mode === "mobile" ? "&location_type=at_home" : "&location_type=at_salon"}${
+          bookingState.isGroupBooking ? participantServicesQuery(bookingState.groupParticipants) : ""
+        }`,
         fetchAvailability: async (url) => {
           const response = await fetcher.get<{ data: { slots?: AvailabilitySlot[] } }>(url, {
             staleTimeMs: 0,
@@ -1243,7 +1250,7 @@ export default function StepPayment({
       })),
       selected_datetime: holdSnapshot.start_at,
       location_type: holdSnapshot.location_type === "at_home" ? "at_home" : "at_salon",
-      location_id: holdSnapshot.location_id ?? null,
+      location_id: holdSnapshot.location_type === "at_home" ? null : holdSnapshot.location_id ?? null,
       address: holdSnapshot.address_snapshot ?? null,
       addons: [],
       tip_amount: 0,

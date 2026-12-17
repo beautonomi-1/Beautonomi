@@ -9,6 +9,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { getCalendarScopeForUser, visibleBookingIdsForStaff } from "@/lib/auth/calendar-scope";
 import { notifyProviderRunningLate } from "@/lib/notifications/notification-service";
 import {
   dashboardBookingLocationOrFilter,
@@ -68,8 +69,17 @@ export async function POST(request: NextRequest) {
     const { data: bookings, error } = await query;
     if (error) throw error;
 
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    let visibleBookings = bookings ?? [];
+    if (scope === "own" && staffId) {
+      const allowed = new Set(
+        await visibleBookingIdsForStaff(supabase, providerId, staffId, { fromIso, toIso }),
+      );
+      visibleBookings = visibleBookings.filter((booking) => allowed.has(String(booking.id)));
+    }
+
     let notified = 0;
-    for (const booking of bookings ?? []) {
+    for (const booking of visibleBookings) {
       if (
         !anyEligibleForRunningBehindNotify(
           [{ status: booking.status, scheduled_at: booking.scheduled_at }],

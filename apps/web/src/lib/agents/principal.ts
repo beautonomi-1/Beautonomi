@@ -2,6 +2,23 @@ import type { AgentPrincipal } from "@beautonomi/agent-policy";
 import type { AdminSection } from "@beautonomi/admin-access";
 import { ADMIN_SECTION_ROLES } from "@beautonomi/admin-access";
 
+export type AgentAuthorizationSurface = "interactive" | "workflow";
+
+/**
+ * Interactive surfaces (admin copilot) authorize tools using the human admin's role.
+ * Scheduled workflows use agent_definitions.admin_role from the roster.
+ */
+export function resolveAgentAuthorizationRole(params: {
+  surface: AgentAuthorizationSurface;
+  humanRole?: string | null;
+  definitionAdminRole?: string | null;
+}): string {
+  if (params.surface === "interactive" && params.humanRole) {
+    return params.humanRole;
+  }
+  return params.definitionAdminRole ?? params.humanRole ?? "admin_support";
+}
+
 export function buildAgentPrincipal(params: {
   actorId: string;
   agentKey: string;

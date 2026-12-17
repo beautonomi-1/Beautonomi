@@ -25,6 +25,8 @@ import {
   lineUpBookingStockWithSavedStatus,
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { isProviderOwnerOrManager } from "@/lib/auth/permissions";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
 
 /**
  * POST /api/provider/bookings/[id]/complete-service
@@ -63,6 +65,9 @@ export async function POST(
       return notFoundResponse("Provider not found");
     }
 
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
+
     // Get booking
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")
@@ -89,7 +94,7 @@ export async function POST(
 
     const bookingData = booking as any;
     const bookingTenantId = (bookingData as { tenant_id?: string | null }).tenant_id ?? null;
-    const { data: prow } = await supabase
+    const { data: prow } = await supabaseAdminBranch
       .from("providers")
       .select("tenant_id")
       .eq("id", providerId)
@@ -140,7 +145,7 @@ export async function POST(
     }
     if (allowUnpaid && !(await isProviderOwnerOrManager(user.id, request))) {
       return errorResponse(
-        "Only the owner or a manager can complete with an outstanding balance.",
+        "Only someone who manages the team or the books can complete with an outstanding balance.",
         "FORBIDDEN",
         403,
       );
@@ -236,6 +241,8 @@ export async function POST(
         409
       );
     }
+
+    await releaseFinishedVisitTail(bookingsAdmin, id, new Date());
 
     // Fetch updated booking
     const { data: updatedBooking } = await supabase

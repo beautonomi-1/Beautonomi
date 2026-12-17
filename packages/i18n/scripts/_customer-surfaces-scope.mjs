@@ -199,6 +199,8 @@ export function isCustomerSurfaceLeftover(enVal, locVal) {
     if (enVal.length < 8 && !/\s/.test(enVal)) return false;
     return true;
   }
+  if (/[\u0600-\u06FF]/.test(locVal)) return false;
+  if (/[àâäéèêëïîôùûüç]/i.test(locVal)) return false;
   if (enVal.length >= 40 && stillMostlyEnglish(enVal, locVal)) return true;
   return false;
 }

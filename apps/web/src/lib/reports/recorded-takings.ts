@@ -16,6 +16,7 @@ import { PAID_BOOKING_PAYMENT_STATUSES } from "@/lib/payments/booking-payment-st
 import { posSaleCountsAsRevenue } from "@/lib/reports/provider-sales-history";
 import { productOrderTenderSplit, productOrderTillRefundAmount } from "@/lib/orders/product-order-tender";
 import { fetchAllPaged, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
+import { bookingMatchesDashboardLocation } from "@/lib/server/provider/dashboard-booking-location-filter";
 import { MAX_FINANCE_TRANSACTIONS } from "@/lib/reports/constants";
 
 export const RECORDED_TAKINGS_PAYMENT_METHODS = [
@@ -174,16 +175,25 @@ export async function getRecordedTakingsForRange(
     payment_provider_data?: unknown;
     payment_provider_id?: string | null;
   };
-  type BookingRow = { id: string; location_id?: string };
+  type BookingRow = {
+    id: string;
+    location_id?: string | null;
+    location_type?: string | null;
+    booking_source?: string | null;
+  };
   const bpRowList = (bpRows ?? []) as BpRow[];
   const bookingIds = [...new Set(bpRowList.map((r) => r.booking_id))];
   const providerBookingIds = new Set<string>();
   if (bookingIds.length > 0) {
     const bookings = await fetchInIdChunks<BookingRow>(bookingIds, (slice) =>
-      supabaseAdmin.from("bookings").select("id, location_id").eq("provider_id", providerId).in("id", slice),
+      supabaseAdmin
+        .from("bookings")
+        .select("id, location_id, location_type, booking_source")
+        .eq("provider_id", providerId)
+        .in("id", slice),
     );
     for (const b of bookings) {
-      if (locationId && b.location_id !== locationId) continue;
+      if (!bookingMatchesDashboardLocation(locationId, b)) continue;
       providerBookingIds.add(b.id);
     }
   }
@@ -226,11 +236,13 @@ export async function getRecordedTakingsForRange(
       total_paid?: number;
       total_amount?: number;
       payment_status?: string | null;
-      location_id?: string;
+      location_id?: string | null;
+      location_type?: string | null;
+      booking_source?: string | null;
     }>(async (from, to) => {
       const { data, error } = await supabaseAdmin
         .from("bookings")
-        .select("id, wallet_amount, total_paid, total_amount, payment_status, location_id")
+        .select("id, wallet_amount, total_paid, total_amount, payment_status, location_id, location_type, booking_source")
         .eq("provider_id", providerId)
         .gte("scheduled_at", rangeStartIso)
         .lte("scheduled_at", rangeEndIso)
@@ -246,9 +258,11 @@ export async function getRecordedTakingsForRange(
       total_paid?: number;
       total_amount?: number;
       payment_status?: string | null;
-      location_id?: string;
+      location_id?: string | null;
+      location_type?: string | null;
+      booking_source?: string | null;
     }[]) {
-      if (locationId && wb.location_id !== locationId) continue;
+      if (!bookingMatchesDashboardLocation(locationId, wb)) continue;
       const walletAmt = Number(wb.wallet_amount ?? 0);
       const bpSum = bpAmountByBooking.get(wb.id) ?? 0;
       const totalPaid = Number(wb.total_paid ?? 0);

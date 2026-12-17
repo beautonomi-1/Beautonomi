@@ -8,6 +8,7 @@ import {
   userHasProviderAccessAdmin,
 } from "@/lib/supabase/api-helpers";
 import { hasPermission, isProviderOwner } from "@/lib/auth/permissions";
+import { assertCalendarScopeAllowsGroupBooking } from "@/lib/auth/calendar-scope";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
@@ -170,6 +171,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ) {
       return forbiddenResponse("You do not have access to this group booking");
     }
+    const scopeGate = await assertCalendarScopeAllowsGroupBooking(
+      admin,
+      user.id,
+      providerId,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const tenantRegion = (group as { tenant_id?: string | null }).tenant_id
       ? await getTenantRegionConfig((group as { tenant_id?: string }).tenant_id!)

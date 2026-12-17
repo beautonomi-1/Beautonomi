@@ -20,6 +20,11 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { capitalizeFirst } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
+import {
+  STAFF_PERMISSION_FIELDS,
+  booleansFromStoredPermissions,
+  toggleStaffPermission,
+} from "@/lib/staff-permission-editor";
 
 /* ─── types ─── */
 interface Permission {
@@ -54,21 +59,11 @@ interface RoleForm {
   calendar_scope: "own" | "all";
 }
 
-function useAvailablePermissions(ts: (key: string) => string): Permission[] {
-  return [
-  { key: "view_calendar", label: ts("permission_view_calendar"), description: ts("permission_view_calendar_desc") },
-  { key: "manage_bookings", label: ts("permission_manage_bookings"), description: ts("permission_manage_bookings_desc") },
-  { key: "view_clients", label: ts("permission_view_clients"), description: ts("permission_view_clients_desc") },
-  { key: "manage_clients", label: ts("permission_manage_clients"), description: ts("permission_manage_clients_desc") },
-  { key: "view_finances", label: ts("permission_view_finances"), description: ts("permission_view_finances_desc") },
-  { key: "manage_payments", label: ts("permission_manage_payments"), description: ts("permission_manage_payments_desc") },
-  { key: "manage_services", label: ts("permission_manage_services"), description: ts("permission_manage_services_desc") },
-  { key: "manage_products", label: ts("permission_manage_products"), description: ts("permission_manage_products_desc") },
-  { key: "view_reports", label: ts("permission_view_reports"), description: ts("permission_view_reports_desc") },
-  { key: "manage_staff", label: ts("permission_manage_staff"), description: ts("permission_manage_staff_desc") },
-  { key: "manage_settings", label: ts("permission_manage_settings"), description: ts("permission_manage_settings_desc") },
-  { key: "manage_marketing", label: ts("permission_manage_marketing"), description: ts("permission_manage_marketing_desc") },
-  ];
+function useAvailablePermissions(t: (key: string, opts?: Record<string, unknown>) => string): Permission[] {
+  return STAFF_PERMISSION_FIELDS.map((field) => ({
+    key: field.key,
+    label: t(`provider.mobile.screens.teamRoles.${field.labelKey}`),
+  }));
 }
 
 const EMPTY_ROLE_FORM: RoleForm = {
@@ -86,7 +81,7 @@ export default function TeamSettingsScreen() {
       t(`provider.mobile.screens.teamSettings.${key}`, opts) as string,
     [t],
   );
-  const AVAILABLE_PERMISSIONS = useAvailablePermissions(ts);
+  const AVAILABLE_PERMISSIONS = useAvailablePermissions((key) => t(key) as string);
   useResponsive();
   const { data: roles, loading: rolesLoading, refresh: refreshRoles } =
     useApi<Role[]>("/api/provider/roles");
@@ -136,23 +131,20 @@ export default function TeamSettingsScreen() {
   function openEditRoleSheet(role: Role) {
     setEditingRoleId(role.id);
     const perms = role.permissions ?? {};
-    const booleans: Record<string, boolean> = {};
-    AVAILABLE_PERMISSIONS.forEach((p) => {
-      booleans[p.key] = perms[p.key] === true;
-    });
     setRoleForm({
       name: role.name,
       description: role.description ?? "",
-      permissions: booleans,
+      permissions: booleansFromStoredPermissions(perms),
       calendar_scope: perms.calendar_scope === "all" ? "all" : "own",
     });
     setRoleSheetVisible(true);
   }
 
   function togglePermission(key: string) {
+    if (key === "manage_finance" && roleForm.permissions.edit_settings) return;
     setRoleForm((prev) => ({
       ...prev,
-      permissions: { ...prev.permissions, [key]: !prev.permissions[key] },
+      permissions: toggleStaffPermission(prev.permissions, key),
     }));
   }
 
@@ -479,6 +471,33 @@ export default function TeamSettingsScreen() {
           />
         </View>
 
+        <Text style={twStyle("mb-2 text-sm font-semibold text-gray-900")}>
+          {t("provider.mobile.screens.teamRoles.calendarScopeLabel")}
+        </Text>
+        <View style={twStyle("mb-4 flex-row rounded-xl border border-gray-200 bg-gray-50 p-1")}>
+          {(["own", "all"] as const).map((scope) => (
+            <TouchableOpacity
+              key={scope}
+              style={twStyle(
+                `flex-1 rounded-lg py-2.5 ${roleForm.calendar_scope === scope ? "bg-white" : ""}`,
+              )}
+              onPress={() => setRoleForm((prev) => ({ ...prev, calendar_scope: scope }))}
+            >
+              <Text
+                style={twStyle(
+                  `text-center text-xs font-medium ${roleForm.calendar_scope === scope ? "text-indigo-600" : "text-gray-500"}`,
+                )}
+              >
+                {t(
+                  scope === "own"
+                    ? "provider.mobile.screens.teamRoles.calendarScopeOwn"
+                    : "provider.mobile.screens.teamRoles.calendarScopeAll",
+                )}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         {/* Permissions */}
         <Text style={twStyle("mb-3 text-sm font-semibold text-gray-900")}>
           {ts("permissionsSection")}
@@ -490,6 +509,7 @@ export default function TeamSettingsScreen() {
               key={perm.key}
               style={twStyle("mb-2 flex-row items-center rounded-xl bg-gray-50 px-4 py-3")}
               onPress={() => togglePermission(perm.key)}
+              disabled={perm.key === "manage_finance" && roleForm.permissions.edit_settings === true}
               accessibilityLabel={ts("permissionA11y", {
                 label: perm.label,
                 state: checked ? ts("permissionEnabled") : ts("permissionDisabled"),

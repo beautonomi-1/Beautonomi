@@ -14,9 +14,14 @@
  * Commission is intentionally 0 — provider keeps gross minus Paystack fees.
  */
 import { subtractMoney } from "@beautonomi/utils";
-
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
+
+function membershipLedgerCurrency(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
 
 export type RecordMembershipPaymentParams = {
   supabase: SupabaseClient;
@@ -35,6 +40,7 @@ export type RecordMembershipPaymentParams = {
   tenantIdHint?: string | null;
   /** Payment rail. Defaults to Paystack (webhook / saved-card). Wallet purchases use "wallet". */
   paymentProvider?: "paystack" | "stripe" | "flutterwave" | "wallet";
+  currency?: string | null;
 };
 
 export type RecordMembershipPaymentResult = {
@@ -59,9 +65,11 @@ export async function recordMembershipPayment(
     kind,
     tenantIdHint = null,
     paymentProvider = "paystack",
+    currency,
   } = params;
+  const membershipCurrency = membershipLedgerCurrency(currency);
 
-  const netAmount = Math.max(0, subtractMoney(grossAmount, feeAmount));
+  const netAmount = Math.max(0, subtractMoney(grossAmount, feeAmount, membershipCurrency));
 
   if (!reference || !providerId) {
     console.error("[recordMembershipPayment] missing reference or providerId", { reference, providerId });
@@ -96,9 +104,10 @@ export async function recordMembershipPayment(
         grossAmount,
         feeAmount,
         netAmount,
-        kind,
-        nowIso: new Date().toISOString(),
-      });
+    kind,
+    currency: membershipCurrency,
+    nowIso: new Date().toISOString(),
+  });
       return { recorded: false, alreadyRecorded: true, netAmount, reference };
     }
     if (existingStatus === "failed") {
@@ -125,6 +134,7 @@ export async function recordMembershipPayment(
     amount: grossAmount,
     fees: feeAmount,
     net_amount: netAmount,
+    currency: membershipCurrency,
     status: "success",
     provider: paymentProvider,
     transaction_type: "charge",
@@ -152,6 +162,7 @@ export async function recordMembershipPayment(
         feeAmount,
         netAmount,
         kind,
+        currency: membershipCurrency,
         nowIso,
       });
       return { recorded: false, alreadyRecorded: true, netAmount, reference };
@@ -171,6 +182,7 @@ export async function recordMembershipPayment(
     feeAmount,
     netAmount,
     kind,
+    currency: membershipCurrency,
     nowIso,
   });
 
@@ -190,6 +202,7 @@ async function ensureMembershipFinanceLegs(
     feeAmount: number;
     netAmount: number;
     kind: "membership_order" | "membership_renewal";
+    currency: string;
     nowIso: string;
   },
 ): Promise<void> {
@@ -216,6 +229,7 @@ async function ensureMembershipFinanceLegs(
       tenant_id: input.financeTenantId,
       transaction_type: "membership_sale",
       amount: input.grossAmount,
+      currency: input.currency,
       fees: input.feeAmount,
       commission: 0,
       net: 0,
@@ -242,6 +256,7 @@ async function ensureMembershipFinanceLegs(
       tenant_id: input.financeTenantId,
       transaction_type: "membership_provider_earnings",
       amount: input.grossAmount,
+      currency: input.currency,
       fees: input.feeAmount,
       commission: 0,
       net: input.netAmount,

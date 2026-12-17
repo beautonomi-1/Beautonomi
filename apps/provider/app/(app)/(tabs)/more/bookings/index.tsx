@@ -73,6 +73,7 @@ import {
   appendBookingsQueryParts,
   BOOKINGS_TO_REVIEW_STATUS,
   buildDateStripInfo,
+  closedDateKeysFromBlocks,
   buildOverviewDateParams,
   buildOverviewDateRangeLabel,
   buildStatsReconciliationLine,
@@ -168,6 +169,8 @@ interface AvailabilityBlockRow {
   start_at: string;
   end_at: string;
   block_type: string;
+  staff_id?: string | null;
+  location_id?: string | null;
 }
 
 type ScheduleItem =
@@ -1014,20 +1017,14 @@ export default function BookingsListScreen() {
   // silently refetches on that event. A screen-level AppState listener here
   // would just fire every bookings query a second time on resume.
 
-  const closedDateKeys = useMemo(() => {
-    const keys = new Set<string>();
-    const raw = Array.isArray(availabilityBlocksRaw) ? availabilityBlocksRaw : [];
-    for (const ab of raw) {
-      let cursor = startOfDay(new Date(ab.start_at));
-      const endD = startOfDay(new Date(ab.end_at));
-      if (!Number.isFinite(cursor.getTime()) || !Number.isFinite(endD.getTime())) continue;
-      while (cursor <= endD) {
-        keys.add(format(cursor, "yyyy-MM-dd"));
-        cursor = addDays(cursor, 1);
-      }
-    }
-    return keys;
-  }, [availabilityBlocksRaw]);
+  const closedDateKeys = useMemo(
+    () =>
+      closedDateKeysFromBlocks(
+        Array.isArray(availabilityBlocksRaw) ? availabilityBlocksRaw : [],
+        selectedLocationId,
+      ),
+    [availabilityBlocksRaw, selectedLocationId],
+  );
 
   const stripDays = useMemo(() => buildStripDays(stripAnchorDate), [stripAnchorDate]);
 

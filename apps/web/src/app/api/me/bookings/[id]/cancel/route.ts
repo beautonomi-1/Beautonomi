@@ -131,7 +131,7 @@ export async function POST(
       currency?: string | null;
     };
     const bFin = booking as FinancialBooking;
-    const { data: provForCurrency } = await supabase
+    const { data: provForCurrency } = await adminSupabase
       .from("providers")
       .select("tenant_id")
       .eq("id", booking.provider_id)
@@ -287,7 +287,7 @@ export async function POST(
     // Check if this is the primary-contact booking for a group.
     // Use maybeSingle() so a missing row returns null instead of an error
     // (single() throws PGRST116 "0 rows" when no group exists for this booking).
-    const { data: groupBookingData } = await supabase
+    const { data: groupBookingData } = await adminSupabase
       .from('group_bookings')
       .select('id, status')
       .eq('primary_contact_booking_id', bookingId)

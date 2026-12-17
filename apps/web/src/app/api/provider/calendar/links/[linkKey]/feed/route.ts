@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { formatCalendarEventSummary } from "@/lib/calendar/format-customer-name-for-feed";
+import { emptyCalendarScopeId, visibleBookingIdsForStaff } from "@/lib/auth/calendar-scope";
+import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 function escapeIcalText(s: string) {
   return s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
@@ -44,36 +47,60 @@ export async function GET(
     return new NextResponse("Expired", { status: 410 });
   }
 
-  const settings = (link.settings || {}) as { location_id?: string };
+  const settings = (link.settings || {}) as { location_id?: string; calendar_staff_id?: string };
   const locationId = settings.location_id;
+  const calendarStaffId = settings.calendar_staff_id;
 
   const from = now.toISOString();
   const to = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
-  let q = admin
-    .from("bookings")
-    .select(
-      "id, booking_number, scheduled_at, status, customers:users!bookings_customer_id_fkey(full_name)"
-    )
-    .eq("provider_id", link.provider_id)
-    .gte("scheduled_at", from)
-    .lte("scheduled_at", to)
-    // Include `pending_payment` so the provider's subscribed calendar shows
-    // bookings whose customer has just initiated payment but the lifecycle
-    // status hasn't yet advanced (migration 595 will advance once the
-    // payment trigger fires; the feed should not omit those rows in the
-    // meantime).
-    .in("status", ["pending", "pending_payment", "confirmed", "in_progress"]);
+  const feedSelect =
+    "id, booking_number, scheduled_at, status, customers:users!bookings_customer_id_fkey(full_name)";
+  const feedStatuses = ["pending", "pending_payment", "confirmed", "in_progress"];
+  const buildFeedQuery = (idSlice: string[] | null) => {
+    let next = admin
+      .from("bookings")
+      .select(feedSelect)
+      .eq("provider_id", link.provider_id)
+      .gte("scheduled_at", from)
+      .lte("scheduled_at", to)
+      // Include `pending_payment` so the provider's subscribed calendar shows
+      // bookings whose customer has just initiated payment but the lifecycle
+      // status hasn't yet advanced (migration 595 will advance once the
+      // payment trigger fires; the feed should not omit those rows in the
+      // meantime).
+      .in("status", feedStatuses);
+    if (locationId) next = next.or(dashboardBookingLocationOrFilter(locationId));
+    if (idSlice) next = next.in("id", idSlice);
+    return next.order("scheduled_at", { ascending: true });
+  };
 
-  if (locationId) {
-    q = q.eq("location_id", locationId);
+  let bookings: Array<Record<string, unknown>> = [];
+  let bErr: unknown = null;
+  if (calendarStaffId) {
+    const visibleIds = await visibleBookingIdsForStaff(admin, link.provider_id, calendarStaffId, {
+      fromIso: from,
+      toIso: to,
+    });
+    const slices = visibleIds.length > 0 ? visibleIds : [emptyCalendarScopeId()];
+    try {
+      bookings = await fetchInIdChunks(slices, (slice) => buildFeedQuery(slice), { throwOnError: true });
+    } catch (error) {
+      bErr = error;
+    }
+  } else {
+    const result = await buildFeedQuery(null);
+    bookings = (result.data ?? []) as Array<Record<string, unknown>>;
+    bErr = result.error;
   }
-
-  const { data: bookings, error: bErr } = await q.order("scheduled_at", { ascending: true });
 
   if (bErr) {
     return new NextResponse("Failed to load bookings", { status: 500 });
   }
+  bookings.sort(
+    (a, b) =>
+      new Date(String(a.scheduled_at ?? 0)).getTime() - new Date(String(b.scheduled_at ?? 0)).getTime(),
+  );
 
   const lines: string[] = [
     "BEGIN:VCALENDAR",

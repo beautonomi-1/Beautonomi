@@ -131,6 +131,7 @@ describe("handleFlutterwaveRefundWebhook (F2-26)", () => {
       transaction_type: "refund",
       status: "refunded",
       amount: 100,
+      currency: "ZAR",
       reference: "55001",
       booking_id: "booking-1",
     });
@@ -144,6 +145,19 @@ describe("handleFlutterwaveRefundWebhook (F2-26)", () => {
       payment_id: "bp-1",
     });
     expect(recordReconciliationException).not.toHaveBeenCalled();
+  });
+
+  it("rounds a zero-decimal Flutterwave refund before it is stored", async () => {
+    const { supabase, paymentTxInserts } = makeSupabase({
+      booking: { total_paid: 300, total_refunded: 0 },
+    });
+
+    await handleFlutterwaveRefundWebhook(
+      { ...refundEvent, amount_refunded: 150.4, currency: "XOF" },
+      supabase,
+    );
+
+    expect(paymentTxInserts[0]).toMatchObject({ amount: 150, currency: "XOF" });
   });
 
   it("is idempotent on the Flutterwave refund id", async () => {

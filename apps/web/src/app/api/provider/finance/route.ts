@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, handleApiError, notFoundResponse } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import { BOOKS_PERMISSIONS } from "@/lib/auth/role-operations";
 import { getAvailablePayoutBalance, EMPTY_PAYOUT_BALANCE } from "@/lib/provider/available-payout-balance";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
@@ -47,7 +48,7 @@ export const maxDuration = 60;
  */
 export async function GET(request: NextRequest) {
   try {
-    const permissionCheck = await requireAnyPermission(["view_sales", "view_reports", "process_payments"], request);
+    const permissionCheck = await requireAnyPermission([...BOOKS_PERMISSIONS], request);
     if (!permissionCheck.authorized) {
       return permissionCheck.response!;
     }

@@ -146,7 +146,6 @@ export async function recordAdsBudgetOrderPayment(params: {
   }
 
   const nowIso = new Date().toISOString();
-  const netAmount = subtractMoney(amountMajor, feesMajor);
 
   const financeTenantId = await resolveTenantIdForFinanceLedger(supabase, {
     tenant_id: null,
@@ -164,6 +163,7 @@ export async function recordAdsBudgetOrderPayment(params: {
         .maybeSingle();
       return (tenantRow as { default_currency?: string | null } | null)?.default_currency ?? LAST_RESORT_CURRENCY;
     })());
+  const netAmount = subtractMoney(amountMajor, feesMajor, resolvedCurrency);
 
   const { data: campaignData } = await supabase
     .from("ads_campaigns")
@@ -223,6 +223,7 @@ export async function recordAdsBudgetOrderPayment(params: {
         amount: amountMajor,
         fees: feesMajor,
         net_amount: netAmount,
+        currency: resolvedCurrency,
         status: "success",
         provider: paymentProvider,
         transaction_type: "charge",
@@ -421,6 +422,7 @@ export async function reverseAdsBudgetOrderPayment(params: {
         fees: 0,
         commission: 0,
         net: -grossMajor,
+        currency: order.currency || LAST_RESORT_CURRENCY,
         description: `Ads payment reversed (${reason})`,
         metadata: {
           kind: "ads_budget_order_refund",

@@ -208,7 +208,9 @@ describe("role-only provider mutations now require permissions (F3-03/F3-04)", (
     expect((await sub.PATCH(req("PATCH", { action: "cancel" }), p())).status).toBe(403);
     expect((await extend.POST(req("POST", { days: 30 }), p())).status).toBe(403);
     expect(mockRequirePermission).toHaveBeenCalledTimes(2);
-    for (const call of mockRequirePermission.mock.calls) expect(call[0]).toBe("edit_settings");
+    for (const call of mockRequirePermission.mock.calls) {
+      expect(call[0]).toEqual(["edit_services", "edit_settings"]);
+    }
     expect(dbWrite).not.toHaveBeenCalled();
   });
 

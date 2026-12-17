@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const mockRequirePermission = vi.fn();
 const mockGetSupabaseServer = vi.fn();
+const mockGetSupabaseAdmin = vi.fn();
 const mockGetProviderIdForUser = vi.fn();
 const mockRecordProductOrderPayment = vi.fn();
 const mockFulfillWalkInProductOrderDelivery = vi.fn();
@@ -26,7 +27,7 @@ vi.mock("@/lib/supabase/server", () => ({
 const mockProductOrderCardAmountStillDue = vi.fn();
 
 vi.mock("@/lib/supabase/admin", () => ({
-  getSupabaseAdmin: () => ({ from: vi.fn() }),
+  getSupabaseAdmin: () => mockGetSupabaseAdmin(),
 }));
 
 vi.mock("@/lib/payments/resolve-paystack-initialize-amount", () => ({
@@ -73,7 +74,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("rejects appointment-linked orders with PAYMENT_ON_BOOKING", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -100,7 +101,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("allows walk-in orders to record collection", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -133,7 +134,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("does not say the walk-in is collected when the products were not taken", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -168,7 +169,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("takes the products on a later try after the walk-in was already paid", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -195,7 +196,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("records only the in-person remainder when wallet and gift card already paid", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -230,7 +231,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("refuses collection when prior card payments already cover the order", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -260,7 +261,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("returns PAYMENT_LOOKUP_FAILED when card due cannot be confirmed", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,
@@ -288,7 +289,7 @@ describe("POST /api/provider/product-orders/[id]/mark-collected", () => {
   });
 
   it("rejects collection when wallet and gift card already cover the order", async () => {
-    mockGetSupabaseServer.mockResolvedValue(
+    mockGetSupabaseAdmin.mockReturnValue(
       makeSupabase({
         id: ORDER_ID,
         provider_id: PROVIDER_ID,

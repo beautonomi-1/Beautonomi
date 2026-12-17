@@ -10,25 +10,18 @@
  * a DB hiccup must not lock every admin out; the role/MFA/session checks still apply.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { getTrustedClientIp } from "@/lib/http/client-ip";
 
 const CACHE_TTL_MS = 60_000;
-let cache: { list: string[]; fetchedAt: number } | null = null;
+let cache: { list: string[]; fetchedAt: number; fromDb: boolean } | null = null;
 
 export function __resetAdminIpAllowlistCacheForTests(): void {
   cache = null;
 }
 
 export function extractClientIp(headers: Headers): string | null {
-  const cf = headers.get("cf-connecting-ip");
-  if (cf) return normalizeIp(cf);
-  const xff = headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return normalizeIp(first);
-  }
-  const real = headers.get("x-real-ip");
-  if (real) return normalizeIp(real);
-  return null;
+  const trusted = getTrustedClientIp(headers);
+  return trusted ? normalizeIp(trusted) : null;
 }
 
 function normalizeIp(raw: string): string {
@@ -133,25 +126,56 @@ export function normalizeAllowlist(raw: unknown): string[] {
     .filter((v) => v.length > 0 && isValidAllowlistEntry(v));
 }
 
+async function fetchAllowlistFromPrivateTable(baseUrl: string, key: string, signal: AbortSignal): Promise<string[] | null> {
+  const res = await fetch(
+    `${baseUrl}/rest/v1/platform_security_settings?select=security&tenant_id=is.null&limit=1`,
+    {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal,
+      cache: "no-store",
+    },
+  );
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) return null;
+  const rows = (await res.json()) as Array<{ security?: { admin_ip_allowlist?: unknown } }>;
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  return normalizeAllowlist(rows[0]?.security?.admin_ip_allowlist);
+}
+
+async function fetchAllowlistFromLegacySettings(
+  baseUrl: string,
+  key: string,
+  signal: AbortSignal,
+): Promise<string[] | null> {
+  const res = await fetch(
+    `${baseUrl}/rest/v1/platform_settings?select=settings&is_active=eq.true&tenant_id=is.null&order=updated_at.desc&limit=1`,
+    {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal,
+      cache: "no-store",
+    },
+  );
+  if (!res.ok) return null;
+  const rows = (await res.json()) as Array<{ settings?: { security?: { admin_ip_allowlist?: unknown } } }>;
+  return normalizeAllowlist(rows?.[0]?.settings?.security?.admin_ip_allowlist);
+}
+
 async function fetchAllowlistFromDb(): Promise<string[] | null> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
+  const baseUrl = url.replace(/\/$/, "");
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(
-      `${url.replace(/\/$/, "")}/rest/v1/platform_settings?select=settings&is_active=eq.true&tenant_id=is.null&order=updated_at.desc&limit=1`,
-      {
-        headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
-        signal: controller.signal,
-        cache: "no-store",
-      },
-    );
+    const fromPrivate = await fetchAllowlistFromPrivateTable(baseUrl, key, controller.signal);
+    if (fromPrivate !== null) {
+      clearTimeout(timer);
+      return fromPrivate;
+    }
+    const fromLegacy = await fetchAllowlistFromLegacySettings(baseUrl, key, controller.signal);
     clearTimeout(timer);
-    if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ settings?: { security?: { admin_ip_allowlist?: unknown } } }>;
-    return normalizeAllowlist(rows?.[0]?.settings?.security?.admin_ip_allowlist);
+    return fromLegacy;
   } catch (err) {
     console.error("[admin-ip-allowlist] failed to load allowlist; failing open", err);
     return null;
@@ -161,10 +185,25 @@ async function fetchAllowlistFromDb(): Promise<string[] | null> {
 export async function getAdminIpAllowlist(): Promise<string[]> {
   const envList = normalizeAllowlist((process.env.ADMIN_IP_ALLOWLIST ?? "").split(",").map((s) => s.trim()));
   const now = Date.now();
-  if (cache && now - cache.fetchedAt < CACHE_TTL_MS) return [...new Set([...envList, ...cache.list])];
+  if (cache && now - cache.fetchedAt < CACHE_TTL_MS) {
+    return [...new Set([...envList, ...cache.list])];
+  }
   const fromDb = await fetchAllowlistFromDb();
-  cache = { list: fromDb ?? [], fetchedAt: now };
-  return [...new Set([...envList, ...cache.list])];
+  if (fromDb !== null) {
+    cache = { list: fromDb, fetchedAt: now, fromDb: true };
+    return [...new Set([...envList, ...fromDb])];
+  }
+  if (cache?.fromDb && cache.list.length > 0) {
+    console.error("[admin-ip-allowlist] DB read failed; using last known allowlist from cache");
+    cache = { ...cache, fetchedAt: now };
+    return [...new Set([...envList, ...cache.list])];
+  }
+  if (envList.length > 0) {
+    console.error("[admin-ip-allowlist] DB read failed; using ADMIN_IP_ALLOWLIST env only");
+    return [...new Set(envList)];
+  }
+  cache = { list: [], fetchedAt: now, fromDb: false };
+  return [];
 }
 
 export function isAdminScopedPath(pathname: string): boolean {

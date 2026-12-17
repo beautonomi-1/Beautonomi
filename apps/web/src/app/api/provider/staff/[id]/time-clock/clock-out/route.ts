@@ -7,11 +7,11 @@ import {
   canActOnStaffTimeRecords,
   STAFF_TIME_RECORD_FORBIDDEN_MESSAGE,
 } from "@/lib/auth/staff-time-record-access";
+import { isStaffTimeTrackingEnabledForProvider } from "@/lib/time-clock/feature-gate";
+import { clockOutStaffMember, ClockInServiceError } from "@/lib/time-clock/clock-in-service";
 
 /**
  * POST /api/provider/staff/[id]/time-clock/clock-out
- * 
- * Clock out a staff member
  */
 export async function POST(
   request: NextRequest,
@@ -22,13 +22,15 @@ export async function POST(
     const supabase = await getSupabaseServer(request);
     const { id } = await params;
 
-    // Get provider ID
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
 
-    // Verify staff belongs to provider
+    if (!(await isStaffTimeTrackingEnabledForProvider(supabase, providerId))) {
+      return errorResponse("Time clock is disabled", "FEATURE_DISABLED", 403);
+    }
+
     const { data: staff } = await getSupabaseAdmin()
       .from("provider_staff")
       .select("id, name, user_id")
@@ -40,60 +42,26 @@ export async function POST(
       return notFoundResponse("Staff member not found");
     }
 
-    // F3-10: clocking out a colleague requires manage_team.
     if (!(await canActOnStaffTimeRecords(user, staff as { user_id?: string | null }, request))) {
       return errorResponse(STAFF_TIME_RECORD_FORBIDDEN_MESSAGE, "FORBIDDEN", 403);
     }
 
-    // Find active time card
-    const today = new Date().toISOString().split('T')[0];
-    const { data: timeCard, error: findError } = await supabase
-      .from("staff_time_cards")
-      .select("id, clock_in_time")
-      .eq("staff_id", id)
-      .eq("date", today)
-      .is("clock_out_time", null)
-      .single();
-
-    if (findError || !timeCard) {
-      if (findError?.code === 'PGRST116') {
-        return errorResponse("No active clock-in found", "NO_ACTIVE_CLOCK_IN", 400);
+    const admin = getSupabaseAdmin();
+    try {
+      const result = await clockOutStaffMember(admin, providerId, id);
+      return successResponse({
+        ...result,
+        team_member_name: staff.name,
+      });
+    } catch (err) {
+      if (err instanceof ClockInServiceError && err.code === "NO_ACTIVE_CLOCK_IN") {
+        return errorResponse(err.message, err.code, 400);
       }
-      if (isMissingRelationError(findError)) {
+      if (isMissingRelationError(err)) {
         return migrationRequiredResponse("Staff time tracking");
       }
-      throw findError;
+      throw err;
     }
-
-    // Update time card (total_hours will be auto-calculated by trigger)
-    const clockOut = new Date();
-    const { data: updatedCard, error: updateError } = await supabase
-      .from("staff_time_cards")
-      .update({
-        clock_out_time: clockOut.toISOString(),
-        // total_hours will be automatically calculated by database trigger
-      })
-      .eq("id", timeCard.id)
-      .select()
-      .single();
-
-    if (updateError) {
-      if (isMissingRelationError(updateError)) {
-        return migrationRequiredResponse("Staff time tracking");
-      }
-      throw updateError;
-    }
-
-    return successResponse({
-      id: updatedCard.id,
-      staff_id: id,
-      team_member_name: staff.name,
-      date: today,
-      clock_in_time: updatedCard.clock_in_time,
-      clock_out_time: updatedCard.clock_out_time,
-      total_hours: updatedCard.total_hours,
-      status: "clocked_out",
-    });
   } catch (error) {
     return handleApiError(error, "Failed to clock out");
   }

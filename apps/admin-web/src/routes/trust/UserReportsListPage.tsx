@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ADMIN_SECTION_PROVIDERS_OPERATIONS, ADMIN_SECTION_USERS_TRUST } from "@beautonomi/admin-access";
@@ -44,6 +44,20 @@ const REPORT_TYPE_LABELS: Record<string, string> = {
   safety_report_user: "Safety hub",
 };
 
+const REASON_LABELS: Record<string, string> = {
+  harassment: "Harassment",
+  threats: "Threats",
+  scam: "Scam or fraud",
+  no_show_or_payment: "No-show or payment",
+  other: "Something else",
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  booking: "From a booking",
+  conversation: "From a message",
+  name_only: "Name only",
+};
+
 export function UserReportsListPage() {
   useAdminDocumentTitle("User Reports");
   const { allowed, denied } = useAdminSectionPageAny(
@@ -54,10 +68,12 @@ export function UserReportsListPage() {
   const [sp, setSp] = useSearchParams();
   const status = sp.get("status") || "all";
   const reportedUserId = sp.get("reported_user_id") || "";
+  const unmatchedOnly = sp.get("identity") === "unmatched";
+  const highlightId = sp.get("highlight") || "";
   const offset = Math.max(0, parseInt(sp.get("offset") || "0", 10) || 0);
   const qk = useMemo(
-    () => adminQueryKeys.userReports(`s=${status}|u=${reportedUserId}|o=${offset}`),
-    [status, reportedUserId, offset],
+    () => adminQueryKeys.userReports(`s=${status}|u=${reportedUserId}|m=${unmatchedOnly}|o=${offset}`),
+    [status, reportedUserId, unmatchedOnly, offset],
   );
 
   const [actionId, setActionId] = useState<string | null>(null);
@@ -65,7 +81,15 @@ export function UserReportsListPage() {
   const [resolutionNotes, setResolutionNotes] = useState("");
   const [isAdverseFinding, setIsAdverseFinding] = useState(false);
   const [suspendAuthor, setSuspendAuthor] = useState(false);
+  const [actionHasPerson, setActionHasPerson] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [linkQuery, setLinkQuery] = useState("");
+  const [linkResults, setLinkResults] = useState<Array<{ id: string; full_name?: string | null; email?: string | null }>>([]);
+  const [linkSearching, setLinkSearching] = useState(false);
+
+  useEffect(() => {
+    if (highlightId) setExpandedId(highlightId);
+  }, [highlightId]);
 
   const q = useQuery({
     queryKey: qk,
@@ -74,7 +98,8 @@ export function UserReportsListPage() {
       p.set("limit", "50");
       p.set("offset", String(offset));
       if (status !== "all") p.set("status", status);
-      if (reportedUserId) p.set("reported_user_id", reportedUserId);
+      if (unmatchedOnly) p.set("identity", "unmatched");
+      else if (reportedUserId) p.set("reported_user_id", reportedUserId);
       return adminApi.getJson<UserReportsPayload>(`/api/admin/user-reports?${p}`, { timeoutMs: 60_000 });
     },
     enabled: allowed,
@@ -133,6 +158,39 @@ export function UserReportsListPage() {
   const rows = q.data?.data ?? [];
   const hasMore = q.data?.has_more ?? false;
 
+  const linkPerson = useMutation({
+    mutationFn: async ({ id, userId }: { id: string; userId: string }) =>
+      adminApi.patchJson(`/api/admin/user-reports/${id}`, { link_reported_user_id: userId }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk });
+      invalidateAdminShellCounts(qc);
+      setLinkQuery("");
+      setLinkResults([]);
+      adminToast.success("Person attached to this report");
+    },
+    onError: (e: Error) => adminToast.error(e.message || "Could not attach that person"),
+  });
+
+  async function searchPeople() {
+    const q = linkQuery.trim();
+    if (q.length < 2) return;
+    setLinkSearching(true);
+    try {
+      const payload = await adminApi.getJson<Array<{ id?: string; full_name?: string | null; email?: string | null }>>(
+        `/api/admin/user-reports/people?search=${encodeURIComponent(q)}`,
+      );
+      setLinkResults(
+        (payload ?? [])
+          .filter((row) => row.id)
+          .map((row) => ({ id: String(row.id), full_name: row.full_name, email: row.email })),
+      );
+    } catch (e) {
+      adminToast.error(e instanceof Error ? e.message : "User search failed");
+    } finally {
+      setLinkSearching(false);
+    }
+  }
+
   function setStatus(next: string) {
     const n = new URLSearchParams(sp);
     if (next === "all") n.delete("status");
@@ -161,7 +219,10 @@ export function UserReportsListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminPageHeader title="User reports" description="Manage user-submitted reports. Resolve or dismiss with notes." />
+      <AdminPageHeader
+        title="User reports"
+        description="Reports from bookings, messages, and names trust & safety still needs to match. Resolve or dismiss with notes."
+      />
       <AgentAssistEntitySection targetType="user_report" actionTypes={["report.briefing"]} />
       {reportedUserId ? (
         <AdminPanel>
@@ -199,6 +260,19 @@ export function UserReportsListPage() {
               {t}
             </button>
           ))}
+          <button
+            type="button"
+            className={adminTabButtonClass(unmatchedOnly)}
+            onClick={() => {
+              const n = new URLSearchParams(sp);
+              if (unmatchedOnly) n.delete("identity");
+              else n.set("identity", "unmatched");
+              n.delete("offset");
+              setSp(n, { replace: true });
+            }}
+          >
+            Needs a person
+          </button>
         </div>
       </AdminPanel>
       {rows.length === 0 ? (
@@ -223,7 +297,9 @@ export function UserReportsListPage() {
               const id = String(row.id ?? "");
               const rep = row.reporter as { id?: string; full_name?: string; email?: string } | null;
               const reported = row.reported as { id?: string; full_name?: string; email?: string } | null;
+              const reportedUserIdOnRow = row.reported_user_id ? String(row.reported_user_id) : "";
               const bookingId = row.booking_id ? String(row.booking_id) : "";
+              const conversationId = row.conversation_id ? String(row.conversation_id) : "";
               const isPending = String(row.status ?? "") === "pending";
               const isExpanded = expandedId === id;
               const statusStr = String(row.status ?? "pending");
@@ -264,16 +340,19 @@ export function UserReportsListPage() {
                       )}
                     </AdminTd>
                     <AdminTd className="text-xs">
-                      {reported?.id ? (
+                      {reportedUserIdOnRow ? (
                         <Link
-                          to={adminSpaTo(`/admin/users/${reported.id}`)}
+                          to={adminSpaTo(`/admin/users/${reported?.id || reportedUserIdOnRow}`)}
                           className="text-primary hover:underline"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {reported.full_name || reported.email || reported.id}
+                          {reported?.full_name || reported?.email || reportedUserIdOnRow}
                         </Link>
                       ) : (
-                        String(reported?.full_name ?? reported?.email ?? "")
+                        <span>
+                          <span className="block">{String(row.subject_name || "Not matched")}</span>
+                          <span className="mt-0.5 block text-amber-700">Not matched to an account</span>
+                        </span>
                       )}
                     </AdminTd>
                     <AdminTd className="max-w-xs truncate text-xs">{String(row.description ?? "")}</AdminTd>
@@ -286,7 +365,7 @@ export function UserReportsListPage() {
                           <button
                             type="button"
                             className="rounded bg-green-600 px-2 py-1 text-xs text-white hover:bg-green-700"
-                            onClick={(e) => { e.stopPropagation(); setActionId(id); setActionType("resolve"); setResolutionNotes(""); setIsAdverseFinding(false); setSuspendAuthor(false); }}
+                            onClick={(e) => { e.stopPropagation(); setActionId(id); setActionType("resolve"); setResolutionNotes(""); setIsAdverseFinding(false); setSuspendAuthor(false); setActionHasPerson(Boolean(reportedUserIdOnRow)); }}
                           >
                             Resolve
                           </button>
@@ -307,7 +386,18 @@ export function UserReportsListPage() {
                         <div className="grid grid-cols-2 gap-4 text-sm">
                           <div>
                             <p className="font-medium text-gray-700 mb-1">Full description</p>
+                            {row.reason_code ? (
+                              <p className="mb-1 text-xs font-medium text-gray-500">
+                                {REASON_LABELS[String(row.reason_code)] ?? String(row.reason_code)}
+                                {row.identity_source
+                                  ? ` · ${SOURCE_LABELS[String(row.identity_source)] ?? String(row.identity_source)}`
+                                  : ""}
+                              </p>
+                            ) : null}
                             <p className="text-gray-600">{String(row.description ?? "No description")}</p>
+                            {row.subject_detail ? (
+                              <p className="mt-2 text-xs text-gray-500">{String(row.subject_detail)}</p>
+                            ) : null}
                           </div>
                           <div>
                             {bookingId ? (
@@ -321,6 +411,9 @@ export function UserReportsListPage() {
                                 </Link>
                               </p>
                             ) : null}
+                            {conversationId ? (
+                              <p className="mb-1 font-mono text-xs text-gray-500">Message: {conversationId}</p>
+                            ) : null}
                             {Boolean(row.resolution_notes) ? (
                               <div className="mt-2">
                                 <p className="font-medium text-gray-700 mb-1">Resolution notes</p>
@@ -331,6 +424,44 @@ export function UserReportsListPage() {
                               <p className="text-xs text-gray-400 mt-1">
                                 Resolved: {new Date(String(row.resolved_at)).toLocaleString()}
                               </p>
+                            ) : null}
+                            {!reportedUserIdOnRow && isPending ? (
+                              <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                                <p className="text-sm font-medium text-gray-700">Attach the person</p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                  Search by the name or email on their account. Adverse findings and suspension stay off until someone is attached.
+                                </p>
+                                <div className="mt-2 flex gap-2">
+                                  <input
+                                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                                    placeholder="Name or email"
+                                    value={linkQuery}
+                                    onChange={(e) => setLinkQuery(e.target.value)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="rounded-lg bg-gray-900 px-3 py-2 text-sm text-white disabled:opacity-50"
+                                    disabled={linkSearching || linkQuery.trim().length < 2}
+                                    onClick={() => void searchPeople()}
+                                  >
+                                    {linkSearching ? "Searching..." : "Search"}
+                                  </button>
+                                </div>
+                                <ul className="mt-2 space-y-1">
+                                  {linkResults.filter((person) => person.id !== rep?.id).map((person) => (
+                                    <li key={person.id}>
+                                      <button
+                                        type="button"
+                                        className="text-left text-sm text-primary hover:underline disabled:opacity-50"
+                                        disabled={linkPerson.isPending}
+                                        onClick={() => linkPerson.mutate({ id, userId: person.id })}
+                                      >
+                                        Attach {person.full_name || person.email || person.id}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
                             ) : null}
                           </div>
                         </div>
@@ -365,7 +496,7 @@ export function UserReportsListPage() {
               value={resolutionNotes}
               onChange={(e) => setResolutionNotes(e.target.value)}
             />
-            {actionType === "resolve" && (
+            {actionType === "resolve" && actionHasPerson ? (
               <>
                 <label className="mt-3 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
                   <input
@@ -382,7 +513,7 @@ export function UserReportsListPage() {
                     <span className="ml-1 text-gray-400 text-xs">(3+ from different reporters flags the user)</span>
                   </span>
                 </label>
-                {isAdverseFinding ? (
+                {isAdverseFinding && actionHasPerson ? (
                   <label className="mt-2 flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
                     <input
                       type="checkbox"
@@ -397,7 +528,11 @@ export function UserReportsListPage() {
                   </label>
                 ) : null}
               </>
-            )}
+            ) : actionType === "resolve" ? (
+              <p className="mt-3 text-xs text-amber-800">
+                This report is not linked to an account yet. Attach the person in the row before marking an adverse finding or suspending anyone.
+              </p>
+            ) : null}
             {updateReport.error && (
               <p className="mt-2 text-sm text-red-600">
                 {(updateReport.error as Error).message || "Failed to update report"}

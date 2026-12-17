@@ -7,6 +7,7 @@ import {
   handleApiError,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import { z } from "zod";
 
 const createNoteSchema = z.object({
@@ -50,6 +51,8 @@ export async function GET(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")
@@ -100,6 +103,8 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking } = await supabase
       .from("bookings")

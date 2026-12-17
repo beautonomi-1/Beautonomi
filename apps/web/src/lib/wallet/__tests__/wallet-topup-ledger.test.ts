@@ -91,7 +91,9 @@ describe("applyWalletTopupFromSuccessfulPaystackCharge", () => {
     expect(db.inserts.payment_transactions).toHaveLength(1);
     expect(db.inserts.payment_transactions[0].transaction_type).toBe("wallet_topup");
     expect(db.inserts.payment_transactions[0].net_amount).toBe(100);
+    expect(db.inserts.payment_transactions[0].currency).toBe("ZAR");
     expect(db.inserts.finance_transactions).toHaveLength(1);
+    expect(db.inserts.finance_transactions[0].currency).toBe("ZAR");
     expect(db.inserts.finance_transactions[0].description).toBe("Wallet topup: topup-1");
     expect(db.inserts.finance_transactions[0].net).toBe(100);
     expect(db.inserts.finance_transactions[0].metadata).toMatchObject({

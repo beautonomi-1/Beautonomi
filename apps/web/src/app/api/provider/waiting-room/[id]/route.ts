@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { z } from "zod";
@@ -17,6 +18,8 @@ import {
   type BookingRetailStockLine,
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-session-after-cancel";
+import { seatWaitingClient } from "@/lib/provider-waiting-room/seat-waiting-client";
+import { releaseFinishedVisitTail } from "@/lib/bookings/release-finished-visit-tail";
 
 const updateWaitingRoomEntrySchema = z.object({
   status: z.enum(["waiting", "in_service", "completed", "left"]).optional(),
@@ -48,6 +51,8 @@ export async function GET(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error } = await supabase
       .from("bookings")
@@ -102,6 +107,8 @@ export async function PATCH(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Verify booking belongs to provider
     const { data: booking } = await supabase
@@ -135,6 +142,12 @@ export async function PATCH(
       updateData.checked_in_time = new Date().toISOString();
     }
 
+    if (validationResult.data.status === "in_service" && booking.status !== "in_progress") {
+      const seat = await seatWaitingClient(supabase, { bookingId: id, providerId });
+      if (!seat.ok) return errorResponse(seat.message, seat.code, seat.status);
+      if (seat.scheduledAt) updateData.scheduled_at = seat.scheduledAt;
+    }
+
     const stockTaken: BookingRetailStockLine[] = [];
     if (validationResult.data.status === "completed" && booking.status !== "completed") {
       try {
@@ -157,6 +170,10 @@ export async function PATCH(
       .eq("id", id)
       .select(WAITING_ROOM_BOOKING_SELECT)
       .single();
+
+    if (!error && validationResult.data.status === "completed" && booking.status !== "completed") {
+      await releaseFinishedVisitTail(supabase, id, new Date());
+    }
 
     if (error) {
       try {
@@ -201,6 +218,8 @@ export async function DELETE(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Verify booking belongs to provider
     const { data: booking } = await supabase

@@ -6,7 +6,7 @@ import { isPaycloudVoidRow, completePaycloudVoid } from "@/lib/payments/paycloud
 import { isPaycloudRefundRow, completePaycloudRefund } from "@/lib/payments/paycloud-refund";
 import { handlePaycloudPostSettle } from "@/lib/payments/paycloud-post-settle";
 import { computeAmountMatchStatus } from "@/lib/payments/paycloud-amount-guards";
-import { parsePaycloudCloudCapturedAmount, mergePaycloudCapturedMetadata } from "@/lib/payments/paycloud-cloud-amount";
+import { parsePaycloudCloudCapturedAmount, mergePaycloudCapturedMetadata, normalizePaycloudMajorAmount } from "@/lib/payments/paycloud-cloud-amount";
 import { resolvePaycloudWebhookGatewayPublicKeys } from "@/lib/payments/resolve-paycloud-app-credentials";
 import { PAYCLOUD_TRANS_STATUS } from "@/lib/payments/paycloud";
 import {
@@ -131,10 +131,11 @@ export async function POST(request: NextRequest) {
               payment.currency,
               (payload.paid_amount ?? payload.order_amount) as string | number,
             )
-          : Number(payment.amount);
+          : normalizePaycloudMajorAmount(Number(payment.amount), payment.currency);
       const matchStatus = computeAmountMatchStatus(Number(payment.expected_amount), captured, {
         tipAmount: Number(payment.tip_amount ?? 0),
         cashbackAmount: Number(payment.cashback_amount ?? 0),
+        currency: payment.currency,
       });
 
       await supabase
@@ -147,6 +148,7 @@ export async function POST(request: NextRequest) {
           metadata: mergePaycloudCapturedMetadata(
             payment.metadata as Record<string, unknown> | null | undefined,
             captured,
+            payment.currency,
           ),
           updated_at: new Date().toISOString(),
         })

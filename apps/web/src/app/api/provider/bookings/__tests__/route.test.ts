@@ -194,7 +194,9 @@ describe('Provider Bookings API', () => {
         lte: vi.fn().mockReturnThis(),
         limit: vi.fn().mockReturnThis(),
         range: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        order: vi.fn().mockReturnValue({
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
       };
 
       const groupBookingsBuilder = {
@@ -206,6 +208,7 @@ describe('Provider Bookings API', () => {
         gte: vi.fn().mockReturnThis(),
         lte: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnValue({
+          order: vi.fn().mockReturnValue({
           limit: vi.fn().mockResolvedValue({
             data: [
               {
@@ -232,6 +235,7 @@ describe('Provider Bookings API', () => {
               },
             ],
             error: null,
+          }),
           }),
         }),
       };

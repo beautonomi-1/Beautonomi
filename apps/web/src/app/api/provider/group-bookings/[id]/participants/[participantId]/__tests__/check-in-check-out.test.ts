@@ -35,6 +35,18 @@ const PARTICIPANT_ID = "participant-xyz-456";
 const BOOKING_ID = "booking-def-789";
 const PROVIDER_ID = "provider-id-1";
 
+vi.mock("@/lib/auth/calendar-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/calendar-scope")>();
+  return {
+    ...actual,
+    assertCalendarScopeAllowsGroupBooking: vi.fn(async () => ({
+      allowed: true,
+      scope: "all" as const,
+      staffId: null,
+    })),
+  };
+});
+
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: vi.fn(),
 }));

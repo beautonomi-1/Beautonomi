@@ -39,6 +39,12 @@ export async function GET(request: NextRequest) {
       throw providerError;
     }
 
+    const { data: scheduling } = await supabase
+      .from("provider_settings")
+      .select("allow_double_booking_manual")
+      .eq("provider_id", providerId)
+      .maybeSingle();
+
     // Return settings with defaults if not set
     const result = {
       defaultAppointmentStatus: provider?.default_appointment_status || DEFAULT_APPOINTMENT_STATUS,
@@ -49,6 +55,7 @@ export async function GET(request: NextRequest) {
       closeoutGraceMinutesSalon: provider?.closeout_grace_minutes_salon ?? 20,
       closeoutGraceMinutesAtHome: provider?.closeout_grace_minutes_at_home ?? 30,
       lateArrivalGraceMinutes: provider?.late_arrival_grace_minutes ?? 0,
+      allowDoubleBooking: scheduling?.allow_double_booking_manual === true,
       updatedAt: provider?.appointment_settings_updated_at || null,
       // Include available status options for UI
       availableStatuses: Object.values(APPOINTMENT_STATUS),
@@ -133,20 +140,42 @@ export async function PATCH(request: NextRequest) {
       updates.late_arrival_grace_minutes = body.lateArrivalGraceMinutes;
     }
 
+    const allowDoubleBooking =
+      typeof body.allowDoubleBooking === "boolean" ? body.allowDoubleBooking : undefined;
+    if (allowDoubleBooking !== undefined) {
+      const { error: settingsError } = await supabase.from("provider_settings").upsert(
+        {
+          provider_id: providerId,
+          allow_double_booking_manual: allowDoubleBooking,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "provider_id" },
+      );
+      if (settingsError) throw settingsError;
+    }
+
     // Only update if there are changes
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0 && allowDoubleBooking === undefined) {
       return successResponse({ message: "No changes provided" });
     }
 
-    const { data: provider, error } = await supabase
-      .from("providers")
-      .update(updates)
-      .eq("id", providerId)
-      .select("default_appointment_status, auto_confirm_appointments, require_confirmation_for_bookings, appointment_settings_updated_at, confirmation_sla_hours, unconfirmed_expire_hours_before_slot, closeout_grace_minutes_salon, closeout_grace_minutes_at_home, late_arrival_grace_minutes")
-      .single();
+    const providerColumns = "default_appointment_status, auto_confirm_appointments, require_confirmation_for_bookings, appointment_settings_updated_at, confirmation_sla_hours, unconfirmed_expire_hours_before_slot, closeout_grace_minutes_salon, closeout_grace_minutes_at_home, late_arrival_grace_minutes";
+    const { data: provider, error } = Object.keys(updates).length > 0
+      ? await supabase.from("providers").update(updates).eq("id", providerId).select(providerColumns).single()
+      : await supabase.from("providers").select(providerColumns).eq("id", providerId).single();
 
     if (error) {
       throw error;
+    }
+
+    let savedAllowDoubleBooking = allowDoubleBooking;
+    if (savedAllowDoubleBooking === undefined) {
+      const { data: scheduling } = await supabase
+        .from("provider_settings")
+        .select("allow_double_booking_manual")
+        .eq("provider_id", providerId)
+        .maybeSingle();
+      savedAllowDoubleBooking = scheduling?.allow_double_booking_manual === true;
     }
 
     return successResponse({
@@ -158,6 +187,7 @@ export async function PATCH(request: NextRequest) {
       closeoutGraceMinutesSalon: provider.closeout_grace_minutes_salon ?? 20,
       closeoutGraceMinutesAtHome: provider.closeout_grace_minutes_at_home ?? 30,
       lateArrivalGraceMinutes: provider.late_arrival_grace_minutes ?? 0,
+      allowDoubleBooking: savedAllowDoubleBooking,
       updatedAt: provider.appointment_settings_updated_at,
     });
   } catch (error) {

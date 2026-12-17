@@ -71,8 +71,8 @@ describe("getPortalForUser", () => {
     );
   });
 
-  it("returns customer for support_agent role", () => {
-    expect(getPortalForUser({ role: "support_agent" })).toBe("customer");
+  it("returns admin for support_agent role", () => {
+    expect(getPortalForUser({ role: "support_agent" })).toBe("admin");
   });
 
   // §Release-audit 2026-04: legacy `users.role = provider_onboarding` must not

@@ -11,10 +11,12 @@ import {
   errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission, requireAnyPermission } from "@/lib/auth/requirePermission";
+import { emptyCalendarScopeId, getCalendarScopeForUser, visibleGroupBookingIdsForStaff } from "@/lib/auth/calendar-scope";
+import { chunkIds, fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { hasPermission } from "@/lib/auth/permissions";
 import { redactBookingCustomerContact, redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
 import { evaluateProviderSlotAgainstGrid } from "@/lib/provider-booking/compute-provider-slot-grid";
-import { checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
+import { canOverrideDoubleBooking, checkActiveHoldOverlap } from "@/lib/bookings/conflict-check";
 import { dateRangeBoundsUtc, wallClockPartsInTz } from "@/lib/dates/provider-tz";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import {
@@ -47,7 +49,6 @@ import { isFeatureEnabledServer } from "@/lib/server/feature-flags";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
 import { computeGroupPaymentRollupFields } from "@/lib/bookings/group-booking-payment-rollup";
 import { computeCompletedGroupBookingStats } from "@/lib/bookings/group-booking-completed-stats";
-import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 
 // POST creates every participant's child booking sequentially; 30s was too tight for larger groups.
 export const maxDuration = 60;
@@ -97,6 +98,11 @@ export async function GET(request: NextRequest) {
     }
 
     const admin = getSupabaseAdmin();
+    const { scope: calendarScope, staffId: scopeStaffId } = await getCalendarScopeForUser(user.id, request);
+    const visibleGroupIds =
+      calendarScope !== "all" && scopeStaffId
+        ? await visibleGroupBookingIdsForStaff(admin, providerId, scopeStaffId)
+        : null;
     const { timezone: tz } = await getProviderReportContext(admin, providerId);
     const ymdParam = /^\d{4}-\d{2}-\d{2}$/;
     const emptyAggregateStats = {
@@ -118,7 +124,8 @@ export async function GET(request: NextRequest) {
           { count: "exact" }
         )
         .eq("provider_id", providerId)
-        .order("scheduled_at", { ascending: false });
+        .order("scheduled_at", { ascending: false })
+        .order("id", { ascending: false });
 
       if (status) {
         query = query.eq("status", status);
@@ -131,6 +138,86 @@ export async function GET(request: NextRequest) {
       if (dateTo && ymdParam.test(dateTo.slice(0, 10))) {
         const d1 = dateTo.slice(0, 10);
         query = query.lte("scheduled_at", dateRangeBoundsUtc(d1, d1, tz).toIso);
+      }
+
+      const visibleIdSlices = visibleGroupIds
+        ? chunkIds(visibleGroupIds.length > 0 ? visibleGroupIds : [emptyCalendarScopeId()])
+        : [null as string[] | null];
+      let chunkedList: { data: unknown[]; count: number; error: { code?: string; message?: string } | null } | null =
+        null;
+      if (visibleIdSlices.length <= 1) {
+        if (visibleIdSlices[0]) query = query.in("id", visibleIdSlices[0]);
+      } else {
+        const indexed: Array<{ id?: string; scheduled_at?: string }> = [];
+        let chunkError: { code?: string; message?: string } | null = null;
+        let searchOr: string | null = null;
+        if (search) {
+          const safe = search.replace(/[%_,()]/g, "");
+          const participantGroupIds = await findGroupBookingIdsByParticipantContactSearch(
+            admin,
+            providerId,
+            search,
+            { nameOnly: !canViewClients },
+          );
+          const orParts = [`ref_number.ilike.%${safe}%`, `title.ilike.%${safe}%`];
+          if (participantGroupIds.length > 0) {
+            orParts.push(`id.in.(${participantGroupIds.slice(0, MAX_INLINE_MATCH_IDS).join(",")})`);
+          }
+          searchOr = orParts.join(",");
+        }
+        for (const slice of visibleIdSlices) {
+          let chunkQuery = admin
+            .from("group_bookings")
+            .select("id, scheduled_at")
+            .eq("provider_id", providerId)
+            .in("id", slice);
+          if (status) chunkQuery = chunkQuery.eq("status", status);
+          if (dateFrom && ymdParam.test(dateFrom.slice(0, 10))) {
+            const d0 = dateFrom.slice(0, 10);
+            chunkQuery = chunkQuery.gte("scheduled_at", dateRangeBoundsUtc(d0, d0, tz).fromIso);
+          }
+          if (dateTo && ymdParam.test(dateTo.slice(0, 10))) {
+            const d1 = dateTo.slice(0, 10);
+            chunkQuery = chunkQuery.lte("scheduled_at", dateRangeBoundsUtc(d1, d1, tz).toIso);
+          }
+          if (searchOr) chunkQuery = chunkQuery.or(searchOr);
+          const chunk = await chunkQuery;
+          if (chunk.error) {
+            chunkError = chunk.error;
+            break;
+          }
+          indexed.push(...((chunk.data ?? []) as Array<{ id?: string; scheduled_at?: string }>));
+        }
+        if (!chunkError) {
+          indexed.sort((a, b) => {
+            const byTime = new Date(b.scheduled_at ?? 0).getTime() - new Date(a.scheduled_at ?? 0).getTime();
+            if (byTime !== 0) return byTime;
+            return String(b.id ?? "").localeCompare(String(a.id ?? ""));
+          });
+          const pageIds = indexed
+            .slice(offset, offset + limit)
+            .map((row) => row.id)
+            .filter((id): id is string => Boolean(id));
+          const fullRows = pageIds.length
+            ? await fetchInIdChunks<Record<string, unknown>>(pageIds, (slice) =>
+                admin
+                  .from("group_bookings")
+                  .select(
+                    "*, service_packages:package_id(id, name, price, discount_percentage), booking_participants(id, booking_id, participant_name, participant_email, participant_phone, is_primary_contact, service_id, service_name, price, duration_minutes, addons, notes, checked_in_at, checked_out_at)",
+                  )
+                  .eq("provider_id", providerId)
+                  .in("id", slice),
+                { throwOnError: true },
+              )
+            : [];
+          const order = new Map(pageIds.map((id, index) => [id, index]));
+          fullRows.sort(
+            (a, b) => (order.get(String(a.id ?? "")) ?? 0) - (order.get(String(b.id ?? "")) ?? 0),
+          );
+          chunkedList = { data: fullRows, count: indexed.length, error: null };
+        } else {
+          chunkedList = { data: [], count: 0, error: chunkError };
+        }
       }
 
       if (search) {
@@ -148,12 +235,12 @@ export async function GET(request: NextRequest) {
         query = query.or(orParts.join(","));
       }
 
-      query = query.range(offset, offset + limit - 1);
+      if (!chunkedList) query = query.range(offset, offset + limit - 1);
 
       const [listResult, statsResult] = await Promise.all([
-        query,
+        chunkedList ? Promise.resolve(chunkedList) : query,
         page === 1 && includeStats
-          ? computeCompletedGroupBookingStats(admin, providerId)
+          ? computeCompletedGroupBookingStats(admin, providerId, visibleGroupIds)
           : Promise.resolve(null),
       ]);
       const { data, error, count } = listResult;
@@ -423,7 +510,7 @@ export async function POST(request: NextRequest) {
     const { assertProviderStaffGroupBookingsEnabled } = await import(
       "@/lib/bookings/assert-provider-group-bookings-enabled"
     );
-    if (!(await assertProviderStaffGroupBookingsEnabled(supabase, providerId))) {
+    if (!(await assertProviderStaffGroupBookingsEnabled(admin, providerId))) {
       return errorResponse(
         "Group appointments are disabled for this business. Enable them in settings.",
         "GROUP_BOOKINGS_DISABLED",
@@ -470,7 +557,7 @@ export async function POST(request: NextRequest) {
     // Only run when we have enough inputs to reason about; if staff/location
     // are missing we fall back to pending-creation (the provider can still
     // assign staff later and the calendar will show the row).
-    const allowOverride = body?.allow_override === true;
+    const bodyOverride = body?.allow_override === true;
     const effectiveDuration = Number.isFinite(Number(duration_minutes))
       ? Number(duration_minutes)
       : 60;
@@ -501,7 +588,21 @@ export async function POST(request: NextRequest) {
     }
     const normalizedParticipants: any[] = participantPricing.participants;
     const participantTotal = participantPricing.participantTotal;
-    const serverTravelFee = await resolveGroupTravelFeeServerSide({
+    if (body?.service_area_override === true) {
+      const canOverride = await hasPermission(user.id, "edit_appointments", undefined, request);
+      if (!canOverride) {
+        return errorResponse(
+          "You do not have permission to override the service area.",
+          "FORBIDDEN",
+          403,
+        );
+      }
+      const overrideReason = String(body?.service_area_override_reason ?? "").trim();
+      if (!overrideReason) {
+        return errorResponse("A reason is required to override the service area.", "VALIDATION_ERROR", 400);
+      }
+    }
+    const travelQuote = await resolveGroupTravelFeeServerSide({
       supabaseAdmin: admin,
       providerId,
       locationType: location_type === "at_home" ? "at_home" : "at_salon",
@@ -510,11 +611,22 @@ export async function POST(request: NextRequest) {
         longitude: address_longitude,
         line1: address_line1,
         city: address_city,
+        state: address_state,
         country: address_country,
         postal_code: address_postal_code,
       },
       clientTravelFee: travel_fee,
+      serviceAreaOverride: body?.service_area_override === true,
     });
+    if (travelQuote.ok === false) {
+      return errorResponse(
+        travelQuote.message,
+        travelQuote.code,
+        travelQuote.code === "SERVICE_UNAVAILABLE" ? 503 : 400,
+      );
+    }
+    const serverTravelFee = travelQuote.travelFee;
+    const travelBufferMinutes = travelQuote.bufferMinutes;
     const productTotal = normalizedProducts.reduce(
       (sum: number, p: any) => addMoney(sum, groupProductLineTotal(p)),
       0
@@ -573,10 +685,11 @@ export async function POST(request: NextRequest) {
       resolvedGroupStaffId = staffResolved.staffId;
     }
 
-    if (!allowOverride) {
+    if (!bodyOverride) {
+      const salonAllowsOverlap = await canOverrideDoubleBooking(admin, providerId);
       const holdEnd = addMinutes(
         scheduledAtDate,
-        effectiveDuration + (location_type === "at_home" ? 30 : 0)
+        effectiveDuration + (location_type === "at_home" ? travelBufferMinutes : 0)
       );
       const holdIdRaw = (body as { hold_id?: unknown }).hold_id;
       const excludeHoldId =
@@ -593,7 +706,7 @@ export async function POST(request: NextRequest) {
           ...(excludeHoldId ? { excludeHoldId } : {}),
         }
       );
-      if (holdOverlap) {
+      if (holdOverlap && !salonAllowsOverlap) {
         return errorResponse(
           "This time slot is no longer available. Please select another time.",
           "CONFLICT",
@@ -609,7 +722,7 @@ export async function POST(request: NextRequest) {
         locationId: location_type === "at_home" ? null : location_id ? String(location_id) : null,
         excludeBookingId: undefined,
         mode: location_type === "at_home" ? "mobile" : "salon",
-        travelBufferRaw: location_type === "at_home" ? "30" : null,
+        travelBufferRaw: location_type === "at_home" ? String(travelBufferMinutes) : null,
         minNoticeMinutes: 0,
         maxAdvanceDays: 365,
         resourceOfferingIds: service_id ? [String(service_id)] : [],
@@ -620,6 +733,42 @@ export async function POST(request: NextRequest) {
           "SLOT_NOT_AVAILABLE",
           409
         );
+      }
+
+      const participantOfferings = normalizedParticipants
+        .map((participant: { service_id?: string | null }) => {
+          const offeringId = participant.service_id || service_id;
+          return offeringId ? [String(offeringId)] : [];
+        })
+        .filter((ids: string[]) => ids.length > 0);
+      if (participantOfferings.length > 1) {
+        const { checkResourceAvailability, getActiveOfferingResourceLinks, seatCountsForParticipantOfferings, linksForVisitMode } =
+          await import("@/lib/resources/assignment");
+        const offeringIds = [...new Set(participantOfferings.flat())];
+        const links = linksForVisitMode(
+          await getActiveOfferingResourceLinks(admin, offeringIds),
+          location_type === "at_home" ? "at_home" : "at_salon",
+        );
+        const partySeats = seatCountsForParticipantOfferings(participantOfferings, links);
+        const roomIds = Object.keys(partySeats);
+        if (roomIds.length > 0) {
+          const roomCheck = await checkResourceAvailability(
+            admin,
+            roomIds,
+            scheduledAtDate,
+            addMinutes(scheduledAtDate, effectiveDuration),
+            undefined,
+            undefined,
+            partySeats,
+          );
+          if (!roomCheck.available) {
+            return errorResponse(
+              "A required room or piece of equipment is full for this time. Choose another time.",
+              "RESOURCE_CONFLICT",
+              409,
+            );
+          }
+        }
       }
     }
 
@@ -1006,7 +1155,7 @@ export async function POST(request: NextRequest) {
             const { data: childBooking } = await admin
               .from("bookings")
               .select(
-                "booking_number, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status",
+                "booking_number, currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status",
               )
               .eq("id", bookingId)
               .maybeSingle();
@@ -1025,6 +1174,7 @@ export async function POST(request: NextRequest) {
                 totalRefunded: Number(child.total_refunded ?? 0),
                 walletAmount: Number(child.wallet_amount ?? 0),
                 giftCardAmount: Number(child.gift_card_amount ?? 0),
+                currency: (child.currency as string | null) ?? undefined,
                 paymentStatus: (child.payment_status as string | null) ?? null,
               },
             });

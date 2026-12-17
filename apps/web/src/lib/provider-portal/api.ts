@@ -833,18 +833,29 @@ export class ProviderApiClient implements ProviderApi {
       if (filters?.location_id) {
         params.append("location_id", filters.location_id);
       }
-      if (pagination?.page) {
-        params.append("page", pagination.page.toString());
+      const pageSize = Math.min(pagination?.fetchAll ? 1000 : pagination?.limit ?? 1000, 1000);
+      const bookings: any[] = [];
+      if (pagination?.fetchAll) {
+        for (let offset = 0; offset < 1_000_000; offset += pageSize) {
+          const pageParams = new URLSearchParams(params);
+          pageParams.set("limit", String(pageSize));
+          pageParams.set("offset", String(offset));
+          const response = await fetcher.get<{ data: any[] }>(
+            `/api/provider/bookings?${pageParams.toString()}`,
+            { timeoutMs: PROVIDER_BOOTSTRAP_TIMEOUT_MS, staleTimeMs: 0 },
+          );
+          const rows = response.data || [];
+          bookings.push(...rows);
+          if (rows.length < pageSize) break;
+        }
+      } else {
+        if (pagination?.limit) params.append("limit", pagination.limit.toString());
+        const response = await fetcher.get<{ data: any[] }>(
+          `/api/provider/bookings?${params.toString()}`,
+          { timeoutMs: PROVIDER_BOOTSTRAP_TIMEOUT_MS, staleTimeMs: 0 },
+        );
+        bookings.push(...(response.data || []));
       }
-      if (pagination?.limit) {
-        params.append("limit", pagination.limit.toString());
-      }
-
-      const response = await fetcher.get<{ data: any[] }>(
-        `/api/provider/bookings?${params.toString()}`,
-        { timeoutMs: PROVIDER_BOOTSTRAP_TIMEOUT_MS, staleTimeMs: 0 }
-      );
-      const bookings = response.data || [];
       return transformBookingRowsToAppointments(bookings, filters, pagination);
     } catch (error: any) {
       await this.logProviderApiFailure(
@@ -1161,6 +1172,9 @@ export class ProviderApiClient implements ProviderApi {
         deposit_percentage: (data as any).deposit_percentage || null,
         deposit_amount: (data as any).deposit_amount || null,
         payment_option: (data as any).payment_option || "full",
+        ...((data as any).waitlist_entry_id
+          ? { waitlist_entry_id: (data as any).waitlist_entry_id }
+          : {}),
       };
 
       const response = await fetcher.post<{ data: any }>("/api/provider/bookings", bookingData);
@@ -3451,10 +3465,8 @@ export class ProviderApiClient implements ProviderApi {
         service_name: appointmentData.service_name || "",
         team_member_id: waitlistEntry.staff_id || appointmentData.team_member_id,
         team_member_name: appointmentData.team_member_name || "",
-      });
-
-      // Update waitlist entry status
-      await this.updateWaitlistEntry(waitlistId, { status: APPOINTMENT_STATUS.BOOKED });
+        waitlist_entry_id: waitlistId,
+      } as Appointment);
 
       return newAppointment;
     } catch (error) {
@@ -3603,6 +3615,10 @@ export class ProviderApiClient implements ProviderApi {
         : undefined,
     };
     if (simpleFreq) body.frequency = simpleFreq;
+    const recurringWaitlistId = (data as { waitlist_entry_id?: unknown }).waitlist_entry_id;
+    if (typeof recurringWaitlistId === "string" && recurringWaitlistId.trim()) {
+      body.waitlist_entry_id = recurringWaitlistId.trim();
+    }
     // Creating up to 12 initial bookings runs in parallel on the server but still
     // needs more than the default 25-second production timeout. Use 90 s.
     const res = (await fetcher.post(`/api/provider/recurring-appointments`, body, { timeoutMs: 90_000 })) as {
@@ -4462,6 +4478,7 @@ export class ProviderApiClient implements ProviderApi {
         recurrence_rule: tb.recurring_pattern,
         blocked_time_type_id: tb.blocked_time_type_id,
         blocked_time_type_name: tb.blocked_time_type_name,
+        location_id: tb.location_id ?? null,
         is_active: tb.is_active,
         created_date: tb.created_at,
       }));

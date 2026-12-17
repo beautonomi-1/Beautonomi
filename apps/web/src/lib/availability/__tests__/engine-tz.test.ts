@@ -51,6 +51,9 @@ describe("calculateAvailableSlots — timezone option (Africa/Johannesburg, UTC+
     // The engine only emits slots that still fit the shift, so 11:00 would not
     // fit a 60min duration ending at 11:00 — just 09:00 and 10:00.
     expect(labels).not.toContain("11:00");
+    // 10:00 in Johannesburg is 08:00 UTC. Saving "10:00Z" would book 12:00 local.
+    const ten = result.find((s) => s.time === "10:00");
+    expect(ten?.starts_at).toBe("2026-06-10T08:00:00.000Z");
   });
 
   it("legacy (no timezone) still emits HH:MM labels identically", () => {

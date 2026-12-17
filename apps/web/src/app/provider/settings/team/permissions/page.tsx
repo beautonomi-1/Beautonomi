@@ -17,6 +17,11 @@ import type { TeamMember } from "@/lib/provider-portal/types";
 import { toast } from "sonner";
 import LoadingTimeout from "@/components/ui/loading-timeout";
 import { usePermissions } from "@/hooks/usePermissions";
+import {
+  financeLockedBySettings,
+  setStaffPermissionGroup,
+  toggleStaffPermission,
+} from "@/lib/auth/permission-editor";
 import { MessageSquare, Star, User, Settings, Calendar, DollarSign, Package, Users, FileText, Sparkles, Megaphone } from "lucide-react";
 
 interface Permission {
@@ -33,14 +38,14 @@ const permissionMeta = [
   { id: "edit_appointments", nameKey: "editAppointments", descKey: "editAppointmentsDesc", category: "calendar", icon: <Calendar className="w-4 h-4" /> },
   { id: "cancel_appointments", nameKey: "cancelAppointments", descKey: "cancelAppointmentsDesc", category: "calendar", icon: <Calendar className="w-4 h-4" /> },
   { id: "delete_appointments", nameKey: "deleteAppointments", descKey: "deleteAppointmentsDesc", category: "calendar", icon: <Calendar className="w-4 h-4" /> },
-  { id: "view_sales", nameKey: "viewSales", descKey: "viewSalesDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "create_sales", nameKey: "createSales", descKey: "createSalesDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "process_payments", nameKey: "processPayments", descKey: "processPaymentsDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "issue_refunds", nameKey: "issueRefunds", descKey: "issueRefundsDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "view_reports", nameKey: "viewReports", descKey: "viewReportsDesc", category: "sales", icon: <FileText className="w-4 h-4" /> },
-  { id: "manage_finance", nameKey: "manageFinance", descKey: "manageFinanceDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "manage_payroll", nameKey: "managePayroll", descKey: "managePayrollDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
-  { id: "view_own_earnings", nameKey: "viewOwnEarnings", descKey: "viewOwnEarningsDesc", category: "sales", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "view_sales", nameKey: "viewSales", descKey: "viewSalesDesc", category: "till", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "create_sales", nameKey: "createSales", descKey: "createSalesDesc", category: "till", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "process_payments", nameKey: "processPayments", descKey: "processPaymentsDesc", category: "till", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "issue_refunds", nameKey: "issueRefunds", descKey: "issueRefundsDesc", category: "till", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "view_reports", nameKey: "viewReports", descKey: "viewReportsDesc", category: "books", icon: <FileText className="w-4 h-4" /> },
+  { id: "manage_finance", nameKey: "manageFinance", descKey: "manageFinanceDesc", category: "books", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "manage_payroll", nameKey: "managePayroll", descKey: "managePayrollDesc", category: "books", icon: <DollarSign className="w-4 h-4" /> },
+  { id: "view_own_earnings", nameKey: "viewOwnEarnings", descKey: "viewOwnEarningsDesc", category: "books", icon: <DollarSign className="w-4 h-4" /> },
   { id: "view_services", nameKey: "viewServices", descKey: "viewServicesDesc", category: "catalogue", icon: <Package className="w-4 h-4" /> },
   { id: "edit_services", nameKey: "editServices", descKey: "editServicesDesc", category: "catalogue", icon: <Package className="w-4 h-4" /> },
   { id: "view_products", nameKey: "viewProducts", descKey: "viewProductsDesc", category: "catalogue", icon: <Package className="w-4 h-4" /> },
@@ -150,10 +155,8 @@ permissionMeta.forEach((perm) => {
 
   const handlePermissionToggle = (permissionId: string) => {
     if (!permissionsEditable) return;
-    setPermissions((prev) => ({
-      ...prev,
-      [permissionId]: !prev[permissionId],
-    }));
+    if (permissionId === "manage_finance" && financeLockedBySettings(permissions)) return;
+    setPermissions((prev) => toggleStaffPermission(prev, permissionId));
   };
 
   const handleSave = async () => {
@@ -200,14 +203,13 @@ permissionMeta.forEach((perm) => {
     if (!permissionsEditable) return;
     const categoryPermissions = permissionMeta.filter((p) => p.category === category);
     const allEnabled = categoryPermissions.every((p) => permissions[p.id]);
-    
-    setPermissions((prev) => {
-      const updated = { ...prev };
-      categoryPermissions.forEach((p) => {
-        updated[p.id] = !allEnabled;
-      });
-      return updated;
-    });
+    setPermissions((prev) =>
+      setStaffPermissionGroup(
+        prev,
+        categoryPermissions.map((p) => p.id),
+        !allEnabled,
+      ),
+    );
   };
 
   const selectedMemberData = teamMembers.find((m) => m.id === selectedMember);
@@ -231,7 +233,8 @@ permissionMeta.forEach((perm) => {
 
   const categoryLabels: Record<string, string> = {
     calendar: t("web.provider.settings.pages.team/permissions.catCalendar"),
-    sales: t("web.provider.settings.pages.team/permissions.catSales"),
+    till: t("web.provider.settings.pages.team/permissions.catTill"),
+    books: t("web.provider.settings.pages.team/permissions.catBooks"),
     catalogue: t("web.provider.settings.pages.team/permissions.catCatalogue"),
     team: t("web.provider.settings.pages.team/permissions.catTeam"),
     settings: t("web.provider.settings.pages.team/permissions.catSettings"),
@@ -270,6 +273,9 @@ saveLabel={isSaving ? t("web.provider.settings.common.saving") : t("web.provider
           <SectionCard>
             <div className="space-y-4">
               <div>
+                <p className="text-xs text-gray-500">
+                  {t("web.provider.settings.pages.team/permissions.mixHint")}
+                </p>
                 <Label className="text-sm sm:text-base font-semibold mb-2 block">
 {t("web.provider.settings.pages.team/permissions.selectTeamMember")}
                 </Label>
@@ -318,6 +324,9 @@ saveLabel={isSaving ? t("web.provider.settings.common.saving") : t("web.provider
                     </SelectItem>
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-gray-500 mt-1">
+                  {t("web.provider.settings.pages.team/permissions.calendarScopeHint")}
+                </p>
               </div>
 
               {selectedMemberData && (
@@ -383,7 +392,10 @@ saveLabel={isSaving ? t("web.provider.settings.common.saving") : t("web.provider
                           className="flex items-start gap-3 sm:gap-4 p-3 sm:p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
                         >
                           <Switch
-                            disabled={!permissionsEditable}
+                            disabled={
+                              !permissionsEditable ||
+                              (perm.id === "manage_finance" && financeLockedBySettings(permissions))
+                            }
                             checked={permissions[perm.id] || false}
                             onCheckedChange={() => handlePermissionToggle(perm.id)}
                             className="mt-1"
@@ -396,6 +408,11 @@ saveLabel={isSaving ? t("web.provider.settings.common.saving") : t("web.provider
                               </Label>
                             </div>
                             <p className="text-xs text-gray-500">{perm.description}</p>
+                            {perm.id === "manage_finance" && financeLockedBySettings(permissions) ? (
+                              <p className="text-xs text-gray-500 mt-1">
+                                {t("web.provider.settings.pages.team/permissions.financeLockedHint")}
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                       ))}

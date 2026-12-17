@@ -7,18 +7,25 @@ import { AlertTriangle } from "lucide-react";
 import { fetcher } from "@/lib/http/fetcher";
 import { BookingSectionCard, BookingSectionLabel } from "../ui";
 import { isCustomServicePlaceholderId } from "@/lib/bookings/walk-in-custom-service";
+import { isSalonFloorResource } from "@/lib/resources/assignment";
 
 type ServiceWithResources = {
   id: string;
   name: string;
-  resource_requirements?: Array<{ resource_name?: string; quantity?: number }>;
+  resource_requirements?: Array<{
+    resource_name?: string;
+    name?: string;
+    quantity?: number;
+    resource_type?: string | null;
+  }>;
 };
 
 interface ResourceRequirementsPreviewProps {
   serviceIds: string[];
+  atHome?: boolean;
 }
 
-export function ResourceRequirementsPreview({ serviceIds }: ResourceRequirementsPreviewProps) {
+export function ResourceRequirementsPreview({ serviceIds, atHome = false }: ResourceRequirementsPreviewProps) {
   const { t } = useTranslation();
   const [services, setServices] = useState<ServiceWithResources[]>([]);
 
@@ -52,9 +59,11 @@ export function ResourceRequirementsPreview({ serviceIds }: ResourceRequirements
   }, [key, filteredIds]);
 
   const requirements = services.flatMap((s) =>
-    (s.resource_requirements ?? []).map((r) => ({
+    (s.resource_requirements ?? [])
+      .filter((r) => !atHome || !isSalonFloorResource(r.resource_type))
+      .map((r) => ({
       serviceName: s.name,
-      resourceName: r.resource_name ?? t("web.provider.bookings.detail.resources.fallback"),
+      resourceName: r.resource_name || r.name || t("web.provider.bookings.detail.resources.fallback"),
       quantity: r.quantity ?? 1,
     })),
   );
@@ -75,7 +84,9 @@ export function ResourceRequirementsPreview({ serviceIds }: ResourceRequirements
           </li>
         ))}
       </ul>
-      <p className="text-xs text-amber-800 mt-2">{t("web.provider.bookings.detail.resources.assignHint")}</p>
+      <p className="text-xs text-amber-800 mt-2">
+        {t(atHome ? "web.provider.bookings.detail.resources.assignHintAtHome" : "web.provider.bookings.detail.resources.assignHint")}
+      </p>
     </BookingSectionCard>
   );
 }

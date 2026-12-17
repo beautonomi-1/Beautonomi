@@ -362,7 +362,12 @@ export async function POST(request: NextRequest) {
                 has_zone_suggestions: true,
               },
             };
-            return successResponse(response as any);
+            return successResponse({
+              ...response,
+              coordinates_missing:
+                (locRow as { latitude?: number | null }).latitude == null ||
+                (locRow as { longitude?: number | null }).longitude == null,
+            } as any);
           }
         }
       } catch (error) {
@@ -371,7 +376,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return successResponse(mappedLocation as Location);
+    return successResponse({
+      ...(mappedLocation as Location),
+      coordinates_missing: finalLatitude == null || finalLongitude == null,
+    } as Location);
   } catch (error) {
     return handleApiError(error, "Failed to create location");
   }

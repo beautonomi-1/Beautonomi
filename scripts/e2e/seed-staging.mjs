@@ -178,6 +178,9 @@ async function upsertLocation() {
       is_primary: true,
       location_type: "salon",
       working_hours: WORKING_HOURS,
+      latitude: -26.2041,
+      longitude: 28.0473,
+      postal_code: "2000",
     },
     { onConflict: "id" }
   );
@@ -295,6 +298,9 @@ async function upsertMatrixAuthBeforeProvider(tenantId) {
       is_primary: true,
       location_type: "salon",
       working_hours: WORKING_HOURS,
+      latitude: -26.1052,
+      longitude: 28.056,
+      postal_code: "2001",
     },
     { onConflict: "id" },
   );
@@ -376,6 +382,9 @@ async function upsertMatrixAtHomeProvider(tenantId) {
       is_primary: true,
       location_type: "base",
       working_hours: WORKING_HOURS,
+      latitude: -26.2041,
+      longitude: 28.0473,
+      postal_code: "2000",
     },
     { onConflict: "id" },
   );
@@ -429,6 +438,7 @@ async function upsertMatrixAtHomeProvider(tenantId) {
       radius_km: 50,
       description: "Seeded radius for E2E at-home validate tests",
       is_active: true,
+      status: "active",
       created_by: SEED_USER_ID,
     },
     { onConflict: "id" },

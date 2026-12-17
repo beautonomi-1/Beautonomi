@@ -23,4 +23,18 @@ describe("buildPayRunItem", () => {
     expect(item.netPay).toBe(80);
     expect(item.carryForwardOut).toBeUndefined();
   });
+
+  it("stores a zero-decimal paycheck in whole units", () => {
+    const item = buildPayRunItem("s1", "Alex", {
+      commissionAmount: 150.4,
+      hourlyAmount: 0,
+      salaryAmount: 0,
+      tipsAmount: 10.6,
+      currency: "XOF",
+    });
+    expect(item.commissionAmount).toBe(150);
+    expect(item.tipsAmount).toBe(11);
+    expect(item.grossPay).toBe(161);
+    expect(item.netPay).toBe(161);
+  });
 });

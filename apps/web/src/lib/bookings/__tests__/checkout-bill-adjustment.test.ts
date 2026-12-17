@@ -47,6 +47,19 @@ describe("applyCheckoutBillAdjustment", () => {
       }).totalAmount,
     ).toBe(0);
   });
+
+  it("rounds a till discount in the booking currency and keeps the same change on the total", () => {
+    expect(
+      applyCheckoutBillAdjustment({
+        totalAmount: 150.4,
+        tipAmount: 0,
+        discountAmount: 0,
+        checkoutTip: 10.6,
+        checkoutDiscount: 0.4,
+        currency: "XOF",
+      }),
+    ).toEqual({ totalAmount: 161.4, tipAmount: 11, discountAmount: 0 });
+  });
 });
 
 describe("giftRedemptionCreditDecision", () => {
@@ -116,5 +129,11 @@ describe("allocateCheckoutGift", () => {
       giftBase: 165,
       giftTip: 10,
     });
+  });
+
+  it("splits a gift across the balance and the tip in whole units", () => {
+    expect(
+      allocateCheckoutGift({ owedBase: 150.4, checkoutTip: 10.6, giftRequested: 200, currency: "XOF" }),
+    ).toEqual({ giftBase: 150, giftTip: 11 });
   });
 });

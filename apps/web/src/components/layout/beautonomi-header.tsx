@@ -41,6 +41,10 @@ import { useOpenGlobalPreferences } from "@/components/global/GlobalPreferencesD
 import { translatePublicCategory } from "@/lib/i18n/translate-public-category";
 import { EXPLORE_CUSTOMER_WEB_PATH } from "@/lib/explore/explore-customer-entry";
 import { useExploreNavVisible } from "@/hooks/useExploreNavVisible";
+import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { shouldInterpret } from "@beautonomi/utils";
+import { TypingPlaceholder } from "@/components/search/typing-placeholder";
+import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
 
 interface Category {
   id: string;
@@ -74,6 +78,8 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
   const isHomePage = pathname === "/" || pathname === "";
   const showExploreNav = useExploreNavVisible();
   const isExplorePage = pathname?.startsWith(EXPLORE_CUSTOMER_WEB_PATH);
+  const nlEnabled = useFeatureFlag("search.natural_language");
+  const nlSamples = useNlSearchSamples();
   
   // Get active category from URL if not provided
   const urlCategory = searchParams.get("category") || "all";
@@ -514,9 +520,18 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      window.location.href = `/search?q=${encodeURIComponent(searchQuery)}`;
+    const q = searchQuery.trim();
+    if (!q) return;
+    const sp = new URLSearchParams();
+    sp.set("q", q);
+    if (selectedLocation?.latitude != null && selectedLocation?.longitude != null) {
+      sp.set("lat", String(selectedLocation.latitude));
+      sp.set("lng", String(selectedLocation.longitude));
     }
+    if (nlEnabled && shouldInterpret(q)) {
+      sp.set("interpret", "1");
+    }
+    window.location.href = `/search?${sp.toString()}`;
   };
 
   const handleCategoryClick = (slug: string) => {
@@ -1257,7 +1272,11 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
         <form onSubmit={handleSearch} className="relative z-50 touch-manipulation">
           <input
             type="text"
-            placeholder={t("web.layout.searchProvidersPlaceholder")}
+            placeholder={
+              nlEnabled && !searchQuery.trim()
+                ? " "
+                : t("web.layout.searchProvidersPlaceholder")
+            }
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -1283,6 +1302,13 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
             }}
             className="w-full rounded-full border border-gray-200 px-4 md:px-6 py-2.5 md:py-3.5 ps-8 pe-12 md:pe-16 text-base md:text-base shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-[#FF007F] focus:border-transparent placeholder:text-gray-400"
           />
+          {nlEnabled && !searchQuery.trim() ? (
+            <TypingPlaceholder
+              samples={nlSamples}
+              active
+              className="ps-8 pe-14 md:pe-16 text-base md:text-base"
+            />
+          ) : null}
           <button
             type="submit"
             className="absolute end-1.5 md:end-2 top-1/2 -translate-y-1/2 bg-[#FF007F] hover:bg-[#E6006F] text-white rounded-full p-2 md:p-2.5 transition-all hover:scale-105 active:scale-95"

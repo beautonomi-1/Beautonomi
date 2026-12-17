@@ -27,6 +27,7 @@ export function billAfterLoyaltyReturned(
     service_fee_amount?: number | null;
     service_fee_percentage?: number | null;
     platform_fee_percentage?: number | null;
+    travel_fee?: number | null;
   },
   currency: string,
 ): {
@@ -56,16 +57,18 @@ export function billAfterLoyaltyReturned(
       service_fee_amount: fee,
     };
   }
+  const travel = Math.max(0, Number(row.travel_fee ?? 0));
   const afterTip = subtractMoney(total, tip, currency);
   const afterFee = subtractMoney(afterTip, fee, currency);
   const oldBase = Math.max(0, inclusive ? afterFee : subtractMoney(afterFee, tax, currency));
-  const newBase = addMoney(oldBase, loyalty, currency);
+  const oldServiceBase = Math.max(0, subtractMoney(oldBase, travel, currency));
+  const newBase = addMoney(oldServiceBase, loyalty, currency);
   const newTax =
     taxRate > 0 ? computeVat({ baseAmount: newBase, ratePercent: taxRate, inclusive, currency }).taxAmount : tax;
   const newFee = feePct > 0 ? percentOf(newBase, feePct, currency) : fee;
   const newTotal = inclusive
-    ? sumMoney(currency, newBase, tip, newFee)
-    : sumMoney(currency, newBase, tip, newTax, newFee);
+    ? sumMoney(currency, newBase, travel, tip, newFee)
+    : sumMoney(currency, newBase, travel, tip, newTax, newFee);
   return {
     total_amount: newTotal,
     tax_amount: newTax,
@@ -116,7 +119,7 @@ export async function releaseBookingSlotAfterPaymentFailure(
   const { data: row, error: fetchErr } = await adminSupabase
     .from("bookings")
     .select(
-      "id, status, wallet_amount, gift_card_amount, currency, tenant_id, provider_id, customer_package_entitlement_id, loyalty_points_used, loyalty_points_redeemed, loyalty_points_earned, loyalty_discount_amount, discount_amount, total_amount, tax_amount, tax_rate, tax_inclusive, tip_amount, platform_fee_amount, service_fee_amount, service_fee_percentage, platform_fee_percentage",
+      "id, status, wallet_amount, gift_card_amount, currency, tenant_id, provider_id, customer_package_entitlement_id, loyalty_points_used, loyalty_points_redeemed, loyalty_points_earned, loyalty_discount_amount, discount_amount, total_amount, tax_amount, tax_rate, tax_inclusive, tip_amount, platform_fee_amount, service_fee_amount, service_fee_percentage, platform_fee_percentage, travel_fee",
     )
     .eq("id", bookingId)
     .eq("customer_id", customerId)
@@ -336,6 +339,7 @@ export async function releaseBookingSlotAfterPaymentFailure(
     service_fee_amount?: number | null;
     service_fee_percentage?: number | null;
     platform_fee_percentage?: number | null;
+    travel_fee?: number | null;
   };
   const currency = String((row as { currency?: string }).currency || LAST_RESORT_CURRENCY);
   const loyaltyBill: {

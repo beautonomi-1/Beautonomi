@@ -1,7 +1,8 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useClientMounted } from "@/hooks/use-client-mounted";
-import { Send, ArrowLeft, MoreVertical, Phone, Tag, User, Mail, Copy, Check, Paperclip, X, File, Play, Trash2, Undo2, Info, Loader2, ExternalLink, Clock, MapPin, FileText, CornerDownRight, Pin, PinOff } from "lucide-react";
+import { Send, ArrowLeft, MoreVertical, Phone, Tag, User, Mail, Copy, Check, Paperclip, X, File, Play, Trash2, Undo2, Info, Loader2, ExternalLink, Clock, MapPin, FileText, CornerDownRight, Pin, PinOff, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -128,6 +129,7 @@ export default function WhatsAppChat({
   initialOfferId,
 }: WhatsAppChatProps) {
   const clientMounted = useClientMounted();
+  const router = useRouter();
   const { t } = useTranslation();
   const customOfferFullCheckout = useFeatureFlag(FEATURE_FLAG_KEYS.CUSTOM_OFFER_FULL_CHECKOUT);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -1164,6 +1166,16 @@ export default function WhatsAppChat({
               {conversation.id && (
                 <>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() =>
+                      router.push(
+                        `/account-settings/safety/report-user?conversationId=${encodeURIComponent(conversation.id)}`,
+                      )
+                    }
+                  >
+                    <Flag className="w-4 h-4 me-2" />
+                    {t("web.messaging.whatsappChat.reportThisPerson")}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => void handleTogglePin()}>
                     {conversation.is_pinned ? (
                       <>
@@ -1924,7 +1936,9 @@ export default function WhatsAppChat({
                       <MapPin className="w-3 h-3" /> {t("web.messaging.whatsappChat.location")}
                     </div>
                     <div className="text-sm text-gray-800 capitalize">
-                      {d.location?.name || (req.location_type === "at_home" ? t("web.messaging.whatsappChat.atYourHome") : req.location_type === "at_salon" ? t("web.messaging.whatsappChat.atTheSalon") : req.location_type || "–")}
+                      {req.location_type === "at_home"
+                        ? t("web.messaging.whatsappChat.atYourHome")
+                        : d.location?.name || (req.location_type === "at_salon" ? t("web.messaging.whatsappChat.atTheSalon") : req.location_type || "–")}
                     </div>
                     {req.location_type === "at_home" && req.address_line1 && (
                       <div className="text-xs text-gray-500 mt-0.5">

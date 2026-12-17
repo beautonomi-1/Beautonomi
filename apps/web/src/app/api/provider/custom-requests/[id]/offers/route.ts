@@ -24,6 +24,12 @@ import {
   updateConversationAfterMessage,
 } from "@/lib/chat/resolve-conversation";
 import { insertNotifications } from "@/lib/notifications/insert-notification";
+import { resolveProviderAtHomeTravel } from "@/lib/travel/resolve-provider-at-home-travel";
+import {
+  geocodeStoredHouseCallAddress,
+  type StoredHouseCallAddress,
+} from "@/lib/travel/geocode-stored-house-call-address";
+import { hasPermission } from "@/lib/auth/permissions";
 
 const createOfferSchema = z.object({
   price: z.number().min(0),
@@ -34,7 +40,11 @@ const createOfferSchema = z.object({
   staff_id: z.string().uuid().optional().nullable(),
   location_id: z.string().uuid().optional().nullable(),
   scheduled_at: z.string().optional().nullable(), // ISO or datetime-local string; proposed appointment time when paid
-  travel_fee: z.number().min(0).optional().nullable(), // For at_home requests
+  travel_fee: z.number().min(0).optional().nullable(),
+  address_latitude: z.number().finite().optional().nullable(),
+  address_longitude: z.number().finite().optional().nullable(),
+  service_area_override: z.boolean().optional(),
+  service_area_override_reason: z.string().max(500).optional().nullable(),
 });
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -88,7 +98,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { data: reqRow } = await supabase
       .from("custom_requests")
       .select(
-        "id, customer_id, provider_id, status, expires_at, location_type, address_line1, providers!custom_requests_provider_id_fkey(business_name)",
+        "id, customer_id, provider_id, status, expires_at, location_type, address_line1, address_city, address_state, address_country, address_postal_code, providers!custom_requests_provider_id_fkey(business_name)",
       )
       .eq("id", id)
       .eq("provider_id", providerId)
@@ -162,7 +172,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         .single();
       if (!staffRow) return handleApiError(new Error("Staff not found"), "Invalid staff", 400);
     }
-    if (body.location_id) {
+    if (body.location_id && requestLocationType !== "at_home") {
       const { data: locRow } = await supabase
         .from("provider_locations")
         .select("id")
@@ -197,7 +207,53 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const travelFeeAmount = body.travel_fee != null && body.travel_fee >= 0 ? Number(body.travel_fee) : 0;
+    let travelFeeAmount = 0;
+    if (requestLocationType === "at_home") {
+      if (body.service_area_override === true) {
+        const canOverride = await hasPermission(user.id, "edit_appointments", undefined, request);
+        if (!canOverride) {
+          return errorResponse("You do not have permission to override the service area.", "FORBIDDEN", 403);
+        }
+        if (!body.service_area_override_reason?.trim()) {
+          return errorResponse("A reason is required to override the service area.", "VALIDATION_ERROR", 400);
+        }
+      }
+      let latitude = body.address_latitude ?? null;
+      let longitude = body.address_longitude ?? null;
+      if (latitude == null || longitude == null) {
+        const located = await geocodeStoredHouseCallAddress(req as StoredHouseCallAddress);
+        if (located.ok === false) {
+          return errorResponse(located.reason, located.errorCode, located.status);
+        }
+        latitude = located.latitude;
+        longitude = located.longitude;
+      }
+      const travelResolved = await resolveProviderAtHomeTravel(
+        supabase,
+        providerId,
+        {
+          line1: req.address_line1 ?? "",
+          city: (req as { address_city?: string | null }).address_city ?? "",
+          state: (req as { address_state?: string | null }).address_state ?? "",
+          country: (req as { address_country?: string | null }).address_country ?? "",
+          postal_code: (req as { address_postal_code?: string | null }).address_postal_code ?? "",
+          latitude,
+          longitude,
+        },
+        {
+          serviceAreaOverride: body.service_area_override === true,
+          overrideReason: body.service_area_override_reason,
+        },
+      );
+      if (travelResolved.ok === false) {
+        return errorResponse(
+          travelResolved.reason,
+          travelResolved.errorCode,
+          travelResolved.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
+        );
+      }
+      travelFeeAmount = travelResolved.quote.travelFee;
+    }
     const { data: offer, error } = await supabase
       .from("custom_offers")
       .insert({
@@ -209,7 +265,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         expiration_at: expIso,
         notes: body.notes ?? null,
         staff_id: body.staff_id ?? null,
-        location_id: body.location_id ?? null,
+        location_id: requestLocationType === "at_home" ? null : body.location_id ?? null,
         scheduled_at: scheduledIso,
         travel_fee: travelFeeAmount,
         status: "pending",

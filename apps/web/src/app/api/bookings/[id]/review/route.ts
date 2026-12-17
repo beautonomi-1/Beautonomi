@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi } from "@/lib/supabase/api-helpers";
 import { requireSocialAccess } from "@/lib/safety/require-social-access";
 import { awardPointsForReview, checkProviderMilestones } from "@/lib/services/provider-gamification";
@@ -16,7 +16,7 @@ export async function POST(
   try {
     const { user } = await requireRoleInApi(["customer"], request);
     await requireSocialAccess(user.id, "review", request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
 
     const { id: bookingId } = await params;
     const body = await request.json();
@@ -71,6 +71,7 @@ export async function POST(
       .from("bookings")
       .select("id, customer_id, provider_id, status")
       .eq("id", bookingId)
+      .eq("customer_id", user.id)
       .single();
 
     if (bookingError || !booking) {
@@ -249,7 +250,7 @@ export async function PATCH(
     if (user.role === "customer") {
       await requireSocialAccess(user.id, "review", request);
     }
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
 
     const { id: bookingId } = await params;
     const body = await request.json();
@@ -334,6 +335,7 @@ export async function PATCH(
       .from("reviews")
       .update(updateData)
       .eq("id", review.id)
+      .eq("customer_id", user.role === "superadmin" ? review.customer_id : user.id)
       .select()
       .single();
 
@@ -353,7 +355,7 @@ export async function DELETE(
 ) {
   try {
     const { user } = await requireRoleInApi(["customer", "superadmin"], request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
 
     const { id: bookingId } = await params;
 
@@ -382,7 +384,8 @@ export async function DELETE(
     const { error: deleteError } = await supabase
       .from("reviews")
       .delete()
-      .eq("id", review.id);
+      .eq("id", review.id)
+      .eq("customer_id", user.role === "superadmin" ? review.customer_id : user.id);
 
     if (deleteError) throw deleteError;
 

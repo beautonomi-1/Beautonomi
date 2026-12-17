@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
@@ -11,8 +10,9 @@ import type { Booking, AdditionalCharge } from "@/types/beautonomi";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { resourceTenantMatchesHostTenant } from "@/lib/bookings/resolve-payment-tenant";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
-import { addMoney } from "@beautonomi/utils";
+import { addMoney, roundCurrency } from "@beautonomi/utils";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 const requestPaymentSchema = z.object({
   description: z.string().min(1, "Description is required"),
@@ -36,7 +36,7 @@ export async function POST(
     }
     const { user } = permissionCheck;
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const tenantRegion = await getTenantRegionConfig(tenantId);
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
@@ -53,13 +53,16 @@ export async function POST(
       );
     }
 
-    const { description, amount } = validationResult.data;
+    const { description, amount: requestedAmount } = validationResult.data;
 
     // Get provider ID
     const providerId = await getProviderIdForUser(user.id, supabase);
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get booking
     const { data: booking, error: bookingError } = await supabase
@@ -107,6 +110,8 @@ export async function POST(
       return errorResponse("Can only request additional payment for confirmed, in-progress, or completed bookings", "INVALID_STATUS", 400);
     }
 
+    const chargeCurrency = bookingData.currency || lastResortCurrency;
+    const amount = roundCurrency(requestedAmount, chargeCurrency);
     // Create additional charge row (real table)
     const { data: chargeRow, error: chargeError } = await (supabase
       .from("additional_charges") as any)
@@ -114,7 +119,7 @@ export async function POST(
         booking_id: id,
         description,
         amount,
-        currency: bookingData.currency || lastResortCurrency,
+        currency: chargeCurrency,
         status: "pending",
         requested_by: user.id,
         requested_at: new Date().toISOString(),
@@ -133,7 +138,7 @@ export async function POST(
       .eq("booking_id", id);
     const unpaidAdditionalCharges = ((chargesForOutstanding as Array<{ amount?: number; status?: string }> | null) ?? [])
       .filter((charge) => charge.status !== "paid" && charge.status !== "rejected")
-      .reduce((sum, charge) => addMoney(sum, Number(charge.amount || 0)), 0);
+      .reduce((sum, charge) => addMoney(sum, Number(charge.amount || 0), chargeCurrency), 0);
     const remainingBalance = computeBookingOutstandingDisplay({
       totalAmount: Number(bookingData.total_amount ?? 0),
       totalPaid: Number(bookingData.total_paid ?? 0),
@@ -142,6 +147,7 @@ export async function POST(
       giftCardAmount: Number(bookingData.gift_card_amount ?? 0),
       unpaidAdditionalCharges,
       paymentStatus: bookingData.payment_status,
+      currency: chargeCurrency,
     });
 
     // Create booking event
@@ -161,7 +167,8 @@ export async function POST(
       console.error("Failed to create booking event for additional charge:", eventError);
     }
 
-    // In-app notification for the customer
+    // A walk-in with no account has nowhere to receive this. The charge row is still saved.
+    if (bookingData.customer_id) {
     try {
       const { insertNotification } = await import("@/lib/notifications/insert-notification");
       const bookingRef = bookingData.booking_number || bookingData.ref_number || id.slice(0, 8).toUpperCase();
@@ -206,6 +213,7 @@ export async function POST(
       );
     } catch (notifError) {
       console.error("Error sending additional payment request notification:", notifError);
+    }
     }
 
     // Fetch updated booking

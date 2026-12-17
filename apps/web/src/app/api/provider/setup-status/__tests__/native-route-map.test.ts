@@ -34,6 +34,12 @@ describe("setup-status NATIVE_ROUTE_BY_ID", () => {
     }
   });
 
+  it("routes house-call-readiness to native locations", () => {
+    expect(NATIVE_ROUTE_BY_ID["house-call-readiness"]).toBe(
+      "/(app)/(tabs)/more/locations",
+    );
+  });
+
   it("routes subscription-upgrade to native subscription settings", () => {
     expect(NATIVE_ROUTE_BY_ID["subscription-upgrade"]).toBe(
       "/(app)/(tabs)/more/settings/subscription",

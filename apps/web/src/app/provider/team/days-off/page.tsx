@@ -17,7 +17,11 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, X, Users, Calendar as CalendarIcon2 } from "lucide-react";
-import { format, startOfDay } from "date-fns";
+import { format, isBefore, parse, startOfDay } from "date-fns";
+
+function parseDayOffDate(value: string): Date {
+  return startOfDay(parse(value.slice(0, 10), "yyyy-MM-dd", new Date()));
+}
 import { cn } from "@/lib/utils";
 import { FetchError } from "@/lib/http/fetcher";
 import { toast } from "sonner";
@@ -260,8 +264,8 @@ export default function DaysOffPage() {
               <div className="text-xs sm:text-sm text-gray-600">{t("web.provider.common.statsRange.thisMonth")}</div>
               <div className="text-base sm:text-lg font-semibold truncate">
                 {daysOff.filter((d) => {
-                  const date = new Date(d.date);
-                  const now = new Date();
+                  const date = parseDayOffDate(d.date);
+                  const now = startOfDay(new Date());
                   return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
                 }).length}
               </div>
@@ -276,7 +280,7 @@ export default function DaysOffPage() {
             <div className="min-w-0 flex-1">
               <div className="text-xs sm:text-sm text-gray-600">{t("web.provider.pages.team/days-off.upcoming")}</div>
               <div className="text-base sm:text-lg font-semibold truncate">
-                {daysOff.filter((d) => new Date(d.date) >= new Date()).length}
+                {daysOff.filter((d) => !isBefore(parseDayOffDate(d.date), startOfDay(new Date()))).length}
               </div>
             </div>
           </div>
@@ -313,7 +317,7 @@ export default function DaysOffPage() {
               <tbody className="divide-y">
                 {daysOff.map((dayOff) => {
                   const member = teamMembers.find((m) => m.id === dayOff.team_member_id);
-                  const isPast = new Date(dayOff.date) < new Date();
+                  const isPast = isBefore(parseDayOffDate(dayOff.date), startOfDay(new Date()));
                   return (
                     <tr key={dayOff.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3">
@@ -329,7 +333,7 @@ export default function DaysOffPage() {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <span className="text-sm sm:text-base">
-                            {format(new Date(dayOff.date), "MMM d, yyyy")}
+                            {format(parseDayOffDate(dayOff.date), "MMM d, yyyy")}
                           </span>
                           {isPast ? (
                             <Badge variant="outline" className="text-xs">{t("web.provider.pages.team/days-off.past")}</Badge>

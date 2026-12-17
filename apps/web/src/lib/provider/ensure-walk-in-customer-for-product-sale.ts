@@ -53,6 +53,7 @@ export async function ensureWalkInCustomerLinkedForProductSale(
     providerId,
     shadowSource: "product_sale",
     createdByUserId: staffUserId,
+    walletCurrency,
   });
 
   if (shadowResult.ok === false) {
@@ -62,10 +63,6 @@ export async function ensureWalkInCustomerLinkedForProductSale(
   const customerId = shadowResult.customerId;
   const matchedExisting = shadowResult.matchedExisting;
   const matchedOn = shadowResult.matchedOn;
-
-  if (walletCurrency && walletCurrency !== "ZAR") {
-    await supabaseAdmin.from("user_wallets").update({ currency: walletCurrency }).eq("user_id", customerId);
-  }
 
   const hasActivity =
     matchedExisting && (await hasProviderCustomerActivityRelationship(supabaseAdmin, providerId, customerId));

@@ -23,6 +23,7 @@ import {
 } from "@/lib/provider/client-access";
 import { createOrResolveShadowCustomer } from "@/lib/users/create-shadow-customer";
 import { createWalkInEmail } from "@/lib/users/shadow-email";
+import { isSelectableIanaTimeZone } from "@/lib/preferences/iana-timezone-options";
 
 /**
  * Helper function to wait for user profile row to be created by trigger
@@ -175,6 +176,7 @@ export async function POST(request: NextRequest) {
         providerId,
         shadowSource: "provider_client_create",
         createdByUserId: user.id,
+        walletCurrency,
       });
 
       if (shadowResult.ok === false) {
@@ -210,8 +212,20 @@ export async function POST(request: NextRequest) {
       if (body.emergency_contact_phone) userUpdates.emergency_contact_phone = body.emergency_contact_phone;
       if (body.emergency_contact_relationship) userUpdates.emergency_contact_relationship = body.emergency_contact_relationship;
       if (body.preferred_language) userUpdates.preferred_language = body.preferred_language;
-      if (body.preferred_currency) userUpdates.preferred_currency = body.preferred_currency;
-      if (body.timezone) userUpdates.timezone = body.timezone;
+      if (body.preferred_currency) {
+        const currency = String(body.preferred_currency).trim().toUpperCase();
+        if (!/^[A-Z]{3}$/.test(currency)) {
+          return errorResponse("Invalid preferred_currency", "VALIDATION_ERROR", 400);
+        }
+        userUpdates.preferred_currency = currency;
+      }
+      if (body.timezone) {
+        const tz = String(body.timezone).trim();
+        if (!isSelectableIanaTimeZone(tz)) {
+          return errorResponse("Unsupported timezone", "VALIDATION_ERROR", 400);
+        }
+        userUpdates.timezone = tz;
+      }
       if (body.email_notifications_enabled !== undefined) userUpdates.email_notifications_enabled = body.email_notifications_enabled;
       if (body.sms_notifications_enabled !== undefined) userUpdates.sms_notifications_enabled = body.sms_notifications_enabled;
       if (body.push_notifications_enabled !== undefined) userUpdates.push_notifications_enabled = body.push_notifications_enabled;

@@ -7,6 +7,7 @@ import { getTenantRegionConfig } from "@/lib/regions/config";
 import { z } from "zod";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { writeAuditLog, extractRequestMeta } from "@/lib/audit/audit";
+import { escapeOrSearchTerm } from "@/lib/supabase/postgrest-safe";
 
 const createGiftCardSchema = z.object({
   code: z.string().min(1, "Code is required"),
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     const tenantId = await resolveAdminApiTenantId(request);
 
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get("search");
+    const search = escapeOrSearchTerm(searchParams.get("search"));
     const status = searchParams.get("status");
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "50");

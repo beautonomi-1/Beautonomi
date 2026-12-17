@@ -1,11 +1,30 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getProviderRevenue } from "@/lib/reports/revenue-helpers";
-import { fetchAllLedgerPages } from "@/lib/reports/fetch-all-ledger-pages";
+import { fetchAllLedgerPagesWithMeta } from "@/lib/reports/fetch-all-ledger-pages";
 import { STAFF_COMMISSION_REVENUE_TYPES } from "@/lib/reports/constants";
-import { subtractMoney, multiplyMoney, addMoney, percentOf, sumMoney, toMinorUnits, fromMinorUnits } from "@beautonomi/utils";
+import { subtractMoney, multiplyMoney, addMoney, percentOf, sumMoney, roundCurrency, toMinorUnits, fromMinorUnits } from "@beautonomi/utils";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import { isBookingCollectionSale } from "@/lib/reports/provider-sales-history";
 import { parseTipFromSaleNotes } from "@/lib/receipts/build-sale-receipt";
 import { resolveStaffRates } from "./resolve-staff-rates";
+import { chunkIds, fetchAllPaged } from "@/lib/provider-ops/postgrest-unbounded";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
+
+/** Every matching row, in id batches. A failed batch stops the paycheck. */
+async function loadPagedByIds<T>(
+  ids: string[],
+  fetchPage: (
+    slice: string[],
+    from: number,
+    to: number,
+  ) => Promise<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (const slice of chunkIds(ids)) {
+    out.push(...(await fetchAllPaged<T>(async (from, to) => fetchPage(slice, from, to))));
+  }
+  return out;
+}
 
 /**
  * Retail added to an appointment. Nothing is commissioned before the appointment is paid.
@@ -15,6 +34,7 @@ export function paidAppointmentLineShares(input: {
   lines: ReadonlyArray<{ id: string; price: number }>;
   bookingPaidAmount: number;
   bill?: { subtotal: number; discounts: number };
+  currency?: string | null;
 }): Map<string, number> {
   const out = new Map<string, number>();
   if (input.bookingPaidAmount <= 0) return out;
@@ -25,17 +45,17 @@ export function paidAppointmentLineShares(input: {
     for (const line of priced) out.set(line.id, line.price);
     return out;
   }
-  const net = Math.max(0, subtractMoney(subtotal, Math.max(0, input.bill?.discounts ?? 0)));
+  const net = Math.max(0, subtractMoney(subtotal, Math.max(0, input.bill?.discounts ?? 0), input.currency ?? undefined));
   if (net <= 0) return out;
   const payable = Math.min(input.bookingPaidAmount, net);
-  const known = priced.reduce((sum, line) => addMoney(sum, line.price), 0);
-  const rest = subtractMoney(subtotal, known);
+  const known = priced.reduce((sum, line) => addMoney(sum, line.price, input.currency ?? undefined), 0);
+  const rest = subtractMoney(subtotal, known, input.currency ?? undefined);
   const parts = [
     ...priced.map((line) => ({ id: line.id, weight: line.price })),
     ...(rest > 0 ? [{ id: "__rest", weight: rest }] : []),
   ];
   for (const line of priced) {
-    const share = pooledShare({ amount: payable, parts, id: line.id });
+    const share = pooledShare({ amount: payable, parts, id: line.id, currency: input.currency });
     if (share > 0) out.set(line.id, share);
   }
   return out;
@@ -86,6 +106,7 @@ export type AppointmentCommissionRefund = {
   amount?: number | string | null;
   net?: number | string | null;
   refund_component?: string | null;
+  created_at?: string | null;
 };
 
 /**
@@ -105,14 +126,16 @@ export function refundReducesAppointmentCommission(component: string | null | un
 export function netBookingRevenueAfterRefunds(
   revenueByBooking: Map<string, number>,
   refunds: readonly AppointmentCommissionRefund[],
+  currency?: string | null,
 ): { revenueByBooking: Map<string, number>; bookingsReduced: string[] } {
+  const code = currency ?? undefined;
   const refundByBooking = new Map<string, number>();
   for (const refund of refunds) {
     const bookingId = refund.booking_id?.trim() ?? "";
     if (!bookingId || !refundReducesAppointmentCommission(refund.refund_component)) continue;
     const amount = Math.abs(Number(refund.net ?? refund.amount) || 0);
     if (amount <= 0) continue;
-    refundByBooking.set(bookingId, addMoney(refundByBooking.get(bookingId) ?? 0, amount));
+    refundByBooking.set(bookingId, addMoney(refundByBooking.get(bookingId) ?? 0, amount, code));
   }
 
   const next = new Map(revenueByBooking);
@@ -120,27 +143,31 @@ export function netBookingRevenueAfterRefunds(
   for (const [bookingId, refundAmount] of refundByBooking) {
     const collected = next.get(bookingId) ?? 0;
     if (collected <= 0 || refundAmount > collected + 0.009) continue;
-    next.set(bookingId, Math.max(0, subtractMoney(collected, refundAmount)));
+    next.set(bookingId, Math.max(0, subtractMoney(collected, refundAmount, code)));
     bookingsReduced.push(bookingId);
   }
   return { revenueByBooking: next, bookingsReduced };
 }
 
-function appointmentRetailBill(booking: {
-  subtotal?: number | string | null;
-  discount_amount?: number | string | null;
-  promotion_discount_amount?: number | string | null;
-  membership_discount_amount?: number | string | null;
-  loyalty_discount_amount?: number | string | null;
-} | null | undefined): { subtotal: number; discounts: number } | undefined {
+function appointmentRetailBill(
+  booking: {
+    subtotal?: number | string | null;
+    discount_amount?: number | string | null;
+    promotion_discount_amount?: number | string | null;
+    membership_discount_amount?: number | string | null;
+    loyalty_discount_amount?: number | string | null;
+  } | null | undefined,
+  currency?: string | null,
+): { subtotal: number; discounts: number } | undefined {
   if (!booking) return undefined;
+  const code = currency ?? undefined;
   const discounts = [
     booking.discount_amount,
     booking.promotion_discount_amount,
     booking.membership_discount_amount,
     booking.loyalty_discount_amount,
-  ].reduce<number>((sum, value) => addMoney(sum, Number(value) || 0), 0);
-  return { subtotal: Number(booking.subtotal) || 0, discounts };
+  ].reduce<number>((sum, value) => addMoney(sum, Number(value) || 0, code), 0);
+  return { subtotal: roundCurrency(Number(booking.subtotal) || 0, code), discounts };
 }
 
 /** One product line. A product with commission off is left out. Its own percentage is not put on the tier. */
@@ -150,12 +177,13 @@ export function splitProductCommissionLine(input: {
   staffCommissionEnabled: boolean;
   overrideRate: number | null;
   baseRate: number;
+  currency?: string | null;
 }): { revenue: number; tierRevenue: number; overrideCommission: number; commission: number } {
   if (!input.commissionEnabled || input.amount <= 0) {
     return { revenue: 0, tierRevenue: 0, overrideCommission: 0, commission: 0 };
   }
   const rate = input.overrideRate != null ? input.overrideRate : input.baseRate;
-  const commission = percentOf(input.amount, input.staffCommissionEnabled ? rate : 0);
+  const commission = percentOf(input.amount, input.staffCommissionEnabled ? rate : 0, input.currency ?? undefined);
   if (input.overrideRate != null) {
     return { revenue: input.amount, tierRevenue: 0, overrideCommission: commission, commission };
   }
@@ -179,11 +207,15 @@ export function commissionableServiceRevenue(input: {
 }
 
 /** Service pay is the collected amount minus retail on the same appointment, so a product is not commissioned twice. */
-export function serviceRevenueAfterRetail(bookingRevenue: number, retailOnBill: number): number {
+export function serviceRevenueAfterRetail(
+  bookingRevenue: number,
+  retailOnBill: number,
+  currency?: string | null,
+): number {
   if (bookingRevenue <= 0) return 0;
   const retail = Math.max(0, Number(retailOnBill) || 0);
   if (retail <= 0) return bookingRevenue;
-  return Math.max(0, subtractMoney(bookingRevenue, retail));
+  return Math.max(0, subtractMoney(bookingRevenue, retail, currency ?? undefined));
 }
 
 /**
@@ -194,11 +226,13 @@ export function ledgerServiceCommissionExcludingRetail(
   ledgerCommission: number,
   serviceRevenue: number,
   appointmentProductRevenue: number,
+  currency?: string | null,
 ): number {
+  const code = currency ?? undefined;
   if (ledgerCommission === 0 || appointmentProductRevenue <= 0) return ledgerCommission;
-  const base = addMoney(Math.max(0, serviceRevenue), appointmentProductRevenue);
+  const base = addMoney(Math.max(0, serviceRevenue), appointmentProductRevenue, code);
   if (base <= 0) return ledgerCommission;
-  return multiplyMoney(ledgerCommission, Math.max(0, serviceRevenue) / base);
+  return multiplyMoney(ledgerCommission, Math.max(0, serviceRevenue) / base, code);
 }
 
 export type AdjustedVisitRetail = {
@@ -217,7 +251,9 @@ export function storedServiceCommissionKeepingEachVisit(input: {
   storedByBooking: Readonly<Record<string, number>>;
   clawbackByBooking?: Readonly<Record<string, number>>;
   visits: readonly AdjustedVisitRetail[];
+  currency?: string | null;
 }): number {
+  const code = input.currency ?? undefined;
   let total = 0;
   for (const visit of input.visits) {
     const kept = visit.keptRevenue;
@@ -225,18 +261,18 @@ export function storedServiceCommissionKeepingEachVisit(input: {
     const stored = input.storedByBooking[visit.bookingId] ?? 0;
     const clawback = input.clawbackByBooking?.[visit.bookingId] ?? 0;
     if (stored === 0 && clawback === 0) {
-      total = addMoney(total, visit.calculatedCommission ?? 0);
+      total = addMoney(total, visit.calculatedCommission ?? 0, code);
       continue;
     }
-    const base = addMoney(Math.max(0, kept), Math.max(0, excluded));
+    const base = addMoney(Math.max(0, kept), Math.max(0, excluded), code);
     const addonPay = visit.serviceRateAddonPay ?? 0;
-    total = addMoney(total, ledgerServiceCommissionExcludingRetail(stored, kept, excluded));
-    total = addMoney(total, ledgerServiceCommissionExcludingRetail(clawback, kept, excluded));
+    total = addMoney(total, ledgerServiceCommissionExcludingRetail(stored, kept, excluded, code), code);
+    total = addMoney(total, ledgerServiceCommissionExcludingRetail(clawback, kept, excluded, code), code);
     if (base > 0 && addonPay > 0) {
-      total = addMoney(total, multiplyMoney(addonPay, stored / base));
-      total = addMoney(total, multiplyMoney(addonPay, clawback / base));
+      total = addMoney(total, multiplyMoney(addonPay, stored / base, code), code);
+      total = addMoney(total, multiplyMoney(addonPay, clawback / base, code), code);
     }
-    total = addMoney(total, visit.ownRateAddonCommission);
+    total = addMoney(total, visit.ownRateAddonCommission, code);
   }
   return total;
 }
@@ -319,27 +355,28 @@ export function saleLineKeptAmounts(input: {
   discountAmount?: number | null;
   totalAmount?: number | null;
   refundedAmount?: number | null;
+  currency?: string | null;
 }): Map<string, number> {
   const out = new Map<string, number>();
   const priced = input.lines.filter((line) => line.id && line.lineTotal > 0);
   if (priced.length === 0) return out;
   const subtotal = Math.max(0, Number(input.subtotal) || 0);
   const discount = Math.max(0, Number(input.discountAmount) || 0);
-  const net = subtotal > 0 ? Math.max(0, subtractMoney(subtotal, discount)) : 0;
-  const merchandise = subtotal > 0 ? net : priced.reduce((sum, line) => addMoney(sum, line.lineTotal), 0);
+  const net = subtotal > 0 ? Math.max(0, subtractMoney(subtotal, discount, input.currency ?? undefined)) : 0;
+  const merchandise = subtotal > 0 ? net : priced.reduce((sum, line) => addMoney(sum, line.lineTotal, input.currency ?? undefined), 0);
   const paid = Math.max(0, Number(input.totalAmount) || net || merchandise);
   const refunded = Math.min(paid, Math.max(0, Number(input.refundedAmount) || 0));
   if (paid <= 0 || merchandise <= 0) return out;
-  const pool = multiplyMoney(merchandise, Math.max(0, subtractMoney(paid, refunded)) / paid);
+  const pool = multiplyMoney(merchandise, Math.max(0, subtractMoney(paid, refunded, input.currency ?? undefined)) / paid, input.currency ?? undefined);
   if (pool <= 0) return out;
-  const known = priced.reduce((sum, line) => addMoney(sum, line.lineTotal), 0);
-  const rest = subtotal > 0 ? subtractMoney(subtotal, known) : 0;
+  const known = priced.reduce((sum, line) => addMoney(sum, line.lineTotal, input.currency ?? undefined), 0);
+  const rest = subtotal > 0 ? subtractMoney(subtotal, known, input.currency ?? undefined) : 0;
   const parts = [
     ...priced.map((line) => ({ id: line.id, weight: line.lineTotal })),
     ...(rest > 0 ? [{ id: "__rest", weight: rest }] : []),
   ];
   for (const line of priced) {
-    const share = pooledShare({ amount: pool, parts, id: line.id });
+    const share = pooledShare({ amount: pool, parts, id: line.id, currency: input.currency });
     if (share > 0) out.set(line.id, share);
   }
   return out;
@@ -375,6 +412,7 @@ export function saleLinesInPeriod(input: {
   refundedAt?: string | null;
   periodFrom: Date;
   periodTo: Date;
+  currency?: string | null;
 }): Map<string, number> {
   const gross = saleLineKeptAmounts({ ...input, refundedAmount: 0 });
   const kept = saleLineKeptAmounts(input);
@@ -385,7 +423,7 @@ export function saleLinesInPeriod(input: {
   for (const line of input.lines) {
     const grossAmount = gross.get(line.id) ?? 0;
     const keptAmount = kept.get(line.id) ?? 0;
-    const returned = Math.max(0, subtractMoney(grossAmount, keptAmount));
+    const returned = Math.max(0, subtractMoney(grossAmount, keptAmount, input.currency ?? undefined));
     let value = 0;
     if (paidInPeriod && (refundInPeriod || (refunded > 0 && !input.refundedAt))) value = keptAmount;
     else if (paidInPeriod) value = grossAmount;
@@ -474,6 +512,7 @@ export function posSaleLinesInPeriod(input: {
   updatedAt?: string | null;
   periodFrom: Date;
   periodTo: Date;
+  currency?: string | null;
 }): Map<string, number> {
   if (isBookingCollectionSale(input.notes)) return new Map();
   const status = String(input.paymentStatus ?? "completed").toLowerCase();
@@ -489,6 +528,7 @@ export function posSaleLinesInPeriod(input: {
     refundedAt: refunded ? input.updatedAt : null,
     periodFrom: input.periodFrom,
     periodTo: input.periodTo,
+    currency: input.currency,
   });
 }
 
@@ -501,6 +541,7 @@ export function posServiceCommissionAmount(input: {
   overrideRate?: number | null;
   baseRate: number;
   tierRate: number;
+  currency?: string | null;
 }): {
   tierRevenue: number;
   overrideRevenue: number;
@@ -512,16 +553,16 @@ export function posServiceCommissionAmount(input: {
   if (!input.staffPays || input.realizedNet === 0) return none;
   if (input.realizedNet < 0) {
     const rate = input.overrideRate != null ? input.overrideRate : input.baseRate;
-    return { ...none, returnCommission: percentOf(input.realizedNet, rate) };
+    return { ...none, returnCommission: percentOf(input.realizedNet, rate, input.currency ?? undefined) };
   }
   if (input.overrideRate != null) {
-    const amount = percentOf(input.realizedNet, input.overrideRate);
+    const amount = percentOf(input.realizedNet, input.overrideRate, input.currency ?? undefined);
     return { ...none, overrideRevenue: input.realizedNet, overrideCommission: amount, commission: amount };
   }
   return {
     ...none,
     tierRevenue: input.realizedNet,
-    commission: percentOf(input.realizedNet, input.tierRate),
+    commission: percentOf(input.realizedNet, input.tierRate, input.currency ?? undefined),
   };
 }
 
@@ -550,9 +591,9 @@ export function posSaleTipInPeriod(input: {
 }
 
 /** booking_addons.price is the unit price. Two glosses at R25 are R50. */
-export function addonLinePrice(price: number, quantity?: number | null): number {
+export function addonLinePrice(price: number, quantity?: number | null, currency?: string | null): number {
   const qty = Math.max(1, Math.floor(Number(quantity ?? 1)) || 1);
-  return multiplyMoney(Math.max(0, Number(price) || 0), qty);
+  return multiplyMoney(Math.max(0, Number(price) || 0), qty, currency ?? undefined);
 }
 
 function addonServiceMatches(service: AddonServiceLine, scope: string[]): boolean {
@@ -565,20 +606,21 @@ export function pooledShare(input: {
   amount: number;
   parts: ReadonlyArray<{ id: string; weight: number }>;
   id: string;
+  currency?: string | null;
 }): number {
   if (input.amount === 0) return 0;
   const negative = input.amount < 0;
   const weightById = new Map<string, number>();
   for (const part of input.parts) {
     if (!part.id || part.weight <= 0) continue;
-    weightById.set(part.id, addMoney(weightById.get(part.id) ?? 0, part.weight));
+    weightById.set(part.id, addMoney(weightById.get(part.id) ?? 0, part.weight, input.currency ?? undefined));
   }
   if ((weightById.get(input.id) ?? 0) <= 0) return 0;
   const ids = [...weightById.keys()].sort();
-  const weightCents = ids.map((id) => toMinorUnits(weightById.get(id) ?? 0));
+  const weightCents = ids.map((id) => toMinorUnits(weightById.get(id) ?? 0, input.currency ?? undefined));
   const totalWeight = weightCents.reduce((sum, cents) => sum + cents, 0);
   if (totalWeight <= 0) return 0;
-  const amountCents = toMinorUnits(Math.abs(input.amount));
+  const amountCents = toMinorUnits(Math.abs(input.amount), input.currency ?? undefined);
   const shares = weightCents.map((cents) => Math.floor((amountCents * cents) / totalWeight));
   let leftover = amountCents - shares.reduce((sum, cents) => sum + cents, 0);
   const ranked = shares
@@ -589,7 +631,7 @@ export function pooledShare(input: {
     leftover -= 1;
   }
   const index = ids.indexOf(input.id);
-  const share = fromMinorUnits(shares[index] ?? 0);
+  const share = fromMinorUnits(shares[index] ?? 0, input.currency ?? undefined);
   return negative ? -share : share;
 }
 
@@ -597,6 +639,7 @@ function serviceLineRevenueShare(
   bookingRevenue: number,
   services: Array<{ id?: string; price?: number }>,
   service: { id?: string },
+  currency?: string | null,
 ): number {
   if (bookingRevenue <= 0) return 0;
   const line = services.indexOf(service);
@@ -607,6 +650,7 @@ function serviceLineRevenueShare(
       weight: Number(row.price || 0),
     })),
     id: service.id ? String(service.id) : `line-${line}`,
+    currency,
   });
 }
 
@@ -615,6 +659,7 @@ export function serviceAmountAfterBillSplit(input: {
   pool: number;
   services: ReadonlyArray<{ id: string; price: number; billShare: number | null }>;
   serviceId: string;
+  currency?: string | null;
 }): number {
   const service = input.services.find((row) => row.id === input.serviceId);
   if (!service) return 0;
@@ -623,16 +668,18 @@ export function serviceAmountAfterBillSplit(input: {
       input.pool,
       input.services.map((row) => ({ id: row.id, price: row.price })),
       { id: service.id },
+      input.currency,
     );
   }
-  const assigned = input.services.reduce((sum, row) => addMoney(sum, row.billShare ?? 0), 0);
-  const leftover = subtractMoney(input.pool, assigned);
+  const assigned = input.services.reduce((sum, row) => addMoney(sum, row.billShare ?? 0, input.currency ?? undefined), 0);
+  const leftover = subtractMoney(input.pool, assigned, input.currency ?? undefined);
   if (leftover === 0) return service.billShare ?? 0;
   if (leftover < 0) {
     return pooledShare({
       amount: input.pool,
       parts: input.services.map((row) => ({ id: row.id, weight: row.billShare ?? 0 })),
       id: service.id,
+      currency: input.currency,
     });
   }
   return addMoney(
@@ -641,7 +688,9 @@ export function serviceAmountAfterBillSplit(input: {
       amount: leftover,
       parts: input.services.map((row) => ({ id: row.id, weight: row.price })),
       id: service.id,
+      currency: input.currency,
     }),
+    input.currency ?? undefined,
   );
 }
 
@@ -655,6 +704,7 @@ export function addonShareForStaff(input: {
   staffId: string;
   services: AddonServiceLine[];
   applicableServiceIds?: string[] | null;
+  currency?: string | null;
 }): number {
   if (input.paidAmount <= 0) return 0;
   const scope = input.applicableServiceIds ?? [];
@@ -673,17 +723,19 @@ export function addonShareForStaff(input: {
       amount: input.paidAmount,
       parts: stylists.map((id) => ({ id, weight: 1 })),
       id: input.staffId,
+      currency: input.currency,
     });
   }
   const weightById = new Map<string, number>();
   for (const service of base) {
     if (!service.staffId) continue;
-    weightById.set(service.staffId, addMoney(weightById.get(service.staffId) ?? 0, service.price));
+    weightById.set(service.staffId, addMoney(weightById.get(service.staffId) ?? 0, service.price, input.currency ?? undefined));
   }
   return pooledShare({
     amount: input.paidAmount,
     parts: [...weightById.entries()].map(([id, weight]) => ({ id, weight })),
     id: input.staffId,
+    currency: input.currency,
   });
 }
 
@@ -696,6 +748,7 @@ export function addonPayAndStoredShare(input: {
   staffId: string;
   services: AddonServiceLine[];
   applicableServiceIds?: string[] | null;
+  currency?: string | null;
 }): { pay: number; inStoredService: number } {
   return {
     pay: addonShareForStaff(input),
@@ -712,6 +765,7 @@ export function appointmentProductShareForStaff(input: {
   staffId: string;
   productStaffId?: string | null;
   services: { staffId: string | null; price: number }[];
+  currency?: string | null;
 }): number {
   if (input.paidAmount <= 0) return 0;
   if (input.productStaffId) {
@@ -725,17 +779,19 @@ export function appointmentProductShareForStaff(input: {
       amount: input.paidAmount,
       parts: stylists.map((id) => ({ id, weight: 1 })),
       id: input.staffId,
+      currency: input.currency,
     });
   }
   const weightById = new Map<string, number>();
   for (const service of priced) {
     if (!service.staffId) continue;
-    weightById.set(service.staffId, addMoney(weightById.get(service.staffId) ?? 0, service.price));
+    weightById.set(service.staffId, addMoney(weightById.get(service.staffId) ?? 0, service.price, input.currency ?? undefined));
   }
   return pooledShare({
     amount: input.paidAmount,
     parts: [...weightById.entries()].map(([id, weight]) => ({ id, weight })),
     id: input.staffId,
+    currency: input.currency,
   });
 }
 
@@ -748,6 +804,7 @@ export function appointmentProductPayAndStoredShare(input: {
   staffId: string;
   productStaffId?: string | null;
   services: { staffId: string | null; price: number }[];
+  currency?: string | null;
 }): { pay: number; inStoredService: number } {
   return {
     pay: appointmentProductShareForStaff(input),
@@ -761,6 +818,7 @@ export function addonRemovedFromServicePool(input: {
   commissionEnabled: boolean;
   services: AddonServiceLine[];
   applicableServiceIds?: string[] | null;
+  currency?: string | null;
 }): boolean {
   if (input.paidAmount <= 0) return false;
   if (!input.commissionEnabled) return true;
@@ -774,6 +832,7 @@ export function addonRemovedFromServicePool(input: {
         staffId,
         services: input.services,
         applicableServiceIds: input.applicableServiceIds,
+        currency: input.currency,
       }) > 0,
   );
 }
@@ -783,14 +842,77 @@ export function addonRemovedFromServicePool(input: {
  * Uses finance_transactions for actual paid amounts (not raw booking price).
  * Respects team_member_commission_enabled on offerings and products.
  */
+function paymentAlreadyOnPaycheck(
+  value: string | null | undefined,
+  windows?: readonly { from: Date; to: Date }[],
+): boolean {
+  if (!value || !windows?.length) return false;
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return false;
+  return windows.some((window) => time >= window.from.getTime() && time <= window.to.getTime());
+}
+
+/** Remove appointment payments whose time is already inside an approved paycheck. A later payment on the same visit stays. */
+async function omitCollectionsAlreadyOnPaycheck(
+  supabaseAdmin: SupabaseClient,
+  providerId: string,
+  fromDate: Date,
+  toDate: Date,
+  revenueByBooking: Map<string, number>,
+  alreadyPaid?: readonly { from: Date; to: Date }[],
+  currency?: string | null,
+): Promise<Map<string, number>> {
+  if (!alreadyPaid?.length) return revenueByBooking;
+  const next = new Map(revenueByBooking);
+  const seen = new Set<string>();
+  for (const window of alreadyPaid) {
+    const from = window.from.getTime() > fromDate.getTime() ? window.from : fromDate;
+    const to = window.to.getTime() < toDate.getTime() ? window.to : toDate;
+    if (from.getTime() > to.getTime()) continue;
+    const query = supabaseAdmin
+      .from("finance_transactions")
+      .select("id, booking_id, amount, net")
+      .eq("provider_id", providerId)
+      .in("transaction_type", [...STAFF_COMMISSION_REVENUE_TYPES])
+      .gte("created_at", from.toISOString())
+      .lte("created_at", to.toISOString())
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
+    const loaded = await fetchAllLedgerPagesWithMeta<{
+      id?: string;
+      booking_id?: string | null;
+      amount?: number | string | null;
+      net?: number | string | null;
+    }>(query as unknown as Parameters<typeof fetchAllLedgerPagesWithMeta>[0]);
+    if (loaded.truncated) {
+      throw new Error("Appointment payments already on a paycheck are larger than the payroll read can include");
+    }
+    const rows = loaded.rows;
+    for (const row of rows) {
+      const id = row.id ?? "";
+      const bookingId = row.booking_id?.trim() ?? "";
+      if (!bookingId || (id && seen.has(id)) || !next.has(bookingId)) continue;
+      if (id) seen.add(id);
+      const amount = Number(row.net ?? row.amount) || 0;
+      if (amount <= 0) continue;
+      next.set(bookingId, Math.max(0, subtractMoney(next.get(bookingId) ?? 0, amount, currency ?? undefined)));
+    }
+  }
+  return next;
+}
+
 export async function calculateStaffCommission(
   supabaseAdmin: SupabaseClient,
   providerId: string,
   staffId: string,
   fromDate: Date,
   toDate: Date,
-  locationId?: string | null
+  locationId?: string | null,
+  alreadyPaid?: readonly { from: Date; to: Date }[],
+  currency?: string | null,
 ): Promise<CommissionResult> {
+  const moneyCurrency =
+    currency ?? (await resolveProviderMoneyLocale(supabaseAdmin, providerId)).currency;
   const result: CommissionResult = {
     serviceCommission: 0,
     productCommission: 0,
@@ -847,7 +969,7 @@ export async function calculateStaffCommission(
   }
 
   // 2. Get provider revenue by booking for commission base: provider_earnings only (not travel_fee/tip).
-  const { revenueByBooking: collectedByBooking } = await getProviderRevenue(
+  const { revenueByBooking: collectedByBooking, truncated: revenueTruncated } = await getProviderRevenue(
     supabaseAdmin,
     providerId,
     fromDate,
@@ -855,27 +977,40 @@ export async function calculateStaffCommission(
     locationId ?? null,
     { transactionTypes: STAFF_COMMISSION_REVENUE_TYPES }
   );
-
-  let revenueByBooking = collectedByBooking;
-  try {
-    const refundQuery = supabaseAdmin
-      .from("finance_transactions")
-      .select("id, booking_id, amount, net, refund_component, created_at")
-      .eq("provider_id", providerId)
-      .eq("transaction_type", "refund")
-      .gte("created_at", fromDate.toISOString())
-      .lte("created_at", toDate.toISOString())
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true });
-    const refundRows = await fetchAllLedgerPages<AppointmentCommissionRefund>(
-      refundQuery as unknown as Parameters<typeof fetchAllLedgerPages>[0],
-    );
-    const netted = netBookingRevenueAfterRefunds(collectedByBooking, refundRows);
-    revenueByBooking = netted.revenueByBooking;
-    result.refundsNettedBookingIds = netted.bookingsReduced;
-  } catch {
-    // A refund read must not stop the pay run. The period still commissions what was collected.
+  if (revenueTruncated) {
+    throw new Error("Appointment payments are larger than the payroll read can include");
   }
+
+  let revenueByBooking = await omitCollectionsAlreadyOnPaycheck(
+    supabaseAdmin,
+    providerId,
+    fromDate,
+    toDate,
+    collectedByBooking,
+    alreadyPaid,
+    moneyCurrency,
+  );
+  const refundQuery = supabaseAdmin
+    .from("finance_transactions")
+    .select("id, booking_id, amount, net, refund_component, created_at")
+    .eq("provider_id", providerId)
+    .eq("transaction_type", "refund")
+    .gte("created_at", fromDate.toISOString())
+    .lte("created_at", toDate.toISOString())
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  const loadedRefunds = await fetchAllLedgerPagesWithMeta<AppointmentCommissionRefund>(
+    refundQuery as unknown as Parameters<typeof fetchAllLedgerPagesWithMeta>[0],
+  );
+  if (loadedRefunds.truncated) {
+    throw new Error("Appointment refunds are larger than the payroll read can include");
+  }
+  const openRefunds = alreadyPaid?.length
+    ? loadedRefunds.rows.filter((row) => !paymentAlreadyOnPaycheck(row.created_at, alreadyPaid))
+    : loadedRefunds.rows;
+  const netted = netBookingRevenueAfterRefunds(revenueByBooking, openRefunds, moneyCurrency);
+  revenueByBooking = netted.revenueByBooking;
+  result.refundsNettedBookingIds = netted.bookingsReduced;
 
   // 3. Bookings that were paid in this period, even when the appointment is on another day.
   const paidIds = paidBookingIds(revenueByBooking);
@@ -906,9 +1041,10 @@ export async function calculateStaffCommission(
       .in("id", paidIds.slice(i, i + bookingChunk))
       .in("status", [...COMMISSION_BOOKING_STATUSES]);
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
-    const { data: bookingsData } = await bookingsQuery;
+    const { data: bookingsData, error: bookingsError } = await bookingsQuery;
+    if (bookingsError) throw bookingsError;
     if (bookingsData) bookings.push(...bookingsData);
   }
 
@@ -929,13 +1065,18 @@ export async function calculateStaffCommission(
     }
   >();
   if (offeringIds.size > 0) {
-    const { data: offerings } = await supabaseAdmin
-      .from("offerings")
-      .select(
-        "id, team_member_commission_enabled, commission_rate_override, master_service_id, applicable_service_ids",
-      )
-      .in("id", Array.from(offeringIds));
-    for (const o of offerings || []) {
+    const offerings = await loadPagedByIds(Array.from(offeringIds), async (slice, from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("offerings")
+        .select(
+          "id, team_member_commission_enabled, commission_rate_override, master_service_id, applicable_service_ids",
+        )
+        .in("id", slice)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
+    for (const o of offerings) {
       offeringMap.set((o as any).id, o);
     }
   }
@@ -945,19 +1086,28 @@ export async function calculateStaffCommission(
   const productMap = new Map<string, { team_member_commission_enabled?: boolean; commission_rate_override?: number }>();
   const bookingIds = (bookings || []).map((b: any) => b.id).filter(Boolean);
   if (bookingIds.length > 0) {
-    const { data: bpData } = await supabaseAdmin
-      .from("booking_products")
-      .select("id, total_price, staff_id, product_id, booking_id")
-      .in("booking_id", bookingIds);
-    if (bpData) {
-      bookingProducts = bpData;
+    bookingProducts = await loadPagedByIds(bookingIds, async (slice, from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("booking_products")
+        .select("id, total_price, staff_id, product_id, booking_id")
+        .in("booking_id", slice)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
+    if (bookingProducts.length > 0) {
       const productIds = [...new Set(bookingProducts.map((bp: any) => bp.product_id).filter(Boolean))];
       if (productIds.length > 0) {
-        const { data: products } = await supabaseAdmin
-          .from("products")
-          .select("id, team_member_commission_enabled, commission_rate_override")
-          .in("id", productIds);
-        for (const p of products || []) {
+        const products = await loadPagedByIds<Record<string, unknown>>(productIds, async (slice, from, to) => {
+          const { data, error } = await supabaseAdmin
+            .from("products")
+            .select("id, team_member_commission_enabled, commission_rate_override")
+            .in("id", slice)
+            .order("id", { ascending: true })
+            .range(from, to);
+          return { data, error };
+        });
+        for (const p of products) {
           productMap.set((p as any).id, p);
         }
       }
@@ -973,20 +1123,35 @@ export async function calculateStaffCommission(
     quantity?: number | null;
   }> = [];
   if (bookingIds.length > 0) {
-    const { data: addonRows } = await supabaseAdmin
-      .from("booking_addons")
-      .select("booking_id, addon_id, price, quantity")
-      .in("booking_id", bookingIds);
+    const addonRows = await loadPagedByIds<{
+      booking_id?: string;
+      addon_id?: string;
+      price?: number;
+      quantity?: number | null;
+    }>(bookingIds, async (slice, from, to) => {
+      const { data, error } = await supabaseAdmin
+        .from("booking_addons")
+        .select("id, booking_id, addon_id, price, quantity")
+        .in("booking_id", slice)
+        .order("id", { ascending: true })
+        .range(from, to);
+      return { data, error };
+    });
     bookingAddons = addonRows ?? [];
     const missingAddonIds = [
       ...new Set(bookingAddons.map((row) => row.addon_id).filter((id): id is string => Boolean(id))),
     ].filter((id) => !offeringMap.has(id));
     if (missingAddonIds.length > 0) {
-      const { data: addonOfferings } = await supabaseAdmin
-        .from("offerings")
-        .select("id, team_member_commission_enabled, commission_rate_override, applicable_service_ids, master_service_id")
-        .in("id", missingAddonIds);
-      for (const offering of addonOfferings || []) {
+      const addonOfferings = await loadPagedByIds(missingAddonIds, async (slice, from, to) => {
+        const { data, error } = await supabaseAdmin
+          .from("offerings")
+          .select("id, team_member_commission_enabled, commission_rate_override, applicable_service_ids, master_service_id")
+          .in("id", slice)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      });
+      for (const offering of addonOfferings) {
         offeringMap.set((offering as { id: string }).id, offering);
       }
     }
@@ -1005,18 +1170,19 @@ export async function calculateStaffCommission(
         })),
         ...addons.map((addon, index) => ({
           id: `addon-${index}`,
-          price: addonLinePrice(Number(addon.price || 0), addon.quantity),
+          price: addonLinePrice(Number(addon.price || 0), addon.quantity, moneyCurrency),
         })),
       ],
       bookingPaidAmount: revenueByBooking.get(booking.id) || 0,
-      bill: appointmentRetailBill(booking),
+      bill: appointmentRetailBill(booking, moneyCurrency),
+      currency: moneyCurrency,
     });
     products.forEach((bp: { booking_id?: string }, index) => {
       const amount = shares.get(`product-${index}`) ?? 0;
       paidByRow.set(bp, amount);
       if (amount <= 0) return;
       const bookingId = String(bp.booking_id);
-      retailByBooking.set(bookingId, addMoney(retailByBooking.get(bookingId) || 0, amount));
+      retailByBooking.set(bookingId, addMoney(retailByBooking.get(bookingId) || 0, amount, moneyCurrency));
     });
     addons.forEach((addon, index) => {
       paidByRow.set(addon, shares.get(`addon-${index}`) ?? 0);
@@ -1049,13 +1215,14 @@ export async function calculateStaffCommission(
     ) {
       continue;
     }
-    addonByBooking.set(bookingId, addMoney(addonByBooking.get(bookingId) || 0, amount));
+    addonByBooking.set(bookingId, addMoney(addonByBooking.get(bookingId) || 0, amount, moneyCurrency));
   }
 
   const servicePool = (bookingId: string) =>
     serviceRevenueAfterRetail(
       revenueByBooking.get(bookingId) || 0,
-      addMoney(retailByBooking.get(bookingId) || 0, addonByBooking.get(bookingId) || 0),
+      addMoney(retailByBooking.get(bookingId) || 0, addonByBooking.get(bookingId) || 0, moneyCurrency),
+      moneyCurrency,
     );
 
   // 4. Calculate service revenue and commission
@@ -1065,7 +1232,7 @@ export async function calculateStaffCommission(
     if (services.length === 0) continue;
 
     const totalServicePrice = services.reduce(
-      (sum: number, s: any) => addMoney(sum, Number(s.price || 0)),
+      (sum: number, s: any) => addMoney(sum, Number(s.price || 0), moneyCurrency),
       0
     );
 
@@ -1093,16 +1260,18 @@ export async function calculateStaffCommission(
           billShare: paidByRow.has(row) ? (paidByRow.get(row) ?? 0) : null,
         })),
         serviceId: svc.id ? String(svc.id) : `line-${services.indexOf(svc)}`,
+        currency: moneyCurrency,
       });
-      staffRevenueShare = addMoney(staffRevenueShare, revShare);
+      staffRevenueShare = addMoney(staffRevenueShare, revShare, moneyCurrency);
       const overrideRate = offering?.commission_rate_override;
       const effectiveRate = overrideRate != null ? overrideRate : baseServiceRate;
       result.serviceCommission = addMoney(
         result.serviceCommission,
-        percentOf(revShare, staff.commission_enabled !== false ? effectiveRate : 0),
+        percentOf(revShare, staff.commission_enabled !== false ? effectiveRate : 0, moneyCurrency),
+        moneyCurrency,
       );
     }
-    result.serviceRevenue = addMoney(result.serviceRevenue, staffRevenueShare);
+    result.serviceRevenue = addMoney(result.serviceRevenue, staffRevenueShare, moneyCurrency);
     for (const addon of bookingAddons) {
       if (addon.booking_id !== booking.id) continue;
       const offering = offeringMap.get(addon.addon_id ?? "");
@@ -1119,8 +1288,9 @@ export async function calculateStaffCommission(
         })),
         applicableServiceIds: (offering as { applicable_service_ids?: string[] | null } | undefined)
           ?.applicable_service_ids,
+        currency: moneyCurrency,
       });
-      result.serviceRevenue = addMoney(result.serviceRevenue, share);
+      result.serviceRevenue = addMoney(result.serviceRevenue, share, moneyCurrency);
     }
   }
 
@@ -1139,6 +1309,7 @@ export async function calculateStaffCommission(
             staffId: svc.staff_id ?? null,
             price: Number(svc.price || 0),
           })),
+          currency: moneyCurrency,
         });
         if (price <= 0) continue;
         const servicedByStaff = ((booking as { booking_services?: Array<{ staff_id?: string | null }> })
@@ -1147,14 +1318,15 @@ export async function calculateStaffCommission(
           result.appointmentProductRevenueOnServicedBookings = addMoney(
             result.appointmentProductRevenueOnServicedBookings,
             price,
+            moneyCurrency,
           );
         }
-        result.appointmentProductRevenue = addMoney(result.appointmentProductRevenue, price);
-        result.productRevenue = addMoney(result.productRevenue, price);
+        result.appointmentProductRevenue = addMoney(result.appointmentProductRevenue, price, moneyCurrency);
+        result.productRevenue = addMoney(result.productRevenue, price, moneyCurrency);
         const prodRate = product?.commission_rate_override != null ? product.commission_rate_override : baseProductRate;
         result.productCommission = addMoney(
           result.productCommission,
-          percentOf(price, staff.commission_enabled !== false ? prodRate : 0),
+          percentOf(price, staff.commission_enabled !== false ? prodRate : 0, moneyCurrency),
         );
   }
 
@@ -1166,50 +1338,67 @@ export async function calculateStaffCommission(
     const staffMatchers = [staffId, staffUserId].filter(Boolean) as string[];
     const walkInSelect =
       "id, staff_id, subtotal, discount_amount, total_amount, tax_amount, refunded_amount, paid_at, refunded_at, collection_location_id";
-    let paidQuery = supabaseAdmin
-      .from("product_orders")
-      .select(walkInSelect)
-      .eq("provider_id", providerId)
-      .eq("order_source", "walk_in")
-      .in("payment_status", ["paid", "partially_refunded", "refunded"])
-      .in("staff_id", staffMatchers)
-      .gte("paid_at", fromDate.toISOString())
-      .lte("paid_at", toDate.toISOString());
-    let returnQuery = supabaseAdmin
-      .from("product_orders")
-      .select(walkInSelect)
-      .eq("provider_id", providerId)
-      .eq("order_source", "walk_in")
-      .in("payment_status", ["partially_refunded", "refunded"])
-      .in("staff_id", staffMatchers)
-      .gte("refunded_at", fromDate.toISOString())
-      .lte("refunded_at", toDate.toISOString())
-      .lt("paid_at", fromDate.toISOString());
-    if (locationId) {
-      paidQuery = paidQuery.eq("collection_location_id", locationId);
-      returnQuery = returnQuery.eq("collection_location_id", locationId);
-    }
-    const [{ data: paidOrders }, { data: returnedOrders }] = await Promise.all([paidQuery, returnQuery]);
-    const walkInOrders = [...(paidOrders ?? []), ...(returnedOrders ?? [])].filter(
+    const loadWalkIn = (mode: "paid" | "returned") =>
+      fetchAllPaged<Record<string, unknown>>(async (from, to) => {
+        let query = supabaseAdmin
+          .from("product_orders")
+          .select(walkInSelect)
+          .eq("provider_id", providerId)
+          .eq("order_source", "walk_in")
+          .in("staff_id", staffMatchers)
+          .order("id", { ascending: true });
+        if (mode === "paid") {
+          query = query
+            .in("payment_status", ["paid", "partially_refunded", "refunded"])
+            .gte("paid_at", fromDate.toISOString())
+            .lte("paid_at", toDate.toISOString());
+        } else {
+          query = query
+            .in("payment_status", ["partially_refunded", "refunded"])
+            .gte("refunded_at", fromDate.toISOString())
+            .lte("refunded_at", toDate.toISOString())
+            .lt("paid_at", fromDate.toISOString());
+        }
+        if (locationId) query = query.eq("collection_location_id", locationId);
+        const { data, error } = await query.range(from, to);
+        return { data, error };
+      });
+    const [paidOrders, returnedOrders] = await Promise.all([loadWalkIn("paid"), loadWalkIn("returned")]);
+    const walkInOrders = [...paidOrders, ...returnedOrders].filter(
       (order, index, list) => list.findIndex((row) => (row as { id: string }).id === (order as { id: string }).id) === index,
     );
     if (walkInOrders && walkInOrders.length > 0) {
-      const orderIds = walkInOrders.map((o: { id: string }) => o.id);
-      const { data: walkInItems } = await supabaseAdmin
-        .from("product_order_items")
-        .select("id, order_id, product_id, total_price")
-        .in("order_id", orderIds);
+      const orderIds = walkInOrders.map((o) => String((o as { id: string }).id));
+      const walkInItems = await loadPagedByIds<{
+        id?: string;
+        order_id: string;
+        product_id?: string | null;
+        total_price?: number | string | null;
+      }>(orderIds, async (slice, from, to) => {
+        const { data, error } = await supabaseAdmin
+          .from("product_order_items")
+          .select("id, order_id, product_id, total_price")
+          .in("order_id", slice)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      });
       const extraProductIds = [
         ...new Set((walkInItems || []).map((item: { product_id?: string | null }) => item.product_id).filter(Boolean)),
       ] as string[];
       if (extraProductIds.length > 0) {
         const missing = extraProductIds.filter((id) => !productMap.has(id));
         if (missing.length > 0) {
-          const { data: products } = await supabaseAdmin
-            .from("products")
-            .select("id, team_member_commission_enabled, commission_rate_override")
-            .in("id", missing);
-          for (const p of products || []) {
+          const products = await loadPagedByIds(missing, async (slice, from, to) => {
+            const { data, error } = await supabaseAdmin
+              .from("products")
+              .select("id, team_member_commission_enabled, commission_rate_override")
+              .in("id", slice)
+              .order("id", { ascending: true })
+              .range(from, to);
+            return { data, error };
+          });
+          for (const p of products) {
             productMap.set((p as { id: string }).id, p);
           }
         }
@@ -1244,19 +1433,23 @@ export async function calculateStaffCommission(
           refundedAt: orderRow.refunded_at,
           periodFrom: fromDate,
           periodTo: toDate,
+          currency: moneyCurrency,
         });
         for (const [index, item] of orderItems.entries()) {
           const product = item.product_id ? productMap.get(item.product_id) : undefined;
           if (product?.team_member_commission_enabled === false) continue;
           const realizedNet = lineAmounts.get(String(item.id ?? index)) ?? 0;
           if (realizedNet === 0) continue;
+          if (realizedNet > 0 && paymentAlreadyOnPaycheck(orderRow.paid_at, alreadyPaid)) continue;
+          if (realizedNet < 0 && paymentAlreadyOnPaycheck(orderRow.refunded_at, alreadyPaid)) continue;
           walkInLines.push({ product_id: item.product_id ?? null, realizedNet });
-          if (realizedNet > 0) result.productRevenue = addMoney(result.productRevenue, realizedNet);
+          if (realizedNet > 0) result.productRevenue = addMoney(result.productRevenue, realizedNet, moneyCurrency);
           const prodRate =
             product?.commission_rate_override != null ? product.commission_rate_override : baseProductRate;
           result.productCommission = addMoney(
             result.productCommission,
-            percentOf(realizedNet, staff.commission_enabled !== false ? prodRate : 0),
+            percentOf(realizedNet, staff.commission_enabled !== false ? prodRate : 0, moneyCurrency),
+            moneyCurrency,
           );
         }
       }
@@ -1266,46 +1459,54 @@ export async function calculateStaffCommission(
   // 7. Till sales. A refunded sale stays on the week it was paid and comes off the week it was refunded.
   const saleSelect =
     "id, staff_id, subtotal, discount_amount, total_amount, sale_date, payment_status, notes, updated_at";
-  let paidSalesQuery = supabaseAdmin
-    .from("sales")
-    .select(saleSelect)
-    .eq("provider_id", providerId)
-    .eq("staff_id", staffId)
-    .gte("sale_date", fromDate.toISOString())
-    .lte("sale_date", toDate.toISOString())
-    .in("payment_status", ["completed", "refunded"]);
-  let returnedSalesQuery = supabaseAdmin
-    .from("sales")
-    .select(saleSelect)
-    .eq("provider_id", providerId)
-    .eq("staff_id", staffId)
-    .eq("payment_status", "refunded")
-    .gte("updated_at", fromDate.toISOString())
-    .lte("updated_at", toDate.toISOString())
-    .lt("sale_date", fromDate.toISOString());
-  if (locationId) {
-    paidSalesQuery = paidSalesQuery.eq("location_id", locationId);
-    returnedSalesQuery = returnedSalesQuery.eq("location_id", locationId);
-  }
-  const [{ data: paidSales }, { data: returnedSales }] = await Promise.all([
-    paidSalesQuery,
-    returnedSalesQuery,
+  const loadCommissionSales = (mode: "paid" | "returned") =>
+    fetchAllPaged<Record<string, unknown>>(async (from, to) => {
+      let query = supabaseAdmin
+        .from("sales")
+        .select(saleSelect)
+        .eq("provider_id", providerId)
+        .eq("staff_id", staffId)
+        .order("id", { ascending: true });
+      if (mode === "paid") {
+        query = query
+          .gte("sale_date", fromDate.toISOString())
+          .lte("sale_date", toDate.toISOString())
+          .in("payment_status", ["completed", "refunded"]);
+      } else {
+        query = query
+          .eq("payment_status", "refunded")
+          .gte("updated_at", fromDate.toISOString())
+          .lte("updated_at", toDate.toISOString())
+          .lt("sale_date", fromDate.toISOString());
+      }
+      if (locationId) query = query.eq("location_id", locationId);
+      const { data, error } = await query.range(from, to);
+      return { data, error };
+    });
+  const [paidSales, returnedSales] = await Promise.all([
+    loadCommissionSales("paid"),
+    loadCommissionSales("returned"),
   ]);
-  const commissionSales = [...(paidSales ?? []), ...(returnedSales ?? [])].filter(
+  const commissionSales = [...paidSales, ...returnedSales].filter(
     (sale, index, list) =>
       list.findIndex((row) => (row as { id: string }).id === (sale as { id: string }).id) === index,
   );
   if (commissionSales.length > 0) {
-    const { data: saleItemsData } = await supabaseAdmin
-      .from("sale_items")
-      .select("id, sale_id, item_type, total_price, item_id")
-      .in(
-        "sale_id",
-        commissionSales.map((s: { id: string }) => s.id),
-      );
+    const saleItemsData = await loadPagedByIds(
+      commissionSales.map((s) => String((s as { id: string }).id)),
+      async (slice, from, to) => {
+        const { data, error } = await supabaseAdmin
+          .from("sale_items")
+          .select("id, sale_id, item_type, total_price, item_id")
+          .in("sale_id", slice)
+          .order("id", { ascending: true })
+          .range(from, to);
+        return { data, error };
+      },
+    );
 
     if (saleItemsData) {
-      const saleById = new Map(commissionSales.map((sale: { id: string }) => [sale.id, sale]));
+      const saleById = new Map(commissionSales.map((sale) => [String((sale as { id: string }).id), sale]));
       const saleProductIds = [
         ...new Set(
           saleItemsData
@@ -1323,21 +1524,31 @@ export async function calculateStaffCommission(
         ),
       ];
       if (saleOfferingIds.length > 0) {
-        const { data: offerings } = await supabaseAdmin
-          .from("offerings")
-          .select("id, team_member_commission_enabled, commission_rate_override, master_service_id")
-          .in("id", saleOfferingIds);
-        for (const offering of offerings || []) {
+        const offerings = await loadPagedByIds(saleOfferingIds, async (slice, from, to) => {
+          const { data, error } = await supabaseAdmin
+            .from("offerings")
+            .select("id, team_member_commission_enabled, commission_rate_override, master_service_id")
+            .in("id", slice)
+            .order("id", { ascending: true })
+            .range(from, to);
+          return { data, error };
+        });
+        for (const offering of offerings) {
           offeringMap.set((offering as { id: string }).id, offering);
         }
       }
       const missingProducts = saleProductIds.filter((id) => !productMap.has(id));
       if (missingProducts.length > 0) {
-        const { data: products } = await supabaseAdmin
-          .from("products")
-          .select("id, team_member_commission_enabled, commission_rate_override")
-          .in("id", missingProducts);
-        for (const p of products || []) {
+        const products = await loadPagedByIds(missingProducts, async (slice, from, to) => {
+          const { data, error } = await supabaseAdmin
+            .from("products")
+            .select("id, team_member_commission_enabled, commission_rate_override")
+            .in("id", slice)
+            .order("id", { ascending: true })
+            .range(from, to);
+          return { data, error };
+        });
+        for (const p of products) {
           productMap.set((p as { id: string }).id, p);
         }
       }
@@ -1374,17 +1585,20 @@ export async function calculateStaffCommission(
           updatedAt: sale?.updated_at,
           periodFrom: fromDate,
           periodTo: toDate,
+          currency: moneyCurrency,
         });
         for (const item of items) {
         const itemType = String((item as { item_type?: string | null }).item_type || "product");
         const itemId = (item as { item_id?: string | null }).item_id ?? null;
         const realizedNet = lineAmounts.get(String((item as { id?: string }).id ?? "")) ?? 0;
         if (realizedNet === 0) continue;
+        if (realizedNet > 0 && paymentAlreadyOnPaycheck(sale?.sale_date, alreadyPaid)) continue;
+        if (realizedNet < 0 && paymentAlreadyOnPaycheck(sale?.updated_at, alreadyPaid)) continue;
         if (itemType === "service") {
           const offering = itemId ? offeringMap.get(itemId) : undefined;
           if (offering?.team_member_commission_enabled === false) continue;
           posServiceLines.push({ offering_id: itemId, realizedNet });
-          if (realizedNet > 0) result.serviceRevenue = addMoney(result.serviceRevenue, realizedNet);
+          if (realizedNet > 0) result.serviceRevenue = addMoney(result.serviceRevenue, realizedNet, moneyCurrency);
           continue;
         }
         const product = itemId ? productMap.get(itemId) : undefined;
@@ -1393,13 +1607,15 @@ export async function calculateStaffCommission(
           product_id: itemId,
           realizedNet,
         });
-        if (realizedNet > 0) result.productRevenue = addMoney(result.productRevenue, realizedNet);
+        if (realizedNet > 0) result.productRevenue = addMoney(result.productRevenue, realizedNet, moneyCurrency);
       }
     }
     }
   }
 
-  result.totalRevenue = sumMoney(result.serviceRevenue, result.productRevenue);
+  result.totalRevenue = moneyCurrency
+    ? sumMoney(moneyCurrency, result.serviceRevenue, result.productRevenue)
+    : sumMoney(result.serviceRevenue, result.productRevenue);
 
   // Apply tiered commission: if staff has tiers, the tier rate overrides base rate for items without override
   const { data: tiers } = await supabaseAdmin
@@ -1444,7 +1660,7 @@ export async function calculateStaffCommission(
       serviceRateAddonPay: 0,
       calculatedCommission: 0,
     };
-    row[part] = addMoney(row[part], amount);
+    row[part] = addMoney(row[part], amount, moneyCurrency);
     adjustedVisit.set(id, row);
   };
 
@@ -1452,7 +1668,10 @@ export async function calculateStaffCommission(
     const serviceCommissionBeforeBooking = result.serviceCommission;
     const bookingRevenue = servicePool(booking.id);
     const services = (booking as any).booking_services || [];
-    const totalServicePrice = services.reduce((s: number, x: any) => addMoney(s, Number(x.price || 0)), 0);
+    const totalServicePrice = services.reduce(
+      (s: number, x: any) => addMoney(s, Number(x.price || 0), moneyCurrency),
+      0,
+    );
     const staffServices = services.filter((s: any) => s.staff_id === staffId);
     if (staffServices.length === 0) continue;
     const bookingAdjusted =
@@ -1470,22 +1689,24 @@ export async function calculateStaffCommission(
           billShare: paidByRow.has(row) ? (paidByRow.get(row) ?? 0) : null,
         })),
         serviceId: svc.id ? String(svc.id) : `line-${services.indexOf(svc)}`,
+        currency: moneyCurrency,
       });
       if (bookingAdjusted) {
-        result.adjustedServiceKeptRevenue = addMoney(result.adjustedServiceKeptRevenue, revShare);
+        result.adjustedServiceKeptRevenue = addMoney(result.adjustedServiceKeptRevenue, revShare, moneyCurrency);
         noteVisit(String(booking.id), "keptRevenue", revShare);
       }
       const staffPays = staff.commission_enabled !== false;
       if (offering?.commission_rate_override != null) {
-        const amount = percentOf(revShare, staffPays ? offering.commission_rate_override : 0);
-        result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, amount);
-        result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, revShare);
-        result.serviceCommission = addMoney(result.serviceCommission, amount);
+        const amount = percentOf(revShare, staffPays ? offering.commission_rate_override : 0, moneyCurrency);
+        result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, amount, moneyCurrency);
+        result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, revShare, moneyCurrency);
+        result.serviceCommission = addMoney(result.serviceCommission, amount, moneyCurrency);
       } else {
-        result.serviceTierRevenue = addMoney(result.serviceTierRevenue, revShare);
+        result.serviceTierRevenue = addMoney(result.serviceTierRevenue, revShare, moneyCurrency);
         result.serviceCommission = addMoney(
           result.serviceCommission,
-          percentOf(revShare, staffPays ? effectiveServiceRate : 0),
+          percentOf(revShare, staffPays ? effectiveServiceRate : 0, moneyCurrency),
+          moneyCurrency,
         );
       }
     }
@@ -1507,6 +1728,7 @@ export async function calculateStaffCommission(
         services: addonServices,
         applicableServiceIds: (offering as { applicable_service_ids?: string[] | null } | undefined)
           ?.applicable_service_ids,
+        currency: moneyCurrency,
       });
       const removedFromService = addonRemovedFromServicePool({
         paidAmount: paid,
@@ -1514,32 +1736,39 @@ export async function calculateStaffCommission(
         services: addonServices,
         applicableServiceIds: (offering as { applicable_service_ids?: string[] | null } | undefined)
           ?.applicable_service_ids,
+        currency: moneyCurrency,
       });
       if (bookingAdjusted && removedFromService && split.inStoredService > 0) {
         result.adjustedServiceExcludedRevenue = addMoney(
           result.adjustedServiceExcludedRevenue,
           split.inStoredService,
+          moneyCurrency,
         );
         noteVisit(String(booking.id), "excludedRevenue", split.inStoredService);
       }
       if (offering?.team_member_commission_enabled === false || split.pay <= 0) continue;
       if (offering?.commission_rate_override != null) {
-        const amount = percentOf(split.pay, staffPaysAddon ? offering.commission_rate_override : 0);
+        const amount = percentOf(split.pay, staffPaysAddon ? offering.commission_rate_override : 0, moneyCurrency);
         if (bookingAdjusted) {
-          result.adjustedOwnRateAddonCommission = addMoney(result.adjustedOwnRateAddonCommission, amount);
+          result.adjustedOwnRateAddonCommission = addMoney(
+            result.adjustedOwnRateAddonCommission,
+            amount,
+            moneyCurrency,
+          );
           noteVisit(String(booking.id), "ownRateAddonCommission", amount);
         }
-        result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, amount);
-        result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, split.pay);
-        result.serviceCommission = addMoney(result.serviceCommission, amount);
+        result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, amount, moneyCurrency);
+        result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, split.pay, moneyCurrency);
+        result.serviceCommission = addMoney(result.serviceCommission, amount, moneyCurrency);
       } else {
         if (bookingAdjusted) {
           noteVisit(String(booking.id), "serviceRateAddonPay", split.pay);
         }
-        result.serviceTierRevenue = addMoney(result.serviceTierRevenue, split.pay);
+        result.serviceTierRevenue = addMoney(result.serviceTierRevenue, split.pay, moneyCurrency);
         result.serviceCommission = addMoney(
           result.serviceCommission,
-          percentOf(split.pay, staffPaysAddon ? effectiveServiceRate : 0),
+          percentOf(split.pay, staffPaysAddon ? effectiveServiceRate : 0, moneyCurrency),
+          moneyCurrency,
         );
       }
     }
@@ -1549,12 +1778,13 @@ export async function calculateStaffCommission(
       noteVisit(
         String(booking.id),
         "calculatedCommission",
-        subtractMoney(result.serviceCommission, serviceCommissionBeforeBooking),
+        subtractMoney(result.serviceCommission, serviceCommissionBeforeBooking, moneyCurrency),
       );
       result.serviceAdjustedBookingIds.push(String(booking.id));
       result.serviceCommissionOnAdjustedBookings = addMoney(
         result.serviceCommissionOnAdjustedBookings,
-        subtractMoney(result.serviceCommission, serviceCommissionBeforeBooking),
+        subtractMoney(result.serviceCommission, serviceCommissionBeforeBooking, moneyCurrency),
+        moneyCurrency,
       );
     }
   }
@@ -1573,6 +1803,7 @@ export async function calculateStaffCommission(
       staffId,
       productStaffId: (bp as any).staff_id,
       services: servicesForProduct,
+      currency: moneyCurrency,
     });
     if (split.inStoredService <= 0 && split.pay <= 0) continue;
     if (
@@ -1582,21 +1813,23 @@ export async function calculateStaffCommission(
       result.adjustedServiceExcludedRevenue = addMoney(
         result.adjustedServiceExcludedRevenue,
         split.inStoredService,
+        moneyCurrency,
       );
       noteVisit(String((bp as any).booking_id), "excludedRevenue", split.inStoredService);
     }
     if (product?.team_member_commission_enabled === false || split.pay <= 0) continue;
     const staffPays = staff.commission_enabled !== false;
     if (product?.commission_rate_override != null) {
-      const amount = percentOf(split.pay, staffPays ? product.commission_rate_override : 0);
-      result.productOverrideCommission = addMoney(result.productOverrideCommission, amount);
-      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, split.pay);
-      result.productCommission = addMoney(result.productCommission, amount);
+      const amount = percentOf(split.pay, staffPays ? product.commission_rate_override : 0, moneyCurrency);
+      result.productOverrideCommission = addMoney(result.productOverrideCommission, amount, moneyCurrency);
+      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, split.pay, moneyCurrency);
+      result.productCommission = addMoney(result.productCommission, amount, moneyCurrency);
     } else {
-      result.productTierRevenue = addMoney(result.productTierRevenue, split.pay);
+      result.productTierRevenue = addMoney(result.productTierRevenue, split.pay, moneyCurrency);
       result.productCommission = addMoney(
         result.productCommission,
-        percentOf(split.pay, staffPays ? effectiveProductRate : 0),
+        percentOf(split.pay, staffPays ? effectiveProductRate : 0, moneyCurrency),
+        moneyCurrency,
       );
     }
   }
@@ -1630,13 +1863,14 @@ export async function calculateStaffCommission(
       overrideRate:
         product?.commission_rate_override != null ? Number(product.commission_rate_override) : null,
       baseRate: effectiveProductRate,
+      currency: moneyCurrency,
     });
-    result.productTierRevenue = addMoney(result.productTierRevenue, split.tierRevenue);
-    result.productOverrideCommission = addMoney(result.productOverrideCommission, split.overrideCommission);
+    result.productTierRevenue = addMoney(result.productTierRevenue, split.tierRevenue, moneyCurrency);
+    result.productOverrideCommission = addMoney(result.productOverrideCommission, split.overrideCommission, moneyCurrency);
     if (split.overrideCommission !== 0) {
-      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, split.revenue);
+      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, split.revenue, moneyCurrency);
     }
-    result.productCommission = addMoney(result.productCommission, split.commission);
+    result.productCommission = addMoney(result.productCommission, split.commission, moneyCurrency);
   }
 
   for (const line of walkInLines) {
@@ -1646,24 +1880,25 @@ export async function calculateStaffCommission(
     if (line.realizedNet < 0) {
       const ownRate = product?.commission_rate_override != null;
       const rate = ownRate ? product?.commission_rate_override ?? 0 : baseProductRate;
-      const amount = percentOf(line.realizedNet, staffPays ? rate : 0);
-      result.returnCommission = addMoney(result.returnCommission, amount);
+      const amount = percentOf(line.realizedNet, staffPays ? rate : 0, moneyCurrency);
+      result.returnCommission = addMoney(result.returnCommission, amount, moneyCurrency);
       if (!ownRate) {
-        result.returnBaseProductRevenue = addMoney(result.returnBaseProductRevenue ?? 0, line.realizedNet);
-        result.returnBaseProductCommission = addMoney(result.returnBaseProductCommission ?? 0, amount);
+        result.returnBaseProductRevenue = addMoney(result.returnBaseProductRevenue ?? 0, line.realizedNet, moneyCurrency);
+        result.returnBaseProductCommission = addMoney(result.returnBaseProductCommission ?? 0, amount, moneyCurrency);
       }
       continue;
     }
     if (product?.commission_rate_override != null) {
-      const amount = percentOf(line.realizedNet, staffPays ? product.commission_rate_override : 0);
-      result.productOverrideCommission = addMoney(result.productOverrideCommission, amount);
-      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, line.realizedNet);
-      result.productCommission = addMoney(result.productCommission, amount);
+      const amount = percentOf(line.realizedNet, staffPays ? product.commission_rate_override : 0, moneyCurrency);
+      result.productOverrideCommission = addMoney(result.productOverrideCommission, amount, moneyCurrency);
+      result.productOverrideRevenue = addMoney(result.productOverrideRevenue, line.realizedNet, moneyCurrency);
+      result.productCommission = addMoney(result.productCommission, amount, moneyCurrency);
     } else {
-      result.productTierRevenue = addMoney(result.productTierRevenue, line.realizedNet);
+      result.productTierRevenue = addMoney(result.productTierRevenue, line.realizedNet, moneyCurrency);
       result.productCommission = addMoney(
         result.productCommission,
-        percentOf(line.realizedNet, staffPays ? effectiveProductRate : 0),
+        percentOf(line.realizedNet, staffPays ? effectiveProductRate : 0, moneyCurrency),
+        moneyCurrency,
       );
     }
   }
@@ -1677,20 +1912,22 @@ export async function calculateStaffCommission(
         offering?.commission_rate_override != null ? Number(offering.commission_rate_override) : null,
       baseRate: baseServiceRate,
       tierRate: effectiveServiceRate,
+      currency: moneyCurrency,
     });
-    result.serviceTierRevenue = addMoney(result.serviceTierRevenue, split.tierRevenue);
-    result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, split.overrideCommission);
-    result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, split.overrideRevenue);
-    result.posServiceTierRevenue = addMoney(result.posServiceTierRevenue, split.tierRevenue);
-    result.posServiceOverrideCommission = addMoney(result.posServiceOverrideCommission, split.overrideCommission);
-    result.posServiceCommission = addMoney(result.posServiceCommission, split.commission);
-    result.serviceCommission = addMoney(result.serviceCommission, split.commission);
-    result.returnCommission = addMoney(result.returnCommission, split.returnCommission);
+    result.serviceTierRevenue = addMoney(result.serviceTierRevenue, split.tierRevenue, moneyCurrency);
+    result.serviceOverrideCommission = addMoney(result.serviceOverrideCommission, split.overrideCommission, moneyCurrency);
+    result.serviceOverrideRevenue = addMoney(result.serviceOverrideRevenue, split.overrideRevenue, moneyCurrency);
+    result.posServiceTierRevenue = addMoney(result.posServiceTierRevenue, split.tierRevenue, moneyCurrency);
+    result.posServiceOverrideCommission = addMoney(result.posServiceOverrideCommission, split.overrideCommission, moneyCurrency);
+    result.posServiceCommission = addMoney(result.posServiceCommission, split.commission, moneyCurrency);
+    result.serviceCommission = addMoney(result.serviceCommission, split.commission, moneyCurrency);
+    result.returnCommission = addMoney(result.returnCommission, split.returnCommission, moneyCurrency);
     if (line.realizedNet < 0 && offering?.commission_rate_override == null) {
-      result.returnBaseServiceRevenue = addMoney(result.returnBaseServiceRevenue ?? 0, line.realizedNet);
+      result.returnBaseServiceRevenue = addMoney(result.returnBaseServiceRevenue ?? 0, line.realizedNet, moneyCurrency);
       result.returnBaseServiceCommission = addMoney(
         result.returnBaseServiceCommission ?? 0,
         split.returnCommission,
+        moneyCurrency,
       );
     }
   }

@@ -17,6 +17,10 @@ import {
   syncUserSecurityStateFromFactors,
 } from "@/lib/auth/auth-security-db";
 import { sendSecurityAlert } from "@/lib/notifications/security-notifications";
+import {
+  assertCanManageUserSecurity,
+  UserSecurityForbiddenError,
+} from "@/lib/admin/user-security-guard";
 
 const bodySchema = z.object({
   reason: z.string().trim().min(10, "Describe how the user's identity was verified (min 10 characters)."),
@@ -33,13 +37,7 @@ export async function POST(
 ) {
   try {
     const { user } = await requireAdminSection(ADMIN_SECTION_USERS_TRUST, request);
-    if (user.role !== "superadmin") {
-      return errorResponse("Only a superadmin can reset two-step verification.", "FORBIDDEN", 403);
-    }
     const { id } = await params;
-    if (id === user.id) {
-      return errorResponse("You can't reset your own two-step verification.", "FORBIDDEN", 403);
-    }
     const parsed = bodySchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) {
       return errorResponse(parsed.error.issues[0]?.message ?? "Reason required", "VALIDATION_ERROR", 400);
@@ -50,6 +48,20 @@ export async function POST(
     const accessible = await getUserRowIfAccessibleToAdminTenant(admin, tenantId, id);
     if (!accessible) {
       return errorResponse("User not found", "NOT_FOUND", 404);
+    }
+
+    const target = accessible as { role?: string };
+    try {
+      assertCanManageUserSecurity({
+        actor: { id: user.id, role: String(user.role) },
+        target: { id, role: target.role },
+        action: "reset_mfa",
+      });
+    } catch (e) {
+      if (e instanceof UserSecurityForbiddenError) {
+        return errorResponse(e.message, e.code, e.status);
+      }
+      throw e;
     }
 
     const { data: factors, error: listError } = await admin.auth.admin.mfa.listFactors({ userId: id });

@@ -1,7 +1,7 @@
 "use client";
 import { useTranslation } from "@beautonomi/i18n";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { providerApi } from "@/lib/provider-portal/api";
 import type { Shift, TeamMember } from "@/lib/provider-portal/types";
 import { PageHeader } from "@/components/provider/PageHeader";
@@ -14,6 +14,8 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, Trash2 } from "lucide-react";
 import { ShiftCreateEditDialog } from "./components/ShiftCreateEditDialog";
 import { toast } from "sonner";
 import { getDefaultMoneyLocale } from "@beautonomi/utils";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { addDaysToYmd, formatDateYmd, getDayInTz, resolveTz } from "@/lib/dates/provider-tz";
 
 function formatLocalDate(d: Date): string {
   const y = d.getFullYear();
@@ -22,18 +24,26 @@ function formatLocalDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Sunday of the salon’s current week, at local noon so the calendar day does not shift. */
+function salonWeekStart(timeZone: string | null | undefined): Date {
+  const tz = resolveTz(timeZone);
+  const today = formatDateYmd(new Date(), tz);
+  const sunday = addDaysToYmd(today, -getDayInTz(new Date(), tz));
+  return new Date(`${sunday}T12:00:00`);
+}
+
+function salonTodayYmd(timeZone: string | null | undefined): string {
+  return formatDateYmd(new Date(), resolveTz(timeZone));
+}
+
 export default function ProviderShifts() {
   const { t } = useTranslation();
+  const { provider } = useProviderPortal();
+  const weekMoved = useRef(false);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [weekStart, setWeekStart] = useState(() => {
-    const date = new Date();
-    const day = date.getDay();
-    date.setDate(date.getDate() - day);
-    date.setHours(0, 0, 0, 0);
-    return date;
-  });
+  const [weekStart, setWeekStart] = useState(() => salonWeekStart(null));
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>("");
@@ -60,18 +70,21 @@ export default function ProviderShifts() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (weekMoved.current) return;
+    setWeekStart(salonWeekStart(provider?.timezone));
+  }, [provider?.timezone]);
+
   const navigateWeek = (direction: "prev" | "next") => {
+    weekMoved.current = true;
     const newDate = new Date(weekStart);
     newDate.setDate(newDate.getDate() + (direction === "next" ? 7 : -7));
     setWeekStart(newDate);
   };
 
   const goToToday = () => {
-    const date = new Date();
-    const day = date.getDay();
-    date.setDate(date.getDate() - day);
-    date.setHours(0, 0, 0, 0);
-    setWeekStart(date);
+    weekMoved.current = true;
+    setWeekStart(salonWeekStart(provider?.timezone));
   };
 
   const getWeekDays = () => {
@@ -366,7 +379,7 @@ export default function ProviderShifts() {
         onOpenChange={setIsCreateDialogOpen}
         shift={selectedShift}
         member={selectedMember}
-        date={selectedDate}
+        date={selectedDate || salonTodayYmd(provider?.timezone)}
         members={teamMembers}
         onSave={handleSaveShift}
       />

@@ -15,7 +15,7 @@ import { SecurityChallengeHost } from "@/components/auth/SecurityChallengeHost";
 import FaviconSpinner from "@/components/global/favicon-spinner";
 import AuthLoadingSpinner from "@/components/global/auth-loading-spinner";
 import { LocaleProvider } from "@/components/i18n/LocaleProvider";
-import type { RequestLanguageContext } from "@/lib/locale/resolve-request-language";
+import type { RequestLanguageContext } from "@/lib/locale/request-language-context";
 import { ConfigBundleProvider } from "@/providers/ConfigBundleProvider";
 import OneSignalProvider from "@/components/global/OneSignalProvider";
 import { DownloadBannerContainer } from "@/components/download-banner";

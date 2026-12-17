@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/effective-provider-role";
 import { withRouteMetrics } from "@/lib/monitoring/route-metrics";
 import type { UserRole } from "@/types/beautonomi";
+import { ALL_ADMIN_ROLES } from "@/lib/admin-sections";
 
 const ROLE_QUERY_TIMEOUT_MS = 3000;
 
@@ -32,7 +33,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
 async function handleGetRole(request: NextRequest) {
   try {
     const { user } = await requireRoleInApi(
-      ["customer", "provider_owner", "provider_staff", "superadmin"],
+      [...ALL_ADMIN_ROLES, "customer", "provider_owner", "provider_staff"],
       request
     );
 
@@ -129,6 +130,13 @@ async function handleGetRole(request: NextRequest) {
         }
       } catch {
         /* omit portal — client keeps role-only fallback */
+      }
+    }
+
+    if (portal == null) {
+      const portalRole = role as UserRole;
+      if (portalRole === "superadmin" || portalRole === "support_agent" || portalRole.startsWith("admin_")) {
+        portal = getPortalForUser({ role: portalRole });
       }
     }
 

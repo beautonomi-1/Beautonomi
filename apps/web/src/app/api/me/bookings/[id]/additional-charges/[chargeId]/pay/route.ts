@@ -71,7 +71,7 @@ export async function POST(
     const tenantRegion = await getTenantRegionConfig(paymentTenantId);
     const lastResortCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
 
-    const { data: charge, error: chargeError } = await supabase
+    const { data: charge, error: chargeError } = await admin
       .from("additional_charges")
       .select("*")
       .eq("id", chargeId)
@@ -303,10 +303,11 @@ export async function POST(
     }
 
     if (chargeStatus === "pending") {
-      await supabase
+      await admin
         .from("additional_charges")
         .update({ status: "approved" })
-        .eq("id", chargeId);
+        .eq("id", chargeId)
+        .eq("booking_id", bookingId);
     }
 
     await admin.from("booking_events").insert({

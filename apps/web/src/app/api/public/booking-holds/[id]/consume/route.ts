@@ -444,8 +444,7 @@ async function handlePost(
     const emailMatchesAuthUser =
       clientEmail.length > 0 && userEmail.length > 0 && clientEmail === userEmail;
 
-    const ownershipAllowed =
-      userOwnsHold || fingerprintMatch || isGuestHold || emailMatchesAuthUser;
+    const ownershipAllowed = userOwnsHold || fingerprintMatch || emailMatchesAuthUser;
 
     if (!ownershipAllowed) {
       await releaseHold();
@@ -554,9 +553,11 @@ async function handlePost(
     const holdMeta = (hold.metadata as Record<string, any>) || {};
     const travelFeeFromHold = holdMeta.travel_fee != null ? Number(holdMeta.travel_fee) : 0;
     const availabilityTravelBufferFromHold =
-      holdMeta.availability_travel_buffer_minutes != null
-        ? Number(holdMeta.availability_travel_buffer_minutes)
-        : undefined;
+      holdMeta.travel_buffer_minutes != null
+        ? Number(holdMeta.travel_buffer_minutes)
+        : holdMeta.availability_travel_buffer_minutes != null
+          ? Number(holdMeta.availability_travel_buffer_minutes)
+          : undefined;
     const resourceIdsFromHold = Array.isArray(holdMeta.resource_ids)
       ? (holdMeta.resource_ids as string[]).filter((id) => typeof id === "string")
       : undefined;
@@ -587,7 +588,7 @@ async function handlePost(
       services,
       selected_datetime: selectedDatetime,
       location_type: hold.location_type,
-      location_id: hold.location_id,
+      location_id: hold.location_type === "at_home" ? null : hold.location_id,
       address: addressFormatted,
       travel_fee: travelFeeFromHold,
       availability_travel_buffer_minutes:

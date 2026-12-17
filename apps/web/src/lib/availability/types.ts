@@ -4,9 +4,11 @@
  */
 
 export interface TimeSlot {
-  time: string; // Format: "HH:MM"
+  time: string; // Format: "HH:MM" in the provider's wall clock
   available: boolean;
   reason?: string; // Explanation if not available
+  /** UTC instant for this wall-clock slot. Clients must save this, not `time` plus a Z suffix. */
+  starts_at?: string;
 }
 
 export interface StaffShift {
@@ -26,6 +28,8 @@ export interface StaffShift {
 export interface TimeBlock {
   id: string;
   staff_id: string | null; // null = applies to all staff
+  /** Set when the block belongs to one salon branch. */
+  location_id?: string | null;
   date: string; // ISO date string
   start_time: string; // Format: "HH:MM:SS"
   end_time: string; // Format: "HH:MM:SS"

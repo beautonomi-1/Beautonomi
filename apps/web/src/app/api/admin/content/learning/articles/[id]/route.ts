@@ -11,6 +11,7 @@ import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit/audit";
 import { ADMIN_SECTION_CONTENT_CATALOG } from "@/lib/admin-sections";
 import { resolveAdminApiTenantId } from "@/lib/tenant/admin-request-tenant";
+import { sanitizeLearnArticleHtml } from "@/lib/html/learn-article-html";
 
 const optionalMediaUrl = z
   .union([z.string(), z.null()])
@@ -107,9 +108,25 @@ export async function PUT(
       );
     }
 
+    const updatePayload = { ...parsed.data };
+    if (updatePayload.body !== undefined) {
+      let fmt = updatePayload.content_format;
+      if (!fmt) {
+        const { data: existingFmt } = await supabase
+          .from("learning_articles")
+          .select("content_format")
+          .eq("id", id)
+          .maybeSingle();
+        fmt = (existingFmt as { content_format?: "html" | "markdown" } | null)?.content_format ?? "html";
+      }
+      if (fmt === "html") {
+        updatePayload.body = sanitizeLearnArticleHtml(updatePayload.body);
+      }
+    }
+
     const { data: row, error } = await supabase
       .from("learning_articles")
-      .update(parsed.data)
+      .update(updatePayload)
       .eq("id", id)
       .or(`tenant_id.eq.${tenantId},tenant_id.is.null`)
       .select()

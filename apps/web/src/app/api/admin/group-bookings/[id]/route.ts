@@ -9,6 +9,8 @@ import {
   successResponse,
 } from "@/lib/supabase/api-helpers";
 import { evaluateGroupCapacity, normalizeGroupCapacity } from "@/lib/bookings/group-capacity";
+import { holdRequiredRoomsForBookings } from "@/lib/provider-waiting-room/seat-waiting-client";
+import { releaseFinishedVisitTails } from "@/lib/bookings/release-finished-visit-tail";
 import { ADMIN_GROUP_DETAIL_SELECT } from "@/lib/bookings/group-booking-postgrest";
 
 function normalizeGroupBookingId(rawId: string): string {
@@ -214,6 +216,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const now = new Date().toISOString();
     if (action === "start_service") {
+      const { data: childrenToStart, error: childrenError } = await admin
+        .from("bookings")
+        .select("id")
+        .eq("group_booking_id", id)
+        .not("status", "in", "(cancelled,no_show,completed)");
+      if (childrenError) throw childrenError;
+      const roomHold = await holdRequiredRoomsForBookings(
+        admin,
+        ((childrenToStart ?? []) as Array<{ id: string }>).map((child) => child.id),
+      );
+      if (!roomHold.ok) return errorResponse(roomHold.message, roomHold.code, roomHold.status);
       await admin.from("bookings").update({ status: "in_progress", updated_at: now }).eq("group_booking_id", id).not("status", "in", "(cancelled,no_show,completed)");
       const { data, error } = await admin.from("group_bookings").update({ status: "started", updated_at: now }).eq("id", id).select().single();
       if (error) throw error;
@@ -221,12 +234,23 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     if (action === "complete_service") {
+      const { data: finishing } = await admin
+        .from("bookings")
+        .select("id")
+        .eq("group_booking_id", id)
+        .not("status", "in", "(cancelled,no_show,completed,refunded)")
+        .or("payment_status.is.null,payment_status.neq.refunded");
       await admin
         .from("bookings")
         .update({ status: "completed", completed_at: now, updated_at: now })
         .eq("group_booking_id", id)
         .not("status", "in", "(cancelled,no_show,completed,refunded)")
         .or("payment_status.is.null,payment_status.neq.refunded");
+      await releaseFinishedVisitTails(
+        admin,
+        ((finishing ?? []) as Array<{ id: string }>).map((row) => row.id),
+        new Date(now),
+      );
       const { data, error } = await admin.from("group_bookings").update({ status: "completed", updated_at: now }).eq("id", id).select().single();
       if (error) throw error;
       return successResponse({ group_booking: data });

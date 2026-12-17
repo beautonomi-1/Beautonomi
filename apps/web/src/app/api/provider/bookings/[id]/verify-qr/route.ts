@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking/booking-branch-access";
 import { parseQRCodeData, validateQRCodeData } from "@/lib/qr/generator";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 function normalizeQrDataInput(qr_data: unknown): string | null {
   if (qr_data == null) return null;
@@ -51,6 +52,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get booking
     const { data: booking, error: bookingError } = await supabase

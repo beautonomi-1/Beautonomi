@@ -49,6 +49,32 @@ export async function fetchAllPaged<T>(
   return out;
 }
 
+/**
+ * Same pages as {@link fetchAllPaged}, but a failed page stops the walk and
+ * returns the rows already loaded. Use this when a short total is safer than
+ * discarding a page that succeeded.
+ */
+export async function fetchAllPagedBestEffort<T>(
+  fetchPage: (from: number, to: number) => Promise<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  let from = 0;
+  while (from < DEFAULT_MAX_ROWS) {
+    const to = Math.min(from + PAGE_SIZE, DEFAULT_MAX_ROWS) - 1;
+    try {
+      const { data, error } = await fetchPage(from, to);
+      if (error) break;
+      const chunk = data ?? [];
+      out.push(...chunk);
+      if (chunk.length < to - from + 1) break;
+      from += PAGE_SIZE;
+    } catch {
+      break;
+    }
+  }
+  return out;
+}
+
 export const POSTGREST_IN_CHUNK = 150;
 
 /** Split large `.in("col", ids)` lists — very large IN clauses can fail or misbehave. */
@@ -78,6 +104,21 @@ export async function fetchInIdChunks<T>(
     out.push(...((data ?? []) as T[]));
   }
   return out;
+}
+
+/** Exact head counts split so a long id list is not one `.in()` clause. Ids are unique, so the sums do not overlap. */
+export async function sumHeadCountByIdChunks(
+  ids: string[],
+  countSlice: (slice: string[]) => PromiseLike<{ count: number | null; error: unknown }>,
+): Promise<{ count: number; error: unknown }> {
+  if (ids.length === 0) return { count: 0, error: null };
+  let total = 0;
+  for (const slice of chunkIds(ids)) {
+    const result = await countSlice(slice);
+    if (result.error) return { count: 0, error: result.error };
+    total += result.count ?? 0;
+  }
+  return { count: total, error: null };
 }
 
 /** PostgREST may return embedded many-to-one rows as object or single-element array depending on typings. */

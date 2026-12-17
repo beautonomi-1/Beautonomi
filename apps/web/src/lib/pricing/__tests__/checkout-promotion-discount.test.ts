@@ -157,4 +157,26 @@ describe("resolveCheckoutPromotionDiscount", () => {
     expect(r.promotionId).toBe("promo-2");
     expect(r.blockedReason).toBeNull();
   });
+
+  it("does not treat a promotions query failure as no discount", async () => {
+    const chain: Record<string, (...args: unknown[]) => unknown> = {};
+    chain.select = () => chain;
+    chain.eq = () => chain;
+    chain.is = () => chain;
+    chain.maybeSingle = async () => ({
+      data: null,
+      error: { message: "permission denied for table provider_staff" },
+    });
+    const supabase = { from: () => chain } as unknown as SupabaseClient;
+    await expect(
+      resolveCheckoutPromotionDiscount(supabase, {
+        promoCode: "SUMMER20",
+        providerId: PROVIDER_ID,
+        promoTenantId: TENANT_ID,
+        prePromoSubtotal: 200,
+        locationType: "at_salon",
+        locationId: null,
+      }),
+    ).rejects.toThrow(/permission denied for table provider_staff/);
+  });
 });

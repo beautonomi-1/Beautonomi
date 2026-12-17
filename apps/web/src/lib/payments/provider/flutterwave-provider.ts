@@ -18,6 +18,10 @@ import type {
 } from "./types";
 import { resolveSettlementModel } from "./settlement-model";
 
+/**
+ * Flutterwave: hosted payment plans are not used — `supportsSubscriptions` is false.
+ * Off-session token renewals are application-managed (cron), not native FW plans.
+ */
 export const flutterwaveProvider: PaymentProvider = {
   id: "flutterwave",
   capabilities: {

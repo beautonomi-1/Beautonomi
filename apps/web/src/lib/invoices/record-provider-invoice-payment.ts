@@ -1,6 +1,21 @@
 import { subtractMoney } from "@beautonomi/utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isNonPayableInvoiceType } from "@/lib/invoices/provider-invoice-status";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+async function invoicePaymentYmd(
+  supabase: SupabaseClient,
+  providerId: string | null,
+  paymentDate?: string | null,
+): Promise<string> {
+  const explicit = paymentDate?.trim() ?? "";
+  if (YMD.test(explicit)) return explicit;
+  const locale = await resolveProviderMoneyLocale(supabase, providerId);
+  return formatDateYmd(new Date(), resolveTz(locale.timezone));
+}
 
 export type RecordProviderInvoicePaymentResult = {
   /** False when the reference had already been recorded — the caller should treat this as success. */
@@ -92,13 +107,14 @@ export async function recordProviderInvoicePayment(params: {
     throw new Error(`Payment amount cannot exceed ${amountDue.toFixed(2)}`);
   }
 
+  const paymentYmd = await invoicePaymentYmd(supabase, row.provider_id, paymentDate);
   const { error: insertError } = await supabase
     .from("provider_invoice_payments")
     .insert({
       invoice_id: invoiceId,
       payment_method_id: paymentMethodId || null,
       amount,
-      payment_date: paymentDate || new Date().toISOString().split("T")[0],
+      payment_date: paymentYmd,
       payment_reference: reference,
       status: "completed",
       created_by: createdBy || null,
@@ -130,7 +146,7 @@ export async function recordProviderInvoicePayment(params: {
         await notifyProviderInvoicePaid(row.provider_id, {
           invoice_number: String((settled as { invoice_number?: string }).invoice_number ?? ""),
           total_amount: Number((settled as { total_amount?: number }).total_amount ?? 0),
-          payment_date: paymentDate || new Date().toISOString().split("T")[0],
+          payment_date: paymentYmd,
         });
       }
     } catch (notifyError) {

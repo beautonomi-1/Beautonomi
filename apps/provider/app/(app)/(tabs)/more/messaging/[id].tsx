@@ -780,12 +780,14 @@ export default function ChatScreen() {
     if (customerPhone) options.push(mt("callClient"));
     if (customerPhone) options.push(mt("copyPhone"));
     if (customerEmail) options.push(mt("copyEmail"));
+    if (conversationId) options.push(t("customer.mobile.screens.reportUser.flow.reportThisPerson"));
     options.push(conversation?.is_pinned ? mt("unpinChat") : mt("pinChat"));
     if (customerId) options.push(mt("blockClient"));
     options.push(mt("deleteConversation"));
     options.push(mt("cancel"));
-    const blockIndex = customerId ? options.length - 4 : -1;
-    const pinIndex = options.length - 3;
+    const reportIndex = conversationId ? options.indexOf(t("customer.mobile.screens.reportUser.flow.reportThisPerson")) : -1;
+    const blockIndex = customerId ? options.indexOf(mt("blockClient")) : -1;
+    const pinIndex = options.indexOf(conversation?.is_pinned ? mt("unpinChat") : mt("pinChat"));
     const deleteIndex = options.length - 2;
     const cancelIndex = options.length - 1;
     const runDelete = () => {
@@ -806,6 +808,13 @@ export default function ChatScreen() {
 
     const handler = (idx: number) => {
       if (idx === cancelIndex) return;
+      if (reportIndex >= 0 && idx === reportIndex && conversationId) {
+        router.push({
+          pathname: "/(app)/(tabs)/more/safety/report-user",
+          params: { conversationId: String(conversationId) },
+        } as never);
+        return;
+      }
       if (idx === deleteIndex) {
         runDelete();
         return;
@@ -847,6 +856,16 @@ export default function ChatScreen() {
           ...(customerPhone ? [{ text: mt("call"), onPress: () => Linking.openURL(`tel:${customerPhone}`) }] : []),
           ...(customerPhone ? [{ text: mt("copyPhone"), onPress: () => Clipboard.setStringAsync(customerPhone) }] : []),
           ...(customerEmail ? [{ text: mt("copyEmail"), onPress: () => Clipboard.setStringAsync(customerEmail) }] : []),
+          ...(conversationId
+            ? [{
+                text: t("customer.mobile.screens.reportUser.flow.reportThisPerson"),
+                onPress: () =>
+                  router.push({
+                    pathname: "/(app)/(tabs)/more/safety/report-user",
+                    params: { conversationId: String(conversationId) },
+                  } as never),
+              }]
+            : []),
           {
             text: conversation?.is_pinned ? mt("unpinChat") : mt("pinChat"),
             onPress: () => void togglePin(),

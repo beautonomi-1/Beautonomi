@@ -8,6 +8,8 @@ import {
   mergeParticipantContact,
   PARTICIPANT_COLUMNS_WITHOUT_CONTACT,
 } from '@/lib/bookings/participant-columns';
+import { shiftBookingResourcesByDelta } from '@/lib/bookings/reschedule-booking-services';
+import { reservedRoomsFitAfterShift } from '@/lib/resources/assignment';
 
 export interface GroupBooking {
   id: string;
@@ -288,6 +290,19 @@ export async function rescheduleGroupBooking(
   const timeOffsetMs = newScheduledAt.getTime() - originalScheduledAt.getTime();
   const now = new Date().toISOString();
 
+  const movingBookingIds = (((group as any).booking_participants ?? []) as Array<{
+    booking_id?: string | null;
+    bookings?: { id?: string | null } | null;
+  }>)
+    .map((participant) => participant.bookings?.id ?? participant.booking_id)
+    .filter((bookingId): bookingId is string => typeof bookingId === "string" && bookingId.length > 0);
+  const roomsFit = await reservedRoomsFitAfterShift(supabase, movingBookingIds, timeOffsetMs);
+  if (!roomsFit) {
+    throw new Error(
+      "RESOURCE_CONFLICT: A required room or piece of equipment is full for this time. Choose another time.",
+    );
+  }
+
   const participants = ((group as any).booking_participants ?? []) as Array<{
     booking_id: string | null;
     bookings: {
@@ -332,6 +347,8 @@ export async function rescheduleGroupBooking(
         })
         .eq('id', service.id);
     }
+
+    await shiftBookingResourcesByDelta(supabase, bookingId, timeOffsetMs);
   }
 
   await supabase

@@ -7,8 +7,15 @@ import {
   successResponse,
   notFoundResponse,
   handleApiError,
+  errorResponse,
 } from "@/lib/supabase/api-helpers";
 import { requireAnyPermission } from "@/lib/auth/requirePermission";
+import {
+  CALENDAR_SCOPE_FORBIDDEN_CODE,
+  getCalendarScopeForUser,
+  timeBlockMutableByStaff,
+  timeBlockVisibleToStaff,
+} from "@/lib/auth/calendar-scope";
 import { writeAuditLog } from "@/lib/audit/audit";
 
 const createSchema = z.object({
@@ -69,7 +76,11 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await query;
     if (error) throw error;
-    return successResponse(data || []);
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    const visible = (data || []).filter((row) =>
+      timeBlockVisibleToStaff((row as { staff_id?: string | null }).staff_id, scope, staffId),
+    );
+    return successResponse(visible);
   } catch (error) {
     return handleApiError(error, "Failed to fetch availability blocks");
   }
@@ -91,6 +102,14 @@ export async function POST(request: NextRequest) {
     if (!providerId) return notFoundResponse("Provider not found");
 
     const body = createSchema.parse(await request.json());
+    const { scope, staffId } = await getCalendarScopeForUser(user.id, request);
+    if (!timeBlockMutableByStaff(body.staff_id ?? null, scope, staffId)) {
+      return errorResponse(
+        "You can only block time on your own calendar.",
+        CALENDAR_SCOPE_FORBIDDEN_CODE,
+        403,
+      );
+    }
 
     const startIso = toIso(body.start_at);
     const endIso = toIso(body.end_at);

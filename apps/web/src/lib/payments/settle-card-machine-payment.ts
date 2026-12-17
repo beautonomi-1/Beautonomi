@@ -94,6 +94,28 @@ const PROVIDER_LABEL: Record<CardMachinePaymentProvider, string> = {
   yoco: "Yoco card machine",
 };
 
+function paymentCurrencyCode(value: string | null | undefined): string {
+  const code = String(value ?? "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : LAST_RESORT_CURRENCY;
+}
+
+async function stampCardMachinePaymentCurrency(
+  supabase: SupabaseClient,
+  paymentProvider: string,
+  providerPaymentId: string,
+  currency: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("booking_payments")
+    .update({ currency })
+    .eq("payment_provider", paymentProvider)
+    .eq("payment_provider_id", providerPaymentId)
+    .is("currency", null);
+  if (error) {
+    console.warn("[settle-card-machine] payment currency was not stored:", error.message);
+  }
+}
+
 function computeBaseRemaining(
   booking: {
     total_amount?: number | null;
@@ -101,19 +123,21 @@ function computeBaseRemaining(
     total_refunded?: number | null;
     wallet_amount?: number | null;
     gift_card_amount?: number | null;
+    currency?: string | null;
   },
   pendingWalletGift = 0,
 ): number {
+  const currency = paymentCurrencyCode(booking.currency);
   const bookingTotal = Number(booking.total_amount ?? 0);
   const totalPaid = Number(booking.total_paid ?? 0);
   const totalRefunded = Number(booking.total_refunded ?? 0);
   const walletAmount = Number(booking.wallet_amount ?? 0);
   const giftCardAmount = Number(booking.gift_card_amount ?? 0);
-  const effectivePaid = Math.max(0, subtractMoney(totalPaid, totalRefunded));
-  const walletGiftCoverage = addMoney(walletAmount, giftCardAmount);
+  const effectivePaid = Math.max(0, subtractMoney(totalPaid, totalRefunded, currency));
+  const walletGiftCoverage = addMoney(walletAmount, giftCardAmount, currency);
   const pending = Math.max(0, pendingWalletGift);
-  const coverage = Math.max(addMoney(effectivePaid, pending), walletGiftCoverage);
-  return Math.max(0, subtractMoney(bookingTotal, coverage));
+  const coverage = Math.max(addMoney(effectivePaid, pending, currency), walletGiftCoverage);
+  return Math.max(0, subtractMoney(bookingTotal, coverage, currency));
 }
 
 async function baseRemainingForBooking(
@@ -136,15 +160,17 @@ export function allocateBaseFromCapture(params: {
   cashback: number;
   /** Initiated base charge (excludes tip/cashback) from provider_paycloud_payments.expected_amount. */
   expectedBase?: number | null;
+  currency?: string | null;
 }): number {
+  const currency = paymentCurrencyCode(params.currency);
   const captured = Math.max(0, Number(params.captured) || 0);
   const baseRemaining = Math.max(0, Number(params.baseRemaining) || 0);
   const tip = Math.max(0, Number(params.tip) || 0);
   const cashback = Math.max(0, Number(params.cashback) || 0);
-  const extras = addMoney(tip, cashback);
+  const extras = addMoney(tip, cashback, currency);
   const expectedBase =
     params.expectedBase != null && params.expectedBase > 0.01
-      ? normalizePaycloudMajorAmount(params.expectedBase)
+      ? normalizePaycloudMajorAmount(params.expectedBase, currency)
       : null;
 
   if (extras <= 0.01) {
@@ -153,17 +179,17 @@ export function allocateBaseFromCapture(params: {
 
   if (
     expectedBase != null &&
-    Math.abs(subtractMoney(captured, addMoney(expectedBase, extras))) < 0.02
+    Math.abs(subtractMoney(captured, addMoney(expectedBase, extras, currency), currency)) < 0.02
   ) {
     return Math.min(baseRemaining, expectedBase);
   }
 
-  if (Math.abs(subtractMoney(captured, addMoney(baseRemaining, extras))) < 0.02) {
-    return Math.min(baseRemaining, Math.max(0, subtractMoney(captured, extras)));
+  if (Math.abs(subtractMoney(captured, addMoney(baseRemaining, extras, currency), currency)) < 0.02) {
+    return Math.min(baseRemaining, Math.max(0, subtractMoney(captured, extras, currency)));
   }
 
   if (captured > baseRemaining + 0.01) {
-    return Math.min(baseRemaining, Math.max(0, subtractMoney(captured, extras)));
+    return Math.min(baseRemaining, Math.max(0, subtractMoney(captured, extras, currency)));
   }
 
   return Math.min(captured, baseRemaining);
@@ -215,19 +241,21 @@ async function settleCardMachineTip(
     bookingId: string;
     tenantId: string | null;
     tip: number;
+    currency: string;
     providerPaymentId: string;
     merchantReference?: string | null;
     paymentId: string;
     processedBy?: string | null;
   },
 ): Promise<void> {
-  const tip = roundCurrency(params.tip);
+  const tip = roundCurrency(params.tip, params.currency);
   if (tip <= 0) return;
 
   const { error } = await supabase.from("booking_payments").insert({
     booking_id: params.bookingId,
     tenant_id: params.tenantId,
     amount: tip,
+    currency: params.currency,
     payment_method: "card",
     payment_provider: params.paymentProvider,
     payment_provider_id: `${params.providerPaymentId}:tip`,
@@ -264,13 +292,14 @@ async function settleCardMachineCashback(
     bookingId: string;
     tenantId: string | null;
     cashback: number;
+    currency: string;
     providerPaymentId: string;
     merchantReference?: string | null;
     paymentId: string;
     processedBy?: string | null;
   },
 ): Promise<void> {
-  const cashback = roundCurrency(params.cashback);
+  const cashback = roundCurrency(params.cashback, params.currency);
   if (cashback <= 0) return;
   // Yoco has no cashback rail today.
   if (params.paymentProvider !== "paycloud") return;
@@ -279,6 +308,7 @@ async function settleCardMachineCashback(
     booking_id: params.bookingId,
     tenant_id: params.tenantId,
     amount: cashback,
+    currency: params.currency,
     payment_method: "card",
     payment_provider: params.paymentProvider,
     payment_provider_id: `${params.providerPaymentId}:cashback`,
@@ -321,6 +351,7 @@ async function settleUnpaidAdditionalCharges(
   charges: AdditionalChargeRow[],
   providerPaymentId: string,
   processedBy: string | null | undefined,
+  currency: string,
 ): Promise<void> {
   if (!charges.length) return;
   const admin = getSupabaseAdmin();
@@ -340,6 +371,12 @@ async function settleUnpaidAdditionalCharges(
     if (error) {
       throw new Error(error.message || `Failed to settle additional charge ${charge.id}`);
     }
+    await stampCardMachinePaymentCurrency(
+      admin,
+      paymentProvider,
+      chargeRef,
+      paymentCurrencyCode(charge.currency ?? currency),
+    );
     await notifyCardMachineAdditionalChargePaid(admin, charge.id);
   }
 }
@@ -390,6 +427,7 @@ async function settleExtrasAfterBase(
   params: {
     bookingId: string;
     tenantId: string | null;
+    currency: string;
     providerPaymentId: string;
     baseFullySettled: boolean;
   },
@@ -403,6 +441,7 @@ async function settleExtrasAfterBase(
       bookingId: params.bookingId,
       tenantId: params.tenantId,
       tip,
+      currency: params.currency,
       providerPaymentId: params.providerPaymentId,
       merchantReference: input.merchantReference,
       paymentId: input.paymentId,
@@ -417,6 +456,7 @@ async function settleExtrasAfterBase(
       bookingId: params.bookingId,
       tenantId: params.tenantId,
       cashback,
+      currency: params.currency,
       providerPaymentId: params.providerPaymentId,
       merchantReference: input.merchantReference,
       paymentId: input.paymentId,
@@ -445,7 +485,7 @@ async function settleBookingPayment(
   const { data: bookingLoaded } = await supabase
     .from("bookings")
     .select(
-      "id, booking_number, booking_source, payment_status, payment_reference, tenant_id, status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, additional_charges(id, amount, status, description, currency)",
+      "id, booking_number, booking_source, payment_status, payment_reference, tenant_id, currency, status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, additional_charges(id, amount, status, description, currency)",
     )
     .eq("id", bookingId)
     .eq("provider_id", input.providerId)
@@ -475,6 +515,7 @@ async function settleBookingPayment(
 
   const tip = Math.max(0, Number(input.tipAmount ?? 0));
   const cashback = Math.max(0, Number(input.cashbackAmount ?? 0));
+  const currency = paymentCurrencyCode((booking as { currency?: string | null }).currency);
 
   let basePaymentInserted = false;
   let basePaymentAmount = 0;
@@ -485,12 +526,14 @@ async function settleBookingPayment(
       tip,
       cashback,
       expectedBase: input.expectedBaseAmount,
+      currency,
     });
-    basePaymentAmount = paymentAmount;
+    basePaymentAmount = roundCurrency(paymentAmount, currency);
     const { error } = await supabase.from("booking_payments").insert({
       booking_id: bookingId,
       tenant_id: booking.tenant_id,
-      amount: paymentAmount,
+      amount: basePaymentAmount,
+      currency,
       payment_method: "card",
       payment_provider: input.paymentProvider,
       payment_provider_id: providerPaymentId,
@@ -537,12 +580,14 @@ async function settleBookingPayment(
       chargeRows,
       providerPaymentId,
       input.processedBy,
+      currency,
     );
   }
 
   await settleExtrasAfterBase(supabase, input, {
     bookingId,
     tenantId: booking.tenant_id,
+    currency,
     providerPaymentId,
     baseFullySettled,
   });
@@ -560,7 +605,7 @@ async function settleGroupBookingPayment(
   const { data: bookingsRaw } = await supabase
     .from("bookings")
     .select(
-      "id, tenant_id, created_at, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, status, additional_charges(id, amount, status, description, currency)",
+      "id, tenant_id, currency, created_at, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, status, additional_charges(id, amount, status, description, currency)",
     )
     .eq("group_booking_id", groupId)
     .eq("provider_id", input.providerId)
@@ -587,19 +632,24 @@ async function settleGroupBookingPayment(
 
   const tip = Math.max(0, Number(input.tipAmount ?? 0));
   const cashback = Math.max(0, Number(input.cashbackAmount ?? 0));
-  const baseBudget = Math.max(0, subtractMoney(subtractMoney(input.amount, tip), cashback));
+  const groupCurrency = paymentCurrencyCode((tipTargetBooking as { currency?: string | null }).currency);
+  const baseBudget = Math.max(
+    0,
+    subtractMoney(subtractMoney(input.amount, tip, groupCurrency), cashback, groupCurrency),
+  );
   let totalBaseOwed = 0;
   const baseRemainingById = new Map<string, number>();
   for (const booking of bookings) {
     const remaining = await baseRemainingForBooking(supabase, booking);
     baseRemainingById.set(String(booking.id ?? ""), remaining);
-    totalBaseOwed = addMoney(totalBaseOwed, remaining);
+    totalBaseOwed = addMoney(totalBaseOwed, remaining, groupCurrency);
   }
 
   const rows: Record<string, unknown>[] = [];
   const addonSettlements: {
     bookingId: string;
     tenantId: string | null;
+    currency: string;
     charges: AdditionalChargeRow[];
   }[] = [];
 
@@ -611,10 +661,13 @@ async function settleGroupBookingPayment(
 
     if (baseRemaining > 0 && remainingBudget > 0) {
       const alloc = Math.min(baseRemaining, remainingBudget);
+      const currency = paymentCurrencyCode((booking as { currency?: string | null }).currency);
+      const stored = roundCurrency(alloc, currency);
       rows.push({
         booking_id: booking.id,
         tenant_id: booking.tenant_id,
-        amount: alloc,
+        amount: stored,
+        currency,
         payment_method: "card",
         payment_provider: input.paymentProvider,
         payment_provider_id: `${providerPaymentId}:${booking.id}`,
@@ -627,12 +680,13 @@ async function settleGroupBookingPayment(
         notes: `${PROVIDER_LABEL[input.paymentProvider]} group payment - ${providerPaymentId}`,
         created_by: input.processedBy ?? null,
       });
-      remainingBudget = subtractMoney(remainingBudget, alloc);
+      remainingBudget = subtractMoney(remainingBudget, stored, currency);
 
       if (chargeRows.length > 0 && alloc >= baseRemaining - 0.01) {
         addonSettlements.push({
           bookingId: booking.id,
           tenantId: booking.tenant_id,
+          currency,
           charges: chargeRows,
         });
       }
@@ -640,6 +694,7 @@ async function settleGroupBookingPayment(
       addonSettlements.push({
         bookingId: booking.id,
         tenantId: booking.tenant_id,
+        currency: paymentCurrencyCode((booking as { currency?: string | null }).currency),
         charges: chargeRows,
       });
     }
@@ -689,16 +744,18 @@ async function settleGroupBookingPayment(
       item.charges,
       providerPaymentId,
       input.processedBy,
+      item.currency,
     );
   }
 
-  const totalBaseAllocated = subtractMoney(baseBudget, remainingBudget);
+  const totalBaseAllocated = subtractMoney(baseBudget, remainingBudget, groupCurrency);
   const baseFullyCovered =
     totalBaseOwed <= 0.01 || totalBaseAllocated + 0.01 >= totalBaseOwed;
   if (tipTargetBooking && baseFullyCovered && totalBaseOwed > 0.01) {
     await settleExtrasAfterBase(supabase, input, {
       bookingId: tipTargetBooking.id,
       tenantId: tipTargetBooking.tenant_id,
+      currency: paymentCurrencyCode((tipTargetBooking as { currency?: string | null }).currency),
       providerPaymentId,
       baseFullySettled: true,
     });
@@ -814,7 +871,18 @@ async function settleProductOrderPayment(
   const admin = getSupabaseAdmin();
   const tip = Math.max(0, Number(input.tipAmount ?? 0));
   const cashback = Math.max(0, Number(input.cashbackAmount ?? 0));
-  const base = Math.max(0, subtractMoney(subtractMoney(Number(input.amount), tip), cashback));
+  const { data: orderCurrencyRow } = await admin
+    .from("product_orders")
+    .select("currency")
+    .eq("id", input.entityId)
+    .maybeSingle();
+  const orderCurrency = paymentCurrencyCode(
+    (orderCurrencyRow as { currency?: string | null } | null)?.currency,
+  );
+  const base = roundCurrency(
+    Math.max(0, subtractMoney(subtractMoney(Number(input.amount), tip, orderCurrency), cashback, orderCurrency)),
+    orderCurrency,
+  );
   const { productOrderCardAmountStillDue } = await import(
     "@/lib/payments/resolve-paystack-initialize-amount"
   );
@@ -968,9 +1036,15 @@ async function settleAdditionalChargePayment(
 
   await notifyCardMachineAdditionalChargePaid(admin, charge.id);
 
+  const chargeCurrency = paymentCurrencyCode(
+    (booking as { currency?: string | null }).currency,
+  );
+  await stampCardMachinePaymentCurrency(admin, input.paymentProvider, chargeRef, chargeCurrency);
+
   await settleExtrasAfterBase(supabase, input, {
     bookingId: charge.booking_id,
     tenantId: booking.tenant_id ?? null,
+    currency: chargeCurrency,
     providerPaymentId,
     baseFullySettled: true,
   });
@@ -1023,7 +1097,7 @@ async function reverseBookingCardMachinePayments(
 
   const { data: payments } = await supabase
     .from("booking_payments")
-    .select("id, booking_id, amount, status, payment_provider_id, payment_provider_data")
+    .select("id, booking_id, amount, status, currency, payment_provider_id, payment_provider_data")
     .eq("payment_provider", input.paymentProvider)
     .like("payment_provider_id", `${input.origProviderPaymentId}%`);
 
@@ -1058,8 +1132,11 @@ async function reverseBookingCardMachinePayments(
     if (existingRefund) continue;
 
     const rowAmount = Number(p.amount ?? 0);
-    const refundInsertAmount =
-      partialCap != null ? Math.min(rowAmount, partialCap) : rowAmount;
+    const refundCurrency = paymentCurrencyCode((p as { currency?: string | null }).currency);
+    const refundInsertAmount = roundCurrency(
+      partialCap != null ? Math.min(rowAmount, partialCap) : rowAmount,
+      refundCurrency,
+    );
     if (refundInsertAmount <= 0) continue;
 
     const { error } = await supabase.from("booking_refunds").insert({
@@ -1102,15 +1179,29 @@ async function reverseBookingCardMachinePayments(
   for (const tip of tipRowsToUnbump) {
     const { data: booking } = await supabase
       .from("bookings")
-      .select("tip_amount, total_amount")
+      .select("tip_amount, total_amount, currency")
       .eq("id", tip.bookingId)
       .maybeSingle();
     if (booking) {
       await supabase
         .from("bookings")
         .update({
-          tip_amount: Math.max(0, subtractMoney(Number(booking.tip_amount ?? 0), tip.amount)),
-          total_amount: Math.max(0, subtractMoney(Number(booking.total_amount ?? 0), tip.amount)),
+          tip_amount: Math.max(
+            0,
+            subtractMoney(
+              Number(booking.tip_amount ?? 0),
+              tip.amount,
+              paymentCurrencyCode((booking as { currency?: string | null }).currency),
+            ),
+          ),
+          total_amount: Math.max(
+            0,
+            subtractMoney(
+              Number(booking.total_amount ?? 0),
+              tip.amount,
+              paymentCurrencyCode((booking as { currency?: string | null }).currency),
+            ),
+          ),
           updated_at: new Date().toISOString(),
         })
         .eq("id", tip.bookingId);
@@ -1176,10 +1267,13 @@ async function reverseProductOrderCardMachinePayment(
     .eq("reference", input.origProviderPaymentId)
     .maybeSingle();
 
+  const orderCurrency = order.currency || LAST_RESORT_CURRENCY;
   const collectibleTotal = computeInPersonCollectibleAmount(order);
-  const paidAmount = Math.max(0, Number(paymentTx?.amount ?? collectibleTotal));
-  const refundAmount =
-    input.refundAmount != null && input.refundAmount > 0 ? Number(input.refundAmount) : paidAmount;
+  const paidAmount = roundProductOrderMoney(Math.max(0, Number(paymentTx?.amount ?? collectibleTotal)), orderCurrency);
+  const refundAmount = roundProductOrderMoney(
+    input.refundAmount != null && input.refundAmount > 0 ? Number(input.refundAmount) : paidAmount,
+    orderCurrency,
+  );
   const isFullRefund = refundAmount + 0.01 >= paidAmount;
 
   let giftReturned = false;
@@ -1222,12 +1316,13 @@ async function reverseProductOrderCardMachinePayment(
       const description = `Card refund returned platform-held tender (${clawKey})`;
       const { data: heldRows, error: heldError } = await admin
         .from("finance_transactions")
-        .select("transaction_type, net, amount, description")
+        .select("transaction_type, refund_component, net, amount, description")
         .eq("product_order_id", input.entityId)
         .in("transaction_type", ["provider_earnings", "platform_fee", "refund"]);
       if (heldError) throw new Error(heldError.message);
       const rows = (heldRows ?? []) as Array<{
         transaction_type?: string;
+        refund_component?: string | null;
         net?: number | string | null;
         amount?: number | string | null;
         description?: string | null;
@@ -1236,15 +1331,21 @@ async function reverseProductOrderCardMachinePayment(
         (row) => row.transaction_type === "refund" && String(row.description ?? "") === description,
       );
       if (!alreadyClawed) {
-        const sumNet = (type: string) =>
-          roundProductOrderMoney(
-            rows
-              .filter((row) => row.transaction_type === type)
-              .reduce((sum, row) => addMoney(sum, Number(row.net ?? row.amount ?? 0)), 0),
-          );
-        const earnings = sumNet("provider_earnings");
-        const fee = sumNet("platform_fee");
         const currency = (order as { currency?: string | null }).currency || LAST_RESORT_CURRENCY;
+        const remainingComponent = (originalType: string, component: string) =>
+          roundProductOrderMoney(
+            rows.reduce((sum, row) => {
+              const signed = Number(row.net ?? row.amount ?? 0);
+              if (row.transaction_type === originalType) return addMoney(sum, signed, currency);
+              if (row.transaction_type === "refund" && row.refund_component === component) {
+                return addMoney(sum, signed, currency);
+              }
+              return sum;
+            }, 0),
+            currency,
+          );
+        const earnings = remainingComponent("provider_earnings", "provider_earnings");
+        const fee = remainingComponent("platform_fee", "platform_fee");
         const tenantId = (order as { tenant_id?: string | null }).tenant_id ?? null;
         const refundRows: Record<string, unknown>[] = [];
         if (earnings > 0.009) {
@@ -1289,16 +1390,16 @@ async function reverseProductOrderCardMachinePayment(
     }
   }
 
-  const orderTotal = Math.max(0, Number(order.total_amount ?? 0));
-  const alreadyRefunded = Math.max(0, Number(order.refunded_amount ?? 0));
+  const orderTotal = roundProductOrderMoney(Math.max(0, Number(order.total_amount ?? 0)), orderCurrency);
+  const alreadyRefunded = roundProductOrderMoney(Math.max(0, Number(order.refunded_amount ?? 0)), orderCurrency);
   const providerCollected = isProviderCollectedProductMethod(String(order.payment_method ?? ""));
   const refundedAmount =
     isFullRefund && providerCollected
       ? orderTotal
-      : Math.min(orderTotal, addMoney(alreadyRefunded, Math.max(0, refundAmount)));
+      : Math.min(orderTotal, addMoney(alreadyRefunded, Math.max(0, refundAmount), orderCurrency));
   const orderUpdate: Record<string, unknown> = {
     payment_status: isFullRefund ? "refunded" : "partially_refunded",
-    refunded_amount: roundProductOrderMoney(refundedAmount),
+    refunded_amount: roundProductOrderMoney(refundedAmount, orderCurrency),
     refunded_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };

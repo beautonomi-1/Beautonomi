@@ -9,6 +9,7 @@ import {
   nowInTz,
   resolveTz,
 } from "@/lib/dates/provider-tz";
+import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
 import {
   filterLedgerRowsByScope,
   resolveLedgerLocationScope,
@@ -25,15 +26,10 @@ export async function getProviderReportContext(
   supabase: SupabaseClient,
   providerId: string,
 ): Promise<ProviderReportContext> {
-  const { data } = await supabase
-    .from("providers")
-    .select("timezone")
-    .eq("id", providerId)
-    .maybeSingle();
-
+  const locale = await resolveProviderMoneyLocale(supabase, providerId);
   return {
     providerId,
-    timezone: resolveTz((data as { timezone?: string | null } | null)?.timezone),
+    timezone: resolveTz(locale.timezone),
   };
 }
 

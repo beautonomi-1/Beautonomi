@@ -522,6 +522,30 @@ export async function PATCH(
 
     const existingUser = existingRow as { id?: string; role?: string };
 
+    if (validationResult.data.deactivated_at !== undefined) {
+      const { assertCanManageUserSecurity, UserSecurityForbiddenError } = await import(
+        "@/lib/admin/user-security-guard"
+      );
+      try {
+        assertCanManageUserSecurity({
+          actor: { id: user.id, role: String(user.role) },
+          target: { id, role: existingUser.role },
+          action: "deactivate",
+        });
+      } catch (e) {
+        if (e instanceof UserSecurityForbiddenError) {
+          return NextResponse.json(
+            {
+              data: null,
+              error: { message: e.message, code: e.code },
+            },
+            { status: e.status },
+          );
+        }
+        throw e;
+      }
+    }
+
     // Prevent superadmins from modifying other superadmins (except themselves)
     if (existingUser.role === "superadmin" && id !== user.id) {
       return NextResponse.json(

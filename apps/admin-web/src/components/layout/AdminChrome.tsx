@@ -45,6 +45,7 @@ export function AdminChrome() {
     signOut,
     canAccess,
     canUseGlobalSearch,
+    sectionRoles,
     sectionPermissionsError,
     isSectionPermissionsPending,
     refetchSectionPermissions,
@@ -957,8 +958,9 @@ export function AdminChrome() {
             role="status"
             className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-950"
           >
-            Team permissions could not be loaded; sidebar uses code defaults and may not match the database
-            matrix.{" "}
+            {sectionRoles
+              ? "Team permissions could not be refreshed. The sidebar is using the last loaded matrix. "
+              : "Team permissions could not be loaded. Section access is paused until they load. "}
             <button
               type="button"
               className="font-medium underline decoration-amber-700 hover:text-amber-900"

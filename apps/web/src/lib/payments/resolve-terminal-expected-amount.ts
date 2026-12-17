@@ -4,7 +4,7 @@
  * Client `expected_amount` is only a hint for ad-hoc (no entity / `other`) collections.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { roundCurrency, addMoney } from "@beautonomi/utils";
+import { roundCurrency, addMoney, subtractMoney } from "@beautonomi/utils";
 import { additionalChargeAmountStillDue, computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { sumAdditionalChargeTenderLegs } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { saleCardAmountStillDueForSale } from "@/lib/gift-cards/sale-gift-card";
@@ -37,12 +37,13 @@ export async function resolveTerminalExpectedAmount(
     const { data: booking } = await supabase
       .from("bookings")
       .select(
-        "id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status",
+        "id, currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status",
       )
       .eq("id", id)
       .eq("provider_id", providerId)
       .maybeSingle();
     if (!booking) return null;
+    const bookingCurrency = (booking as { currency?: string | null }).currency ?? undefined;
     return roundCurrency(
       computeBookingOutstandingDisplay({
         totalAmount: Number((booking as { total_amount?: number | null }).total_amount ?? 0),
@@ -52,13 +53,15 @@ export async function resolveTerminalExpectedAmount(
         giftCardAmount: Number((booking as { gift_card_amount?: number | null }).gift_card_amount ?? 0),
         unpaidAdditionalCharges: 0,
         paymentStatus: (booking as { payment_status?: string | null }).payment_status ?? null,
+        currency: bookingCurrency,
       }),
+      bookingCurrency,
     );
   }
 
   if (type === "additional_charge") {
     const { data: charge } = await (supabase.from("additional_charges") as any)
-      .select("id, amount, booking_id, status")
+      .select("id, amount, currency, booking_id, status")
       .eq("id", id)
       .maybeSingle();
     if (!charge) return null;
@@ -66,13 +69,21 @@ export async function resolveTerminalExpectedAmount(
     if (!bookingId) return null;
     const { data: booking } = await supabase
       .from("bookings")
-      .select("id")
+      .select("id, currency")
       .eq("id", bookingId)
       .eq("provider_id", providerId)
       .maybeSingle();
     if (!booking) return null;
-    const held = await sumAdditionalChargeTenderLegs(supabase, bookingId, id);
-    return additionalChargeAmountStillDue(Number((charge as { amount?: number | null }).amount ?? 0), addMoney(held.wallet, held.gift));
+    const chargeCurrency =
+      (charge as { currency?: string | null }).currency ??
+      (booking as { currency?: string | null }).currency ??
+      undefined;
+    const held = await sumAdditionalChargeTenderLegs(supabase, bookingId, id, chargeCurrency);
+    return additionalChargeAmountStillDue(
+      Number((charge as { amount?: number | null }).amount ?? 0),
+      addMoney(held.wallet, held.gift, chargeCurrency),
+      chargeCurrency,
+    );
   }
 
   if (type === "product_order") {
@@ -86,16 +97,18 @@ export async function resolveTerminalExpectedAmount(
 
   if (type === "invoice") {
     const { data: invoice } = await (supabase.from("provider_invoices") as any)
-      .select("id, total_amount, amount_paid")
+      .select("id, total_amount, amount_paid, currency")
       .eq("id", id)
       .eq("provider_id", providerId)
       .maybeSingle();
     if (!invoice) return null;
-    return roundCurrency(
-      Math.max(
-        0,
-        Number((invoice as { total_amount?: number | null }).total_amount ?? 0) -
-          Number((invoice as { amount_paid?: number | null }).amount_paid ?? 0),
+    const invoiceCurrency = (invoice as { currency?: string | null }).currency ?? undefined;
+    return Math.max(
+      0,
+      subtractMoney(
+        Number((invoice as { total_amount?: number | null }).total_amount ?? 0),
+        Number((invoice as { amount_paid?: number | null }).amount_paid ?? 0),
+        invoiceCurrency,
       ),
     );
   }
@@ -103,10 +116,11 @@ export async function resolveTerminalExpectedAmount(
   if (type === "group_booking") {
     const { data: children } = await supabase
       .from("bookings")
-      .select("total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status")
+      .select("currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status")
       .eq("group_booking_id", id)
       .eq("provider_id", providerId);
     const rows = (children ?? []) as Array<{
+      currency?: string | null;
       total_amount?: number | null;
       total_paid?: number | null;
       total_refunded?: number | null;
@@ -115,21 +129,27 @@ export async function resolveTerminalExpectedAmount(
       payment_status?: string | null;
     }>;
     if (rows.length === 0) return null;
+    const groupCurrency = rows.find((row) => row.currency)?.currency ?? undefined;
     return roundCurrency(
       rows.reduce(
         (sum, row) =>
-          sum +
-          computeBookingOutstandingDisplay({
-            totalAmount: Number(row.total_amount ?? 0),
-            totalPaid: Number(row.total_paid ?? 0),
-            totalRefunded: Number(row.total_refunded ?? 0),
-            walletAmount: Number(row.wallet_amount ?? 0),
-            giftCardAmount: Number(row.gift_card_amount ?? 0),
-            unpaidAdditionalCharges: 0,
-            paymentStatus: row.payment_status ?? null,
-          }),
+          addMoney(
+            sum,
+            computeBookingOutstandingDisplay({
+              totalAmount: Number(row.total_amount ?? 0),
+              totalPaid: Number(row.total_paid ?? 0),
+              totalRefunded: Number(row.total_refunded ?? 0),
+              walletAmount: Number(row.wallet_amount ?? 0),
+              giftCardAmount: Number(row.gift_card_amount ?? 0),
+              unpaidAdditionalCharges: 0,
+              paymentStatus: row.payment_status ?? null,
+              currency: row.currency ?? groupCurrency,
+            }),
+            row.currency ?? groupCurrency,
+          ),
         0,
       ),
+      groupCurrency,
     );
   }
 

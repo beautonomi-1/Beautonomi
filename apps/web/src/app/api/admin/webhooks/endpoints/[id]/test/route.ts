@@ -3,6 +3,7 @@ import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireAdminSection, successResponse, handleApiError, notFoundResponse, errorResponse  } from "@/lib/supabase/api-helpers";
 import { ADMIN_SECTION_INTEGRATIONS_DEV } from "@/lib/admin-sections";
 import crypto from "crypto";
+import { safeFetch } from "@/lib/http/safe-fetch";
 
 export async function POST(
   request: NextRequest,
@@ -46,7 +47,7 @@ export async function POST(
     const timeout = setTimeout(() => controller.abort(), (endpoint.timeout_seconds || 30) * 1000);
 
     try {
-      const response = await fetch(endpoint.url, {
+      const response = await safeFetch(endpoint.url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -25,6 +25,8 @@ import { providerApi } from "@/lib/provider-portal/api";
 import { toast } from "sonner";
 import { RADIX_SELECT_ANY, RADIX_SELECT_NONE } from "@/lib/ui/select-radix-sentinels";
 import { useTranslation } from "@beautonomi/i18n";
+import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
+import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 
 interface TimeBlockDialogProps {
   open: boolean;
@@ -65,6 +67,8 @@ export function TimeBlockDialog({
   onSuccess,
 }: TimeBlockDialogProps) {
   const { t } = useTranslation();
+  const { provider } = useProviderPortal();
+  const salonToday = () => formatDateYmd(new Date(), resolveTz(provider?.timezone));
   const [isLoading, setIsLoading] = useState(false);
   const [isCreatingType, setIsCreatingType] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
@@ -74,7 +78,7 @@ export function TimeBlockDialog({
     name: block?.name || "",
     description: block?.description || "",
     team_member_id: block?.team_member_id || "",
-    date: block?.date || new Date().toISOString().split("T")[0],
+    date: block?.date || salonToday(),
     start_time: block?.start_time || "09:00",
     end_time: block?.end_time || "10:00",
     is_recurring: block?.is_recurring || false,
@@ -103,9 +107,11 @@ export function TimeBlockDialog({
           recurrence_end_date: rule?.end_date || "",
           recurrence_occurrences: rule?.occurrences,
         });
+      } else {
+        setFormData((current) => ({ ...current, date: salonToday() }));
       }
     }
-  }, [open, block]);
+  }, [open, block, provider?.timezone]);
 
   const loadTeamMembers = async () => {
     try {
@@ -161,7 +167,7 @@ export function TimeBlockDialog({
     setIsLoading(true);
 
     try {
-      const anchorDate = formData.date || new Date().toISOString().split("T")[0];
+      const anchorDate = formData.date || salonToday();
       const dow = new Date(anchorDate + "T12:00:00").getDay();
 
       const blockData: Partial<TimeBlock> = {

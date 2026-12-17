@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireAuthInApi, successResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
 import { preferredTimeSchema } from "@/lib/recurring/preferred-time-schema";
 import { z } from "zod";
@@ -8,8 +7,10 @@ import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { assertTransactionalMarketAllowedForTenantId } from "@/lib/tenant/market-availability";
-import { addMonths, addWeeks, format, parseISO } from "date-fns";
+import { addMonths, addWeeks, format } from "date-fns";
+import { calendarDayFromYmd, formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
 import { nextUpcomingOccurrenceYmd } from "@/lib/recurring/next-due-date";
+import { quoteHouseCallSeriesMetadata } from "@/lib/recurring/quote-series-house-call";
 
 function customerFrequencyToRrule(frequency: "weekly" | "biweekly" | "monthly"): string {
   if (frequency === "weekly") return "FREQ=WEEKLY;INTERVAL=1";
@@ -72,7 +73,7 @@ const recurringBookingSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const body = await request.json();
 
     const validated = recurringBookingSchema.parse(body);
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest) {
     if (validated.end_date) {
       endDateYmd = validated.end_date;
     } else if (validated.number_of_occurrences && validated.number_of_occurrences > 0) {
-      const start = parseISO(validated.start_date);
+      const start = calendarDayFromYmd(validated.start_date);
       const n = validated.number_of_occurrences;
       const lastOcc =
         validated.frequency === "weekly"
@@ -96,6 +97,17 @@ export async function POST(request: NextRequest) {
     const first = validated.services[0]!;
     const startTime = preferredTimeToHhMmSs(validated.preferred_time);
     const recurrenceRule = customerFrequencyToRrule(validated.frequency);
+
+    const quotedSeries = await quoteHouseCallSeriesMetadata({
+      supabase,
+      providerId: validated.provider_id,
+      locationType: validated.location_type,
+      metadata: validated.pricing ? { pricing: validated.pricing } : {},
+      address: validated.address,
+    });
+    if (quotedSeries.ok === false) {
+      return errorResponse(quotedSeries.message, quotedSeries.code, quotedSeries.status);
+    }
 
     // Create recurring appointment
     const { data: recurring, error } = await supabase
@@ -112,14 +124,13 @@ export async function POST(request: NextRequest) {
         end_date: endDateYmd,
         preferred_time: validated.preferred_time,
         location_type: validated.location_type,
-        location_id: validated.location_id,
+        location_id: validated.location_type === "at_home" ? null : validated.location_id ?? null,
         payment_method: validated.payment_method,
         is_active: validated.is_active,
         last_booking_date: validated.last_booking_date ?? null,
         metadata: {
           services: validated.services,
-          address: validated.address,
-          ...(validated.pricing ? { pricing: validated.pricing } : {}),
+          ...quotedSeries.metadata,
         },
       })
       .select()
@@ -159,7 +170,7 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const { user } = await requireAuthInApi(request);
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const marketGuard = await assertTransactionalMarketAllowedForTenantId(
       request,
@@ -178,7 +189,8 @@ export async function GET(request: NextRequest) {
         provider:providers!inner(
           id,
           business_name,
-          slug
+          slug,
+          timezone
         )
       `)
       .eq("customer_id", user.id)
@@ -189,7 +201,6 @@ export async function GET(request: NextRequest) {
     }
 
     const recurring = rows || [];
-    const todayStr = new Date().toISOString().split("T")[0];
 
     // Resolve service names from metadata.services[].offering_id
     const offeringIds = new Set<string>();
@@ -228,6 +239,7 @@ export async function GET(request: NextRequest) {
             : null;
       const endDate = row.end_date ?? null;
       const isActive = row.is_active !== false;
+      const todayStr = formatDateYmd(new Date(), resolveTz(provider?.timezone));
       const nextDate =
         startDate &&
         nextUpcomingOccurrenceYmd(

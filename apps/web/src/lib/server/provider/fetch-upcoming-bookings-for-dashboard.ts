@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDaysToYmd, dateRangeBoundsUtc, formatDateYmd, nowInTz } from "@/lib/dates/provider-tz";
 import { mapStatusToProvider, type BookingStatus } from "@/lib/utils/booking-status";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import {
   dashboardBookingLocationOrFilterFallbacks,
   dashboardGroupBookingLocationOrFilter,
@@ -93,7 +94,7 @@ function mapBookingRow(b: Record<string, unknown>): DashboardUpcomingBooking {
   };
 }
 
-function mapGroupRow(group: Record<string, unknown>): DashboardUpcomingBooking {
+function mapGroupRow(group: Record<string, unknown>, currency: string): DashboardUpcomingBooking {
   const participants = Array.isArray(group.booking_participants)
     ? (group.booking_participants as Array<{
         is_primary_contact?: boolean;
@@ -119,7 +120,7 @@ function mapGroupRow(group: Record<string, unknown>): DashboardUpcomingBooking {
     status: mapStatusToProvider(dbStatus as BookingStatus),
     scheduled_at: String(group.scheduled_at ?? ""),
     total_amount: Number(group.total_price ?? 0),
-    currency: "ZAR",
+    currency,
     location_type: String(group.location_type || "at_salon"),
     services: [
       {
@@ -149,9 +150,26 @@ export async function fetchUpcomingBookingsForDashboard(
     timezone: string;
     locationId?: string | null;
     limit?: number;
+    /** When set, only these bookings (own calendar). Null means the whole salon. */
+    onlyBookingIds?: string[] | null;
+    onlyGroupIds?: string[] | null;
+    /** Group rows have no currency column; the visit was priced in this salon currency. */
+    currency?: string | null;
   },
 ): Promise<{ bookings: DashboardUpcomingBooking[]; basis: { upcoming: string } }> {
-  const { providerId, timezone, locationId, limit = 12 } = params;
+  const { providerId, timezone, locationId, limit = 12, onlyBookingIds = null, onlyGroupIds = null } = params;
+  const groupCurrency = /^[A-Za-z]{3}$/.test(String(params.currency ?? "").trim())
+    ? String(params.currency).trim().toUpperCase()
+    : LAST_RESORT_CURRENCY;
+  const emptyId = "00000000-0000-0000-0000-000000000000";
+  const chunkIds = (ids: string[] | null): string[][] | null => {
+    if (!ids) return null;
+    if (ids.length === 0) return [[emptyId]];
+    const size = 80;
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += size) chunks.push(ids.slice(i, i + size));
+    return chunks;
+  };
   const zNow = nowInTz(timezone);
   const todayYmd = formatDateYmd(zNow, timezone);
   const upcomingEndYmd = addDaysToYmd(todayYmd, 6);
@@ -186,7 +204,7 @@ export async function fetchUpcomingBookingsForDashboard(
     )
   `;
 
-  const buildBookingsQuery = (orFilter: string | null) => {
+  const buildBookingsQuery = (orFilter: string | null, idChunk: string[] | null) => {
     let q = supabaseAdmin
       .from("bookings")
       .select(bookingSelect)
@@ -195,13 +213,13 @@ export async function fetchUpcomingBookingsForDashboard(
       .in("status", [...UPCOMING_BOOKING_DB_STATUSES])
       .gte("scheduled_at", rangeStartIso)
       .lte("scheduled_at", toIso)
-      .order("scheduled_at", { ascending: true })
-      .limit(80);
+      .order("scheduled_at", { ascending: true });
     if (orFilter) q = q.or(orFilter);
+    if (idChunk) q = q.in("id", idChunk);
     return q;
   };
 
-  const buildGroupQuery = (orFilter: string | null) => {
+  const buildGroupQuery = (orFilter: string | null, idChunk: string[] | null) => {
     let q = supabaseAdmin
       .from("group_bookings")
       .select(
@@ -211,29 +229,37 @@ export async function fetchUpcomingBookingsForDashboard(
       .in("status", UPCOMING_GROUP_STATUSES)
       .gte("scheduled_at", rangeStartIso)
       .lte("scheduled_at", toIso)
-      .order("scheduled_at", { ascending: true })
-      .limit(40);
+      .order("scheduled_at", { ascending: true });
     if (orFilter) q = q.or(orFilter);
+    if (idChunk) q = q.in("id", idChunk);
     return q;
   };
 
   const groupFilter = locationId ? dashboardGroupBookingLocationOrFilter(locationId) : null;
   const bookingFilters = locationId ? dashboardBookingLocationOrFilterFallbacks(locationId) : [null];
+  const bookingChunks = chunkIds(onlyBookingIds) ?? [null];
+  const groupChunks = chunkIds(onlyGroupIds) ?? [null];
 
-  let bookingRows: unknown[] | null = null;
-  for (const filter of bookingFilters) {
-    const result = await buildBookingsQuery(filter);
-    if (!result.error) {
-      bookingRows = result.data;
-      break;
+  const bookingRows: unknown[] = [];
+  for (const idChunk of bookingChunks) {
+    for (const filter of bookingFilters) {
+      const result = await buildBookingsQuery(filter, idChunk);
+      if (!result.error) {
+        bookingRows.push(...(result.data ?? []));
+        break;
+      }
     }
   }
 
-  const { data: groupRows } = await buildGroupQuery(groupFilter);
+  const groupRows: unknown[] = [];
+  for (const idChunk of groupChunks) {
+    const result = await buildGroupQuery(groupFilter, idChunk);
+    if (!result.error) groupRows.push(...(result.data ?? []));
+  }
 
   const merged: DashboardUpcomingBooking[] = [
-    ...((bookingRows ?? []) as Record<string, unknown>[]).map(mapBookingRow),
-    ...((groupRows ?? []) as Record<string, unknown>[]).map(mapGroupRow),
+    ...(bookingRows as Record<string, unknown>[]).map(mapBookingRow),
+    ...(groupRows as Record<string, unknown>[]).map((group) => mapGroupRow(group, groupCurrency)),
   ];
 
   merged.sort(

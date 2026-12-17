@@ -22,6 +22,8 @@ export async function GET(
     try { slug = decodeURIComponent(rawSlug); } catch { slug = rawSlug; }
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
     const { searchParams } = new URL(request.url);
+    const visitMode = searchParams.get("location_type") || searchParams.get("mode") || "salon";
+    const atHome = visitMode === "at_home" || visitMode === "mobile";
     const serviceIdsParam = searchParams.get("service_ids");
     const serviceIds = serviceIdsParam
       ? serviceIdsParam.split(",").map((s) => s.trim()).filter(Boolean)
@@ -52,6 +54,7 @@ export async function GET(
           name,
           description,
           capacity,
+          resource_type,
           group_id,
           resource_groups(id, name)
         `)
@@ -61,13 +64,20 @@ export async function GET(
 
       if (resError) throw resError;
 
-      const list = (resources || []).map((r: any) => {
+      const list = (resources || [])
+        .filter((r: { resource_type?: string | null }) => {
+          if (!atHome) return true;
+          const type = (r.resource_type ?? "room").toLowerCase();
+          return type !== "room" && type !== "chair" && type !== "";
+        })
+        .map((r: any) => {
         const group = Array.isArray(r.resource_groups) ? r.resource_groups[0] : r.resource_groups;
         return {
           id: r.id,
           name: r.name,
           description: r.description ?? null,
           capacity: r.capacity ?? 1,
+          resource_type: r.resource_type ?? "room",
           resource_group_id: r.group_id ?? null,
           resource_group_name: group?.name ?? null,
           is_required: false,
@@ -101,6 +111,7 @@ export async function GET(
         name,
         description,
         capacity,
+        resource_type,
         group_id,
         resource_groups(id, name)
       `)
@@ -110,13 +121,20 @@ export async function GET(
 
     if (resError) throw resError;
 
-    const list = (resources || []).map((r: any) => {
+    const list = (resources || [])
+      .filter((r: { resource_type?: string | null }) => {
+        if (!atHome) return true;
+        const type = (r.resource_type ?? "room").toLowerCase();
+        return type !== "room" && type !== "chair" && type !== "";
+      })
+      .map((r: any) => {
       const group = Array.isArray(r.resource_groups) ? r.resource_groups[0] : r.resource_groups;
       return {
         id: r.id,
         name: r.name,
         description: r.description ?? null,
         capacity: r.capacity ?? 1,
+        resource_type: r.resource_type ?? "room",
         resource_group_id: r.group_id ?? null,
         resource_group_name: group?.name ?? null,
         is_required: requiredSet.has(r.id),

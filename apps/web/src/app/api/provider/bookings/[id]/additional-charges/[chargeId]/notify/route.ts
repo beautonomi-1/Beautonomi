@@ -1,6 +1,5 @@
 import { addMoney } from "@beautonomi/utils";
 import { NextRequest } from "next/server";
-import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   getProviderIdForUser,
@@ -14,6 +13,7 @@ import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { resourceTenantMatchesHostTenant } from "@/lib/bookings/resolve-payment-tenant";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * POST /api/provider/bookings/[id]/additional-charges/[chargeId]/notify
@@ -38,7 +38,7 @@ export async function POST(
     const { user } = permissionCheck;
     if (!user) return notFoundResponse("User not found");
 
-    const supabase = await getSupabaseServer(request);
+    const supabase = getSupabaseAdmin();
     const supabaseAdmin = getSupabaseAdmin();
     const tenantId = await resolveTenantIdWithZaFallback(request);
     const { id: bookingId, chargeId } = await params;
@@ -47,6 +47,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, bookingId, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")

@@ -67,6 +67,15 @@ interface AvailabilitySlotPickerProps {
   mode?: "salon" | "mobile";
   /** Exclude an existing booking from conflict checks (reschedule). */
   excludeBookingId?: string;
+  /** Offerings whose rooms or equipment must be free. A house call drops salon rooms. */
+  serviceIds?: string[];
+  /** House-call pin. When set, the slot list uses the server travel quote. */
+  latitude?: number | null;
+  longitude?: number | null;
+  addressLine1?: string | null;
+  city?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
 }
 
 const PERIOD_CONFIG = {
@@ -86,6 +95,13 @@ export function AvailabilitySlotPicker({
   onTimeChange,
   mode = "salon",
   excludeBookingId,
+  serviceIds,
+  latitude,
+  longitude,
+  addressLine1,
+  city,
+  country,
+  postalCode,
 }: AvailabilitySlotPickerProps) {
   const { t, i18n } = useTranslation();
   const [slots, setSlots] = useState<TimeSlot[]>([]);
@@ -129,6 +145,16 @@ export function AvailabilitySlotPicker({
       if (providerId) params.set("providerId", providerId);
       if (locationId) params.set("locationId", locationId);
       if (excludeBookingId) params.set("exclude_booking_id", excludeBookingId);
+      const offeringIds = (serviceIds ?? []).filter(Boolean).join(",");
+      if (offeringIds) params.set("service_ids", offeringIds);
+      if (mode === "mobile" && latitude != null && longitude != null && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        params.set("latitude", String(latitude));
+        params.set("longitude", String(longitude));
+        if (addressLine1) params.set("address_line1", addressLine1);
+        if (city) params.set("city", city);
+        if (country) params.set("country", country);
+        if (postalCode) params.set("postal_code", postalCode);
+      }
 
       const res = await fetcher.get<{ data: { date: string; slots: TimeSlot[] } }>(
         `/api/availability?${params.toString()}`,
@@ -141,7 +167,7 @@ export function AvailabilitySlotPicker({
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, staffId, locationId, providerId, duration, mode, excludeBookingId, t]);
+  }, [selectedDate, staffId, locationId, providerId, duration, mode, excludeBookingId, (serviceIds ?? []).join(","), latitude, longitude, addressLine1, city, country, postalCode, t]);
 
   useEffect(() => {
     fetchSlots();

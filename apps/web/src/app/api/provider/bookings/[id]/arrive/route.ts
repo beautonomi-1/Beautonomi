@@ -12,6 +12,7 @@ import { notifyProviderArrived } from "@/lib/notifications/notification-service"
 import { generateVerificationCode, getQRCodeExpiry, type QRCodeData } from "@/lib/qr/generator";
 import { getVerificationSettings } from "@/lib/platform-settings";
 import type { Booking } from "@/types/beautonomi";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 /**
  * Fire the customer "provider arrived" notification and log failures instead
@@ -127,6 +128,9 @@ export async function POST(
     if (!providerId) {
       return notFoundResponse("Provider not found");
     }
+
+    const scopeGate = await assertCalendarScopeAllowsBooking(supabase, user.id, providerId, id, request);
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     // Get provider business name
     const { data: provider } = await supabase

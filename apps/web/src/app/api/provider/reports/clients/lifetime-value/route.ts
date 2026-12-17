@@ -13,6 +13,7 @@ import {
   CLIENT_METRICS_BASIS_NOTE,
   sumLedgerEarningsByCustomer,
 } from "@/lib/reports/client-ledger-metrics";
+import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
 
 type ClientSummary = {
   id: string;
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
       .eq("provider_id", providerId)
       .eq("status", "completed");
     if (locationId) {
-      bookingsQuery = bookingsQuery.eq("location_id", locationId);
+      bookingsQuery = bookingsQuery.or(dashboardBookingLocationOrFilter(locationId));
     }
     const { data: bookings, error: bookingsError } = await bookingsQuery
       .order("scheduled_at", { ascending: false })

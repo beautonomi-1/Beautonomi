@@ -224,6 +224,7 @@ export interface OnboardingFormData {
   tips_enabled?: boolean;
   booking_policy?: {
     preset: Exclude<BookingPolicyPresetId, "custom">;
+    allow_double_booking?: boolean;
   };
   owner_takes_appointments?: boolean;
   owner_public_title?: string | null;

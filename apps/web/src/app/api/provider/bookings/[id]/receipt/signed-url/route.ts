@@ -25,6 +25,7 @@ import {
   mintReceiptDownloadToken,
   resolveReceiptDownloadOrigin,
 } from "@/lib/receipts/receipt-download-token";
+import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 
 export async function POST(
   request: NextRequest,
@@ -74,6 +75,14 @@ export async function POST(
         403,
       );
     }
+    const scopeGate = await assertCalendarScopeAllowsBooking(
+      admin,
+      authUser.id,
+      bookingPid,
+      id,
+      request,
+    );
+    if (scopeGate.allowed === false) return scopeGate.response;
 
     if (!hasReceiptDownloadSigningSecret()) {
       console.error(

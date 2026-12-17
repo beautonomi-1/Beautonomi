@@ -60,6 +60,10 @@ import {
   parseBookingDeepLink,
 } from "@/lib/booking/parse-booking-deep-link";
 import {
+  houseCallAddressFromHold,
+  houseCallAddressReady,
+} from "@/lib/public-booking/house-call-address-from-hold";
+import {
   BOOKING_JOURNEY_BUCKETS,
   bookingStepToJourneyBucket,
   journeyBucketLabelKey,
@@ -99,6 +103,7 @@ export interface BookingState {
     travelFee?: number;
     distanceKm?: number;
     travelTimeMinutes?: number;
+    travelQuoteToken?: string | null;
     breakdown?: Array<{ label: string; amount: number }>;
     coordinates?: { lat: number; lng: number };
     structuredAddress?: {
@@ -133,6 +138,8 @@ export interface BookingState {
     /** Salon/base catalog price before at-home adjustment. */
     base_price?: number;
     at_home_price_adjustment?: number;
+    supportsAtSalon?: boolean;
+    supportsAtHome?: boolean;
   }>;
   selectedAddons: Array<{
     id: string;
@@ -394,6 +401,17 @@ export default function BookingFlow() {
   const [hasResourcesStep, setHasResourcesStep] = useState<boolean | null>(null);
   const [resourcesStepComplete, setResourcesStepComplete] = useState(true);
   const [providerGate, setProviderGate] = useState<null | "not_found" | "disabled">(null);
+  const [providerVenue, setProviderVenue] = useState<{
+    loaded: boolean;
+    supportsSalon: boolean;
+    supportsHouseCalls: boolean;
+    salonLocations: Array<{ id: string; is_primary?: boolean }>;
+  }>({
+    loaded: false,
+    supportsSalon: true,
+    supportsHouseCalls: true,
+    salonLocations: [],
+  });
   /** B11: StepForms broadcasts "all required fields satisfied" so the sticky
    * action bar can enable Continue without duplicating the validation rules
    * here. `true` when the step isn't shown (no forms configured). */
@@ -409,6 +427,7 @@ export default function BookingFlow() {
   } | null>(null);
 
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [holdRestorePending, setHoldRestorePending] = useState(false);
   const [bookingState, setBookingState] = useState<BookingState>(() =>
     defaultBookingState(null),
   );
@@ -617,7 +636,7 @@ export default function BookingFlow() {
     let cancelled = false;
     fetcher
       .get<{ resources?: unknown[]; data?: unknown[] }>(
-        `/api/public/providers/${encodeURIComponent(slug)}/resources?service_ids=${encodeURIComponent(serviceIds.join(","))}`,
+        `/api/public/providers/${encodeURIComponent(slug)}/resources?service_ids=${encodeURIComponent(serviceIds.join(","))}&location_type=${bookingState.mode === "mobile" ? "at_home" : "at_salon"}`,
       )
       .then((res) => {
         if (cancelled) return;
@@ -635,7 +654,7 @@ export default function BookingFlow() {
     return () => {
       cancelled = true;
     };
-  }, [bookingState.selectedServices, searchParams]);
+  }, [bookingState.selectedServices, bookingState.mode, searchParams]);
 
   // Load effective platform fee settings for this provider.
   // Pass provider_id so the API mirrors validate-booking priority:
@@ -780,24 +799,25 @@ export default function BookingFlow() {
     const allDiscounts =
       addMoney(addMoney(nonMembershipDiscounts, membershipDiscount), loyaltyDiscount);
     const subtotalAfterDiscounts = Math.max(0, subtractMoney(subtotal, allDiscounts));
+    const travelFee = bookingState.address?.travelFee || 0;
+    const taxableBase = Math.max(0, subtractMoney(subtotalAfterDiscounts, travelFee));
 
-    // Calculate tax (on subtotal after all discounts)
+    // VAT and the platform fee use the service amount. Travel stays in the payable total.
     const taxRate = bookingState.taxRate || 0;
     const taxAmount = taxRate > 0
       ? computeVat({
-          baseAmount: subtotalAfterDiscounts,
+          baseAmount: taxableBase,
           ratePercent: taxRate,
           inclusive: Boolean(bookingState.taxIncluded),
           currency,
         }).taxAmount
       : 0;
 
-    // Calculate customer-paid Platform Fee (on subtotal after all discounts)
     const minBookingAmount = Number(platformFeeSettings.min_booking_amount || 0);
     let serviceFeeAmount = subtotalAfterDiscounts >= minBookingAmount
       ? (
       platformFeeSettings.platform_service_fee_type === "percentage"
-        ? percentOf(subtotalAfterDiscounts, platformFeeSettings.platform_service_fee_percentage, currency)
+        ? percentOf(taxableBase, platformFeeSettings.platform_service_fee_percentage, currency)
         : platformFeeSettings.platform_service_fee_fixed
       )
       : 0;
@@ -894,6 +914,83 @@ export default function BookingFlow() {
      
   }, [searchParams, bookingState.providerId]);
 
+  useEffect(() => {
+    const providerSlug =
+      searchParams.get("slug") ||
+      searchParams.get("partnerId") ||
+      searchParams.get("provider_id");
+    if (!providerSlug?.trim()) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(
+          `/api/public/providers/${encodeURIComponent(providerSlug)}`,
+        );
+        const data = await response.json();
+        if (!response.ok || cancelled) return;
+        const payload = data.data ?? data;
+        const locs = (payload.locations ?? []) as Array<{
+          id: string;
+          is_primary?: boolean;
+          location_type?: string;
+        }>;
+        const salonLocations = locs.filter(
+          (l) => (l.location_type || "salon") === "salon",
+        );
+        setProviderVenue({
+          loaded: true,
+          supportsSalon: payload.supports_salon === true,
+          supportsHouseCalls: payload.supports_house_calls === true,
+          salonLocations,
+        });
+      } catch {
+        if (!cancelled) {
+          setProviderVenue((prev) => ({ ...prev, loaded: true }));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (bookingState.mode !== "salon") return;
+    if (bookingState.selectedLocationId) return;
+    const locs = providerVenue.salonLocations;
+    if (!locs.length) return;
+    const primary = locs.find((l) => l.is_primary) ?? locs[0];
+    if (primary?.id) {
+      updateBookingState({ selectedLocationId: primary.id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    bookingState.mode,
+    bookingState.selectedLocationId,
+    providerVenue.salonLocations,
+  ]);
+
+  useEffect(() => {
+    if (!providerVenue.loaded || bookingState.mode !== "salon") return;
+    const cartBlocksSalon = bookingState.selectedServices.some(
+      (s) => s.supportsAtSalon === false,
+    );
+    const salonUnavailable = !providerVenue.supportsSalon || cartBlocksSalon;
+    if (
+      salonUnavailable &&
+      (providerVenue.supportsHouseCalls || cartBlocksSalon)
+    ) {
+      updateBookingState({ mode: "mobile", selectedLocationId: undefined });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    providerVenue.loaded,
+    providerVenue.supportsSalon,
+    providerVenue.supportsHouseCalls,
+    bookingState.mode,
+    bookingState.selectedServices,
+  ]);
+
   // When the booking entry URL changes, reset cart + release any active hold.
   useEffect(() => {
     const fk = computeBookingFlowKey(searchParams);
@@ -928,8 +1025,9 @@ export default function BookingFlow() {
 
   const deepLinkVenueLocked = useMemo(() => {
     const link = parseBookingDeepLink(searchParams);
+    if (link.locationType === "at_home") return houseCallAddressReady(bookingState.address);
     return link.locationType !== null;
-  }, [searchParams]);
+  }, [searchParams, bookingState.address]);
 
   const effectiveStepOrder = useMemo((): BookingStep[] => {
     const steps = [...activeStepOrder];
@@ -1151,17 +1249,29 @@ export default function BookingFlow() {
           ...(bookingState.selectedResourceIds?.length
             ? { resource_ids: bookingState.selectedResourceIds }
             : {}),
+          ...(bookingState.isGroupBooking && bookingState.groupParticipants?.length
+            ? {
+                participant_services: bookingState.groupParticipants
+                  .map((participant) => [...new Set(participant.serviceIds.filter(Boolean))])
+                  .filter((ids) => ids.length > 0),
+              }
+            : {}),
           ...(bookingState.rescheduleBookingId
             ? { exclude_booking_id: bookingState.rescheduleBookingId }
             : {}),
           start_at: bookingDateTime.toISOString(),
           end_at: endDateTime.toISOString(),
           location_type: bookingState.mode === "mobile" ? "at_home" : "at_salon",
-          location_id: bookingState.selectedLocationId ?? null,
+          location_id: bookingState.mode === "mobile" ? null : bookingState.selectedLocationId ?? null,
           previous_hold_id: bookingState.holdId || null,
           guest_fingerprint_hash: getGuestFingerprintHash(),
           ...(bookingState.mode === "mobile"
-            ? { availability_travel_buffer_minutes: availabilityTravelBufferMinutes }
+            ? {
+                availability_travel_buffer_minutes: availabilityTravelBufferMinutes,
+                ...(bookingState.address?.travelQuoteToken
+                  ? { travel_quote_token: bookingState.address.travelQuoteToken }
+                  : {}),
+              }
             : {}),
           // §Release-audit 2026-04: when the slot came from an any-staff
           // union, forward the engine's list of free staff so the hold
@@ -1263,6 +1373,7 @@ export default function BookingFlow() {
     const holdFromUrl = searchParams.get("hold_id")?.trim();
     const holdId = holdFromUrl || bookingState.holdId;
     if (holdId && !bookingState.selectedSlotStart) {
+      setHoldRestorePending(true);
       void fetcher
         .get<{
           data?: {
@@ -1270,6 +1381,11 @@ export default function BookingFlow() {
             start_at?: string;
             end_at?: string;
             provider_timezone?: string | null;
+            location_type?: string | null;
+            address_snapshot?: unknown;
+            travel_fee?: number | null;
+            travel_distance_km?: number | null;
+            metadata?: unknown;
           };
         }>(`/api/public/booking-holds/${encodeURIComponent(holdId)}`)
         .then((res) => {
@@ -1278,13 +1394,19 @@ export default function BookingFlow() {
             start_at?: string;
             end_at?: string;
             provider_timezone?: string | null;
+            location_type?: string | null;
+            address_snapshot?: unknown;
+            travel_fee?: number | null;
+            travel_distance_km?: number | null;
+            metadata?: unknown;
           };
           if (!row.expires_at || !row.start_at) return;
           const tz = row.provider_timezone?.trim() || "UTC";
           const start = new Date(row.start_at);
           const ymd = formatInTimeZone(start, tz, "yyyy-MM-dd");
           const [y, m, d] = ymd.split("-").map((n) => Number(n));
-          updateBookingState({
+          const holdAddress = houseCallAddressFromHold(row);
+          updateBookingState((prev) => ({
             holdId,
             holdExpiresAt: row.expires_at,
             selectedSlotStart: row.start_at,
@@ -1292,9 +1414,13 @@ export default function BookingFlow() {
             selectedTimeSlot: formatInTimeZone(start, tz, "HH:mm"),
             selectedDate: new Date(y, (m || 1) - 1, d || 1),
             providerTimezone: tz,
-          });
+            ...(holdAddress && !houseCallAddressReady(prev.address)
+              ? { mode: "mobile" as const, address: { ...(prev.address ?? {}), ...holdAddress } }
+              : {}),
+          }));
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setHoldRestorePending(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, bookingState.holdId, bookingState.holdExpiresAt]);
@@ -1469,6 +1595,8 @@ export default function BookingFlow() {
           at_home_price_adjustment: priced.adjustmentApplied,
           currency: row.currency || LAST_RESORT_CURRENCY,
           staffId,
+          supportsAtSalon: (row as { supports_at_salon?: boolean }).supports_at_salon,
+          supportsAtHome: (row as { supports_at_home?: boolean }).supports_at_home,
         }];
       });
       if (built.length === 0) return;
@@ -1490,7 +1618,7 @@ export default function BookingFlow() {
     if (link.holdId) {
       updates.holdId = link.holdId;
     }
-    if (link.locationId) {
+    if (link.locationId && link.locationType !== "at_home") {
       updates.selectedLocationId = link.locationId;
     }
     if (link.locationType === "at_home") {
@@ -1528,6 +1656,13 @@ export default function BookingFlow() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (bookingState.mode !== "mobile" || holdRestorePending) return;
+    if (houseCallAddressReady(bookingState.address)) return;
+    const venueIdx = activeStepOrder.indexOf("venue");
+    if (venueIdx >= 0 && currentStepIndex > venueIdx) setCurrentStepIndex(venueIdx);
+  }, [bookingState.mode, bookingState.address, holdRestorePending, currentStepIndex, activeStepOrder]);
 
   const prevBookingModeRef = useRef(bookingState.mode);
   /** Legacy flow: services precede venue — re-price cart when customer switches salon ↔ house call. */
@@ -1870,15 +2005,17 @@ export default function BookingFlow() {
       case "venue":
         if (bookingState.mode === null) return false;
         if (bookingState.mode === "salon") {
-          // For salon, location_id is required by API, but we allow proceeding if locations haven't loaded yet
-          // The actual validation happens in payment step
+          if (providerVenue.loaded && !bookingState.selectedLocationId) {
+            return false;
+          }
           return true;
         }
         // For mobile, require validated address (coordinates + structured line from /api/location/validate)
         if (bookingState.address === null) return false;
         return (
           bookingState.address.coordinates != null &&
-          Boolean(bookingState.address.structuredAddress?.line1?.trim())
+          Boolean(bookingState.address.structuredAddress?.line1?.trim()) &&
+          typeof bookingState.address.travelFee === "number"
         );
       case "calendar":
         return bookingState.selectedDate !== null && bookingState.selectedTimeSlot !== null;
@@ -2103,6 +2240,7 @@ export default function BookingFlow() {
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
                   providerSlug={searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id") || ""}
+                  providerVenue={providerVenue}
                 />
               ) : currentStep === "calendar" ? (
                 <StepCalendar

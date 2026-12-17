@@ -142,7 +142,8 @@ export async function cancelGroupGuest(
   if (removeErr) throw removeErr;
   const removedRows = (removed ?? []) as Array<{ price?: number | string | null }>;
   const removedLines = removedRows.length;
-  const removedAmount = removedRows.reduce((sum, row) => addMoney(sum, Number(row.price ?? 0)), 0);
+  const currency = String(lead.currency || "ZAR").trim().toUpperCase() || "ZAR";
+  const removedAmount = removedRows.reduce((sum, row) => addMoney(sum, Number(row.price ?? 0), currency), 0);
 
   let newTotal: number | null = null;
   if (removedLines > 0) {
@@ -162,7 +163,6 @@ export async function cancelGroupGuest(
   const { tryRecalculateGroupBookingTotal } = await import("@/lib/bookings/recalculate-group-total");
   await tryRecalculateGroupBookingTotal(admin, args.groupBookingId);
 
-  const currency = lead.currency || "ZAR";
   const { refundGroupGuestSharePayments } = await import("@/lib/bookings/group-guest-refunds");
   const guestOutcome = await refundGroupGuestSharePayments(admin, {
     bookingId: leadBookingId,
@@ -185,9 +185,9 @@ export async function cancelGroupGuest(
     };
   }
 
-  const overpaidBefore = await computeLeadOverpaid(admin, leadBookingId, newTotal);
+  const overpaidBefore = await computeLeadOverpaid(admin, leadBookingId, newTotal, currency);
   // Guest money still awaiting a gateway retry is not the lead customer's to keep.
-  const leadOverpaid = Math.max(0, subtractMoney(overpaidBefore, guestOutcome.failed));
+  const leadOverpaid = Math.max(0, subtractMoney(overpaidBefore, guestOutcome.failed, currency));
 
   let walletCredited = 0;
   if (leadOverpaid > 0.009) {
@@ -198,7 +198,7 @@ export async function cancelGroupGuest(
       .eq("id", leadBookingId)
       .maybeSingle();
     const caps = await computeRefundCaps(admin, leadBookingId, leadPayRow ?? undefined);
-    const walletTarget = roundCurrency(Math.min(leadOverpaid, caps.onlineCap));
+    const walletTarget = roundCurrency(Math.min(leadOverpaid, caps.onlineCap), currency);
 
     const { processBookingRefund } = await import("@/lib/bookings/refund-processing");
     const policy: CancellationPolicy = {
@@ -219,11 +219,11 @@ export async function cancelGroupGuest(
         isLateCancellation: false,
         maxWalletCredit: walletTarget,
       });
-      if (credit.success) walletCredited = roundCurrency(Number(credit.amount ?? 0));
+      if (credit.success) walletCredited = roundCurrency(Number(credit.amount ?? 0), currency);
     }
   }
 
-  const inPersonRefundDue = Math.max(0, subtractMoney(leadOverpaid, walletCredited));
+  const inPersonRefundDue = Math.max(0, subtractMoney(leadOverpaid, walletCredited, currency));
 
   await notifyRemoved();
   return {
@@ -242,6 +242,7 @@ async function computeLeadOverpaid(
   admin: SupabaseClient,
   leadBookingId: string,
   newTotal: number,
+  currency?: string | null,
 ): Promise<number> {
   const { data: lead } = await admin
     .from("bookings")
@@ -258,15 +259,15 @@ async function computeLeadOverpaid(
   } | null;
   const coverage = Math.max(
     Number(row?.total_paid ?? 0),
-    addMoney(Number(row?.wallet_amount ?? 0), Number(row?.gift_card_amount ?? 0)),
+    addMoney(Number(row?.wallet_amount ?? 0), Number(row?.gift_card_amount ?? 0), currency ?? undefined),
   );
   const netPaid = refundableExcludingGiftStillDue(
-    subtractMoney(coverage, Number(row?.total_refunded ?? 0)),
+    subtractMoney(coverage, Number(row?.total_refunded ?? 0), currency ?? undefined),
     row?.cancellation_settlement_error,
     {
       giftCardAmount: Number(row?.gift_card_amount ?? 0),
       visitClosed: visitClosedForGiftReturn(row?.status),
     },
   );
-  return Math.max(0, subtractMoney(netPaid, newTotal));
+  return Math.max(0, subtractMoney(netPaid, newTotal, currency ?? undefined));
 }

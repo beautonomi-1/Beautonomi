@@ -9,12 +9,10 @@ import { AdminRetryBlock } from "@/components/admin/AdminRetryBlock";
 import {
   audienceLabel,
   LEARNING_ARTICLE_PROSE_CLASS,
-  publicLearnApiUrl,
   publicLearnUrl,
   renderKbHtml,
   type KbArticleDetail,
   type KbAudience,
-  type PublicLearnArticle,
 } from "@/lib/learning";
 
 type Props = {
@@ -30,12 +28,9 @@ export function LearningArticleReaderModal({ slug, isInternal, audience, open, o
     queryKey: adminQueryKeys.knowledgeBase.readerModal(slug ?? "", isInternal),
     queryFn: async () => {
       if (!slug) throw new Error("Missing article slug");
-      if (isInternal) {
-        return adminApi.getJson<KbArticleDetail>(`/api/admin/learning/articles/${encodeURIComponent(slug)}`, {
-          timeoutMs: 30_000,
-        });
-      }
-      return adminApi.getJson<PublicLearnArticle>(publicLearnApiUrl(slug), { timeoutMs: 30_000 });
+      return adminApi.getJson<KbArticleDetail>(`/api/admin/learning/articles/${encodeURIComponent(slug)}`, {
+        timeoutMs: 30_000,
+      });
     },
     enabled: open && !!slug,
     staleTime: 5 * 60_000,
@@ -110,6 +105,7 @@ export function LearningArticleReaderModal({ slug, isInternal, audience, open, o
               <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">{categoryTitle}</span>
             ) : null}
           </div>
+          {/* sanitized-server-side via /api/admin/learning/articles */}
           <article className={LEARNING_ARTICLE_PROSE_CLASS} dangerouslySetInnerHTML={{ __html: html }} />
         </>
       )}

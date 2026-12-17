@@ -7,9 +7,7 @@ import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonList } from "@/components/ui/Skeleton";
-import { StatCard } from "@/components/ui/StatCard";
 import { SearchBar } from "@/components/ui/SearchBar";
-import { FilterChipGroup } from "@/components/ui/FilterChip";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 
@@ -24,8 +22,6 @@ interface TimeOffType {
   usage_count?: number;
 }
 
-type FilterMode = "all" | "paid" | "unpaid" | "active" | "inactive";
-
 export default function TimeOffTypesScreen() {
   const { t } = useTranslation();
   const tot = useCallback(
@@ -35,7 +31,6 @@ export default function TimeOffTypesScreen() {
   );
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<FilterMode>("all");
 
   const { data: types, loading, refresh } = useApi<TimeOffType[]>(
     "/api/provider/time-off-types"
@@ -61,31 +56,8 @@ export default function TimeOffTypesScreen() {
           item.description?.toLowerCase().includes(q)
       );
     }
-    switch (filter) {
-      case "paid":
-        result = result.filter((item) => item.is_paid);
-        break;
-      case "unpaid":
-        result = result.filter((item) => !item.is_paid);
-        break;
-      case "active":
-        result = result.filter((item) => item.is_active);
-        break;
-      case "inactive":
-        result = result.filter((item) => !item.is_active);
-        break;
-    }
     return result;
-  }, [types, search, filter]);
-
-  const paidCount = useMemo(
-    () => types?.filter((item) => item.is_paid).length ?? 0,
-    [types]
-  );
-  const activeCount = useMemo(
-    () => types?.filter((item) => item.is_active).length ?? 0,
-    [types]
-  );
+  }, [types, search]);
 
   return (
     <ScreenContainer scrollable={false}>
@@ -95,32 +67,10 @@ export default function TimeOffTypesScreen() {
         subtitle={tot("subtitle", { count: types?.length ?? 0 })}
       />
 
-      <Text style={twStyle("mb-3 text-sm text-gray-500")}>{tot("emptyHint")}</Text>
-
-      {types && types.length > 0 && (
-        <View style={twStyle("mb-3 flex-row")}>
-          <View style={[twStyle("flex-1"), { marginEnd: 12 }]}>
-            <StatCard
-              title={tot("statPaid")}
-              value={String(paidCount)}
-              icon="cash-outline"
-              iconColor="#22c55e"
-              iconBg="bg-green-50"
-              compact
-            />
-          </View>
-          <View style={twStyle("flex-1")}>
-            <StatCard
-              title={tot("statActive")}
-              value={String(activeCount)}
-              icon="checkmark-circle-outline"
-              iconColor="#6366f1"
-              iconBg="bg-indigo-50"
-              compact
-            />
-          </View>
-        </View>
-      )}
+      <Text style={twStyle("mb-2 text-sm text-gray-500")}>{tot("emptyHint")}</Text>
+      <Text style={twStyle("mb-3 text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2")}>
+        {tot("readOnlyCatalogNotice")}
+      </Text>
 
       {types && types.length > 2 && (
         <View style={twStyle("mb-3")}>
@@ -129,19 +79,6 @@ export default function TimeOffTypesScreen() {
             onChangeText={setSearch}
             placeholder={tot("searchPlaceholder")}
           />
-          <View style={twStyle("mt-2")}>
-            <FilterChipGroup
-              options={[
-                { label: tot("filterAll"), value: "all" },
-                { label: tot("filterPaid"), value: "paid" },
-                { label: tot("filterUnpaid"), value: "unpaid" },
-                { label: tot("filterActive"), value: "active" },
-                { label: tot("filterInactive"), value: "inactive" },
-              ]}
-              selected={filter}
-              onSelect={(v) => setFilter(v as FilterMode)}
-            />
-          </View>
         </View>
       )}
 
@@ -150,12 +87,8 @@ export default function TimeOffTypesScreen() {
       ) : !filtered.length ? (
         <EmptyState
           icon="sunny-outline"
-          title={search || filter !== "all" ? tot("emptyMatches") : tot("emptyTitle")}
-          description={
-            search || filter !== "all"
-              ? tot("emptyMatchesHint")
-              : tot("emptyHint")
-          }
+          title={search ? tot("emptyMatches") : tot("emptyTitle")}
+          description={search ? tot("emptyMatchesHint") : tot("emptyHint")}
         />
       ) : (
         <FlatList
@@ -192,17 +125,9 @@ export default function TimeOffTypesScreen() {
                     <Text style={[twStyle("text-sm font-semibold text-gray-900"), { marginEnd: 8 }]}>
                       {type.name}
                     </Text>
-                    <View
-                      style={twStyle(`rounded-full px-2 py-0.5 ${
-                        type.is_paid ? "bg-green-50" : "bg-gray-100"
-                      }`)}
-                    >
-                      <Text
-                        style={twStyle(`text-[10px] font-medium ${
-                          type.is_paid ? "text-green-700" : "text-gray-500"
-                        }`)}
-                      >
-                        {type.is_paid ? tot("paid") : tot("unpaid")}
+                    <View style={twStyle("rounded-full bg-gray-100 px-2 py-0.5")}>
+                      <Text style={twStyle("text-[10px] font-medium text-gray-500")}>
+                        {tot("derivedLabel")}
                       </Text>
                     </View>
                   </View>

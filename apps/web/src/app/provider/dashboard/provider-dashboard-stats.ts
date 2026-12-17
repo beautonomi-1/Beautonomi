@@ -2,6 +2,8 @@
  * Dashboard API payload shape — shared by server fetch and client UI.
  */
 export interface ProviderDashboardStats {
+  /** False for front desk and stylists. Salon takings and payouts are omitted. */
+  salon_money_visible?: boolean;
   total_bookings: number;
   active_bookings: number;
   confirmed_bookings: number;

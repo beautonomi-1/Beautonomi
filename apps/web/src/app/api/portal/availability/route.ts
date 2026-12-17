@@ -11,6 +11,8 @@ import {
 import { checkPortalRateLimit } from "@/lib/rate-limit/portal";
 import { applyRateLimitHeaders } from "@/lib/rate-limit/headers";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 
 /**
  * GET /api/portal/availability
@@ -106,7 +108,10 @@ export async function GET(request: NextRequest) {
     const totalDuration = sumChainedBlockedMinutes(slicesFromBookingServiceRows(services)) || 60;
 
     const providerId = (booking as { provider_id?: string }).provider_id;
-    const locationId = (booking as { location_id?: string | null }).location_id ?? null;
+    const atHome = booking.location_type === "at_home";
+    const locationId = atHome
+      ? null
+      : ((booking as { location_id?: string | null }).location_id ?? null);
     const providerTimeZone = normalizeProviderTimezone(
       (booking as { providers?: { timezone?: string | null } | null }).providers?.timezone ?? null,
     );
@@ -118,6 +123,7 @@ export async function GET(request: NextRequest) {
           ? {
               providerId,
               locationId,
+              atHome,
               date,
               slotStaffId: staffId,
               staffIdsForTimeOff: [staffId],
@@ -125,12 +131,38 @@ export async function GET(request: NextRequest) {
             }
           : undefined,
     });
-    const travelBuffer =
+    let travelBuffer =
       booking.location_type === "at_home"
         ? Number.isFinite(travelBufferParam) && travelBufferParam >= 0
           ? Math.min(360, travelBufferParam)
           : 30
         : 0;
+    if (booking.location_type === "at_home" && providerId) {
+      const admin = getSupabaseAdmin();
+      const { data: addr } = await admin
+        .from("bookings")
+        .select("address_line1, address_city, address_country, address_postal_code, address_latitude, address_longitude")
+        .eq("id", validation.bookingId)
+        .maybeSingle();
+      const lat = Number(addr?.address_latitude);
+      const lng = Number(addr?.address_longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const quote = await calculateTravelFeeForHold(admin, providerId, {
+          latitude: lat,
+          longitude: lng,
+          line1: addr?.address_line1 ?? undefined,
+          city: addr?.address_city ?? undefined,
+          country: addr?.address_country ?? undefined,
+          postal_code: addr?.address_postal_code ?? undefined,
+        });
+        if (!quote.withinServiceArea) {
+          return successResponse({ date, slots: [] });
+        }
+        if (quote.bufferMinutes != null) {
+          travelBuffer = quote.bufferMinutes;
+        }
+      }
+    }
 
     const slots = calculateAvailableSlots(constraints, totalDuration, date, {
       slotInterval: 15,

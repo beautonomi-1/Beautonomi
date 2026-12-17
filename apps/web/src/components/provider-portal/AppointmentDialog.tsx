@@ -42,6 +42,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
+
+function calendarDay(value: string): Date {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
 import { cn } from "@/lib/utils";
 import { addMoney, multiplyMoney } from "@beautonomi/utils";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
@@ -199,7 +204,7 @@ export function AppointmentDialog({
         client_email: appointment.client_email || "",
         client_phone: appointment.client_phone || "",
         team_member_id: appointment.team_member_id,
-        scheduled_date: new Date(appointment.scheduled_date),
+        scheduled_date: calendarDay(appointment.scheduled_date),
         scheduled_time: appointment.scheduled_time,
         notes: appointment.notes || "",
         is_recurring: false,

@@ -257,7 +257,7 @@ export default function StepPromotions({
         providerId: bookingState.providerId,
         bookingAmount: cartTotal,
         locationType: promoLocationType,
-        locationId: bookingState.selectedLocationId ?? null,
+        locationId: bookingState.mode === "mobile" ? null : bookingState.selectedLocationId ?? null,
       });
 
       if (result.valid) {
@@ -346,7 +346,7 @@ export default function StepPromotions({
             providerId: bookingState.providerId,
             bookingAmount: cartTotal,
             locationType: promoLocationType,
-            locationId: bookingState.selectedLocationId ?? null,
+            locationId: bookingState.mode === "mobile" ? null : bookingState.selectedLocationId ?? null,
           });
           if (result.valid) {
             updateBookingState({

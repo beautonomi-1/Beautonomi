@@ -1,4 +1,5 @@
 import { getPublicPageContent } from "@/lib/content/getPublicPageContent";
+import { sanitizeLegalIntroHtml, sanitizeLegalSections } from "@/lib/html/legal-page-sanitize";
 import AgeSuitabilityClient from "./age-suitability-client";
 import type { AgeSuitabilityData } from "./age-suitability-client";
 
@@ -30,8 +31,8 @@ export default async function AgeSuitabilityPage() {
   const data: AgeSuitabilityData = {
     pageTitle: get("hero_title") || get("page_title") || "Age Suitability",
     introHeading: get("intro_heading") || "Age suitability and safety",
-    introHtml: get("intro") || get("hero_description") || get("hero_content") || "",
-    sections: safeJsonParse(get("sections"), DEFAULT_SECTIONS),
+    introHtml: sanitizeLegalIntroHtml(get("intro") || get("hero_description") || get("hero_content") || ""),
+    sections: sanitizeLegalSections(safeJsonParse(get("sections"), DEFAULT_SECTIONS)),
     sidebarHeading: get("sidebar_heading") || "Need to get in touch?",
     sidebarDescription:
       get("sidebar_description") ||
