@@ -19,6 +19,8 @@ import { resolvePostLoginHref } from "@/lib/post-login-href";
 import { getNewPasswordIssue, passwordRecoveryRedirectUrl, type NewPasswordIssue } from "@/lib/auth/password-recovery";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useAuth } from "@/providers/AuthProvider";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, captchaAuthOption, isSupabaseCaptchaRejection } from "@/lib/auth/supabase-captcha";
 
 const RESET_NS = "customer.mobile.screens.resetPassword";
 
@@ -53,6 +55,7 @@ export default function ForgotPasswordScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const passwordRef = useRef<TextInput>(null);
+  const captcha = useAuthCaptcha();
   const formNarrow = isTablet || Platform.OS === "web";
   const containerStyle = formNarrow
     ? { width: "100%" as const, maxWidth: Math.min(420, contentMaxWidth), alignSelf: "center" as const }
@@ -64,16 +67,24 @@ export default function ForgotPasswordScreen() {
       Alert.alert(fp("configErrorTitle"), fp("configErrorBody"));
       return false;
     }
+    if (captcha.guard()) return false;
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
         redirectTo,
+        ...captchaAuthOption(captcha.token),
       });
+      const captchaRejected = Boolean(error && isSupabaseCaptchaRejection(error.message));
+      captcha.note(captchaRejected);
       if (error) {
-        Alert.alert(t("customer.mobile.screens.authLogin.errorTitle"), error.message);
+        Alert.alert(
+          t("customer.mobile.screens.authLogin.errorTitle"),
+          captchaRejected ? SUPABASE_CAPTCHA_CHALLENGE_MESSAGE : error.message,
+        );
         return false;
       }
       return true;
     } catch {
+      captcha.note();
       Alert.alert(t("customer.mobile.screens.authLogin.errorTitle"), fp("genericErrorBody"));
       return false;
     }
@@ -228,6 +239,11 @@ export default function ForgotPasswordScreen() {
                 accessibilityLabelPrefix={fp("codeA11y")}
               />
             )}
+            {!codeVerified && captcha.required ? (
+              <View style={{ marginTop: 12 }}>
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              </View>
+            ) : null}
             {!codeVerified ? (
               <TouchableOpacity
                 onPress={() => void handleResend()}
@@ -324,6 +340,11 @@ export default function ForgotPasswordScreen() {
               accessibilityLabel={fp("emailInputA11y")}
             />
 
+            {captcha.required ? (
+              <View style={{ marginBottom: 16 }}>
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              </View>
+            ) : null}
             <TouchableOpacity
               style={{ borderRadius: 12, paddingVertical: 14, backgroundColor: Colors.primary }}
               onPress={handleReset}

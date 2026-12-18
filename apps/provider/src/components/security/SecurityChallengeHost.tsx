@@ -21,6 +21,7 @@ import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { supabase } from "@/lib/supabase/client";
 import { providerSecurityApi } from "@/lib/security/security-api";
 import { useAuth } from "@/providers/AuthProvider";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { Colors } from "@/constants/colors";
 import { SessionVerifyPanel, securityStyles } from "./SessionVerifyPanel";
 
@@ -55,6 +56,7 @@ export function SecurityChallengeHost() {
   const [emailChallenge, setEmailChallenge] = useState<CodeChallenge | null>(null);
   const [smsSent, setSmsSent] = useState(false);
   const { session, signInWithOtp, verifyOtp } = useAuth();
+  const captcha = useAuthCaptcha();
   const phone = session?.user?.phone || null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +117,11 @@ export function SecurityChallengeHost() {
   const grant = async (input: StepUpInput) => {
     const res = await verifyStepUp(providerSecurityApi, input);
     if (res.error) {
-      setError(securityErrorMessage(res.error));
+      const message = securityErrorMessage(res.error);
+      if (res.error.code === "CAPTCHA_REQUIRED" || message === "Complete the security check and try again.") {
+        captcha.note(true);
+      }
+      setError(message);
       setBusy(false);
       return false;
     }
@@ -141,9 +147,11 @@ export function SecurityChallengeHost() {
       setError(sk("smsNoPhone"));
       return;
     }
+    if (captcha.guard()) return;
     setBusy(true);
     setError(null);
-    const { error: smsError } = await signInWithOtp(phone);
+    const { error: smsError, captchaRequired } = await signInWithOtp(phone, captcha.token);
+    captcha.note(captchaRequired);
     setBusy(false);
     if (smsError) {
       setError(smsError.message);
@@ -162,7 +170,7 @@ export function SecurityChallengeHost() {
         setBusy(false);
         return;
       }
-      await grant({ method: "password", password });
+      await grant({ method: "password", password, captcha_token: captcha.token });
       return;
     }
     const digits = (value ?? code).replace(/\D/g, "");
@@ -271,6 +279,10 @@ export function SecurityChallengeHost() {
               </View>
             ) : null}
 
+            {captcha.required ? (
+              <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+            ) : null}
+
             {method === "password" ? (
               <>
                 <TextInput
@@ -331,7 +343,8 @@ export function SecurityChallengeHost() {
             ) : null}
 
             {method === "sms_signin" ? (
-              smsSent ? (
+              <>
+                {smsSent ? (
                 <>
                   <Text style={securityStyles.body}>{sk("smsSentBody")}</Text>
                   <OtpDigitRow
@@ -347,11 +360,12 @@ export function SecurityChallengeHost() {
                     <Text style={securityStyles.link}>{sk("sendNewCode")}</Text>
                   </TouchableOpacity>
                 </>
-              ) : (
+                ) : (
                 <TouchableOpacity accessibilityRole="button" style={securityStyles.primary} onPress={() => void sendSms()} disabled={busy}>
                   {busy ? <ActivityIndicator color={Colors.white} /> : <Text style={securityStyles.primaryText}>{sk("smsSend")}</Text>}
                 </TouchableOpacity>
-              )
+                )}
+              </>
             ) : null}
           </>
         ) : null}

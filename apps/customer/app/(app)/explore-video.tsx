@@ -18,7 +18,8 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
+import { VideoView, type VideoPlayer } from "expo-video";
+import { useSafeVideoPlayer } from "@/hooks/useSafeVideoPlayer";
 import { ExploreTextOverlayLayer } from "@/components/explore/ExploreTextOverlayLayer";
 import {
   filterOverlaysForPlaybackTime,
@@ -131,7 +132,7 @@ function ExploreVideoPlayer({
       });
     };
   }, []);
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.loop = trimStartMs == null;
     p.muted = effectiveMuted;
     if (!active || paused) p.pause();
@@ -153,6 +154,7 @@ function ExploreVideoPlayer({
     setShowReplay(false);
     setProgress(0);
     setPlaybackTimeMs(0);
+    if (!player) return;
     const start = (trimStartMs ?? 0) / 1000;
     runVideoPlayer(() => {
       player.currentTime = start;
@@ -163,7 +165,7 @@ function ExploreVideoPlayer({
   useExploreTrimLoop(player, trimStartMs, trimEndMs, active && !paused);
 
   useEffect(() => {
-    if (!active) return;
+    if (!player || !active) return;
     const start = (trimStartMs ?? 0) / 1000;
     const sub = player.addListener("playToEnd", () => {
       finishedRef.current = true;
@@ -178,12 +180,14 @@ function ExploreVideoPlayer({
   }, [active, player, trimStartMs]);
 
   useEffect(() => {
+    if (!player) return;
     runVideoPlayer(() => {
       player.muted = !active || Boolean(paused) || effectiveMuted;
     });
   }, [active, effectiveMuted, paused, player]);
 
   useEffect(() => {
+    if (!player) return;
     if (!active) {
       runVideoPlayer(() => player.pause());
       return;
@@ -224,7 +228,7 @@ function ExploreVideoPlayer({
   }, [active, player, post.id, trimEndMs, trimStartMs]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!player || !active) return;
     runVideoPlayer(() => {
       if (paused) player.pause();
       else player.play();
@@ -232,7 +236,7 @@ function ExploreVideoPlayer({
   }, [active, paused, player]);
 
   useEffect(() => {
-    if (!active || paused) return;
+    if (!player || !active || paused) return;
     const timer = setInterval(() => {
       const sample = withVideoPlayer(() => {
         return {
@@ -277,12 +281,16 @@ function ExploreVideoPlayer({
       {post.sound_url ? (
         <ExploreSoundBed soundUrl={post.sound_url} active={active} muted={muted} />
       ) : null}
-      <VideoView
-        player={player}
-        style={{ flex: 1, backgroundColor: "#000" }}
-        contentFit="cover"
-        nativeControls={false}
-      />
+      {player ? (
+        <VideoView
+          player={player}
+          style={{ flex: 1, backgroundColor: "#000" }}
+          contentFit="cover"
+          nativeControls={false}
+        />
+      ) : (
+        <View style={{ flex: 1, backgroundColor: "#000" }} />
+      )}
       {drawOverlays ? <ExploreTextOverlayLayer overlays={visibleOverlays} /> : null}
       {showReplay ? (
         <TouchableOpacity
@@ -379,6 +387,7 @@ function VideoFeedItem({
   return (
     <Pressable style={{ height: screenHeight, backgroundColor: "#000" }} onPress={handlePress}>
       <ExploreVideoPlayer
+        key={post.id}
         post={post}
         active={active}
         paused={paused}

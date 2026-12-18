@@ -28,6 +28,8 @@ import {
 import { getDeviceDefaultCountryDial } from "@/lib/phone";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { AppleAuthButton } from "@/components/auth/AppleAuthButton";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
 import { trackLogin, trackSignUp } from "@/lib/analytics";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { supabase } from "@/lib/supabase/client";
@@ -93,6 +95,7 @@ export default function LoginScreen() {
     resendSignupConfirmationEmail,
     signInWithOAuth,
   } = useAuth();
+  const captcha = useAuthCaptcha();
   const { bundle: configBundle } = useConfigBundle();
   const auth = configBundle?.auth ?? DEFAULT_AUTH;
   const emailOtpLen = auth.email_otp_length;
@@ -281,7 +284,9 @@ export default function LoginScreen() {
         setFormSuccess(al("appReviewDemoHint"));
         return;
       }
-      const { error } = await signInWithOtp(e164);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(e164, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -315,7 +320,9 @@ export default function LoginScreen() {
         setFormSuccess(al("appReviewDemoHint"));
         return;
       }
-      const { error } = await signInWithOtp(pendingPhone);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(pendingPhone, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -343,7 +350,9 @@ export default function LoginScreen() {
         setFormSuccess(al("appReviewDemoHint"));
         return;
       }
-      const { error } = await signInWithOtpEmail(addr);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtpEmail(addr, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -443,7 +452,9 @@ export default function LoginScreen() {
     try {
       if (isSignup) {
         await persistProviderSignupSource();
-        const result = await signUpWithEmail(email.trim(), password, { full_name: fullName.trim() });
+        if (captcha.guard()) return;
+        const result = await signUpWithEmail(email.trim(), password, { full_name: fullName.trim() }, captcha.token);
+        captcha.note(result.captchaRequired);
         if (result.error) {
           setFormError(result.error.message);
           return;
@@ -458,7 +469,9 @@ export default function LoginScreen() {
         }
         trackSignUp("email");
       } else {
-        const result = await signInWithEmail(email.trim(), password);
+        if (captcha.guard()) return;
+        const result = await signInWithEmail(email.trim(), password, captcha.token);
+        captcha.note(result.captchaRequired);
         if (result.error) {
           setFormError(result.error.message);
           return;
@@ -500,11 +513,15 @@ export default function LoginScreen() {
     setResendingSignupOtp(true);
     setSignupOtpError(null);
     try {
-      await resendSignupConfirmationEmail(email.trim());
+      if (captcha.guard()) return;
+      await resendSignupConfirmationEmail(email.trim(), captcha.token);
+      captcha.note();
       setSignupOtpCode("");
       setSignupOtpResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
     } catch (e: unknown) {
-      setSignupOtpError(e instanceof Error ? e.message : al("resendFailed"));
+      const message = e instanceof Error ? e.message : al("resendFailed");
+      captcha.note(message === SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      setSignupOtpError(message);
     } finally {
       setResendingSignupOtp(false);
     }
@@ -536,7 +553,9 @@ export default function LoginScreen() {
         setFormSuccess(al("appReviewDemoHint"));
         return;
       }
-      const { error } = await signInWithOtpEmail(trimmed);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtpEmail(trimmed, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -600,6 +619,9 @@ export default function LoginScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View style={formStyle}>
+              {captcha.required ? (
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              ) : null}
               <View
                 style={{
                   borderWidth: 1,
@@ -740,6 +762,9 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={formStyle}>
+          {captcha.required ? (
+            <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+          ) : null}
         {/* Logo accent */}
         <View style={{ alignItems: "center", marginBottom: 8 }}>
           <View

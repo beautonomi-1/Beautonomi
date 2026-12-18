@@ -48,7 +48,7 @@ import { getSocialAuthConfig } from "@/lib/social-auth-config";
 import { MarketingConsentCheckbox } from "@/components/auth/MarketingConsentCheckbox";
 import { AccountLinkOffer } from "@/components/auth/AccountLinkOffer";
 import { sendAuthOtp, verifyAuthOtp, lookupAccountLinkMethods, AuthOtpError } from "@/lib/auth/auth-otp-client";
-import { AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
 import { submitMarketingConsent } from "@/lib/auth/submit-marketing-consent";
 import { PENDING_MARKETING_CONSENT_KEY } from "@/lib/auth/persist-marketing-consent";
 
@@ -163,10 +163,23 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
     apple: true,
   });
   const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
-  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const consumeCaptcha = () => {
+    setCaptchaToken(undefined);
+    setCaptchaKey((key) => key + 1);
+  };
 
   const noteSignupOtpError = (err: unknown): boolean => {
-    if (err instanceof AuthOtpError && err.captchaRequired) setCaptchaRequired(true);
+    if (
+      err != null &&
+      typeof err === "object" &&
+      "captchaRequired" in err &&
+      (err as { captchaRequired?: boolean }).captchaRequired
+    ) {
+      setCaptchaRequired(true);
+    }
+    consumeCaptcha();
     if (err instanceof AuthOtpError && err.status === 429 && err.retryAfterSeconds) {
       toast.error(t("web.auth.bookingReturn.rateLimitWait", { seconds: err.retryAfterSeconds }));
       return true;
@@ -328,7 +341,9 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
         phone: phone?.trim() && isCompleteE164(phone) ? phone.trim() : undefined,
         role: userRole,
         emailRedirectTo: buildEmailConfirmationRedirectUrl({ redirectContext, redirectUrl }),
+        captchaToken,
       });
+      consumeCaptcha();
 
       if (signupResult?.session) {
         toast.success(t("web.auth.inlineSignup.accountCreated"));
@@ -407,6 +422,10 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
       }
     } catch (error: any) {
       console.error("Auth error:", error);
+      if (error?.captchaRequired) {
+        setCaptchaRequired(true);
+      }
+      consumeCaptcha();
       const errorMessage = friendlyAuthErrorMessage(
         error.message || t("web.auth.inlineSignup.authFailed"),
         "email",
@@ -457,6 +476,13 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
   };
 
   const handleResendVerification = async () => {
+    if (
+      captchaRequired &&
+      Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) &&
+      !captchaToken
+    ) {
+      return;
+    }
     if (!email) {
       toast.error(t("web.auth.inlineSignup.enterEmailFirst"));
       return;
@@ -468,12 +494,18 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
       await resendVerificationEmail(
         email.trim(),
         buildEmailConfirmationRedirectUrl({ redirectContext, redirectUrl }),
+        captchaToken,
       );
+      consumeCaptcha();
       toast.success(t("web.auth.inlineSignup.verificationEmailSent"));
       setSignupEmailResendCooldown(SIGNUP_EMAIL_RESEND_COOLDOWN_SECONDS);
       setShowResendVerification(false);
     } catch (error: any) {
       console.error("Error resending verification email:", error);
+      if (error?.captchaRequired) {
+        setCaptchaRequired(true);
+      }
+      consumeCaptcha();
       const errorMessage = error.message || t("web.auth.inlineSignup.sendVerificationFailed");
       const lowerError = errorMessage.toLowerCase();
       if (lowerError.includes("user not found") || 
@@ -561,7 +593,7 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
     try {
       const normalized = normalizeSupabaseAuthPhone(trimmed);
       await sendAuthOtp({ phone: normalized, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSentPhoneE164Signup(normalized);
       setSignupPhoneOtpSent(true);
       setSignupPhoneOtpCode("");
@@ -583,7 +615,7 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
     setError(null);
     try {
       await sendAuthOtp({ phone: sentPhoneE164Signup, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSignupPhoneOtpCode("");
       setSignupPhoneResendCooldown(SIGNUP_SMS_RESEND_COOLDOWN_SECONDS);
       toast.success(t("web.auth.inlineSignup.newCodeSent"));
@@ -603,7 +635,7 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
     setError(null);
     try {
       await sendAuthOtp({ email: sentEmailSignupOtp, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSignupEmailOtpCode("");
       setSignupEmailResendCooldown(SIGNUP_EMAIL_RESEND_COOLDOWN_SECONDS);
       toast.success(t("web.auth.inlineSignup.newCodeSent"));
@@ -651,7 +683,7 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
     setIsLoading(true);
     try {
       await sendAuthOtp({ email: trimmedEmail, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSentEmailSignupOtp(trimmedEmail);
       setSignupEmailOtpSent(true);
       setSignupEmailOtpCode("");
@@ -771,7 +803,7 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
 
       {captchaRequired && !awaitingEmailVerification ? (
         <div className="mb-4">
-          <AuthTurnstile onToken={setCaptchaToken} />
+          <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
         </div>
       ) : null}
 
@@ -1033,6 +1065,11 @@ export default function InlineSignupForm({ redirectContext, onAuthSuccess, redir
               {error}
             </p>
           )}
+          {captchaRequired ? (
+            <div className="mb-4">
+              <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+            </div>
+          ) : null}
           <div className="flex flex-col gap-3">
             <Button
               type="button"

@@ -6,12 +6,20 @@
  */
 export function isReleasedVideoPlayerError(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
-  if (code === "ERR_NATIVE_SHARED_OBJECT_NOT_FOUND") return true;
+  if (
+    code === "ERR_NATIVE_SHARED_OBJECT_NOT_FOUND" ||
+    code === "ERR_USING_RELEASED_SHARED_OBJECT"
+  ) {
+    return true;
+  }
   const message = error instanceof Error ? error.message : String(error ?? "");
   return (
     message.includes("ERR_NATIVE_SHARED_OBJECT_NOT_FOUND") ||
+    message.includes("ERR_USING_RELEASED_SHARED_OBJECT") ||
     message.includes("Unable to find the native shared object") ||
-    message.includes("NativeSharedObjectNotFound")
+    message.includes("NativeSharedObjectNotFound") ||
+    message.includes("already released") ||
+    message.includes("shared object that was already released")
   );
 }
 

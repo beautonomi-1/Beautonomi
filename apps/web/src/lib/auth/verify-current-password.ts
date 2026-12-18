@@ -1,5 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { isSupabaseCaptchaRejection } from "@/lib/auth/supabase-captcha";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+
+function createVerifierClient(url: string, anonKey: string): SupabaseClient {
+  try {
+    return getSupabaseAdmin() as unknown as SupabaseClient;
+  } catch {
+    return createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+  }
+}
 
 /**
  * Confirms the user's password for sensitive actions (change password, deactivate, delete).
@@ -17,6 +29,7 @@ export async function verifyCurrentPasswordForUser(
   _supabase: SupabaseClient,
   authUser: User,
   password: string,
+  captchaToken?: string,
 ): Promise<boolean> {
   const email = authUser.email?.trim() ?? "";
   const phone = authUser.phone?.trim() ?? "";
@@ -29,14 +42,25 @@ export async function verifyCurrentPasswordForUser(
 
   // Throwaway client: no session persistence, no auto-refresh, no URL parsing —
   // so verifying credentials here cannot mutate the caller's session.
-  const verifier = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+  // The service-role key is preferred: GoTrue skips Auth captcha for admin credentials, and a
+  // single-use Turnstile token could not cover the email → phone retries below anyway.
+  const verifier = createVerifierClient(url, anonKey);
 
   const attempt = async (
     creds: { email: string; password: string } | { phone: string; password: string },
   ): Promise<boolean> => {
-    const { error } = await verifier.auth.signInWithPassword(creds);
+    const token = captchaToken?.trim();
+    const { error } = await verifier.auth.signInWithPassword({
+      ...creds,
+      options: token ? { captchaToken: token } : undefined,
+    });
+    if (error && isSupabaseCaptchaRejection(error.message)) {
+      const captchaError = new Error("Complete the security check and try again.") as Error & {
+        captchaRequired?: boolean;
+      };
+      captchaError.captchaRequired = true;
+      throw captchaError;
+    }
     return !error;
   };
 

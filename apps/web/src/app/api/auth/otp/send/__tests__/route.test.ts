@@ -58,4 +58,53 @@ describe("POST /api/auth/otp/send", () => {
       expect.objectContaining({ email: "a@b.com" }),
     );
   });
+
+  it("forwards captcha_token to Supabase", async () => {
+    const { POST } = await import("../route");
+    const res = await POST(post({ email: "a@b.com", captcha_token: "turnstile-token" }));
+    expect(res.status).toBe(200);
+    expect(mockSignInWithOtp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "a@b.com",
+        options: expect.objectContaining({ captchaToken: "turnstile-token" }),
+      }),
+    );
+  });
+
+  it("asks for a security check when Supabase rejects a missing captcha token", async () => {
+    mockSignInWithOtp.mockResolvedValue({
+      error: {
+        message: "captcha protection: request disallowed (no captcha_token found)",
+      },
+    });
+    const { POST } = await import("../route");
+    const res = await POST(post({ email: "a@b.com" }));
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({
+      error: "Complete the security check and try again.",
+      captcha_required: true,
+    });
+  });
+
+  it("forwards a phone captcha token and does not hide a Supabase captcha rejection", async () => {
+    mockSignInWithOtp.mockResolvedValue({
+      error: { message: "captcha verification process failed" },
+    });
+    const { POST } = await import("../route");
+    const res = await POST(post({ phone: "+27710000000", captcha_token: "turnstile-token" }));
+    expect(res.status).toBe(400);
+    expect(mockSignInWithOtp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: "+27710000000",
+        options: expect.objectContaining({
+          channel: "sms",
+          captchaToken: "turnstile-token",
+        }),
+      }),
+    );
+    await expect(res.json()).resolves.toEqual({
+      error: "Complete the security check and try again.",
+      captcha_required: true,
+    });
+  });
 });

@@ -17,7 +17,7 @@ export type UseExploreTrimLoopOptions = {
  * is ready, so the first seek waits for `readyToPlay`.
  */
 export function useExploreTrimLoop(
-  player: VideoPlayer,
+  player: VideoPlayer | null,
   startMs: number | null,
   endMs: number | null,
   active: boolean,
@@ -33,7 +33,7 @@ export function useExploreTrimLoop(
     playedInsideRef.current = false;
   }, [active, startMs, endMs]);
   useEffect(() => {
-    if (!active || startMs == null || endMs == null) return;
+    if (!player || !active || startMs == null || endMs == null) return;
     const startSec = startMs / 1000;
     const seekToStart = () => {
       runVideoPlayer(() => {
@@ -55,7 +55,7 @@ export function useExploreTrimLoop(
   }, [active, player, startMs, endMs]);
 
   useEffect(() => {
-    if (!active || startMs == null || endMs == null) return;
+    if (!player || !active || startMs == null || endMs == null) return;
     const startSec = startMs / 1000;
     const endSec = endMs / 1000;
     const timer = setInterval(() => {

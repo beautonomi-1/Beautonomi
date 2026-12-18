@@ -15,6 +15,7 @@ import {
 } from "@beautonomi/auth-security";
 import { supabase } from "@/lib/supabase/client";
 import { useAuth } from "@/providers/AuthProvider";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { providerSecurityApi } from "@/lib/security/security-api";
 import { ensureDeviceKeyRegistered } from "@/lib/security/ensure-device-key";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
@@ -66,6 +67,7 @@ export function SessionVerifyPanel({ onDone, onSignOut }: { onDone: () => void; 
   const sk = (key: string, vars?: Record<string, unknown>) =>
     t(`provider.mobile.screens.security.${key}`, vars) as string;
   const { session, signInWithOtp, verifyOtp } = useAuth();
+  const captcha = useAuthCaptcha();
   const phone = session?.user?.phone ? `+${session.user.phone.replace(/^\+/, "")}` : null;
   const [step, setStep] = useState<Step>({ kind: "loading" });
   const [status, setStatus] = useState<SessionSecurityStatus | null>(null);
@@ -193,9 +195,11 @@ export function SessionVerifyPanel({ onDone, onSignOut }: { onDone: () => void; 
 
   const sendSms = async () => {
     if (!phone || busy) return;
+    if (captcha.guard()) return;
     setBusy(true);
     setError(null);
-    const { error: smsError } = await signInWithOtp(phone);
+    const { error: smsError, captchaRequired } = await signInWithOtp(phone, captcha.token);
+    captcha.note(captchaRequired);
     setBusy(false);
     if (smsError) {
       setError(smsError.message);
@@ -324,6 +328,9 @@ export function SessionVerifyPanel({ onDone, onSignOut }: { onDone: () => void; 
             <Text style={securityStyles.title}>{sk("smsTitle")}</Text>
             <Text style={securityStyles.body}>{phone ? sk("smsBody") : sk("smsNoPhone")}</Text>
           </View>
+          {captcha.required ? (
+            <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+          ) : null}
           {phone && step.sent ? (
             <>
               <OtpDigitRow

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Image } from "expo-image";
-import { useVideoPlayer, VideoView, type VideoThumbnail } from "expo-video";
+import { VideoView, type VideoThumbnail } from "expo-video";
+import { useSafeVideoPlayer } from "@/hooks/useSafeVideoPlayer";
 import { isReleasedVideoPlayerError, runVideoPlayer, withVideoPlayer } from "@/lib/video-player-access";
 
 const COVER_FRAME_SEC = 0.1;
@@ -21,18 +22,20 @@ export function ExploreVideoFrameCover({
 }) {
   const [thumb, setThumb] = useState<VideoThumbnail | null>(null);
   const [usePlayerFrame, setUsePlayerFrame] = useState(false);
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.muted = true;
     p.loop = false;
     p.pause();
   });
 
   useEffect(() => {
+    if (!player) return;
     let cancelled = false;
     const grab = () => {
       const maxWidth = Math.max(1, Math.round(width * 2));
-      void player
-        .generateThumbnailsAsync(COVER_FRAME_SEC, { maxWidth })
+      const pending = withVideoPlayer(() => player.generateThumbnailsAsync(COVER_FRAME_SEC, { maxWidth }), null);
+      if (!pending) return;
+      void pending
         .then((frames) => {
           if (cancelled) return;
           if (frames[0]) setThumb(frames[0]);
@@ -53,18 +56,18 @@ export function ExploreVideoFrameCover({
         cancelled = true;
       };
     }
-    const sub = player.addListener("statusChange", ({ status }) => {
-      if (status !== "readyToPlay") return;
-      grab();
-      sub.remove();
-    });
+    const sub = withVideoPlayer(
+      () =>
+        player.addListener("statusChange", ({ status }) => {
+          if (status !== "readyToPlay") return;
+          grab();
+          runVideoPlayer(() => sub?.remove());
+        }),
+      null,
+    );
     return () => {
       cancelled = true;
-      try {
-        sub.remove();
-      } catch (error) {
-        if (!isReleasedVideoPlayerError(error)) throw error;
-      }
+      if (sub) runVideoPlayer(() => sub.remove());
     };
   }, [player, width]);
 
@@ -72,7 +75,7 @@ export function ExploreVideoFrameCover({
     <View pointerEvents="none" style={{ width, height, backgroundColor: "#111" }}>
       {thumb ? (
         <Image source={thumb} style={{ width, height }} contentFit="cover" />
-      ) : usePlayerFrame ? (
+      ) : usePlayerFrame && player ? (
         <VideoView player={player} style={{ width, height }} contentFit="cover" nativeControls={false} />
       ) : null}
     </View>

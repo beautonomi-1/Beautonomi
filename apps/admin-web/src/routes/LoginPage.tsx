@@ -7,6 +7,7 @@ import { ALL_ADMIN_ROLES } from "@beautonomi/admin-access";
 import type { UserRole } from "@beautonomi/types";
 import { signInWithPassword, signOut, SignInCaptchaRequiredError } from "@/lib/authSignIn";
 import { AdminTurnstile } from "@/components/AdminTurnstile";
+import { publicEnv } from "@/config/publicEnv";
 import { useAdminSession } from "@/providers/AdminSessionProvider";
 import { adminApi } from "@/lib/adminClient";
 import { adminQueryKeys } from "@/lib/adminQueryKeys";
@@ -73,7 +74,7 @@ export function LoginPage() {
   const [otp, setOtp] = useState("");
   const [factorId, setFactorId] = useState<string | null>(null);
   const [challengeId, setChallengeId] = useState<string | null>(null);
-  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(() => Boolean(publicEnv.turnstileSiteKey));
   const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
   const [captchaKey, setCaptchaKey] = useState(0);
 
@@ -161,8 +162,8 @@ export function LoginPage() {
     setLoading(true);
     try {
       await signInWithPassword({ email: em, password, captchaToken });
-      setCaptchaRequired(false);
       setCaptchaToken(undefined);
+      setCaptchaKey((k) => k + 1);
       const supabase = getSupabaseBrowserClient();
       if (!supabase) {
         setFormError("Sign-in client not available.");
@@ -171,10 +172,10 @@ export function LoginPage() {
       }
       await enforcePolicyAndMfa(supabase);
     } catch (err) {
+      setCaptchaToken(undefined);
+      setCaptchaKey((k) => k + 1);
       if (err instanceof SignInCaptchaRequiredError) {
         setCaptchaRequired(true);
-        setCaptchaToken(undefined);
-        setCaptchaKey((k) => k + 1);
         setFormError(err.message);
       } else {
         setFormError(err instanceof Error ? err.message : "Sign in failed.");

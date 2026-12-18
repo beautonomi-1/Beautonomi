@@ -1,6 +1,8 @@
 import { useEffect } from "react";
-import { StyleProp, ViewStyle } from "react-native";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { StyleProp, View, ViewStyle } from "react-native";
+import { VideoView } from "expo-video";
+import { useSafeVideoPlayer } from "@/hooks/useSafeVideoPlayer";
+import { runVideoPlayer } from "@/lib/video-player-access";
 
 type ContentFit = "cover" | "contain" | "fill";
 
@@ -26,7 +28,7 @@ export function ExpoVideoPreview({
   muted = false,
   startAtMs,
 }: ExpoVideoPreviewProps) {
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.loop = loop;
     p.muted = muted;
     if (paused) {
@@ -37,18 +39,25 @@ export function ExpoVideoPreview({
   });
 
   useEffect(() => {
-    if (startAtMs == null || !Number.isFinite(startAtMs)) return;
-    player.currentTime = startAtMs / 1000;
-    player.pause();
-  }, [startAtMs, player, uri]);
+    if (!player || startAtMs == null || !Number.isFinite(startAtMs)) return;
+    runVideoPlayer(() => {
+      player.currentTime = startAtMs / 1000;
+      player.pause();
+    });
+  }, [startAtMs, player]);
 
   useEffect(() => {
-    if (paused) {
-      player.pause();
-    } else {
-      player.play();
-    }
+    if (!player) return;
+    runVideoPlayer(() => {
+      if (paused) {
+        player.pause();
+      } else {
+        player.play();
+      }
+    });
   }, [paused, player]);
+
+  if (!player) return <View style={style} />;
 
   return (
     <VideoView

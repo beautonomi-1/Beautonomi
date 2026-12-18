@@ -14,7 +14,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import type { User, UserRole } from "@/types/beautonomi";
 import type { Session } from "@supabase/supabase-js";
 import { scheduleRetentionSyncOnSession } from "@/lib/retention/client-sync";
-import { clearFetcherCache } from "@/lib/http/fetcher";
+import { clearFetcherCache, fetcher } from "@/lib/http/fetcher";
 import { readAllowsFunctionalFromStorage } from "@/lib/cookie-consent/guards";
 import { signIn as signInViaProxy } from "@/lib/supabase/auth";
 import { signupWalletCurrencyFromBrowser } from "@/lib/auth/signup-wallet-currency-browser";
@@ -1173,14 +1173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("No email to send verification to");
     }
     try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email,
-      });
-
-      if (error) {
-        throw error;
-      }
+      await fetcher.post("/api/me/email/resend-verification", {});
     } catch (error: unknown) {
       console.error("Error resending verification email:", error);
       throw error;

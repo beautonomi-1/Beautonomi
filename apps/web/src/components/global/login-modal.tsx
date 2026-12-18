@@ -35,7 +35,8 @@ import {
   verifySignupEmailOtp,
 } from "@/lib/supabase/auth";
 import { sendAuthOtp, verifyAuthOtp, AuthOtpError } from "@/lib/auth/auth-otp-client";
-import { AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
 import { AuthRateLimitError } from "@/lib/auth/auth-errors";
 import { rateLimitUntilFromError, useRateLimitCooldown } from "@/lib/auth/use-rate-limit-cooldown";
 import { friendlyAuthErrorMessage } from "@/lib/auth/friendly-auth-errors";
@@ -196,9 +197,15 @@ export default function LoginModal({
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
   const [emailOtpResendCooldown, setEmailOtpResendCooldown] = useState(0);
   const [emailOtpResending, setEmailOtpResending] = useState(false);
-  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
   const [captchaToken, setCaptchaToken] = useState<string | undefined>();
   const [captchaKey, setCaptchaKey] = useState(0);
+  const consumeCaptcha = () => {
+    setCaptchaToken(undefined);
+    setCaptchaKey((k) => k + 1);
+  };
+  const captchaBlocked =
+    captchaRequired && Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) && !captchaToken;
   const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(null);
   const rateLimitSecondsLeft = useRateLimitCooldown(rateLimitUntil);
   const authSubmitBlocked = rateLimitSecondsLeft > 0;
@@ -206,11 +213,8 @@ export default function LoginModal({
   const noteModalAuthFailure = (err: unknown) => {
     const until = rateLimitUntilFromError(err);
     if (until) setRateLimitUntil(until);
-    if (err instanceof AuthOtpError && err.captchaRequired) {
-      setCaptchaRequired(true);
-      setCaptchaToken(undefined);
-      setCaptchaKey((k) => k + 1);
-    }
+    if (err instanceof AuthOtpError && err.captchaRequired) setCaptchaRequired(true);
+    consumeCaptcha();
     if (err instanceof AuthRateLimitError) {
       setRateLimitUntil(Date.now() + err.retryAfterSeconds * 1000);
     }
@@ -418,6 +422,10 @@ export default function LoginModal({
   };
 
   const handleEmailAuth = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     // Clear any previous errors immediately
     setError(null);
     setShowResendVerification(false);
@@ -462,7 +470,9 @@ export default function LoginModal({
             : undefined,
           role: userRole,
           emailRedirectTo: buildEmailConfirmationRedirectUrl({ redirectContext, redirectUrl }),
+          captchaToken,
         });
+        consumeCaptcha();
 
         // Check if we have a session (user is logged in)
         // If email verification is disabled, Supabase returns a session immediately
@@ -575,6 +585,7 @@ export default function LoginModal({
           rememberMe,
           captchaToken,
         });
+        consumeCaptcha();
 
         // Clear any errors on successful sign in
         setError(null);
@@ -694,8 +705,6 @@ export default function LoginModal({
         (error as { captchaRequired?: boolean }).captchaRequired
       ) {
         setCaptchaRequired(true);
-        setCaptchaToken(undefined);
-        setCaptchaKey((k) => k + 1);
       }
 
       // Check for specific error types
@@ -763,6 +772,10 @@ export default function LoginModal({
   };
 
   const handleResendVerification = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     if (!email) {
       toast.error(t("web.global.loginModal.errorEnterEmailFirst"));
       return;
@@ -773,13 +786,17 @@ export default function LoginModal({
     try {
       await resendVerificationEmail(
         email.trim(),
-        buildEmailConfirmationRedirectUrl({ redirectContext, redirectUrl })
+        buildEmailConfirmationRedirectUrl({ redirectContext, redirectUrl }),
+        captchaToken,
       );
+      consumeCaptcha();
       toast.success(t("web.global.loginModal.toastVerificationCodeSent"));
       setSignupVerificationResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
       setShowResendVerification(false);
     } catch (error: unknown) {
       console.error("Error resending verification email:", error);
+      noteModalAuthFailure(error);
+      if ((error as { captchaRequired?: boolean } | null)?.captchaRequired) setCaptchaRequired(true);
       const errorMessage =
         error instanceof Error ? error.message : t("web.global.loginModal.errorFailedSendVerification");
 
@@ -975,6 +992,10 @@ export default function LoginModal({
   const isValidE164 = fullPhoneE164.startsWith("+") && fullPhoneE164.length >= 11;
 
   const handlePhoneSendOtp = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     if (!authPolicy.phone_provider_enabled) {
       setError(t("web.global.loginModal.errorPhoneSignInUnavailable"));
       return;
@@ -990,7 +1011,7 @@ export default function LoginModal({
         phone: normalizeSupabaseAuthPhone(fullPhoneE164),
         captchaToken,
       });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSentPhoneE164(normalizeSupabaseAuthPhone(fullPhoneE164));
       setOtpSent(true);
       setOtpCode("");
@@ -1009,6 +1030,10 @@ export default function LoginModal({
   };
 
   const handleResendPhoneOtp = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     if (!sentPhoneE164 || otpResendCooldown > 0) return;
     setOtpResending(true);
     setError(null);
@@ -1017,6 +1042,7 @@ export default function LoginModal({
         phone: normalizeSupabaseAuthPhone(sentPhoneE164),
         captchaToken,
       });
+      consumeCaptcha();
       setOtpCode("");
       const expiresAt = Date.now() + authPolicy.sms_otp_expiration_seconds * 1000;
       setOtpExpiresAt(expiresAt);
@@ -1061,6 +1087,10 @@ export default function LoginModal({
   };
 
   const handleSendEmailOtp = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     if (!authPolicy.email_provider_enabled) {
       setError(t("web.global.loginModal.errorEmailSignInUnavailable"));
       return;
@@ -1074,7 +1104,7 @@ export default function LoginModal({
     setError(null);
     try {
       await sendAuthOtp({ email: trimmed, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setPendingEmailOtp(trimmed);
       setEmailOtpSent(true);
       setEmailOtpCode("");
@@ -1092,12 +1122,17 @@ export default function LoginModal({
   };
 
   const handleResendEmailOtp = async () => {
+    if (captchaBlocked) {
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     const addr = pendingEmailOtp || email.trim();
     if (!addr || emailOtpResendCooldown > 0) return;
     setEmailOtpResending(true);
     setError(null);
     try {
       await sendAuthOtp({ email: addr, captchaToken });
+      consumeCaptcha();
       setEmailOtpCode("");
       setEmailOtpExpiresAt(Date.now() + authPolicy.email_otp_expiration_seconds * 1000);
       setEmailOtpResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
@@ -1282,7 +1317,7 @@ export default function LoginModal({
                       </p>
                       <button
                         onClick={handleResendVerification}
-                        disabled={isResendingVerification}
+                        disabled={isResendingVerification || captchaBlocked}
                         className="text-sm font-medium text-primary hover:underline disabled:opacity-50 disabled:cursor-not-allowed py-1 rounded-lg touch-manipulation"
                       >
                         {isResendingVerification ? t("web.global.loginModal.sending") : t("web.global.loginModal.resendVerificationEmail")}
@@ -1334,7 +1369,7 @@ export default function LoginModal({
               <Button
                 className="w-full rounded-2xl bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary-hover text-white min-h-[52px] h-12 text-base font-semibold mb-6 touch-manipulation shadow-lg shadow-pink-200/40 gap-2"
                 onClick={handlePhoneSendOtp}
-                disabled={isLoading || authSubmitBlocked || !isValidE164}
+                disabled={isLoading || authSubmitBlocked || captchaBlocked || !isValidE164}
                 aria-busy={isLoading}
               >
                 {isLoading ? (
@@ -1389,7 +1424,7 @@ export default function LoginModal({
                 <button
                   type="button"
                   onClick={() => void handleResendPhoneOtp()}
-                  disabled={otpResending || isLoading || authSubmitBlocked || otpResendCooldown > 0}
+                  disabled={otpResending || isLoading || authSubmitBlocked || captchaBlocked || otpResendCooldown > 0}
                   className="font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
                 >
                   {otpResending
@@ -1664,7 +1699,7 @@ export default function LoginModal({
                         <button
                           type="button"
                           onClick={() => void handleResendEmailOtp()}
-                          disabled={emailOtpResending || isLoading || authSubmitBlocked || emailOtpResendCooldown > 0}
+                          disabled={emailOtpResending || isLoading || authSubmitBlocked || captchaBlocked || emailOtpResendCooldown > 0}
                           className="font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
                         >
                           {emailOtpResending
@@ -1817,7 +1852,7 @@ export default function LoginModal({
                     <Button
                       className="w-full rounded-2xl bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary-hover text-white min-h-[52px] h-12 text-base font-semibold mb-6 touch-manipulation shadow-lg shadow-pink-200/40 gap-2"
                       onClick={handleEmailAuth}
-                      disabled={isLoading || authSubmitBlocked || !email || !password}
+                      disabled={isLoading || authSubmitBlocked || captchaBlocked || !email || !password}
                       aria-busy={isLoading}
                     >
                       {isLoading ? (
@@ -1834,7 +1869,7 @@ export default function LoginModal({
                     <Button
                       className="w-full rounded-2xl bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary-hover text-white min-h-[52px] h-12 text-base font-semibold mb-6 touch-manipulation shadow-lg shadow-pink-200/40 gap-2"
                       onClick={() => void handleSendEmailOtp()}
-                      disabled={isLoading || authSubmitBlocked || !email.trim()}
+                      disabled={isLoading || authSubmitBlocked || captchaBlocked || !email.trim()}
                       aria-busy={isLoading}
                     >
                       {isLoading ? (
@@ -2055,7 +2090,7 @@ export default function LoginModal({
                   <Button
                     className="w-full rounded-2xl bg-gradient-to-r from-primary to-primary-hover hover:from-primary-hover hover:to-primary-hover text-white min-h-[52px] h-12 text-base font-semibold mb-5 touch-manipulation shadow-lg shadow-pink-200/40 gap-2"
                     onClick={handleEmailAuth}
-                    disabled={isLoading || authSubmitBlocked || !password}
+                    disabled={isLoading || authSubmitBlocked || captchaBlocked || !password}
                     aria-busy={isLoading}
                   >
                     {isLoading ? (
