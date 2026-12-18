@@ -8,6 +8,8 @@ import { Colors } from "@/constants/colors";
 import { BeautonomiLogo } from "@/components/ui/BeautonomiLogo";
 import { useResponsive } from "@/hooks/useResponsive";
 import { useAuth, type OAuthProvider } from "@/providers/AuthProvider";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
 import {
   normalizeSupabaseAuthPhone,
   normalizeSupabaseSmsOtpToken,
@@ -106,6 +108,7 @@ export default function SignupScreen() {
     resendSignupConfirmationEmail,
     signInWithOAuth,
   } = useAuth();
+  const captcha = useAuthCaptcha();
   const { bundle: configBundle } = useConfigBundle();
   const auth = configBundle?.auth ?? DEFAULT_AUTH;
   const smsOtpLen = auth.sms_otp_length;
@@ -262,7 +265,9 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await persistProviderSignupSource();
-      const { error } = await signInWithOtp(e164);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(e164, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -290,7 +295,9 @@ export default function SignupScreen() {
     setFormError(null);
     setResendingSms(true);
     try {
-      const { error } = await signInWithOtp(pendingPhone);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(pendingPhone, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setFormError(error.message);
         return;
@@ -364,10 +371,17 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await persistProviderSignupSource();
-      const result = await signUpWithEmail(email.trim(), password, {
-        full_name: fullName.trim(),
-        phone: e164,
-      });
+      if (captcha.guard()) return;
+      const result = await signUpWithEmail(
+        email.trim(),
+        password,
+        {
+          full_name: fullName.trim(),
+          phone: e164,
+        },
+        captcha.token,
+      );
+      captcha.note(result.captchaRequired);
       if (result.error) {
         setFormError(result.error.message);
         return;
@@ -415,11 +429,15 @@ export default function SignupScreen() {
     setResendingSignupOtp(true);
     setSignupOtpError(null);
     try {
-      await resendSignupConfirmationEmail(email.trim());
+      if (captcha.guard()) return;
+      await resendSignupConfirmationEmail(email.trim(), captcha.token);
+      captcha.note();
       setSignupOtpCode("");
       setSignupOtpResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
     } catch (e: unknown) {
-      setSignupOtpError(e instanceof Error ? e.message : su("resendFailed"));
+      const message = e instanceof Error ? e.message : su("resendFailed");
+      captcha.note(message === SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      setSignupOtpError(message);
     } finally {
       setResendingSignupOtp(false);
     }
@@ -461,6 +479,9 @@ export default function SignupScreen() {
         <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#ffffff" }} behavior="padding">
           <ScrollView style={{ flex: 1 }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled">
             <View style={formStyle}>
+              {captcha.required ? (
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              ) : null}
               <TouchableOpacity onPress={goToLogin} style={{ marginBottom: 16 }} accessibilityRole="button" accessibilityLabel={su("backToLoginA11y")}>
                 <Text style={{ fontSize: 14, color: PRIMARY, fontWeight: "600" }}>{su("backToLogin")}</Text>
               </TouchableOpacity>
@@ -538,6 +559,9 @@ export default function SignupScreen() {
       >
         <ScrollView style={{ flex: 1, backgroundColor: "#ffffff" }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled">
           <View style={formStyle}>
+            {captcha.required ? (
+              <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+            ) : null}
             <View style={{ alignItems: "center", marginBottom: 8 }}>
               <View
                 style={{

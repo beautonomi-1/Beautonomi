@@ -18,6 +18,7 @@ import { getNewPasswordIssue, type NewPasswordIssue } from "@/lib/auth/password-
 import { sanitizeRelativeRedirect } from "@/lib/auth/post-login-return-path";
 import { DEFAULT_PUBLIC_AUTH } from "@/lib/config/auth-policy-public";
 import { fetcher } from "@/lib/http/fetcher";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { toast } from "sonner";
 import logo from "../../../public/images/logo.svg";
@@ -43,6 +44,11 @@ export default function ForgotPasswordPage() {
     }
   }, [searchParams]);
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const captchaBlocked =
+    captchaRequired && Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) && !captchaToken;
 
   const [code, setCode] = useState("");
   const [codeVerified, setCodeVerified] = useState(false);
@@ -68,15 +74,20 @@ export default function ForgotPasswordPage() {
     setError(null);
     setLoading(true);
     try {
-      await resetPassword(trimmed, safeNext || null);
+      await resetPassword(trimmed, safeNext || null, captchaToken);
       toast.success("Check your email for the reset code and link.");
       return true;
     } catch (err: unknown) {
+      if ((err as { captchaRequired?: boolean } | null)?.captchaRequired) {
+        setCaptchaRequired(true);
+      }
       const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       setError(msg);
       toast.error(msg);
       return false;
     } finally {
+      setCaptchaToken(undefined);
+      setCaptchaKey((key) => key + 1);
       setLoading(false);
     }
   }
@@ -253,12 +264,23 @@ export default function ForgotPasswordPage() {
             Prefer the link? Open it from the email in this browser and it takes you to the same new-password form.
           </p>
 
+          {captchaRequired && !codeVerified ? (
+            <div className="mt-5">
+              {error ? (
+                <p className="mb-2 text-sm text-red-700" role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+            </div>
+          ) : null}
+
           <div className="mt-5 flex items-center justify-between text-sm">
             {!codeVerified ? (
               <button
                 type="button"
                 onClick={() => void handleResend()}
-                disabled={loading || submitting}
+                disabled={loading || submitting || captchaBlocked}
                 className="font-medium text-[#FF0077] hover:underline disabled:opacity-50 disabled:no-underline"
               >
                 {loading ? "Sending…" : "Resend email"}
@@ -327,9 +349,10 @@ export default function ForgotPasswordPage() {
               />
             </div>
           </div>
+          {captchaRequired ? <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} /> : null}
           <Button
             type="submit"
-            disabled={loading}
+            disabled={loading || captchaBlocked}
             className="w-full h-12 rounded-xl text-base font-bold bg-[#FF0077] hover:bg-[#E6006A] text-white"
           >
             {loading ? (

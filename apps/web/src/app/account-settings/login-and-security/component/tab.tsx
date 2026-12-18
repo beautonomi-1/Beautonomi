@@ -337,6 +337,10 @@ const LoginAccount = ({
         }),
       );
     } catch (error: unknown) {
+      if ((error as { captchaRequired?: boolean } | null)?.captchaRequired) {
+        router.push(buildForgotPasswordHref({ email: user.email, next: settingsPath, codeSent: false }));
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t("web.accountSettings.loginAndSecurity.resetEmailFailed"));
       setIsSendingResetEmail(false);
     }

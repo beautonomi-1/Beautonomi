@@ -12,6 +12,7 @@ import { AppState, DeviceEventEmitter, Platform, type AppStateStatus } from "rea
 import * as WebBrowser from "expo-web-browser";
 import * as AuthSession from "expo-auth-session";
 import type { Session, User } from "@supabase/supabase-js";
+import { captchaAuthOption, fromSupabaseAuthError } from "@/lib/auth/supabase-captcha";
 import { tryNativeAppleSignIn } from "@/lib/auth/try-native-apple-sign-in";
 import { supabase } from "@/lib/supabase/client";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/sentry";
 import { isSameAuthUser } from "@/lib/auth/session-stability";
 import { clearApiCache } from "@/lib/api-response-cache";
-import { invalidateApiAccessTokenCache } from "@/lib/api-client";
+import { api, invalidateApiAccessTokenCache } from "@/lib/api-client";
 import { clearPortalCache } from "@/lib/portal-cache";
 import { clearBiometricPreference } from "@/hooks/useBiometricAuth";
 import {
@@ -67,10 +68,16 @@ interface AuthContextType {
   /** Resend verification email for the current user (for signup confirmation). */
   resendVerificationEmail: () => Promise<void>;
   /** Resend signup confirmation before the user is logged in (must match signUp emailRedirectTo). */
-  resendSignupConfirmationEmail: (email: string) => Promise<void>;
-  signInWithOtp: (phone: string) => Promise<{ error: Error | null }>;
+  resendSignupConfirmationEmail: (email: string, captchaToken?: string) => Promise<void>;
+  signInWithOtp: (
+    phone: string,
+    captchaToken?: string,
+  ) => Promise<{ error: Error | null; captchaRequired?: boolean }>;
   verifyOtp: (phone: string, token: string) => Promise<{ error: Error | null }>;
-  signInWithOtpEmail: (email: string) => Promise<{ error: Error | null }>;
+  signInWithOtpEmail: (
+    email: string,
+    captchaToken?: string,
+  ) => Promise<{ error: Error | null; captchaRequired?: boolean }>;
   verifyOtpEmail: (email: string, token: string) => Promise<{ error: Error | null }>;
   /** Verify the numeric OTP from the Supabase "Confirm signup" email (password signup flow). */
   verifySignupEmailOtp: (email: string, token: string) => Promise<{ error: Error | null }>;
@@ -81,11 +88,13 @@ interface AuthContextType {
     email: string,
     password: string,
     metadata: SignUpMetadata,
-  ) => Promise<{ error: Error | null; requiresConfirmation?: boolean }>;
+    captchaToken?: string,
+  ) => Promise<{ error: Error | null; requiresConfirmation?: boolean; captchaRequired?: boolean }>;
   signInWithEmail: (
     email: string,
     password: string,
-  ) => Promise<{ error: Error | null }>;
+    captchaToken?: string,
+  ) => Promise<{ error: Error | null; captchaRequired?: boolean }>;
   signOut: () => Promise<void>;
 }
 
@@ -287,14 +296,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signInWithOtp = useCallback(async (phone: string) => {
+  const signInWithOtp = useCallback(async (phone: string, captchaToken?: string) => {
     const raw = phone.startsWith("+") ? phone : `+${phone}`;
     const e164 = normalizeSupabaseAuthPhone(raw);
     const { error } = await supabase.auth.signInWithOtp({
       phone: e164,
-      options: { channel: "sms", shouldCreateUser: true, data: signupCurrencyMetadata() },
+      options: {
+        channel: "sms",
+        shouldCreateUser: true,
+        data: signupCurrencyMetadata(),
+        ...captchaAuthOption(captchaToken),
+      },
     });
-    return { error: error ? new Error(error.message) : null };
+    if (error) return fromSupabaseAuthError(error.message);
+    return { error: null };
   }, []);
 
   const verifyOtp = useCallback(async (phone: string, token: string) => {
@@ -314,7 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }, [updateSession]);
 
-  const signInWithOtpEmail = useCallback(async (email: string) => {
+  const signInWithOtpEmail = useCallback(async (email: string, captchaToken?: string) => {
     const trimmed = email.trim();
     if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       return { error: new Error("Enter a valid email address") };
@@ -323,9 +338,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // "Magic Link" email template (`{{ .Token }}`); see supabase/email-templates/README.md.
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmed,
-      options: { shouldCreateUser: true, data: signupCurrencyMetadata() },
+      options: {
+        shouldCreateUser: true,
+        data: signupCurrencyMetadata(),
+        ...captchaAuthOption(captchaToken),
+      },
     });
-    return { error: error ? new Error(error.message) : null };
+    if (error) return fromSupabaseAuthError(error.message);
+    return { error: null };
   }, []);
 
   const verifyOtpEmail = useCallback(
@@ -457,7 +477,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string,
       password: string,
       metadata: SignUpMetadata,
-    ): Promise<{ error: Error | null; requiresConfirmation?: boolean }> => {
+      captchaToken?: string,
+    ): Promise<{ error: Error | null; requiresConfirmation?: boolean; captchaRequired?: boolean }> => {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -469,9 +490,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ...signupCurrencyMetadata(),
           },
           emailRedirectTo: getRedirectUrl(),
+          ...captchaAuthOption(captchaToken),
         },
       });
-      if (error) return { error: new Error(error.message) };
+      if (error) return fromSupabaseAuthError(error.message);
       if (data.session) {
         updateSession(data.session);
         return { error: null };
@@ -482,13 +504,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signInWithEmail = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, captchaToken?: string) => {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
+        options: captchaAuthOption(captchaToken),
       });
       if (!error && data.session) updateSession(data.session);
       if (!error) return { error: null };
+      const captcha = fromSupabaseAuthError(error.message ?? "");
+      if (captcha.captchaRequired) return captcha;
       // Supabase 400 often returns "Invalid login credentials" or "Email not confirmed"
       const message =
         error.message?.trim() ||
@@ -534,23 +559,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resendVerificationEmail = useCallback(async () => {
     const email = resolveMailableAccountEmail(user?.email, session?.user?.email);
     if (!email) throw new Error("No email to send verification to");
-    const { error } = await supabase.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo: getRedirectUrl() },
-    });
-    if (error) throw error;
+    await api.post("/api/me/email/resend-verification", { redirect_to: getRedirectUrl() });
   }, [user?.email, session?.user?.email]);
 
-  const resendSignupConfirmationEmail = useCallback(async (emailAddr: string) => {
+  const resendSignupConfirmationEmail = useCallback(async (emailAddr: string, captchaToken?: string) => {
     const trimmed = emailAddr.trim();
     if (!trimmed) throw new Error("Email is required");
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: trimmed,
-      options: { emailRedirectTo: getRedirectUrl() },
+      options: { emailRedirectTo: getRedirectUrl(), ...captchaAuthOption(captchaToken) },
     });
-    if (error) throw error;
+    if (error) {
+      const captcha = fromSupabaseAuthError(error.message);
+      throw captcha.error;
+    }
   }, []);
 
   /**

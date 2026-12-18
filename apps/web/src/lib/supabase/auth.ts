@@ -8,6 +8,10 @@
 import { getSupabaseClient } from './client';
 import { signupWalletCurrencyFromBrowser } from '@/lib/auth/signup-wallet-currency-browser';
 import { AuthRateLimitError, parseRetryAfterSeconds } from '@/lib/auth/auth-errors';
+import {
+  SUPABASE_CAPTCHA_CHALLENGE_MESSAGE,
+  isSupabaseCaptchaRejection,
+} from '@/lib/auth/supabase-captcha';
 import type { UserRole } from '@/types/beautonomi';
 
 export interface SignUpData {
@@ -18,6 +22,7 @@ export interface SignUpData {
   role?: UserRole;
   /** Supabase sends this as `redirect_to` on confirmation links — must be allowed in Supabase Auth URL config. */
   emailRedirectTo?: string;
+  captchaToken?: string;
 }
 
 /**
@@ -74,6 +79,7 @@ export async function signUp(data: SignUpData) {
           ...(signupCurrency ? { currency: signupCurrency } : {}),
         },
         ...(data.emailRedirectTo ? { emailRedirectTo: data.emailRedirectTo } : {}),
+        ...(data.captchaToken?.trim() ? { captchaToken: data.captchaToken.trim() } : {}),
       },
     });
     authData = result.data;
@@ -93,6 +99,11 @@ export async function signUp(data: SignUpData) {
   if (authError) {
     const errorMessage = authError.message || 'Unknown error occurred during signup';
     console.error('Signup error:', { message: authError.message, status: authError.status });
+    if (isSupabaseCaptchaRejection(errorMessage)) {
+      const captchaError = new Error(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE) as Error & { captchaRequired?: boolean };
+      captchaError.captchaRequired = true;
+      throw captchaError;
+    }
     throw new Error(errorMessage);
   }
 
@@ -256,15 +267,25 @@ export async function getCurrentUser() {
  * Email contents (numeric **{{ .Token }}** vs **{{ .ConfirmationURL }}**) are driven by the
  * Supabase dashboard "Confirm signup" template — see `supabase/email-templates/README.md`.
  */
-export async function resendVerificationEmail(email: string, emailRedirectTo?: string) {
+export async function resendVerificationEmail(email: string, emailRedirectTo?: string, captchaToken?: string) {
   const supabase = getSupabaseClient();
+  const token = captchaToken?.trim();
+  const options = {
+    ...(emailRedirectTo ? { emailRedirectTo } : {}),
+    ...(token ? { captchaToken: token } : {}),
+  };
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email: email.trim(),
-    ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
   });
 
   if (error) {
+    if (isSupabaseCaptchaRejection(error.message)) {
+      const captchaError = new Error(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE) as Error & { captchaRequired?: boolean };
+      captchaError.captchaRequired = true;
+      throw captchaError;
+    }
     throw new Error(error.message);
   }
 }
@@ -302,15 +323,22 @@ export async function verifySignupEmailOtp(email: string, token: string) {
  * `type=recovery` lets the callback send that session to the reset-password page.
  * `next` must already be a sanitized in-app path; the callback re-validates it.
  */
-export async function resetPassword(email: string, next?: string | null) {
+export async function resetPassword(email: string, next?: string | null, captchaToken?: string) {
   const supabase = getSupabaseClient();
   const params = new URLSearchParams({ type: "recovery" });
   if (next) params.set("next", next);
+  const token = captchaToken?.trim();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/auth/callback?${params.toString()}`,
+    ...(token ? { captchaToken: token } : {}),
   });
 
   if (error) {
+    if (isSupabaseCaptchaRejection(error.message)) {
+      const captchaError = new Error(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE) as Error & { captchaRequired?: boolean };
+      captchaError.captchaRequired = true;
+      throw captchaError;
+    }
     throw new Error(error.message);
   }
 }

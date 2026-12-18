@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import { StyleProp, ViewStyle } from "react-native";
-import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
+import { StyleProp, View, ViewStyle } from "react-native";
+import { VideoView, type VideoPlayer } from "expo-video";
 import type { ExplorePlaybackTrimWindow } from "@/lib/explore-video-playback-trim";
 import { useExploreTrimLoop } from "@/hooks/useExploreTrimLoop";
+import { useSafeVideoPlayer } from "@/hooks/useSafeVideoPlayer";
 import { runVideoPlayer, withVideoPlayer } from "@/lib/video-player-access";
 
 type ContentFit = "cover" | "contain" | "fill";
@@ -49,7 +50,7 @@ export function ExpoVideoPreview({
     };
   }, []);
 
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useSafeVideoPlayer(uri, (p) => {
     p.loop = hasTrim ? false : loop;
     p.muted = muted;
     if (paused) {
@@ -63,14 +64,18 @@ export function ExpoVideoPreview({
   useExploreTrimLoop(player, trimStartMs, trimEndMs, !paused);
 
   useEffect(() => {
-    if (!onPlayingChange) return;
-    const sub = player.addListener("playingChange", ({ isPlaying }) => onPlayingChange(isPlaying));
+    if (!onPlayingChange || !player) return;
+    const sub = withVideoPlayer(
+      () => player.addListener("playingChange", ({ isPlaying }) => onPlayingChange(isPlaying)),
+      null,
+    );
     return () => {
-      runVideoPlayer(() => sub.remove());
+      if (sub) runVideoPlayer(() => sub.remove());
     };
   }, [onPlayingChange, player]);
 
   useEffect(() => {
+    if (!player) return;
     runVideoPlayer(() => {
       player.muted = muted;
       if (paused) {
@@ -82,7 +87,7 @@ export function ExpoVideoPreview({
   }, [paused, muted, player]);
 
   useEffect(() => {
-    if (paused || !onPlaybackTimeUpdate) return;
+    if (!player || paused || !onPlaybackTimeUpdate) return;
     const timer = setInterval(() => {
       const ms = withVideoPlayer(() => Math.floor((player.currentTime || 0) * 1000), null);
       if (ms == null) return;
@@ -90,6 +95,8 @@ export function ExpoVideoPreview({
     }, 200);
     return () => clearInterval(timer);
   }, [paused, player, onPlaybackTimeUpdate, trimStartMs]);
+
+  if (!player) return <View style={style} />;
 
   return (
     <VideoView

@@ -6,14 +6,21 @@ declare global {
     turnstile?: {
       render: (
         el: HTMLElement,
-        opts: { sitekey: string; callback: (token: string) => void },
+        opts: {
+          sitekey: string;
+          callback: (token: string) => void;
+          "expired-callback"?: () => void;
+          "error-callback"?: () => void;
+        },
       ) => string;
     };
   }
 }
 
-export function AdminTurnstile({ onToken }: { onToken: (token: string) => void }) {
+export function AdminTurnstile({ onToken }: { onToken: (token: string | undefined) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
   const siteKey = publicEnv.turnstileSiteKey;
 
   useEffect(() => {
@@ -22,7 +29,12 @@ export function AdminTurnstile({ onToken }: { onToken: (token: string) => void }
 
     const render = () => {
       if (cancelled || !window.turnstile || !ref.current) return;
-      window.turnstile.render(ref.current, { sitekey: siteKey, callback: onToken });
+      window.turnstile.render(ref.current, {
+        sitekey: siteKey,
+        callback: (token) => onTokenRef.current(token),
+        "expired-callback": () => onTokenRef.current(undefined),
+        "error-callback": () => onTokenRef.current(undefined),
+      });
     };
 
     if (window.turnstile) {
@@ -50,7 +62,7 @@ export function AdminTurnstile({ onToken }: { onToken: (token: string) => void }
     return () => {
       cancelled = true;
     };
-  }, [siteKey, onToken]);
+  }, [siteKey]);
 
   if (!siteKey) return null;
   return <div ref={ref} className="my-3 flex justify-center" data-testid="admin-turnstile" />;

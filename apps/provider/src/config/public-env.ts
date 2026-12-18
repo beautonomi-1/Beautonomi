@@ -43,7 +43,9 @@ function getEnv(key: string): string {
                           ? process.env.EXPO_PUBLIC_SCREENSHOT_MODE
                           : key === "EXPO_PUBLIC_SCREENSHOT_BOOKING_ID"
                             ? process.env.EXPO_PUBLIC_SCREENSHOT_BOOKING_ID
-                            : undefined;
+                            : key === "EXPO_PUBLIC_TURNSTILE_SITE_KEY"
+                              ? process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY
+                              : undefined;
   const fromExtra = (
     Constants.expoConfig?.extra as Record<string, string> | undefined
   )?.[key];
@@ -76,6 +78,8 @@ export const SUPABASE_ANON_KEY = getEnv("EXPO_PUBLIC_SUPABASE_ANON_KEY") ?? "";
 
 /** Backend (Next.js) URL. Optional for API; required for forgot-password (reset link opens APP_URL/auth/callback). */
 export const APP_URL = getEnv("EXPO_PUBLIC_APP_URL") ?? "";
+/** Public Cloudflare Turnstile site key. Empty hides the widget. */
+export const TURNSTILE_SITE_KEY = getEnv("EXPO_PUBLIC_TURNSTILE_SITE_KEY") ?? "";
 
 const DEV_BACKEND_PORT = 3000;
 

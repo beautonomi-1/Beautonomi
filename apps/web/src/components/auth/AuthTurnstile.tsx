@@ -7,14 +7,28 @@ declare global {
     turnstile?: {
       render: (
         el: HTMLElement,
-        opts: { sitekey: string; callback: (token: string) => void },
+        opts: {
+          sitekey: string;
+          callback: (token: string) => void;
+          "expired-callback"?: () => void;
+          "error-callback"?: () => void;
+        },
       ) => string;
     };
   }
 }
 
+/**
+ * Supabase Auth captcha is project-wide, so every client-side sign-in, OTP, signup and
+ * password-reset request needs a fresh token. Forms render the widget up front when a
+ * site key is configured instead of waiting for the first rejection.
+ */
+export const AUTH_TURNSTILE_ENABLED = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+
 export function AuthTurnstile({ onToken }: { onToken: (token: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   useEffect(() => {
@@ -23,7 +37,12 @@ export function AuthTurnstile({ onToken }: { onToken: (token: string) => void })
 
     const render = () => {
       if (cancelled || !window.turnstile || !ref.current) return;
-      window.turnstile.render(ref.current, { sitekey: siteKey, callback: onToken });
+      window.turnstile.render(ref.current, {
+        sitekey: siteKey,
+        callback: (token) => onTokenRef.current(token),
+        "expired-callback": () => onTokenRef.current(""),
+        "error-callback": () => onTokenRef.current(""),
+      });
     };
 
     if (window.turnstile) {
@@ -51,7 +70,7 @@ export function AuthTurnstile({ onToken }: { onToken: (token: string) => void })
     return () => {
       cancelled = true;
     };
-  }, [siteKey, onToken]);
+  }, [siteKey]);
 
   if (!siteKey) return null;
   return <div ref={ref} className="my-3 flex justify-center" data-testid="auth-turnstile" />;

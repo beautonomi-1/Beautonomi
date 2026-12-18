@@ -19,6 +19,12 @@ import { getClientIp } from "@/lib/rate-limit/sign-in-password";
 import { noteAuthAttemptAndShouldChallenge, authCaptchaConfigured } from "@/lib/auth/auth-risk";
 import { verifyAuthCaptcha } from "@/lib/auth/verify-auth-captcha";
 import {
+  SUPABASE_CAPTCHA_CHALLENGE_MESSAGE,
+  captchaTokenFromBody,
+  isSupabaseCaptchaRejection,
+  verifyAuthCaptchaLocally,
+} from "@/lib/auth/supabase-captcha";
+import {
   REMEMBER_ME_COOKIE,
   REMEMBER_ME_MAX_AGE_SECONDS,
   rememberMeCookieOptions,
@@ -52,8 +58,24 @@ export async function POST(request: NextRequest) {
     const accountGate = await checkAccountSignInGate(email);
     const { requireCaptcha: ipRequiresCaptcha } = await noteAuthAttemptAndShouldChallenge(request);
     const captchaConfigured = authCaptchaConfigured();
-    // Turnstile tokens are single-use. Verify once when either gate asks for a challenge.
-    if ((accountGate.requireCaptcha || ipRequiresCaptcha) && captchaConfigured) {
+    const captchaToken = captchaTokenFromBody(body as Record<string, unknown>);
+    const verifyLocally = verifyAuthCaptchaLocally();
+    const needsAppCaptcha = (accountGate.requireCaptcha || ipRequiresCaptcha) && captchaConfigured;
+    // Turnstile tokens are single-use. Forward them to GoTrue unless this server
+    // is explicitly verifying Turnstile itself (Supabase Auth captcha off).
+    if (needsAppCaptcha && !captchaToken) {
+      if (ipRequiresCaptcha) {
+        logAuthMetric("auth_captcha_required", {
+          route: "sign-in",
+          ip_hash: hashIpForLog(getClientIp(request)),
+        });
+      }
+      return NextResponse.json(
+        { error: SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, captcha_required: true },
+        { status: 400 },
+      );
+    }
+    if (needsAppCaptcha && verifyLocally) {
       const captcha = await verifyAuthCaptcha(request, body);
       if (captcha.ok === false) {
         if (ipRequiresCaptcha) {
@@ -79,12 +101,20 @@ export async function POST(request: NextRequest) {
       undefined,
       rememberMe ? { cookieMaxAgeSeconds: REMEMBER_ME_MAX_AGE_SECONDS } : undefined,
     );
+    const forwardCaptcha = Boolean(captchaToken) && !verifyLocally;
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
+      ...(forwardCaptcha ? { options: { captchaToken } } : {}),
     });
 
     if (error) {
+      if (isSupabaseCaptchaRejection(error.message)) {
+        return NextResponse.json(
+          { error: SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, captcha_required: true },
+          { status: 401 },
+        );
+      }
       const code = (error as { code?: string }).code;
       if (
         code === "email_not_confirmed" ||

@@ -16,6 +16,7 @@ import { api } from "@/lib/api-client";
 import { shouldClearStoredReferralAfterAttach } from "@/lib/referral-attach-storage";
 import { navigateAfterNewCustomerSignup } from "@/lib/customer-auth-routing";
 import { messageFromAuthPasswordError } from "@/lib/auth-password-errors";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { trackSignUp, trackSignUpStart } from "@/lib/analytics";
 import {
   coerceMobileUiLanguage,
@@ -150,6 +151,7 @@ export default function SignupScreen() {
     [t],
   );
   const { signUpWithEmail, signInWithOAuth, verifySignupEmailOtp, resendSignupConfirmationEmail } = useAuth();
+  const captcha = useAuthCaptcha();
   const params = useLocalSearchParams<{
     ref?: string;
     return_to?: string;
@@ -359,7 +361,9 @@ export default function SignupScreen() {
     haptic.medium();
     setLoading(true);
     try {
-      const result = await signUpWithEmail(email.trim(), password.trim(), fullName.trim());
+      if (captcha.guard()) return;
+      const result = await signUpWithEmail(email.trim(), password.trim(), fullName.trim(), captcha.token);
+      captcha.note(result.captchaRequired);
       if (result.error) {
         const msg = messageFromAuthPasswordError(result.error.message ?? "");
         const lower = msg.toLowerCase();
@@ -448,7 +452,9 @@ export default function SignupScreen() {
     setResendingSignupOtp(true);
     setSignupOtpError(null);
     try {
-      const { error } = await resendSignupConfirmationEmail(email.trim());
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await resendSignupConfirmationEmail(email.trim(), captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setSignupOtpError(error.message);
         return;
@@ -551,6 +557,9 @@ export default function SignupScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={formStyle}>
+              {captcha.required ? (
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              ) : null}
               <TouchableOpacity
                 onPress={() => {
                   setAwaitingSignupVerification(false);
@@ -722,6 +731,9 @@ export default function SignupScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={formStyle}>
+          {captcha.required ? (
+            <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+          ) : null}
         {/* Back button */}
         <TouchableOpacity
           onPress={() => router.back()}

@@ -11,6 +11,11 @@ function releasedError(): Error {
 describe("video player access", () => {
   it("recognizes a released expo-video shared object", () => {
     expect(isReleasedVideoPlayerError(releasedError())).toBe(true);
+    const cast = new Error(
+      "The 1st argument cannot be cast to type class expo.modules.video.player.VideoPlayer (received class java.lang.Integer) → Caused by: Cannot use shared object that was already released",
+    );
+    (cast as Error & { code: string }).code = "ERR_USING_RELEASED_SHARED_OBJECT";
+    expect(isReleasedVideoPlayerError(cast)).toBe(true);
     expect(isReleasedVideoPlayerError(new Error("network"))).toBe(false);
   });
 

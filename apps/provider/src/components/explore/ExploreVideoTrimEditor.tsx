@@ -29,6 +29,7 @@ import {
   type ExploreVideoTrimWindow,
 } from "@/lib/explore-video-trim";
 import { exploreThumbnailFileUri } from "@/lib/explore-video-poster";
+import { runVideoPlayer, withVideoPlayer } from "@/lib/video-player-access";
 
 export type ExploreVideoTrimResult = ExploreVideoTrimWindow & {
   source_duration_ms: number;
@@ -128,7 +129,7 @@ export function ExploreVideoTrimEditor({
   }, [visible, resolvedFullMs, videoUri, loadAttempt]);
 
   useEventListener(player, "sourceLoad", () => {
-    const d = player.duration;
+    const d = withVideoPlayer(() => player.duration, 0);
     if (typeof d === "number" && Number.isFinite(d) && d > 0) {
       const ms = Math.round(d * 1000);
       setResolvedFullMs(ms);
@@ -148,7 +149,7 @@ export function ExploreVideoTrimEditor({
   useEventListener(player, "statusChange", ({ status }) => {
     if (status === "error") setLoadError(true);
     if (status === "readyToPlay") {
-      const d = player.duration;
+      const d = withVideoPlayer(() => player.duration, 0);
       if (typeof d === "number" && Number.isFinite(d) && d > 0) {
         setResolvedFullMs(Math.round(d * 1000));
         setLoadError(false);
@@ -162,8 +163,10 @@ export function ExploreVideoTrimEditor({
     if (scrubbingRef.current) return;
     const endSec = trim.trim_end_ms / 1000;
     if (currentTime >= endSec - 0.08) {
-      player.currentTime = trim.trim_start_ms / 1000;
-      void player.play();
+      runVideoPlayer(() => {
+        player.currentTime = trim.trim_start_ms / 1000;
+        player.play();
+      });
     }
   });
 
@@ -187,11 +190,13 @@ export function ExploreVideoTrimEditor({
 
   useEffect(() => {
     if (!ready || paused) {
-      player.pause();
+      runVideoPlayer(() => player.pause());
       return;
     }
-    player.currentTime = trim.trim_start_ms / 1000;
-    void player.play();
+    runVideoPlayer(() => {
+      player.currentTime = trim.trim_start_ms / 1000;
+      player.play();
+    });
   }, [ready, paused, trim.trim_start_ms, player]);
 
   const clipMs = trim.trim_end_ms - trim.trim_start_ms;
@@ -242,7 +247,7 @@ export function ExploreVideoTrimEditor({
   const setScrubbing = useCallback((active: boolean) => {
     scrubbingRef.current = active;
     if (active) {
-      player.pause();
+      runVideoPlayer(() => player.pause());
       setPaused(true);
     }
   }, [player]);

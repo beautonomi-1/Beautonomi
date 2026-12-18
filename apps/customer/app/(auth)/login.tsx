@@ -31,6 +31,7 @@ import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { DEFAULT_AUTH } from "@/lib/config-bundle";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { AppleAuthButton } from "@/components/auth/AppleAuthButton";
+import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { getDeviceDefaultCountryDial } from "@/lib/device-default-country-dial";
 import { navigateAfterCustomerAuth, navigateAfterNewCustomerSignup } from "@/lib/customer-auth-routing";
 import { writeSignupPhoneHandoff } from "@/lib/auth/signup-phone-handoff";
@@ -174,6 +175,7 @@ export default function LoginScreen() {
     verifySignupEmailOtp,
     resendSignupConfirmationEmail,
   } = useAuth();
+  const captcha = useAuthCaptcha();
 
   const { bundle: configBundle } = useConfigBundle();
   const auth = configBundle?.auth ?? DEFAULT_AUTH;
@@ -356,7 +358,9 @@ export default function LoginScreen() {
         haptic.success();
         return;
       }
-      const { error } = await signInWithOtp(e164);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(e164, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         // §QA 2026-05: with the unified flow, OTP auto-creates accounts.
         // This branch only fires when the platform admin disabled signups
@@ -409,7 +413,9 @@ export default function LoginScreen() {
         haptic.light();
         return;
       }
-      const { error } = await signInWithOtp(phoneToSend);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtp(phoneToSend, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         Alert.alert(al("couldntResendTitle"), error.message);
         return;
@@ -433,7 +439,9 @@ export default function LoginScreen() {
         haptic.light();
         return;
       }
-      const { error } = await signInWithOtpEmail(emailToSend);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtpEmail(emailToSend, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         Alert.alert(al("couldntResendTitle"), error.message);
         return;
@@ -506,7 +514,9 @@ export default function LoginScreen() {
         haptic.success();
         return;
       }
-      const { error } = await signInWithOtpEmail(trimmed);
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await signInWithOtpEmail(trimmed, captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         // §QA 2026-05: with the unified flow, email OTP auto-creates
         // accounts. This branch only fires when the platform admin disabled
@@ -626,9 +636,11 @@ export default function LoginScreen() {
     }
     setLoading(true);
     try {
+      if (captcha.guard()) return;
       const result = isSignup
-        ? await signUpWithEmail(email.trim(), password.trim(), fullName.trim())
-        : await signInWithEmail(email.trim(), password.trim());
+        ? await signUpWithEmail(email.trim(), password.trim(), fullName.trim(), captcha.token)
+        : await signInWithEmail(email.trim(), password.trim(), captcha.token);
+      captcha.note(result.captchaRequired);
       if (result.error) {
         Alert.alert(al("errorTitle"), result.error.message);
         return;
@@ -687,7 +699,9 @@ export default function LoginScreen() {
     setResendingSignupOtp(true);
     setSignupOtpError(null);
     try {
-      const { error } = await resendSignupConfirmationEmail(email.trim());
+      if (captcha.guard()) return;
+      const { error, captchaRequired } = await resendSignupConfirmationEmail(email.trim(), captcha.token);
+      captcha.note(captchaRequired);
       if (error) {
         setSignupOtpError(error.message);
         return;
@@ -726,6 +740,9 @@ export default function LoginScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={formStyle}>
+              {captcha.required ? (
+                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+              ) : null}
               <View
                 style={{
                   borderWidth: 1,
@@ -872,6 +889,9 @@ export default function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={formStyle}>
+          {captcha.required ? (
+            <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+          ) : null}
         {/* Logo accent */}
         <View style={{ alignItems: "center", marginBottom: 8 }}>
           <View

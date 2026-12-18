@@ -18,7 +18,7 @@ import { EVENT_LOGIN_SUCCESS } from "@/lib/analytics/amplitude/types";
 import { signInWithOAuth } from "@/lib/supabase/auth";
 import { sendAuthOtp, verifyAuthOtp, AuthOtpError } from "@/lib/auth/auth-otp-client";
 import { shouldOfferSetPassword } from "@/lib/auth/account-link";
-import { AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
 import { PasskeyComingSoonButton } from "@/components/auth/PasskeyComingSoonButton";
 import { SetPasswordOffer } from "@/components/auth/SetPasswordOffer";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,11 +89,8 @@ export default function LoginPage() {
       (err instanceof Error &&
         "captchaRequired" in err &&
         (err as { captchaRequired?: boolean }).captchaRequired === true);
-    if (captcha) {
-      setCaptchaRequired(true);
-      setCaptchaToken(undefined);
-      setCaptchaKey((k) => k + 1);
-    }
+    if (captcha) setCaptchaRequired(true);
+    consumeCaptcha();
     if (err instanceof AuthRateLimitError) setRateLimitUntil(Date.now() + err.retryAfterSeconds * 1000);
   };
 
@@ -131,8 +128,15 @@ export default function LoginPage() {
   const [passwordFailedSuggestOtp, setPasswordFailedSuggestOtp] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
-  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
   const [captchaKey, setCaptchaKey] = useState(0);
+  const turnstileEnabled = AUTH_TURNSTILE_ENABLED;
+  const captchaBlocked = captchaRequired && turnstileEnabled && !captchaToken;
+  /** Turnstile tokens are single-use: GoTrue spends one per request whether or not it succeeds. */
+  const consumeCaptcha = () => {
+    setCaptchaToken(undefined);
+    setCaptchaKey((k) => k + 1);
+  };
   const [offerSetPassword, setOfferSetPassword] = useState(false);
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
   const [emailOtpResendCooldown, setEmailOtpResendCooldown] = useState(0);
@@ -373,7 +377,7 @@ export default function LoginPage() {
     try {
       const phone = normalizeSupabaseAuthPhone(normalizedPhone);
       await sendAuthOtp({ phone, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSentPhoneE164(phone);
       setOtpSent(true);
       setOtpCode("");
@@ -452,7 +456,7 @@ export default function LoginPage() {
     setInfoBanner(null);
     try {
       await sendAuthOtp({ email: trimmedEmail, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setSentEmailForOtp(trimmedEmail);
       setEmailOtpSent(true);
       setEmailOtpCode("");
@@ -496,6 +500,7 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await sendAuthOtp({ email: sentEmailForOtp, captchaToken });
+      consumeCaptcha();
       setEmailOtpCode("");
       setEmailOtpExpiresAt(Date.now() + publicAuth.email_otp_expiration_seconds * 1000);
       setEmailOtpResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
@@ -515,6 +520,7 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await sendAuthOtp({ phone: normalizeSupabaseAuthPhone(sentPhoneE164), captchaToken });
+      consumeCaptcha();
       setOtpCode("");
       setOtpExpiresAt(Date.now() + publicAuth.sms_otp_expiration_seconds * 1000);
       setOtpResendCooldown(SUPABASE_SMS_OTP_RESEND_COOLDOWN_SECONDS);
@@ -544,7 +550,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await signInWithSession(trimmedEmail, password, { rememberMe, captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setFormError(null);
       await routeAfterAuth("email");
     } catch (err: unknown) {
@@ -732,6 +738,12 @@ export default function LoginPage() {
           </div>
         )}
 
+        {captchaRequired ? (
+          <div className="mb-4">
+            <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+          </div>
+        ) : null}
+
         {/* ── Phone: enter number ── */}
         {phoneEnabled && method === "phone" && !otpSent && (
           <form
@@ -760,8 +772,7 @@ export default function LoginPage() {
                 <p className="mt-1.5 text-xs text-red-600" role="alert">{phoneInputError}</p>
               )}
             </div>
-            {captchaRequired ? <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} /> : null}
-            <Button type="submit" disabled={loading || authSubmitBlocked} aria-busy={loading} className={primaryCtaClasses}>
+            <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses}>
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.global.loginModal.sendingCode")}</span>
               ) : (
@@ -825,7 +836,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => void handleResendPhoneOtp()}
-                disabled={otpResending || loading || authSubmitBlocked || otpResendCooldown > 0}
+                disabled={otpResending || loading || authSubmitBlocked || captchaBlocked || otpResendCooldown > 0}
                 className="font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
               >
                 {otpResending
@@ -903,7 +914,7 @@ export default function LoginPage() {
                 </p>
               )}
             </div>
-            <Button type="submit" disabled={loading || authSubmitBlocked} aria-busy={loading} className={primaryCtaClasses}>
+            <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses}>
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.global.loginModal.sendingCode")}</span>
               ) : (
@@ -971,7 +982,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => void handleResendEmailOtp()}
-                disabled={emailOtpResending || loading || authSubmitBlocked || emailOtpResendCooldown > 0}
+                disabled={emailOtpResending || loading || authSubmitBlocked || captchaBlocked || emailOtpResendCooldown > 0}
                 className="font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline"
               >
                 {emailOtpResending
@@ -1083,8 +1094,7 @@ export default function LoginPage() {
                 {t("auth.rememberMe")}
               </label>
             </div>
-            {captchaRequired ? <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} /> : null}
-            <Button type="submit" disabled={loading || authSubmitBlocked} aria-busy={loading} className={primaryCtaClasses} data-testid="login-submit">
+            <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses} data-testid="login-submit">
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.login.signingIn")}</span>
               ) : (

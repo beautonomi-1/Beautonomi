@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { signInWithOAuth } from "@/lib/supabase/auth";
 import { MarketingConsentCheckbox } from "@/components/auth/MarketingConsentCheckbox";
-import { AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
 import { sendAuthOtp, verifyAuthOtp, AuthOtpError } from "@/lib/auth/auth-otp-client";
 import { submitMarketingConsent } from "@/lib/auth/submit-marketing-consent";
 import { PENDING_MARKETING_CONSENT_KEY } from "@/lib/auth/persist-marketing-consent";
@@ -151,11 +152,18 @@ export function BeautonomiGateModal({
   });
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | undefined>(undefined);
-  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const captchaBlocked = captchaRequired && AUTH_TURNSTILE_ENABLED && !captchaToken;
+  const consumeCaptcha = () => {
+    setCaptchaToken(undefined);
+    setCaptchaKey((key) => key + 1);
+  };
 
   /** Captcha flag + 429 toast (fixed seconds — no live countdown in gate). Returns true when fully handled. */
   const noteGateOtpError = (err: unknown): boolean => {
     if (err instanceof AuthOtpError && err.captchaRequired) setCaptchaRequired(true);
+    consumeCaptcha();
     if (err instanceof AuthOtpError && err.status === 429 && err.retryAfterSeconds) {
       toast.error(t("web.auth.bookingReturn.rateLimitWait", { seconds: err.retryAfterSeconds }));
       return true;
@@ -251,10 +259,14 @@ export function BeautonomiGateModal({
       toast.error(t("web.book.gate.enterEmail"));
       return;
     }
+    if (captchaBlocked) {
+      toast.error(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     setLoading("email");
     try {
       await sendAuthOtp({ email: email.trim(), captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setOtpCode("");
       setOtpSent("email");
       toast.success(
@@ -282,10 +294,14 @@ export function BeautonomiGateModal({
       toast.error(t("web.book.gate.enterValidPhone"));
       return;
     }
+    if (captchaBlocked) {
+      toast.error(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
     setLoading("phone");
     try {
       await sendAuthOtp({ phone: normalizeSupabaseAuthPhone(e164), captchaToken });
-      setCaptchaRequired(false);
+      consumeCaptcha();
       setOtpCode("");
       setSentPhoneE164(normalizeSupabaseAuthPhone(e164));
       setOtpSent("phone");
@@ -671,7 +687,7 @@ export function BeautonomiGateModal({
           )}
           {captchaRequired ? (
             <div className="pt-2">
-              <AuthTurnstile onToken={setCaptchaToken} />
+              <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
             </div>
           ) : null}
           <div className="pt-4 mt-2 border-t text-center text-sm space-y-2" style={{ borderColor: BOOKING_BORDER }}>

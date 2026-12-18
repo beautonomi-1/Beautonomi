@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpDigitInput } from "@/components/ui/otp-digit-input";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, isSupabaseCaptchaRejection } from "@/lib/auth/supabase-captcha";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
 import { webSecurityApi } from "@/lib/auth/security-api";
 import { getStoredDeviceKey, setStoredDeviceKey } from "@/lib/auth/device-key";
 
@@ -58,6 +60,9 @@ export function SessionVerifyPanel({
   const [error, setError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const [smsPhone, setSmsPhone] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>();
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
+  const [captchaKey, setCaptchaKey] = useState(0);
   const doneRef = useRef(false);
 
   useEffect(() => {
@@ -194,15 +199,35 @@ export function SessionVerifyPanel({
       return;
     }
     const phone = raw.startsWith("+") ? raw : `+${raw}`;
+    const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+    if (captchaRequired && turnstileEnabled && !captchaToken) {
+      setBusy(false);
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
+    const token = captchaToken?.trim();
     const { error: smsError } = await supabase.auth.signInWithOtp({
       phone,
-      options: { shouldCreateUser: false, channel: "sms" },
+      options: {
+        shouldCreateUser: false,
+        channel: "sms",
+        ...(token ? { captchaToken: token } : {}),
+      },
     });
     setBusy(false);
     if (smsError) {
-      setError(smsError.message);
+      if (isSupabaseCaptchaRejection(smsError.message)) {
+        setCaptchaRequired(true);
+        setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      } else {
+        setError(smsError.message);
+      }
+      setCaptchaToken(undefined);
+      setCaptchaKey((key) => key + 1);
       return;
     }
+    setCaptchaToken(undefined);
+    setCaptchaKey((key) => key + 1);
     setCode("");
     setResendIn(RESEND_SECONDS);
     setSmsPhone(phone);
@@ -333,6 +358,11 @@ export function SessionVerifyPanel({
               We&apos;ll text a 6-digit code to the phone number on your account.
             </p>
           </div>
+          {captchaRequired ? (
+            <div className="mb-3">
+              <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+            </div>
+          ) : null}
           {smsPhone ? (
             <>
               <OtpDigitInput

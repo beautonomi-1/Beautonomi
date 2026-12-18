@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OtpDigitInput } from "@/components/ui/otp-digit-input";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, isSupabaseCaptchaRejection } from "@/lib/auth/supabase-captcha";
+import { AUTH_TURNSTILE_ENABLED, AuthTurnstile } from "@/components/auth/AuthTurnstile";
 import { webSecurityApi } from "@/lib/auth/security-api";
 import { SessionVerifyPanel } from "@/components/auth/security/SessionVerifyPanel";
 
@@ -70,6 +72,9 @@ export function SecurityChallengeHost() {
   const [smsPhone, setSmsPhone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | undefined>();
+  const [captchaRequired, setCaptchaRequired] = useState(AUTH_TURNSTILE_ENABLED);
+  const [captchaKey, setCaptchaKey] = useState(0);
   const resolveRef = useRef<((ok: boolean) => void) | null>(null);
 
   const reset = () => {
@@ -156,15 +161,35 @@ export function SecurityChallengeHost() {
       return;
     }
     const phone = raw.startsWith("+") ? raw : `+${raw}`;
+    const turnstileEnabled = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+    if (captchaRequired && turnstileEnabled && !captchaToken) {
+      setBusy(false);
+      setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      return;
+    }
+    const token = captchaToken?.trim();
     const { error: smsError } = await supabase.auth.signInWithOtp({
       phone,
-      options: { shouldCreateUser: false, channel: "sms" },
+      options: {
+        shouldCreateUser: false,
+        channel: "sms",
+        ...(token ? { captchaToken: token } : {}),
+      },
     });
     setBusy(false);
     if (smsError) {
-      setError(smsError.message);
+      if (isSupabaseCaptchaRejection(smsError.message)) {
+        setCaptchaRequired(true);
+        setError(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE);
+      } else {
+        setError(smsError.message);
+      }
+      setCaptchaToken(undefined);
+      setCaptchaKey((key) => key + 1);
       return;
     }
+    setCaptchaToken(undefined);
+    setCaptchaKey((key) => key + 1);
     setCode("");
     setSmsPhone(phone);
   };
@@ -172,7 +197,13 @@ export function SecurityChallengeHost() {
   const grant = async (input: Parameters<typeof verifyStepUp>[1]) => {
     const res = await verifyStepUp(webSecurityApi, input);
     if (res.error) {
-      setError(securityErrorMessage(res.error));
+      const message = securityErrorMessage(res.error);
+      if (res.error.code === "CAPTCHA_REQUIRED" || message === SUPABASE_CAPTCHA_CHALLENGE_MESSAGE) {
+        setCaptchaRequired(true);
+        setCaptchaToken(undefined);
+        setCaptchaKey((key) => key + 1);
+      }
+      setError(message);
       setBusy(false);
       return false;
     }
@@ -190,7 +221,7 @@ export function SecurityChallengeHost() {
         setBusy(false);
         return;
       }
-      await grant({ method: "password", password });
+      await grant({ method: "password", password, captcha_token: captchaToken });
       return;
     }
     const digits = (value ?? code).replace(/\D/g, "");
@@ -294,6 +325,12 @@ export function SecurityChallengeHost() {
               </div>
             ) : null}
 
+            {captchaRequired ? (
+              <div className="mb-3">
+                <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+              </div>
+            ) : null}
+
             {method === "password" ? (
               <Input
                 type="password"
@@ -351,7 +388,8 @@ export function SecurityChallengeHost() {
             ) : null}
 
             {method === "sms_signin" ? (
-              smsPhone ? (
+              <>
+                {smsPhone ? (
                 <div className="space-y-2">
                   <p className="text-sm text-gray-600">Enter the 6-digit code we texted to your phone.</p>
                   <OtpDigitInput
@@ -371,11 +409,12 @@ export function SecurityChallengeHost() {
                     Send a new code
                   </button>
                 </div>
-              ) : (
+                ) : (
                 <Button variant="outline" onClick={() => void sendSms()} disabled={busy}>
                   {busy ? "Sending…" : "Text me a code"}
                 </Button>
-              )
+                )}
+              </>
             ) : null}
           </div>
         ) : null}

@@ -92,7 +92,7 @@ export function startStepUpCode(api: SecurityApi, action?: string) {
 export type StepUpInput =
   | { method: "totp" }
   | { method: "sms_signin" }
-  | { method: "password"; password: string }
+  | { method: "password"; password: string; captcha_token?: string }
   | { method: "code"; challenge_id: string; code: string };
 
 export function verifyStepUp(api: SecurityApi, input: StepUpInput) {

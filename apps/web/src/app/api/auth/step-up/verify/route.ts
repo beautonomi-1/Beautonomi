@@ -7,6 +7,7 @@ import {
   resolveRequestAccessToken,
   successResponse,
 } from "@/lib/supabase/api-helpers";
+import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
 import { verifyCurrentPasswordForUser } from "@/lib/auth/verify-current-password";
 import { clearProviderSecurityAllowedCache, getProviderProtectionPolicy } from "@/lib/auth/provider-security";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -31,6 +32,7 @@ export async function POST(request: NextRequest) {
       password?: string;
       challenge_id?: string;
       code?: string;
+      captcha_token?: string;
     };
     const method: StepUpMethod = body.method ?? "password";
     const policy = await getProviderProtectionPolicy();
@@ -68,10 +70,22 @@ export async function POST(request: NextRequest) {
         });
       }
       const supabase = await getSupabaseServer(request);
-      const ok = body.password
-        ? await verifyCurrentPasswordForUser(supabase, user, body.password)
-        : false;
-      if (!ok) throw failed("That password isn't right.", "INVALID_PASSWORD");
+      try {
+        const ok = body.password
+          ? await verifyCurrentPasswordForUser(supabase, user, body.password, body.captcha_token)
+          : false;
+        if (!ok) throw failed("That password isn't right.", "INVALID_PASSWORD");
+      } catch (error) {
+        if (
+          error &&
+          typeof error === "object" &&
+          "captchaRequired" in error &&
+          (error as { captchaRequired?: boolean }).captchaRequired
+        ) {
+          throw failed(SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, "CAPTCHA_REQUIRED");
+        }
+        throw error;
+      }
     } else {
       throw failed("Unsupported verification method.", "VALIDATION_ERROR");
     }
