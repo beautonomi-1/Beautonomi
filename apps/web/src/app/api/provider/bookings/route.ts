@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -84,7 +85,7 @@ import { resolveUserIdByPhoneCandidates } from "@/lib/users/resolve-user-id-by-p
 function sumUnpaidAdditionalCharges(charges: unknown): number {
   if (!Array.isArray(charges)) return 0;
   return charges
-    .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+    .filter((charge: any) => isChargeOutstanding(charge?.status))
     .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount ?? 0)), 0);
 }
 

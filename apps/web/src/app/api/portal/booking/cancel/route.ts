@@ -191,6 +191,11 @@ export async function POST(request: NextRequest) {
 
     await returnPackageSessionAfterCancel(adminSupabase, validation.bookingId);
 
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(adminSupabase, validation.bookingId, "cancelled");
+
     await adminSupabase.from("booking_events").insert({
       booking_id: validation.bookingId,
       event_type: "cancelled",

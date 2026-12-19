@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@beautonomi/utils";
 import { buildBookingCompletionChecklist } from "@beautonomi/provider-booking";
 import { collectBookingProductLines, subtractMoney, addMoney } from "@beautonomi/utils";
 import { api } from "@/lib/api-client";
@@ -48,7 +49,7 @@ export async function bookingNeedsHandoverBeforeComplete(bookingId: string): Pro
       : Math.max(0, outstandingRawLocal);
 
   const unpaidAdditionalCharges = (row.additional_charges ?? [])
-    .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+    .filter((c) => isChargeOutstanding(c?.status))
     .reduce((sum, c) => addMoney(sum, Number(c?.amount ?? 0)), 0);
 
   const checklist = buildBookingCompletionChecklist({

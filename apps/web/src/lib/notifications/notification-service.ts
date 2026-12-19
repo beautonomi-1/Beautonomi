@@ -33,6 +33,8 @@ import {
   DEFAULT_BOOKING_DISPLAY_TIMEZONE,
 } from "@/lib/bookings/display-invariants";
 import { resolveBookingServiceDisplayName } from "@/lib/bookings/walk-in-custom-service";
+import { loadBookingStatementForBookingId } from "@/lib/receipts/load-booking-statement";
+import { buildCustomerStatementBreakdownHtml } from "@/lib/receipts/statement-email-html";
 
 /**
  * §Cross-app audit 2026-04 (multi-staff push): historically every
@@ -290,7 +292,7 @@ function replaceUrlVariables(url: string, variables: Record<string, string>): st
 }
 
 /** Rich HTML block for email templates (empty string when nothing to show). */
-function buildCustomerPricingBreakdownHtml(booking: Record<string, unknown>, currency: string): string {
+export function buildCustomerPricingBreakdownHtml(booking: Record<string, unknown>, currency: string): string {
   const rows: string[] = [];
   const pf = Number(booking.platform_fee_amount ?? booking.service_fee_amount ?? 0);
   const sub = Number(booking.subtotal ?? 0);
@@ -317,8 +319,14 @@ function buildCustomerPricingBreakdownHtml(booking: Record<string, unknown>, cur
   if (mem > 0) rows.push(`Membership: −${fmt(mem, currency)}`);
   if (loy > 0) rows.push(`Loyalty: −${fmt(loy, currency)}`);
   if (tax > 0) rows.push(`Tax: ${fmt(tax, currency)}`);
-  if (pf > 0) rows.push(`Platform fee: ${fmt(pf, currency)}`);
+  if (pf > 0) rows.push(`Booking protection: ${fmt(pf, currency)}`);
   if (tip > 0) rows.push(`Tip: ${fmt(tip, currency)}`);
+  const refunded = Number(booking.total_refunded ?? 0);
+  const paid = Number(booking.total_paid ?? 0);
+  if (refunded > 0) rows.push(`Refunded: −${fmt(refunded, currency)}`);
+  if (paid > 0 || refunded > 0) {
+    rows.push(`Net paid: ${fmt(Math.max(0, paid - refunded), currency)}`);
+  }
 
   if (rows.length === 0) return "";
   const inner = rows.map((r) => `<div style="margin:4px 0;">${r}</div>`).join("");
@@ -1643,7 +1651,22 @@ export async function notifyReceiptSent(
     package_discount: pkgDisc > 0 ? fmt(pkgDisc, currency) : "",
     package_name: pkgDisplayName,
     tip_amount: tipAmt > 0 ? fmt(tipAmt, currency) : "",
-    pricing_breakdown_html: buildCustomerPricingBreakdownHtml(booking as Record<string, unknown>, currency),
+    pricing_breakdown_html: await (async () => {
+      try {
+        const statement = await loadBookingStatementForBookingId(bookingId);
+        if (statement) return buildCustomerStatementBreakdownHtml(statement);
+      } catch (err) {
+        console.warn("Receipt email statement fallback:", err);
+      }
+      return buildCustomerPricingBreakdownHtml(booking as Record<string, unknown>, currency);
+    })(),
+    total_refunded:
+      Number(booking.total_refunded ?? 0) > 0 ? fmt(Number(booking.total_refunded ?? 0), currency) : "",
+    net_paid: fmt(
+      Math.max(0, Number(booking.total_paid ?? 0) - Number(booking.total_refunded ?? 0)),
+      currency,
+    ),
+    receipt_url: `${(process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "")}/account-settings/bookings/${bookingId}/receipt`,
   };
 
   return await dispatchTemplateNotification(

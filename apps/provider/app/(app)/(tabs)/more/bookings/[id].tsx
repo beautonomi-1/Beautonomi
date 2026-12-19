@@ -45,6 +45,8 @@ import {
   bookingProductLineLabel,
   collectBookingAddonLines,
   collectBookingProductLines,
+  getBookingPaymentDisplay,
+  isChargeOutstanding,
 } from "@beautonomi/utils";
 import {
   usePaycloudCollectAvailability,
@@ -127,6 +129,7 @@ import {
   POST_COMPLETION_STORAGE_PREFIX,
   type PostCompletionStep,
 } from "@/components/bookings/PostCompletionSheet";
+import { BookingStatementCard } from "@/components/bookings/BookingStatementCard";
 import {
   decideBookingPostCompletionSheet,
   type LinkedExplorePostSummary,
@@ -314,6 +317,9 @@ type BookingDetail = {
   /** Applied gift card toward this booking (GET detail). */
   gift_card_amount?: number | null;
   payment_status?: string;
+  statement?: import("@/components/bookings/BookingStatementCard").ProviderBookingStatement;
+  booking_statement_v1?: boolean;
+  has_open_dispute?: boolean;
   client_memory?: {
     last_booking_id?: string | null;
     last_offering_name?: string | null;
@@ -472,7 +478,7 @@ type AdditionalCharge = {
   description: string;
   amount: number;
   currency: string;
-  status: "pending" | "approved" | "rejected" | "paid";
+  status: "pending" | "approved" | "rejected" | "paid" | "partially_refunded" | "refunded";
   requested_at?: string;
   paid_at?: string | null;
   amount_due?: number;
@@ -1384,6 +1390,38 @@ export default function BookingDetailScreen() {
           }, 400);
         },
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "booking_refunds",
+          filter: `booking_id=eq.${bookingIdStr}`,
+        },
+        () => {
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void refreshBookingDetailRef.current();
+          }, 400);
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "booking_payments",
+          filter: `booking_id=eq.${bookingIdStr}`,
+        },
+        () => {
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            void refreshBookingDetailRef.current();
+          }, 400);
+        },
+      )
       .subscribe();
 
     return () => {
@@ -1979,7 +2017,7 @@ export default function BookingDetailScreen() {
   const unpaidAdditionalChargesTotal = useMemo(
     () =>
       additionalCharges
-        .filter((c) => c.status !== "paid" && c.status !== "rejected")
+        .filter((c) => isChargeOutstanding(c.status))
         .reduce((sum, c) => addMoney(sum, Number(c.amount ?? 0)), 0),
     [additionalCharges],
   );
@@ -2630,7 +2668,7 @@ export default function BookingDetailScreen() {
     }
     const cur = b.currency ?? getTenantDefaultCurrency();
     const amount = serverBalance ?? outstanding;
-    setUnpaidCompleteBody(bk("outstandingBalanceBody", { currency: cur, amount: amount.toFixed(2) }));
+    setUnpaidCompleteBody(bk("outstandingBalanceBody", { amount: formatMoney(amount, cur) }));
     setUnpaidCompleteOpen(true);
   };
 
@@ -3086,7 +3124,7 @@ export default function BookingDetailScreen() {
     if (amount > maxRefundable + 0.01) {
       Alert.alert(
         bk("refundTooLargeTitle"),
-        bk("refundTooLargeBody", { currency: b.currency ?? getTenantDefaultCurrency(), amount: maxRefundable.toFixed(2) }),
+        bk("refundTooLargeBody", { amount: formatMoney(maxRefundable, b.currency ?? getTenantDefaultCurrency()) }),
       );
       return;
     }
@@ -4451,8 +4489,7 @@ export default function BookingDetailScreen() {
                   >
                     <Text style={twStyle("text-primary font-semibold")}>
                       {bk("collectPaymentWithAmount", {
-                        currency: b.currency ?? getTenantDefaultCurrency(),
-                        amount: outstanding.toFixed(2),
+                        amount: formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency()),
                       })}
                     </Text>
                   </TouchableOpacity>
@@ -4495,8 +4532,11 @@ export default function BookingDetailScreen() {
                 </Text>
                 <Text style={twStyle("mt-0.5 text-xs text-green-900")}>
                   {outstanding > 0
-                    ? `Still outstanding: ${b.currency ?? getTenantDefaultCurrency()} ${outstanding.toFixed(2)}.`
-                    : "Paid in full."}
+                    ? `Still outstanding: ${formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency())}.`
+                    : `${getBookingPaymentDisplay({
+                        paymentStatus: b.payment_status,
+                        outstandingBalance: outstanding,
+                      }).label}.`}
                 </Text>
                 {!completionChecklist.allDone ? (
                   <View style={twStyle("mt-2")}>
@@ -4983,18 +5023,18 @@ export default function BookingDetailScreen() {
         {showPaymentAndReceiptCard && (
           <View style={twStyle("rounded-xl border border-gray-200 bg-white p-4 mb-3")}>
             <Text style={twStyle("text-sm font-medium text-gray-700 mb-2")}>{bk("paymentSectionTitle")}</Text>
+            {b.booking_statement_v1 !== false && b.statement?.totals ? (
+              <BookingStatementCard statement={b.statement} />
+            ) : (
+            <>
             {b.payment_status ? (
               <Text style={twStyle("text-xs text-gray-500 mb-2")}>
-                {"Status: " + (
-                  outstanding > 0 && (b.payment_status === "paid" || b.payment_status === "partially_paid")
-                    ? "Partially paid"
-                    : b.payment_status === "paid" ? "Paid in full" :
-                  b.payment_status === "partially_paid" ? "Partially paid" :
-                  b.payment_status === "partially_refunded" ? "Partially refunded" :
-                  b.payment_status === "refunded" ? "Refunded" :
-                  b.payment_status === "pending" ? "Pending" :
-                  b.payment_status.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())
-                )}
+                {"Status: " + getBookingPaymentDisplay({
+                  paymentStatus: b.payment_status,
+                  outstandingBalance: outstanding,
+                  paymentOption: (b as { payment_option?: string }).payment_option,
+                  depositRequired: (b as { deposit_required?: boolean }).deposit_required,
+                }).label}
               </Text>
             ) : null}
             {(Number(b.subtotal) > 0) ||
@@ -5152,8 +5192,10 @@ export default function BookingDetailScreen() {
             )}
             {outstanding > 0 && (
               <Text style={twStyle("text-sm font-medium text-amber-600 mt-0.5")}>
-                Outstanding: {b.currency ?? getTenantDefaultCurrency()} {outstanding.toLocaleString()}
+                Outstanding: {formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency())}
               </Text>
+            )}
+            </>
             )}
             {outstanding > 0 && !paymentExcellenceDismissed && (
               <View
@@ -5432,7 +5474,7 @@ export default function BookingDetailScreen() {
                       {c.description}
                     </Text>
                     <Text style={twStyle("text-sm text-gray-600")}>
-                      {c.currency} {Number(c.amount).toFixed(2)} · {c.status}
+                      {formatMoney(Number(c.amount), c.currency || b.currency || getTenantDefaultCurrency())} · {c.status === "partially_refunded" ? bk("chargePartiallyRefunded") : c.status === "refunded" ? bk("chargeRefunded") : c.status === "paid" ? bk("chargePaid") : c.status === "pending" ? bk("chargePending") : c.status === "approved" ? bk("chargeAwaitingPayment") : c.status === "rejected" ? bk("chargeDeclined") : bk("chargeFallback")}
                     </Text>
                   </View>
                   {canProcessPayments && (c.status === "pending" || c.status === "approved") && (
@@ -5578,7 +5620,10 @@ export default function BookingDetailScreen() {
             {b.payment_status ? (
               <Text style={twStyle("text-xs text-gray-500 mt-1 mb-2")}>
                 {bk("appointmentPaymentLine", {
-                  status: (b.payment_status ?? "pending").replace(/_/g, " "),
+                  status: getBookingPaymentDisplay({
+                    paymentStatus: b.payment_status,
+                    outstandingBalance: outstanding,
+                  }).label,
                 })}
                 {b.payment_status === "paid" && outstanding <= 0 ? ` ${bk("appointmentPaymentPaidNote")}` : ""}
               </Text>
@@ -5961,16 +6006,16 @@ export default function BookingDetailScreen() {
           {Math.abs(yocoTerminalAmount - outstanding) > 0.01 ? (
             <>
               <Text style={twStyle("text-sm text-gray-600 mb-1")}>
-                {bk("fullBalance", { currency: b.currency ?? getTenantDefaultCurrency(), amount: outstanding.toFixed(2) })}
+                {bk("fullBalance", { amount: formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency()) })}
               </Text>
               <Text style={twStyle("text-sm font-medium text-gray-900 mb-2")}>
-                {bk("thisPayment", { currency: b.currency ?? getTenantDefaultCurrency(), amount: yocoTerminalAmount.toFixed(2) })}
+                {bk("thisPayment", { amount: formatMoney(yocoTerminalAmount, b.currency ?? getTenantDefaultCurrency()) })}
                 {paycloudBookingCharge.depositAmount != null ? bk("depositDue") : ""}
               </Text>
             </>
           ) : (
             <Text style={twStyle("text-sm text-gray-600 mb-2")}>
-              {bk("outstandingLabel", { currency: b.currency ?? getTenantDefaultCurrency(), amount: outstanding.toFixed(2) })}
+              {bk("outstandingLabel", { amount: formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency()) })}
             </Text>
           )}
           {totalPaid > 0 ? (
@@ -6056,11 +6101,11 @@ export default function BookingDetailScreen() {
             </View>
           ) : null}
           <Text style={twStyle("text-sm text-gray-600 mb-1")}>
-            Net collected: {b.currency ?? getTenantDefaultCurrency()} {netPaidAfterRefunds.toFixed(2)}
-            {totalRefunded > 0 ? ` (paid ${totalPaid.toFixed(2)}, refunded ${totalRefunded.toFixed(2)})` : ""}
+            Net collected: {formatMoney(netPaidAfterRefunds, b.currency ?? getTenantDefaultCurrency())}
+            {totalRefunded > 0 ? ` (paid ${formatMoney(totalPaid, b.currency ?? getTenantDefaultCurrency())}, refunded ${formatMoney(totalRefunded, b.currency ?? getTenantDefaultCurrency())})` : ""}
           </Text>
           <Text style={twStyle("text-xs text-gray-500 mb-2")}>
-            Maximum refund now: {b.currency ?? getTenantDefaultCurrency()} {maxRefundable.toFixed(2)}. Refunds increase what the client may still owe on this booking.
+            Maximum refund now: {formatMoney(maxRefundable, b.currency ?? getTenantDefaultCurrency())}. Refunds increase what the client may still owe on this booking.
           </Text>
           {refundCapsLoading ? (
             <ActivityIndicator style={{ marginBottom: 8 }} />
@@ -6191,7 +6236,7 @@ export default function BookingDetailScreen() {
       >
         <View>
           <Text style={twStyle("text-sm text-gray-600 mb-3")}>
-            Send a link to the customer so they can pay online (Paystack). Outstanding: {b.currency ?? getTenantDefaultCurrency()} {outstanding.toFixed(2)}
+            Send a link to the customer so they can pay online (Paystack). Outstanding: {formatMoney(outstanding, b.currency ?? getTenantDefaultCurrency())}
           </Text>
           <Text style={twStyle("text-sm font-medium text-gray-700 mb-2")}>{bk("sendVia")}</Text>
           <View style={twStyle("flex-row flex-wrap gap-2 mb-4")}>
@@ -6227,7 +6272,7 @@ export default function BookingDetailScreen() {
             return (
               <>
                 <Text style={twStyle("text-sm text-gray-600 mb-2")}>
-                  {c.description} · {c.currency} {Number(c.amount).toFixed(2)}
+                  {c.description} · {formatMoney(Number(c.amount), c.currency || b.currency || getTenantDefaultCurrency())}
                 </Text>
                 <Text style={twStyle("text-sm font-medium text-gray-700 mb-2")}>{bk("paymentMethod")}</Text>
                 <View style={twStyle("flex-row flex-wrap gap-2 mb-4")}>
@@ -6318,7 +6363,7 @@ export default function BookingDetailScreen() {
                 {paystackTerminalPrompt.code}
               </Text>
               <Text style={twStyle("mt-2 text-sm text-emerald-800")}>
-                Expected: {b.currency ?? getTenantDefaultCurrency()} {paystackTerminalPrompt.expectedAmount.toFixed(2)}
+                Expected: {formatMoney(paystackTerminalPrompt.expectedAmount, b.currency ?? getTenantDefaultCurrency())}
               </Text>
               {paystackTerminalPrompt.reference ? (
                 <Text style={twStyle("mt-1 text-sm text-emerald-800")}>
@@ -6332,8 +6377,8 @@ export default function BookingDetailScreen() {
                   void Share.share({
                     title: bk("paystackTerminalSheetTitle"),
                     message: paystackTerminalPrompt.link
-                      ? `Pay ${b.currency ?? getTenantDefaultCurrency()} ${paystackTerminalPrompt.expectedAmount.toFixed(2)} using this Paystack Terminal link: ${paystackTerminalPrompt.link}${paystackTerminalPrompt.reference ? ` Note: ${paystackTerminalPrompt.reference}` : ""}`
-                      : `Pay ${b.currency ?? getTenantDefaultCurrency()} ${paystackTerminalPrompt.expectedAmount.toFixed(2)} using Paystack Terminal code ${paystackTerminalPrompt.code}${paystackTerminalPrompt.reference ? `. Note: ${paystackTerminalPrompt.reference}` : ""}.`,
+                      ? `Pay ${formatMoney(paystackTerminalPrompt.expectedAmount, b.currency ?? getTenantDefaultCurrency())} using this Paystack Terminal link: ${paystackTerminalPrompt.link}${paystackTerminalPrompt.reference ? ` Note: ${paystackTerminalPrompt.reference}` : ""}`
+                      : `Pay ${formatMoney(paystackTerminalPrompt.expectedAmount, b.currency ?? getTenantDefaultCurrency())} using Paystack Terminal code ${paystackTerminalPrompt.code}${paystackTerminalPrompt.reference ? `. Note: ${paystackTerminalPrompt.reference}` : ""}.`,
                   });
                 }}
                 style={twStyle("flex-1 rounded-xl bg-emerald-600 px-3 py-3")}
@@ -6364,6 +6409,13 @@ export default function BookingDetailScreen() {
         hasExistingRating={hasProviderClientRating === true}
         walkInOrUnpaidComplete={
           b?.status === "completed" && Number(b?.total_paid ?? 0) <= 0.009
+        }
+        paymentStatus={
+          b?.has_open_dispute
+            ? "disputed"
+            : typeof b?.payment_status === "string"
+              ? b.payment_status
+              : null
         }
         providerPublicBookUrl={
           providerProfile?.slug

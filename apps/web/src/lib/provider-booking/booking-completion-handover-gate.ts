@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { buildBookingCompletionChecklist } from "@beautonomi/provider-booking";
 import { collectBookingProductLines, addMoney } from "@beautonomi/utils";
 import { fetcher } from "@/lib/http/fetcher";
@@ -32,7 +33,7 @@ export async function fetchBookingCompletionChecklist(bookingId: string) {
   }
 
   const unpaidAdditionalCharges = (row.additional_charges ?? [])
-    .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+    .filter((c) => isChargeOutstanding(c?.status))
     .reduce((sum, c) => addMoney(sum, Number(c?.amount ?? 0)), 0);
 
   const outstanding = computeBookingOutstandingDisplay({

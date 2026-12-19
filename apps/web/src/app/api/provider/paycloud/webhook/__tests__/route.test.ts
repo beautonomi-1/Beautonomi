@@ -11,6 +11,10 @@ const resolveKeysMock = vi.fn();
 const settleMock = vi.fn();
 const rpcMock = vi.fn();
 const fromMock = vi.fn();
+const { isPaycloudRefundRowMock, completePaycloudRefundMock } = vi.hoisted(() => ({
+  isPaycloudRefundRowMock: vi.fn(() => false),
+  completePaycloudRefundMock: vi.fn(async () => ({ reversed: true })),
+}));
 
 vi.mock("@/lib/payments/paycloud-client", () => ({
   verifyPaycloudWebhookSignature: (...args: unknown[]) => verifyMock(...args),
@@ -30,8 +34,8 @@ vi.mock("@/lib/payments/paycloud-void", () => ({
   completePaycloudVoid: vi.fn(),
 }));
 vi.mock("@/lib/payments/paycloud-refund", () => ({
-  isPaycloudRefundRow: () => false,
-  completePaycloudRefund: vi.fn(),
+  isPaycloudRefundRow: (...args: unknown[]) => isPaycloudRefundRowMock(...args),
+  completePaycloudRefund: (...args: unknown[]) => completePaycloudRefundMock(...args),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdmin: () => ({ from: fromMock, rpc: rpcMock }),
@@ -73,6 +77,8 @@ describe("POST /api/provider/paycloud/webhook", () => {
     verifyMock.mockReturnValue(true);
     rpcMock.mockResolvedValue(leaseResult({}));
     settleMock.mockResolvedValue({ ok: true });
+    isPaycloudRefundRowMock.mockReturnValue(false);
+    completePaycloudRefundMock.mockResolvedValue({ reversed: true });
     fromMock.mockImplementation((table: string) => {
       tablesTouched.push(table);
       if (table === "paycloud_webhook_events") {
@@ -192,6 +198,15 @@ describe("POST /api/provider/paycloud/webhook", () => {
     const { POST } = await import("../route");
     const res = await POST(post(notifyBody));
     expect(res.status).toBe(503);
+    expect(settleMock).not.toHaveBeenCalled();
+  });
+
+  it("completes a PayCloud refund row without settling a new capture", async () => {
+    isPaycloudRefundRowMock.mockReturnValue(true);
+    const { POST } = await import("../route");
+    const res = await POST(post(notifyBody));
+    expect(res.status).toBe(200);
+    expect(completePaycloudRefundMock).toHaveBeenCalledTimes(1);
     expect(settleMock).not.toHaveBeenCalled();
   });
 });

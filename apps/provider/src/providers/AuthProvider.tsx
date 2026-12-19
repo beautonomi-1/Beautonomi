@@ -514,11 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!error) return { error: null };
       const captcha = fromSupabaseAuthError(error.message ?? "");
       if (captcha.captchaRequired) return captcha;
-      // Supabase 400 often returns "Invalid login credentials" or "Email not confirmed"
-      const message =
-        error.message?.trim() ||
-        "Invalid email or password. If you signed up recently, check your inbox to confirm your email.";
-      return { error: new Error(message) };
+      return { error: captcha.error };
     },
     [updateSession],
   );

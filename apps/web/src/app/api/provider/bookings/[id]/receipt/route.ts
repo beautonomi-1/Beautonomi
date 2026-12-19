@@ -1,6 +1,9 @@
 import { addMoney, multiplyMoney } from "@beautonomi/utils";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { computeBookingReceiptFinancials } from "@/lib/receipts/build-booking-receipt";
+import { buildBookingStatement } from "@/lib/receipts/build-booking-statement";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
+import { reportStatementMismatch } from "@/lib/receipts/statement-mismatch";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -128,6 +131,8 @@ export async function GET(
           amount,
           payment_method,
           payment_provider,
+          payment_provider_id,
+          payment_provider_data,
           status,
           created_at
         ),
@@ -137,6 +142,7 @@ export async function GET(
           amount,
           currency,
           status,
+          refunded_amount,
           requested_at,
           paid_at
         ),
@@ -410,7 +416,46 @@ export async function GET(
       receipt_footer: receiptFooter,
     };
 
-    return successResponse(redactBookingCustomerContact(receiptData, canViewClients));
+    const { data: refundRows } = await supabaseAdmin
+      .from("booking_refunds")
+      .select("id, amount, status, refund_method, additional_charge_id, reason, created_at")
+      .eq("booking_id", id);
+
+    const statement = buildBookingStatement({
+      row: b as Record<string, unknown>,
+      linesSubtotal,
+      lines: items.map((it: { name?: string; description?: string; quantity?: number; total?: number }) => ({
+        kind: "service" as const,
+        name: String(it.name ?? it.description ?? "Service"),
+        quantity: Number(it.quantity ?? 1),
+        total: Number(it.total ?? 0),
+      })),
+      booking_payments: (b.booking_payments || []) as Array<Record<string, unknown>>,
+      additional_charges: (b.additional_charges || []).map((ac: { id: string; description?: string; amount?: number; currency?: string; status?: string; refunded_amount?: number; requested_at?: string; paid_at?: string }) => ({
+        id: ac.id,
+        description: ac.description,
+        amount: ac.amount,
+        currency: ac.currency,
+        status: ac.status,
+        refunded_amount: Number(ac.refunded_amount ?? 0),
+        requested_at: ac.requested_at,
+        paid_at: ac.paid_at,
+      })),
+      booking_refunds: refundRows ?? [],
+      currency: b.currency || currencyFallback,
+    });
+    reportStatementMismatch("provider_receipt", id, statement, {
+      balance_due: balanceDue,
+      amount_paid: amountPaid,
+      total_refunded: totalRefunded,
+    });
+
+    return successResponse(
+      redactBookingCustomerContact(
+        { ...receiptData, statement, booking_statement_v1: isBookingStatementV1Enabled() },
+        canViewClients,
+      ),
+    );
   } catch (error) {
     return handleApiError(error, "Failed to fetch receipt");
   }

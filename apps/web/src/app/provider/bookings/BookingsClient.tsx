@@ -1,5 +1,7 @@
 "use client";
 
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
+
 import React, { useState, useEffect, useMemo, useCallback, useRef, useDeferredValue } from "react";
 import RoleGuard from "@/components/auth/RoleGuard";
 import { Button } from "@/components/ui/button";
@@ -971,7 +973,7 @@ export function BookingsClient({
     if (typeof b.outstanding_balance === "number") return Math.max(0, b.outstanding_balance);
     const unpaidAdditional = Array.isArray(b.additional_charges)
       ? b.additional_charges
-          .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+          .filter((c) => isChargeOutstanding(c?.status))
           .reduce((sum, c) => addMoney(sum, Number(c?.amount || 0)), 0)
       : 0;
     return computeWalletGiftCoverageOutstanding({

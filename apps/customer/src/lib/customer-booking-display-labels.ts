@@ -51,6 +51,12 @@ export function customerPaymentDisplayLabel(
   }
   const outstanding = Math.max(0, Number(input.outstandingBalance || 0));
   const balanceStillDue = input.outstandingBalance != null && outstanding > 0;
+  if (paymentStatus === "partially_refunded") {
+    return td("paymentStatusPartiallyRefunded");
+  }
+  if (paymentStatus === "refunded") {
+    return td("paymentStatusRefunded");
+  }
   if (display.isPaymentSettled) {
     return td("paymentPaidInFull");
   }
@@ -59,12 +65,6 @@ export function customerPaymentDisplayLabel(
   }
   if (paymentStatus === "partially_paid" || (paymentStatus === "paid" && balanceStillDue)) {
     return td("paymentPartiallyPaid");
-  }
-  if (paymentStatus === "partially_refunded") {
-    return td("paymentStatusPartiallyRefunded");
-  }
-  if (paymentStatus === "refunded") {
-    return td("paymentStatusRefunded");
   }
   if (
     paymentStatus === "failed" ||
@@ -88,6 +88,12 @@ export function customerPaymentDisplayDescription(
   if (isCash && paymentStatus === "pending") {
     return td("lifecyclePayAtAppointmentDescription");
   }
+  if (paymentStatus === "partially_refunded") {
+    return td("lifecyclePartialRefundDescription");
+  }
+  if (paymentStatus === "refunded") {
+    return td("lifecycleRefundedDescription");
+  }
   if (paymentStatus === "paid" && outstanding > 0) {
     return td("lifecyclePartialPaymentDescription");
   }
@@ -99,12 +105,6 @@ export function customerPaymentDisplayDescription(
   }
   if (paymentStatus === "partially_paid") {
     return td("lifecyclePartialPaymentDescription");
-  }
-  if (paymentStatus === "partially_refunded") {
-    return td("lifecyclePartialRefundDescription");
-  }
-  if (paymentStatus === "refunded") {
-    return td("lifecycleRefundedDescription");
   }
   if (
     paymentStatus === "failed" ||

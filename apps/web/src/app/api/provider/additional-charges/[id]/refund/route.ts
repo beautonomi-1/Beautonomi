@@ -7,7 +7,8 @@ import { initiatePaycloudRefund } from "@/lib/payments/initiate-paycloud-refund"
 import { getPaycloudNotifyUrl } from "@/lib/payments/paycloud-credentials";
 import { computeRefundCaps } from "@/lib/bookings/booking-refund-limits";
 import { isPlatformCollected } from "@/lib/bookings/payment-collected-classifier";
-import { addMoney } from "@beautonomi/utils";
+import { addMoney, subtractMoney } from "@beautonomi/utils";
+import { applyAdditionalChargeRefundState } from "@/lib/bookings/apply-additional-charge-refund";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
 
 /**
@@ -60,18 +61,23 @@ export async function POST(
 
     const { data: charge } = await supabaseAdmin
       .from("additional_charges")
-      .select("id, amount, status, booking_id, currency, bookings!inner(provider_id, customer_id, tenant_id)")
+      .select("id, amount, status, refunded_amount, booking_id, currency, bookings!inner(provider_id, customer_id, tenant_id)")
       .eq("id", chargeId)
       .maybeSingle();
 
     if (!charge || (charge as { bookings?: { provider_id?: string } }).bookings?.provider_id !== providerId) {
       return notFoundResponse("Additional charge not found");
     }
-    if (charge.status !== "paid") {
+    const chargeStatus = String(charge.status ?? "").toLowerCase();
+    if (chargeStatus !== "paid" && chargeStatus !== "partially_refunded") {
       return errorResponse("Only paid additional charges can be refunded", "INVALID_STATUS", 400);
     }
-    if (amount > Number(charge.amount ?? 0) + 0.02) {
-      return errorResponse("Refund amount exceeds the charge amount", "INVALID_AMOUNT", 400);
+    const remainingRefundable = Math.max(
+      0,
+      subtractMoney(Number(charge.amount ?? 0), Number((charge as { refunded_amount?: number }).refunded_amount ?? 0)),
+    );
+    if (amount > remainingRefundable + 0.02) {
+      return errorResponse("Refund amount exceeds the remaining charge amount", "INVALID_AMOUNT", 400);
     }
 
     const bookingId = (charge as { booking_id?: string }).booking_id;
@@ -191,6 +197,7 @@ export async function POST(
       .from("booking_refunds")
       .insert({
         booking_id: bookingId,
+        additional_charge_id: chargeId,
         amount,
         reason: `Additional charge refund: ${reason}`,
         refund_method: refundMethod,
@@ -248,11 +255,34 @@ export async function POST(
       console.warn("Failed to sync payment transaction after charge refund:", syncErr);
     }
 
-    if (amount + 0.01 >= Number(charge.amount ?? 0)) {
-      await supabaseAdmin
-        .from("additional_charges")
-        .update({ status: "refunded", updated_at: new Date().toISOString() })
-        .eq("id", chargeId);
+    await applyAdditionalChargeRefundState(supabaseAdmin, {
+      chargeId,
+      bookingId,
+      refundId: refund.id,
+      refundAmount: amount,
+    });
+
+    if (booking.customer_id) {
+      try {
+        const { insertNotification } = await import("@/lib/notifications/insert-notification");
+        const ref = booking.ref_number || booking.booking_number || bookingId.slice(0, 8).toUpperCase();
+        await insertNotification({
+          user_id: booking.customer_id,
+          type: "refund_processed",
+          title: "Extra charge refunded",
+          message: `A refund of ${amount.toFixed(2)} ${booking.currency || "ZAR"} for an extra charge on booking ${ref} has been recorded.`,
+          data: {
+            booking_id: bookingId,
+            refund_id: refund.id,
+            additional_charge_id: chargeId,
+            amount,
+            refund_method: refundMethod,
+          },
+          action_url: `/account-settings/bookings/${bookingId}?focus=refund`,
+        });
+      } catch (customerNotifyErr) {
+        console.warn("Failed to notify customer about charge refund:", customerNotifyErr);
+      }
     }
 
     try {

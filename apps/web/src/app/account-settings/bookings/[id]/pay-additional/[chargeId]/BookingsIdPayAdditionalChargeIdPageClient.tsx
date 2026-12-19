@@ -12,6 +12,7 @@ import { useTranslation } from "@beautonomi/i18n";
 import Breadcrumb from "../../../../components/breadcrumb";
 import BackButton from "../../../../components/back-button";
 import { useAuth } from "@/providers/AuthProvider";
+import { formatMoney } from "@beautonomi/utils";
 import {
   filterUsableGiftCards,
   type GiftCardListRow,
@@ -23,7 +24,7 @@ interface AdditionalCharge {
   description: string;
   amount: number;
   currency: string;
-  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  status: 'pending' | 'approved' | 'rejected' | 'paid' | 'refunded' | 'partially_refunded';
   requested_at: string;
   paid_at?: string;
 }
@@ -123,6 +124,11 @@ export default function PayAdditionalChargePage() {
 
       if (foundCharge.status === 'rejected') {
         setError(t("web.accountSettings.payAdditionalCharge.rejected"));
+        return;
+      }
+
+      if (foundCharge.status === 'refunded' || foundCharge.status === 'partially_refunded') {
+        setError(t("web.accountSettings.payAdditionalCharge.alreadyRefunded"));
         return;
       }
 
@@ -249,7 +255,7 @@ export default function PayAdditionalChargePage() {
               <div className="flex justify-between items-center mb-4">
                 <span className="text-lg font-medium text-gray-700">{t("web.accountSettings.payAdditionalCharge.amountDue")}</span>
                 <span className="text-3xl font-bold text-gray-900">
-                  {charge.currency} {charge.amount.toFixed(2)}
+                  {formatMoney(Number(charge.amount || 0), charge.currency)}
                 </span>
               </div>
 
@@ -294,7 +300,7 @@ export default function PayAdditionalChargePage() {
                     className="rounded border-gray-300"
                   />
                   <span className="text-sm text-gray-700">
-                    {t("web.accountSettings.payAdditionalCharge.useWallet", { currency: charge.currency, amount: walletBalance.toFixed(2) })}
+                    {t("web.accountSettings.payAdditionalCharge.useWallet", { amount: formatMoney(walletBalance, charge.currency) })}
                   </span>
                 </label>
               )}
@@ -333,7 +339,7 @@ export default function PayAdditionalChargePage() {
                 ) : (
                   <>
                     <CreditCard className="w-5 h-5 me-2" />
-                    {t("web.accountSettings.payAdditionalCharge.payNow", { currency: charge.currency, amount: charge.amount.toFixed(2) })}
+                    {t("web.accountSettings.payAdditionalCharge.payNow", { amount: formatMoney(Number(charge.amount || 0), charge.currency) })}
                   </>
                 )}
               </Button>

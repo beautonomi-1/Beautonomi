@@ -1,4 +1,6 @@
 "use client";
+
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { useTranslation } from "@beautonomi/i18n";
 
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
@@ -96,7 +98,7 @@ export function ActionPanel({ booking, onClose, onActionComplete, onCompleteRequ
   const isAtHome = locationType === "at_home";
   const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
     ? (booking as any).additional_charges
-        .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+        .filter((charge: any) => isChargeOutstanding(charge?.status))
         .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
     : 0;
   const folioTotal = addMoney(Number(booking.total_amount || 0), unpaidAdditionalCharges);

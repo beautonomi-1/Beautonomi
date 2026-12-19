@@ -10,5 +10,6 @@
   { "key": "trust-monitor", "task_default": "classification", "vision_enabled": true },
   { "key": "content-moderator", "task_default": "classification", "vision_enabled": true },
   { "key": "admin-copilot", "task_default": "copilot", "vision_enabled": true },
-  { "key": "support-assistant", "task_default": "drafting", "vision_enabled": false }
+  { "key": "support-assistant", "task_default": "drafting", "vision_enabled": false },
+  { "key": "search-understanding", "task_default": "extraction", "vision_enabled": false }
 ]

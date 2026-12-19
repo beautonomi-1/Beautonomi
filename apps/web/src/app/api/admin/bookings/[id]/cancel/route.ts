@@ -149,6 +149,10 @@ export async function POST(
       return handleApiError(updateError, "Failed to cancel booking");
     }
     await returnPackageSessionAfterCancel(supabase, id);
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(supabase, id, "cancelled");
 
     let notice = cancellationNoticeFromSettlement({
       currency,

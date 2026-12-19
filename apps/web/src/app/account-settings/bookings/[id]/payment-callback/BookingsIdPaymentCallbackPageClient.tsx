@@ -11,6 +11,7 @@ import {
   isHostedCheckoutFailureStatus,
 } from "@/lib/payments/hosted-checkout-return-params";
 import { NativeAppCheckoutBounce } from "@/components/payments/NativeAppCheckoutBounce";
+import { formatMoney } from "@beautonomi/utils";
 
 type VerifyResponse = {
   verified: boolean;
@@ -71,7 +72,7 @@ export default function BookingPaymentCallbackPage() {
         setStatus("success");
         const amt =
           data.amount != null && data.currency
-            ? `${data.currency} ${data.amount.toFixed(2)}`
+            ? formatMoney(data.amount, data.currency)
             : null;
         setMessage(
           payRemaining

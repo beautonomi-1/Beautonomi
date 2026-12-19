@@ -8,6 +8,7 @@ import {
   computePackageAppliedForDisplay,
 } from "@/lib/bookings/display-invariants";
 import { addMoney, subtractMoney, sumMoney } from "@beautonomi/utils";
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { isPaidBookingPaymentStatus } from "@/lib/payments/booking-payment-status";
 
 export {
@@ -39,17 +40,37 @@ export function computeBookingReceiptFinancials(input: {
 }) {
   const b = input.row;
   const storedSubtotal = b.subtotal != null ? Number(b.subtotal) : null;
-  // Use stored value when it is a valid, positive number.
-  // Fall back to linesSubtotal when stored is null/NaN OR stored is 0 but there
-  // are priced line items — the latter indicates a data-drift scenario (e.g. a
-  // migration bug, a zero-price write from a code path that has since been fixed)
-  // where the row-level subtotal was never correctly set but per-line prices are
-  // present.  A genuinely free booking has linesSubtotal === 0 too, so the result
-  // is still 0 in that case.
-  const subtotal =
-    storedSubtotal != null && !Number.isNaN(storedSubtotal) && (storedSubtotal > 0 || input.linesSubtotal === 0)
-      ? storedSubtotal
-      : input.linesSubtotal;
+  const linesSub = input.linesSubtotal;
+  let subtotal: number;
+  if (storedSubtotal != null && !Number.isNaN(storedSubtotal) && storedSubtotal > 0 && linesSub > 0) {
+    if (Math.abs(storedSubtotal - linesSub) > 0.01) {
+      console.warn(
+        `[receipt-financials] subtotal drift booking=${String(b.id ?? "")} stored=${storedSubtotal} lines=${linesSub}`,
+      );
+      try {
+        // Server-only observability; booking id only, no personal data.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const Sentry = require("@sentry/nextjs") as { captureMessage?: (msg: string, ctx?: unknown) => void };
+        Sentry.captureMessage?.("booking_receipt_subtotal_drift", {
+          level: "warning",
+          extra: { bookingId: b.id ?? null, storedSubtotal, linesSubtotal: linesSub },
+        });
+      } catch {
+        /* Sentry optional in unit tests */
+      }
+      subtotal = linesSub;
+    } else {
+      subtotal = storedSubtotal;
+    }
+  } else if (
+    storedSubtotal != null &&
+    !Number.isNaN(storedSubtotal) &&
+    (storedSubtotal > 0 || linesSub === 0)
+  ) {
+    subtotal = storedSubtotal;
+  } else {
+    subtotal = linesSub;
+  }
 
   const tax = Number(b.tax_amount ?? 0);
   // Use || so platform_fee_amount of 0 falls through to legacy service_fee_amount (customer + provider parity).
@@ -83,7 +104,8 @@ export function computeBookingReceiptFinancials(input: {
       ? Number(b.total_amount)
       : subtractMoney(subtractMoney(sumMoney(subtotal, tax, platformFee, travelFee, tipAmount), discountTotal), cancellationFee);
 
-  const completedPayments = (input.booking_payments || []).filter((p) => isPaidBookingPaymentStatus(p.status));
+  const paymentRows = Array.isArray(input.booking_payments) ? input.booking_payments : [];
+  const completedPayments = paymentRows.filter((p) => isPaidBookingPaymentStatus(p.status));
   const paymentsPaid = completedPayments.reduce((sum, p) => addMoney(sum, Number(p.amount || 0)), 0);
   const walletGiftPaymentsPaid = completedPayments
     .filter((p) => {
@@ -103,8 +125,8 @@ export function computeBookingReceiptFinancials(input: {
       ? Math.max(totalPaidRow, paymentsPaid, walletGiftCoverage)
       : Math.max(totalPaidRow, addMoney(paymentsPaid, legacyWalletGiftRemainder), walletGiftCoverage);
 
-  const unpaidAdditionalCharges = (input.additional_charges || [])
-    .filter((ac) => ac.status !== "paid" && ac.status !== "rejected")
+  const unpaidAdditionalCharges = (Array.isArray(input.additional_charges) ? input.additional_charges : [])
+    .filter((ac) => isChargeOutstanding(ac.status))
     .reduce((sum, ac) => addMoney(sum, Number(ac.amount || 0)), 0);
 
   const balanceDue = computeBookingOutstandingDisplay({

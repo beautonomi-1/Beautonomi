@@ -247,6 +247,10 @@ export async function POST(request: NextRequest) {
             continue;
           }
           await returnPackageSessionAfterCancel(adminClient, bid);
+          const { syncProviderCalendarAfterBookingChange } = await import(
+            "@/lib/provider-portal/booking-calendar-change"
+          );
+          await syncProviderCalendarAfterBookingChange(adminClient, bid, "cancelled");
           results.success += 1;
 
           const grossTotal = Number(finRow.total_amount ?? 0);

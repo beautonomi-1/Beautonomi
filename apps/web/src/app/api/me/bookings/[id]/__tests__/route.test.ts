@@ -82,7 +82,7 @@ function buildSupabaseMock(booking: Record<string, unknown> | null) {
           error: booking ? null : { message: "not found" },
         });
       }
-      if (table === "booking_refunds") {
+      if (table === "booking_refunds" || table === "booking_payments") {
         return chainableQuery({ data: [], error: null });
       }
       return chainableQuery({ data: {}, error: null });

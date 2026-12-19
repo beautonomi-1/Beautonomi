@@ -34,6 +34,13 @@ Automated coverage already in place (does not need manual re-verification):
 
 - [ ] Provider app → Billing → "Share Invoice" opens the native share sheet directly (no preview screen) with correct PDF metadata.
 
+## Booking statement v1 (money + PDF cache)
+
+- [ ] Partially refunded booking (e.g. extra charge refunded): customer app Receipt tab shows **Partially refunded** (not “Paid in full”), extra charges, payments, refunds, and net paid.
+- [ ] Customer PDF badge uses readable payment state; fee line reads **Booking protection**; stale cached PDFs refresh after a refund/charge change (cache key includes statement fingerprint).
+- [ ] Google Calendar link keeps UTC `Z` and correct local time with `ctz`; device calendar save works on expo-calendar 57 (or shows friendly fallback).
+- [ ] Provider login with Turnstile: missing site key shows configuration message (not raw Supabase captcha errors).
+
 ## Web (unchanged behavior — regression check only)
 
 - [ ] Provider web + customer web: downloading a receipt/invoice still triggers a direct browser download (blob + anchor), no regression from this change.
@@ -69,3 +76,16 @@ Automated coverage already in place (does not need manual re-verification):
 - [ ] Repeat with a stale `pending` `group_booking`: all pending participant bookings are individually cancelled/refunded/notified, and the parent `group_bookings` row flips to `cancelled`.
 - [ ] Re-run the cron immediately after — already-cancelled bookings are skipped (idempotent, no duplicate refunds/notifications).
 - [ ] Confirm the cron is registered and firing hourly in `apps/web/vercel.json` on the deployed environment (check Vercel cron logs after deploy).
+
+## Booking money, receipt, calendar, and login (BTN-20261219-05145)
+
+Apply migrations `10325_additional_charge_refund_tracking.sql`, `10326_apply_additional_charge_refund_state.sql`, and `10327_receipt_sent_net_paid_refund.sql` before live checks. Live DB query was not possible in this workspace because `apps/web/.env.local` has empty Supabase credentials; use the fixture `btn-20261219-partial-refund.fixture.ts` until credentials are present.
+
+- [ ] Open BTN-20261219-05145 (or a booking with the same shape: R60 − R9 + R120 + R5.10 + R17.10 = R193.20, then a R20 extra charge paid and refunded). Customer app, customer web, customer PDF, provider web, and provider PDF all show booking total R193.20, charge refunded, refund R20, net paid R193.20, balance due R0, label **Partially refunded**.
+- [ ] The extra-charge row never reads a bare “Paid” after a refund. Payments still list the original R20 charge payment after it is marked refunded.
+- [ ] Download the PDF, issue another refund if remaining, download again — the second PDF includes the new refund (cache fingerprint changed).
+- [ ] Open an extra-charge notification for a charge that is already paid or refunded — calm “paid/refunded on” state, params clear after resolve. A missing charge still shows “Payment request unavailable”.
+- [ ] Refund notification opens booking detail with `focus=refund` and highlights the receipt refund.
+- [ ] Google Calendar link for a 10:00 SAST booking contains `080000Z` and `ctz=Africa/Johannesburg`. ICS import has UID, DTSTAMP, escaped newlines, and a 1-hour alarm. Device calendar save uses a 60-minute default when duration is 0. Denied permission offers Settings and Google Calendar.
+- [ ] Provider Google/Outlook sync for a 10:00 Johannesburg appointment uses `scheduled_at` UTC or wall time plus the provider zone, not a hard-coded UTC parse. Apple sync reports unsupported.
+- [ ] Provider and customer login: Turnstile sits below the form; missing site key shows the update-app message; preview/production EAS builds fail without `EXPO_PUBLIC_TURNSTILE_SITE_KEY`. Wrong password shows a friendly message.

@@ -23,5 +23,7 @@ describe("generateStaffCalendar", () => {
     expect(ics).not.toContain("Ada Lovelace");
     expect(ics).not.toContain("ATTENDEE");
     expect(ics).toContain("MAILTO:sam@salon.example");
+    expect(ics).toContain("BEGIN:VALARM");
+    expect(ics).toContain("TRIGGER:-PT1H");
   });
 });

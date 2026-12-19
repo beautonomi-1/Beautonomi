@@ -130,6 +130,9 @@ export function formatReceiptShareText(model: ReceiptShareModel): string {
 
   if (model.refund && model.refund.amount > 0) {
     lines.push(`Refunded: ${fmt(model.refund.amount, currency)}`);
+    if (model.refund.netPaid != null && model.refund.netPaid > 0) {
+      lines.push(`Net paid: ${fmt(model.refund.netPaid, currency)}`);
+    }
     if (model.refund.reason) lines.push(`Refund reason: ${model.refund.reason}`);
     if (model.refund.method) lines.push(`Refund method: ${model.refund.method}`);
   }

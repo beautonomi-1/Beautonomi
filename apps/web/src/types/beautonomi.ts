@@ -580,7 +580,8 @@ export interface AdditionalCharge {
   description: string;
   amount: number;
   currency: string;
-  status: 'pending' | 'approved' | 'rejected' | 'paid';
+  status: 'pending' | 'approved' | 'rejected' | 'paid' | 'partially_refunded' | 'refunded';
+  refunded_amount?: number | null;
   requested_at: string;
   approved_at?: string | null;
   paid_at?: string | null;

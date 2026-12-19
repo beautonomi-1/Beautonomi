@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@beautonomi/utils";
 import { useCallback, useEffect } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -209,7 +210,7 @@ export function BookingScheduleCard({
       const walletGiftCoverage = Math.max(0, addMoney(Number(b.wallet_amount ?? 0), Number(b.gift_card_amount ?? 0)));
       const unpaidAdditionalCharges = Array.isArray(b.additional_charges)
         ? b.additional_charges
-            .filter((charge) => charge?.status !== "paid" && charge?.status !== "rejected")
+            .filter((charge) => isChargeOutstanding(charge?.status))
             .reduce((sum, charge) => addMoney(sum, Number(charge?.amount ?? 0)), 0)
         : 0;
       const outstanding =

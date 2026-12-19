@@ -144,6 +144,13 @@ export function buildBookingDetailNavParams(
     return params;
   }
 
+  if (t === "refund_processed" || t === "additional_charge_refunded") {
+    params.focus = "refund";
+    const chargeId = forwardChargeIdFromNotificationData(data);
+    if (chargeId) params.charge_id = chargeId;
+    return params;
+  }
+
   if (TRACKING_FOCUS_TYPES.has(t)) {
     params.focus = ARRIVAL_FOCUS_TYPES.has(t) ? "arrival" : "tracking";
     return params;
@@ -542,7 +549,19 @@ export function navigateFromNotification(n: Notification): void {
     router.push("/(app)/account-settings/referrals");
     return;
   }
-  if (nType === "payment_success" || nType === "payment_successful" || nType === "payment_failed" || nType === "refund_processed") {
+  if (nType === "payment_success" || nType === "payment_successful" || nType === "payment_failed") {
+    router.push("/(app)/account-settings/payments");
+    return;
+  }
+  if (nType === "refund_processed") {
+    const bid =
+      (data.booking_id != null ? String(data.booking_id) : "") ||
+      (data.bookingId != null ? String(data.bookingId) : "");
+    if (bid) {
+      const navParams = buildBookingDetailNavParams(bid, "refund_processed", data as Record<string, unknown>);
+      router.push({ pathname: "/(app)/booking-detail", params: navParams });
+      return;
+    }
     router.push("/(app)/account-settings/payments");
     return;
   }

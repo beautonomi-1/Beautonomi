@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { requireRoleInApi, handleApiError } from "@/lib/supabase/api-helpers";
 import { generateICSText } from "@/lib/calendar/ics";
+import { resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
 
 /**
  * GET /api/me/bookings/[id]/calendar.ics
@@ -27,7 +28,7 @@ export async function GET(
         booking_number,
         scheduled_at,
         location_type,
-        provider:providers(business_name),
+        provider:providers(business_name, timezone),
         location:provider_locations(name, address_line1, address_line2, city, country),
         address_line1,
         address_city,
@@ -63,7 +64,7 @@ export async function GET(
       address_line1?: string | null;
       address_city?: string | null;
       address_country?: string | null;
-      provider?: { business_name?: string } | null;
+      provider?: { business_name?: string; timezone?: string | null } | null;
       location?: { name?: string; address_line1?: string; address_line2?: string; city?: string; country?: string } | null;
       booking_services?: Array<{ duration_minutes?: number; offering?: { title?: string; duration_minutes?: number } }> | null;
     };
@@ -99,6 +100,8 @@ export async function GET(
       location: locationStr,
       start,
       end,
+      uid: `booking-${b.id}@beautonomi`,
+      timeZone: resolveBookingDisplayTimeZone(provider?.timezone),
     });
 
     const filename = `booking-${b.booking_number ?? bookingId}.ics`;

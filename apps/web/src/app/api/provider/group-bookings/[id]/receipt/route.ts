@@ -18,8 +18,12 @@ import {
   groupPackageTotal,
   groupProductLineTotal,
 } from "@/lib/bookings/group-booking-package-pricing";
-import { subtractMoney, addMoney, computeCatalogPackageServiceDiscount } from "@beautonomi/utils";
+import { subtractMoney, addMoney, multiplyMoney, computeCatalogPackageServiceDiscount } from "@beautonomi/utils";
 import { isPaidBookingPaymentStatus } from "@/lib/payments/booking-payment-status";
+import { isReceiptListedPaymentStatus } from "@/lib/bookings/apply-additional-charge-refund";
+import { buildBookingStatement } from "@/lib/receipts/build-booking-statement";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
+import { sumProviderBookingLineSubtotal } from "@/lib/bookings/recompute-provider-booking-edit-totals";
 
 type ParticipantRow = {
   id: string;
@@ -52,6 +56,8 @@ type ChildBookingRow = {
   wallet_amount?: number | null;
   gift_card_amount?: number | null;
   payment_status?: string | null;
+  currency?: string | null;
+  cancellation_fee?: number | null;
   customer?: { full_name?: string | null; email?: string | null; phone?: string | null } | null;
   booking_payments?: Array<{
     id?: string | null;
@@ -63,7 +69,25 @@ type ChildBookingRow = {
     created_at?: string | null;
     notes?: string | null;
   }> | null;
+  booking_services?: Array<{ price?: number | null }> | null;
+  booking_addons?: Array<{ price?: number | string | null; quantity?: number | string | null }> | null;
+  booking_products?: Array<{
+    quantity?: number | null;
+    unit_price?: number | null;
+    total_price?: number | null;
+  }> | null;
 };
+
+function childLinesSubtotal(child: ChildBookingRow, fallbackCurrency: string): number {
+  return sumProviderBookingLineSubtotal({
+    servicePrices: (child.booking_services ?? []).map((row) => row.price),
+    addons: child.booking_addons ?? [],
+    productTotals: (child.booking_products ?? []).map((row) =>
+      row.total_price ?? multiplyMoney(Number(row.unit_price ?? 0), Number(row.quantity ?? 1)),
+    ),
+    currency: child.currency || fallbackCurrency,
+  });
+}
 
 type ProviderReceiptRow = {
   business_name?: string | null;
@@ -238,8 +262,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             wallet_amount,
             gift_card_amount,
             payment_status,
+            currency,
+            cancellation_fee,
             customer:users!bookings_customer_id_fkey(full_name, email, phone),
-            booking_payments(id, amount, status, payment_method, payment_provider, paid_at, created_at, notes)
+            booking_payments(id, amount, status, payment_method, payment_provider, payment_provider_data, payment_provider_id, paid_at, created_at, notes),
+            booking_services(price),
+            booking_addons(price, quantity),
+            booking_products(quantity, unit_price, total_price)
           `;
 
     const { data: childBookingsByGroup } = await admin
@@ -266,6 +295,56 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const childRows = [...childById.values()];
+    const childIds = childRows.map((row) => row.id);
+    const [{ data: childCharges }, { data: childRefunds }] = childIds.length
+      ? await Promise.all([
+          admin
+            .from("additional_charges")
+            .select("id, booking_id, description, amount, currency, status, refunded_amount, requested_at, paid_at")
+            .in("booking_id", childIds),
+          admin
+            .from("booking_refunds")
+            .select("id, booking_id, amount, status, refund_method, additional_charge_id, reason, created_at")
+            .in("booking_id", childIds),
+        ])
+      : [{ data: [] }, { data: [] }];
+    const chargesByBooking = new Map<string, Array<Record<string, unknown>>>();
+    for (const charge of childCharges ?? []) {
+      const bookingId = String((charge as { booking_id?: string }).booking_id ?? "");
+      const list = chargesByBooking.get(bookingId) ?? [];
+      list.push(charge as Record<string, unknown>);
+      chargesByBooking.set(bookingId, list);
+    }
+    const refundsByBooking = new Map<string, Array<Record<string, unknown>>>();
+    for (const refund of childRefunds ?? []) {
+      const bookingId = String((refund as { booking_id?: string }).booking_id ?? "");
+      const list = refundsByBooking.get(bookingId) ?? [];
+      list.push(refund as Record<string, unknown>);
+      refundsByBooking.set(bookingId, list);
+    }
+    const statementsByBooking = new Map<string, ReturnType<typeof buildBookingStatement>>();
+    for (const child of childRows) {
+      statementsByBooking.set(
+        child.id,
+        buildBookingStatement({
+          row: child as unknown as Record<string, unknown>,
+          linesSubtotal: childLinesSubtotal(child, currency) || num(child.subtotal),
+          booking_payments: (child.booking_payments ?? []) as Array<Record<string, unknown>>,
+          additional_charges: (chargesByBooking.get(child.id) ?? []).map((ac) => ({
+            id: String(ac.id),
+            description: ac.description as string | undefined,
+            amount: ac.amount as number | undefined,
+            currency: ac.currency as string | undefined,
+            status: ac.status as string | undefined,
+            refunded_amount: ac.refunded_amount as number | undefined,
+            requested_at: ac.requested_at as string | undefined,
+            paid_at: ac.paid_at as string | undefined,
+          })),
+          booking_refunds: refundsByBooking.get(child.id) ?? [],
+          currency: child.currency || currency,
+        }),
+      );
+    }
     const participantTotal = participants.reduce((sum, p) => addMoney(sum, Math.max(0, num(p.price))), 0);
     const products = Array.isArray((group as any).products)
       ? ((group as any).products as any[])
@@ -297,7 +376,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const childDiscountAmount = childRows.reduce((sum, b) => addMoney(sum, num(b.discount_amount)), 0);
     const amountPaid = childRows.reduce((sum, b) => {
       const paidViaRows = (b.booking_payments || [])
-        .filter((p) => isPaidBookingPaymentStatus(p.status))
+        .filter((p) => isReceiptListedPaymentStatus(p.status) || isPaidBookingPaymentStatus(p.status))
         .reduce((s, p) => addMoney(s, num(p.amount)), 0);
       const legacyWalletGift = Math.max(0, addMoney(num(b.wallet_amount), num(b.gift_card_amount)));
       return addMoney(sum, Math.max(paidViaRows, legacyWalletGift));
@@ -347,7 +426,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     for (const child of childRows) {
       const participantForBooking = participants.find((p) => p.booking_id === child.id);
       for (const payment of child.booking_payments || []) {
-        if (!isPaidBookingPaymentStatus(payment.status)) continue;
+        if (!isReceiptListedPaymentStatus(payment.status) && !isPaidBookingPaymentStatus(payment.status)) continue;
         paymentsAggregate.push({
           booking_number: child.booking_number ?? null,
           participant_name: participantForBooking?.participant_name ?? null,
@@ -388,12 +467,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         amount_paid: child
           ? Math.max(
               (child.booking_payments || [])
-                .filter((payment) => isPaidBookingPaymentStatus(payment.status))
+                .filter((payment) => isReceiptListedPaymentStatus(payment.status) || isPaidBookingPaymentStatus(payment.status))
                 .reduce((sum, payment) => addMoney(sum, num(payment.amount)), 0),
               Math.max(0, addMoney(num(child.wallet_amount), num(child.gift_card_amount)))
             )
           : null,
         refunded: child ? num(child.total_refunded) : null,
+        statement: child ? statementsByBooking.get(child.id) ?? null : null,
       };
     });
 
@@ -439,6 +519,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       group_session_total: groupTotal,
       amount_paid: amountPaid,
       total_refunded: totalRefunded,
+      net_paid: childRows.reduce((sum, child) => addMoney(sum, statementsByBooking.get(child.id)?.totals.net_paid ?? 0), 0),
+      charges_total: childRows.reduce((sum, child) => addMoney(sum, statementsByBooking.get(child.id)?.totals.charges_total ?? 0), 0),
+      statements: childRows.map((child) => statementsByBooking.get(child.id)).filter(Boolean),
+      booking_statement_v1: isBookingStatementV1Enabled(),
       balance_due: balanceDue,
       estimated_session_amount: estimatedSessionAmount,
       is_estimate_only: isEstimateOnly,

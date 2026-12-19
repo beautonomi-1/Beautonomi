@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -671,7 +672,7 @@ export async function POST(
       (booking as { additional_charges?: AdditionalChargeRow[] }).additional_charges,
     )
       ? (booking as { additional_charges: AdditionalChargeRow[] }).additional_charges.filter(
-          (charge) => charge?.status !== "paid" && charge?.status !== "rejected",
+          (charge) => isChargeOutstanding(charge?.status),
         )
       : [];
     const unpaidAdditionalCharges = unpaidChargeRows.reduce(

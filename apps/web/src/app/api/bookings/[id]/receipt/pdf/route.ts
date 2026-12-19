@@ -14,6 +14,7 @@ import {
   drawPdfHeader,
   drawPdfInfoGrid,
   drawPdfLineItems,
+  drawBookingStatement,
   drawPdfPayments,
   drawPdfSectionTitle,
   drawPdfTotals,
@@ -22,6 +23,7 @@ import {
   moneyPdf,
 } from "@/lib/receipts/pdf-design";
 import { assertReceiptInvariant } from "@/lib/bookings/display-invariants";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
 import { isPaidBookingPaymentStatus } from "@/lib/payments/booking-payment-status";
 
 // Wave 2.5 (audit 2026-04 final 100/100): extend serverless timeout to
@@ -151,6 +153,7 @@ export async function GET(
     }
 
     // Wave 2.5: try the PDF cache first for finalized receipts.
+    const statement = (receipt as { statement?: { cache_fingerprint?: string } }).statement;
     const cacheKeyInput = {
       bookingId: id,
       totalAmount: Number(receipt.total || 0),
@@ -160,6 +163,7 @@ export async function GET(
       totalRefunded: Number((receipt as { total_refunded?: number }).total_refunded || 0),
       paymentStatus: String(receipt.payment_status || ""),
       balanceDue: Number(receipt.balance_due || 0),
+      statementFingerprint: statement?.cache_fingerprint ?? null,
     };
     const canCache = isFinalizedForCache(cacheKeyInput);
     const cacheKey = canCache ? buildReceiptCacheKey(cacheKeyInput) : null;
@@ -186,7 +190,9 @@ export async function GET(
       return Number.isInteger(display) ? String(display) : display.toFixed(1);
     };
     const platformFeePercent = formatPercent(receipt.platform_fee_percentage ?? receipt.service_fee_percentage);
-    const platformFeeLabel = platformFeePercent ? `Platform fee (${platformFeePercent}%)` : "Platform fee";
+    const platformFeeLabel = platformFeePercent
+      ? `Booking protection (${platformFeePercent}%)`
+      : "Booking protection";
     function vatLabel(ts: { rate?: number | null; is_inclusive?: boolean | null } | null | undefined): string | undefined {
       if (!ts || ts.rate == null) return undefined;
       const rate = Number(ts.rate);
@@ -228,11 +234,15 @@ export async function GET(
     const chunks: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));
 
+    const statementHeader = (
+      receipt as { statement?: { payment_state_label?: string; payment_state_tone?: string } }
+    ).statement;
     drawPdfHeader(doc, {
       title: "Receipt",
       subtitle: "Booking receipt and payment summary",
       documentNumber: receipt.booking_number || id,
-      status: receipt.payment_status || "pending",
+      status: statementHeader?.payment_state_label || receipt.payment_status || "pending",
+      statusTone: statementHeader?.payment_state_tone ?? null,
       note: receipt.receipt_header,
     });
 
@@ -289,6 +299,8 @@ export async function GET(
       { title: "Items" },
     );
 
+    const statementEnabledForPdf =
+      Boolean((receipt as { statement?: unknown }).statement) && isBookingStatementV1Enabled();
     const totalRows = [
       { label: "Subtotal", value: moneyPdf(receipt.subtotal, currency) },
       ...(Number(receipt.travel_fee || 0) > 0 ? [{ label: "Travel fee", value: moneyPdf(receipt.travel_fee, currency) }] : []),
@@ -323,9 +335,9 @@ export async function GET(
       // Payments section below). Showing them as negative deductions from total
       // here while ALSO including them in `amount_paid` (which migration 582 makes
       // total_paid include) double-counts. Refunds and amount_paid stay summary lines.
-      ...(Number(receipt.total_refunded || 0) > 0 ? [{ label: "Refunded", value: `-${moneyPdf(receipt.total_refunded, currency)}`, tone: "warning" as const }] : []),
-      ...(Number(receipt.amount_paid || 0) > 0 ? [{ label: "Amount paid", value: moneyPdf(receipt.amount_paid, currency) }] : []),
-      ...(Number(receipt.balance_due || 0) > 0
+      ...(!statementEnabledForPdf && Number(receipt.total_refunded || 0) > 0 ? [{ label: "Refunded", value: `-${moneyPdf(receipt.total_refunded, currency)}`, tone: "warning" as const }] : []),
+      ...(!statementEnabledForPdf && Number(receipt.amount_paid || 0) > 0 ? [{ label: "Amount paid", value: moneyPdf(receipt.amount_paid, currency) }] : []),
+      ...(!statementEnabledForPdf && Number(receipt.balance_due || 0) > 0
         ? [{ label: "Balance due", value: moneyPdf(receipt.balance_due, currency), tone: "danger" as const }]
         : []),
     ];
@@ -334,10 +346,11 @@ export async function GET(
     // Payments section: one row per completed booking_payments row. Wallet and
     // gift card credits live here (via migration 582) so customers see exactly
     // what was tendered and via which method.
+    const statementForPdfEarly = (receipt as { statement?: unknown }).statement;
     const completedPayments = (receipt.transactions || []).filter(
       (t) => isPaidBookingPaymentStatus(t.status),
     );
-    if (completedPayments.length > 0) {
+    if ((!statementForPdfEarly || !isBookingStatementV1Enabled()) && completedPayments.length > 0) {
       doc.moveDown(0.4);
       drawPdfPayments(
         doc,
@@ -364,7 +377,10 @@ export async function GET(
       cancellation_fee: Number(receipt.cancellation_fee ?? 0),
     });
 
-    if (receipt.additional_charges && receipt.additional_charges.length > 0) {
+    const statementForPdf = (receipt as { statement?: Parameters<typeof drawBookingStatement>[1] }).statement;
+    if (statementForPdf && isBookingStatementV1Enabled()) {
+      drawBookingStatement(doc, { ...statementForPdf, currency }, "customer");
+    } else if (receipt.additional_charges && receipt.additional_charges.length > 0) {
       doc.moveDown(0.4);
       drawPdfLineItems(
         doc,

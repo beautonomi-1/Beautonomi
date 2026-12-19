@@ -7,7 +7,9 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import LoadingTimeout from "@/components/ui/loading-timeout";
 import EmptyState from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/booking/StatusPill";
 import { ShareReceiptButton } from "@/components/receipts/ShareReceiptButton";
+import { BookingStatementPanel, type WebBookingStatement } from "@/components/receipts/BookingStatementPanel";
 import {
   Calendar,
   MapPin,
@@ -29,7 +31,8 @@ import {
 import { getGoogleCalendarUrl, getOutlookCalendarUrl } from "@/lib/calendar/ics";
 import type { Booking } from "@/types/beautonomi";
 import { formatBookingDateInTimeZone, formatBookingTimeInTimeZone } from "@/lib/bookings/display-datetime";
-import { subtractMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay, resolveEffectiveBookingLifecycleStatus, buildWebRebookHref, slaSettingsFromHours, bookingAddonLineLabel, bookingProductLineLabel, collectBookingAddonLines, collectBookingProductLines } from "@beautonomi/utils";
+import { formatMoney, subtractMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay, resolveEffectiveBookingLifecycleStatus, buildWebRebookHref, slaSettingsFromHours, bookingAddonLineLabel, bookingProductLineLabel, collectBookingAddonLines, collectBookingProductLines, bookingCalendarEndFromStart } from "@beautonomi/utils";
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { pendingConfirmationSlaDisplay } from "@/lib/bookings/pending-confirmation-sla-copy";
 import { BookingReferencePanel } from "@/components/bookings/BookingReferencePanel";
 import { useTranslation } from "@beautonomi/i18n";
@@ -59,6 +62,8 @@ type BookingDetail = Booking & {
   current_stage?: string | null;
   cancellation_settled_at?: string | null;
   cancellation_settlement_error?: string | null;
+  statement?: WebBookingStatement;
+  booking_statement_v1?: boolean;
 };
 import { toast } from "sonner";
 import OrderDetailsDynamic from "@/app/checkout/components/order-details-dynamic";
@@ -83,6 +88,19 @@ function formatPercent(value?: number | null): string {
   if (!Number.isFinite(n) || n <= 0) return "";
   const display = n <= 1 ? n * 100 : n;
   return Number.isInteger(display) ? String(display) : display.toFixed(1);
+}
+
+function additionalChargeStatusLabel(
+  status: string,
+  t: (key: string) => string,
+): string {
+  if (status === "paid") return t("web.accountSettings.bookings.additionalChargePaid");
+  if (status === "pending") return t("web.accountSettings.bookings.additionalChargePending");
+  if (status === "approved") return t("web.accountSettings.bookings.additionalChargeAwaitingPayment");
+  if (status === "rejected") return t("web.accountSettings.bookings.additionalChargeDeclined");
+  if (status === "refunded") return t("web.accountSettings.bookings.additionalChargeRefunded");
+  if (status === "partially_refunded") return t("web.accountSettings.bookings.additionalChargePartiallyRefunded");
+  return t("web.accountSettings.bookings.additionalCharges");
 }
 
 type CancelPreviewGroup = {
@@ -228,6 +246,26 @@ export default function BookingDetailPage() {
               event: "UPDATE",
               schema: "public",
               table: "additional_charges",
+              filter: `booking_id=eq.${bookingId}`,
+            },
+            scheduleReload,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "booking_refunds",
+              filter: `booking_id=eq.${bookingId}`,
+            },
+            scheduleReload,
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "booking_payments",
               filter: `booking_id=eq.${bookingId}`,
             },
             scheduleReload,
@@ -517,7 +555,7 @@ export default function BookingDetailPage() {
   const scheduledAt = booking.selected_datetime ?? booking.scheduled_at;
   const totalDurationMinutes = booking.services?.reduce((sum, s) => sum + (s.duration_minutes ?? 0), 0) ?? 0;
   const calendarStart = scheduledAt ? new Date(scheduledAt) : null;
-  const calendarEnd = calendarStart ? new Date(calendarStart.getTime() + totalDurationMinutes * 60 * 1000) : null;
+  const calendarEnd = calendarStart ? bookingCalendarEndFromStart(calendarStart, totalDurationMinutes) : null;
   const calendarLocation =
     booking.location_type === "at_salon"
       ? booking.location?.name || booking.location?.address || t("web.accountSettings.bookings.salonFallback")
@@ -532,6 +570,7 @@ export default function BookingDetailPage() {
           location: calendarLocation,
           start: calendarStart,
           end: calendarEnd,
+          timeZone: booking.display_time_zone ?? booking.provider?.timezone ?? null,
         }
       : null;
 
@@ -896,7 +935,7 @@ export default function BookingDetailPage() {
                 <p className="text-sm text-gray-600">{t("web.accountSettings.bookings.durationMins", { minutes: service.duration_minutes })}</p>
               </div>
               <p className="font-medium">
-                {booking.currency} {service.price.toFixed(2)}
+                {formatMoney(Number(service.price || 0), booking.currency)}
               </p>
             </div>
           ))}
@@ -936,7 +975,7 @@ export default function BookingDetailPage() {
                   <p className="text-sm text-gray-600">{t("web.accountSettings.bookings.quantity", { count: line.quantity })}</p>
                 </div>
                 <p className="font-medium">
-                  {booking.currency} {line.totalPrice.toFixed(2)}
+                  {formatMoney(Number(line.totalPrice || 0), booking.currency)}
                 </p>
               </div>
             ))}
@@ -955,7 +994,7 @@ export default function BookingDetailPage() {
                 className={`p-4 border rounded-lg ${
                   charge.status === 'paid'
                     ? 'bg-green-50 border-green-200'
-                    : charge.status === 'pending' || charge.status === 'approved'
+                    : isChargeOutstanding(charge.status)
                     ? 'bg-yellow-50 border-yellow-200'
                     : 'bg-gray-50 border-gray-200'
                 }`}
@@ -964,21 +1003,21 @@ export default function BookingDetailPage() {
                   <div className="flex-1">
                     <p className="font-medium text-gray-900">{charge.description}</p>
                     <p className="text-sm text-gray-600 mt-1">
-                      {charge.currency} {Number(charge.amount).toFixed(2)}
+                      {formatMoney(Number(charge.amount || 0), charge.currency || booking.currency)}
                     </p>
                   </div>
                   <span
                     className={`px-2 py-1 rounded text-xs font-medium ${
                       charge.status === 'paid'
                         ? 'bg-green-100 text-green-800'
-                        : charge.status === 'pending' || charge.status === 'approved'
+                        : isChargeOutstanding(charge.status)
                         ? 'bg-yellow-100 text-yellow-800'
                         : charge.status === 'rejected'
                         ? 'bg-red-100 text-red-800'
                         : 'bg-gray-100 text-gray-800'
                     }`}
                   >
-                    {charge.status}
+                    {additionalChargeStatusLabel(String(charge.status || ""), t)}
                   </span>
                 </div>
                 {charge.status === 'pending' && (
@@ -1028,15 +1067,25 @@ export default function BookingDetailPage() {
         </div>
       )}
 
+      {searchParams.get("focus") === "refund" ? (
+        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-amber-900">{t("web.accountSettings.bookings.refundHighlightTitle")}</p>
+          <p className="mt-1 text-sm text-amber-800">{t("web.accountSettings.bookings.refundHighlightBody")}</p>
+        </div>
+      ) : null}
+
       {/* Payment Summary */}
       <div className="bg-white border border-gray-200 rounded-lg p-4 md:p-6 mb-6">
         <h2 className="text-lg md:text-xl font-semibold mb-4 text-gray-900">{t("web.accountSettings.bookings.paymentSummary")}</h2>
+        {booking.booking_statement_v1 !== false && booking.statement?.totals ? (
+          <BookingStatementPanel statement={booking.statement} />
+        ) : (
         <div className="space-y-2">
           {collectBookingAddonLines(booking).map((line) => (
             <div key={line.id} className="flex justify-between">
               <span className="text-gray-600">{bookingAddonLineLabel(line)}</span>
               <span className="font-medium">
-                {booking.currency} {line.totalPrice.toFixed(2)}
+                {formatMoney(Number(line.totalPrice || 0), booking.currency)}
               </span>
             </div>
           ))}
@@ -1044,21 +1093,21 @@ export default function BookingDetailPage() {
             <div key={line.id} className="flex justify-between">
               <span className="text-gray-600">{bookingProductLineLabel(line)}</span>
               <span className="font-medium">
-                {booking.currency} {line.totalPrice.toFixed(2)}
+                {formatMoney(Number(line.totalPrice || 0), booking.currency)}
               </span>
             </div>
           ))}
           <div className="flex justify-between">
             <span className="text-gray-600">{t("web.accountSettings.bookings.subtotal")}</span>
             <span className="font-medium">
-              {booking.currency} {(Number(booking.subtotal) || 0).toFixed(2)}
+              {formatMoney(Number(booking.subtotal) || 0, booking.currency)}
             </span>
           </div>
           {booking.travel_fee > 0 && (
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.accountSettings.bookings.travelFee")}</span>
               <span className="font-medium">
-                {booking.currency} {booking.travel_fee.toFixed(2)}
+                {formatMoney(Number(booking.travel_fee || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1068,7 +1117,7 @@ export default function BookingDetailPage() {
                 {booking.discount_code ? t("web.accountSettings.bookings.discountWithCode", { code: booking.discount_code }) : t("web.accountSettings.bookings.discount")}
               </span>
               <span className="font-medium text-green-600">
-                -{booking.currency} {booking.discount_amount.toFixed(2)}
+                -{formatMoney(Number(booking.discount_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1076,7 +1125,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.accountSettings.bookings.promotion")}</span>
               <span className="font-medium text-green-600">
-                -{booking.currency} {booking.promotion_discount_amount.toFixed(2)}
+                -{formatMoney(Number(booking.promotion_discount_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1084,7 +1133,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.accountSettings.bookings.membershipDiscount")}</span>
               <span className="font-medium text-green-600">
-                -{booking.currency} {booking.membership_discount_amount.toFixed(2)}
+                -{formatMoney(Number(booking.membership_discount_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1092,7 +1141,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.accountSettings.bookings.loyaltyRedeemed")}</span>
               <span className="font-medium text-green-600">
-                -{booking.currency} {booking.loyalty_discount_amount.toFixed(2)}
+                -{formatMoney(Number(booking.loyalty_discount_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1105,7 +1154,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="text-gray-600">{booking.tax_rate > 0 ? t("web.accountSettings.bookings.taxWithRate", { rate: booking.tax_rate }) : t("web.accountSettings.bookings.tax")}</span>
               <span className="font-medium">
-                {booking.currency} {booking.tax_amount.toFixed(2)}
+                {formatMoney(Number(booking.tax_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1115,7 +1164,7 @@ export default function BookingDetailPage() {
                 {formatPercent(booking.service_fee_percentage) ? t("web.accountSettings.bookings.platformFeeWithPct", { pct: formatPercent(booking.service_fee_percentage) }) : t("web.accountSettings.bookings.platformFee")}
               </span>
               <span className="font-medium">
-                {booking.currency} {booking.service_fee_amount.toFixed(2)}
+                {formatMoney(Number(booking.service_fee_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1123,7 +1172,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.accountSettings.bookings.tip")}</span>
               <span className="font-medium">
-                {booking.currency} {booking.tip_amount.toFixed(2)}
+                {formatMoney(Number(booking.tip_amount || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1136,10 +1185,13 @@ export default function BookingDetailPage() {
                   <div key={charge.id} className="flex justify-between text-sm mb-1">
                     <span className="text-gray-600">{charge.description}</span>
                     <span className={`font-medium ${
-                      charge.status === 'paid' ? 'text-green-600' : 'text-yellow-600'
+                      charge.status === 'paid' ? 'text-green-600' : isChargeOutstanding(charge.status) ? 'text-yellow-600' : 'text-gray-700'
                     }`}>
-                      {charge.currency} {Number(charge.amount).toFixed(2)}
-                      {charge.status !== 'paid' && t("web.accountSettings.bookings.pendingSuffix")}
+                      {formatMoney(Number(charge.amount || 0), charge.currency || booking.currency)}
+                      {isChargeOutstanding(charge.status) && t("web.accountSettings.bookings.pendingSuffix")}
+                      {(charge.status === "refunded" || charge.status === "partially_refunded")
+                        ? ` · ${additionalChargeStatusLabel(String(charge.status), t)}`
+                        : ""}
                     </span>
                   </div>
                 ))}
@@ -1149,7 +1201,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between text-sm">
               <span className="text-gray-600">{t("web.accountSettings.bookings.cancellationFee")}</span>
               <span className="font-medium text-amber-700">
-                {booking.currency} {Number(booking.cancellation_fee).toFixed(2)}
+                {formatMoney(Number(booking.cancellation_fee || 0), booking.currency)}
               </span>
             </div>
           )}
@@ -1157,7 +1209,7 @@ export default function BookingDetailPage() {
             <div className="flex justify-between">
               <span className="font-semibold">{t("web.accountSettings.bookings.total")}</span>
               <span className="font-semibold text-lg">
-                {booking.currency} {booking.total_amount.toFixed(2)}
+                {formatMoney(Number(booking.total_amount || 0), booking.currency)}
               </span>
             </div>
           </div>
@@ -1177,7 +1229,7 @@ export default function BookingDetailPage() {
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">{t("web.accountSettings.bookings.paidWallet")}</span>
                     <span className="font-medium text-gray-700">
-                      {booking.currency} {walletPaid.toFixed(2)}
+                      {formatMoney(walletPaid, booking.currency)}
                     </span>
                   </div>
                 )}
@@ -1185,7 +1237,7 @@ export default function BookingDetailPage() {
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">{t("web.accountSettings.bookings.paidGiftCard")}</span>
                     <span className="font-medium text-gray-700">
-                      {booking.currency} {giftPaid.toFixed(2)}
+                      {formatMoney(giftPaid, booking.currency)}
                     </span>
                   </div>
                 )}
@@ -1193,7 +1245,7 @@ export default function BookingDetailPage() {
                   <div className="flex justify-between text-sm">
                     <span className="text-gray-600">{t("web.accountSettings.bookings.paidCardOther")}</span>
                     <span className="font-medium text-gray-700">
-                      {booking.currency} {otherPaid.toFixed(2)}
+                      {formatMoney(otherPaid, booking.currency)}
                     </span>
                   </div>
                 )}
@@ -1201,19 +1253,21 @@ export default function BookingDetailPage() {
                   <div className="flex justify-between text-sm font-semibold border-t mt-1 pt-1">
                     <span className="text-gray-700">{t("web.accountSettings.bookings.totalPaid")}</span>
                     <span className="text-green-600">
-                      {booking.currency} {totalPaid.toFixed(2)}
+                      {formatMoney(totalPaid, booking.currency)}
                     </span>
                   </div>
                 )}
               </div>
             );
           })()}
+        </div>
+        )}
           {booking.outstanding_balance !== undefined && booking.outstanding_balance > 0 && (
             <div className="pt-2 border-t">
               <div className="flex justify-between">
                 <span className="font-semibold text-orange-600">{t("web.accountSettings.bookings.outstandingBalance")}</span>
                 <span className="font-semibold text-lg text-orange-600">
-                  {booking.currency} {booking.outstanding_balance.toFixed(2)}
+                  {formatMoney(Number(booking.outstanding_balance || 0), booking.currency)}
                 </span>
               </div>
               {isCashBooking ? (
@@ -1253,17 +1307,9 @@ export default function BookingDetailPage() {
           </div>
           <div className="flex justify-between text-sm text-gray-600">
             <span>{t("web.accountSettings.bookings.paymentStatus")}</span>
-            <span
-              className={`font-medium ${
-                paymentDisplay.tone === "success"
-                  ? "text-green-600"
-                  : paymentDisplay.tone === "warning"
-                  ? "text-yellow-600"
-                  : "text-red-600"
-              }`}
-            >
+            <StatusPill tone={paymentDisplay.tone} className="px-2 py-0.5">
               {paymentDisplay.label}
-            </span>
+            </StatusPill>
           </div>
           {booking.loyalty_points_earned > 0 && booking.status === "completed" && (
             <div className="flex justify-between text-sm mt-1">
@@ -1271,7 +1317,6 @@ export default function BookingDetailPage() {
               <span className="font-medium text-primary">{t("web.accountSettings.bookings.loyaltyPts", { points: booking.loyalty_points_earned })}</span>
             </div>
           )}
-        </div>
       </div>
 
       {/* Order Tracking — at-home shows full tracker with OTP/ETA; at-salon shows simplified tracker */}
@@ -1413,8 +1458,8 @@ export default function BookingDetailPage() {
                     <p className="whitespace-pre-line">
                       {t("customer.mobile.screens.bookingDetail.cancelPreviewMessage", {
                         currency: cur,
-                        fee: fee.toFixed(2),
-                        refund: refund.toFixed(2),
+                        fee: formatMoney(fee, cur),
+                        refund: formatMoney(refund, cur),
                         capBlock: cancelPreview.refund_capped_by_paid_amount
                           ? `\n\n${t("customer.mobile.screens.bookingDetail.cancelPreviewCapNote")}`
                           : "",
@@ -1425,7 +1470,7 @@ export default function BookingDetailPage() {
                       <p>
                         {t("customer.mobile.screens.bookingDetail.cancelPreviewInPersonRefund", {
                           currency: cur,
-                          amount: inPerson.toFixed(2),
+                          amount: formatMoney(inPerson, cur),
                         })}
                       </p>
                     ) : null}
@@ -1446,8 +1491,8 @@ export default function BookingDetailPage() {
                           <p>
                             {t("web.accountSettings.bookings.cancelGroupPreviewOtherBookings", {
                               currency: cur,
-                              refund: cancelPreview.group.other_bookings_wallet_refund.toFixed(2),
-                              fee: cancelPreview.group.other_bookings_cancellation_fee.toFixed(2),
+                              refund: formatMoney(cancelPreview.group.other_bookings_wallet_refund, cur),
+                              fee: formatMoney(cancelPreview.group.other_bookings_cancellation_fee, cur),
                             })}
                           </p>
                         ) : null}
@@ -1455,7 +1500,7 @@ export default function BookingDetailPage() {
                           <p>
                             {t("customer.mobile.screens.bookingDetail.cancelPreviewInPersonRefund", {
                               currency: cur,
-                              amount: cancelPreview.group.other_bookings_in_person_refund_due.toFixed(2),
+                              amount: formatMoney(cancelPreview.group.other_bookings_in_person_refund_due, cur),
                             })}
                           </p>
                         ) : null}
@@ -1463,7 +1508,7 @@ export default function BookingDetailPage() {
                           <p>
                             {t("web.accountSettings.bookings.cancelGroupPreviewGuestShares", {
                               currency: cur,
-                              amount: Number(cancelPreview.guest_shares_refunded).toFixed(2),
+                              amount: formatMoney(Number(cancelPreview.guest_shares_refunded), cur),
                             })}
                           </p>
                         ) : null}

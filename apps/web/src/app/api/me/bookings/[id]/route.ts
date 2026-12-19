@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, userHasProviderAccessAdmin } from "@/lib/supabase/api-helpers";
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import {
   computeBookingOutstandingDisplay,
   computePackageAppliedForDisplay,
 } from "@/lib/bookings/display-invariants";
+import { buildBookingStatement } from "@/lib/receipts/build-booking-statement";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
+import { reportStatementMismatch } from "@/lib/receipts/statement-mismatch";
 import { resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
 import {
   enrichBookingLifecycleFields,
@@ -108,6 +112,7 @@ export async function GET(
           amount,
           currency,
           status,
+          refunded_amount,
           requested_at,
           paid_at
         ),
@@ -247,8 +252,21 @@ export async function GET(
       return sumMoney(svcTotal, addonTotal, productTotal);
     })();
     const storedSubtotal = Number((bookingData as Record<string, unknown>).subtotal ?? 0);
-    const resolvedSubtotal =
-      storedSubtotal > 0 || linesSubtotalFallback === 0 ? storedSubtotal : linesSubtotalFallback;
+    // Prefer priced line items (services + add-ons + products) when they exist, including drift.
+    const resolvedSubtotal = linesSubtotalFallback > 0 ? linesSubtotalFallback : storedSubtotal;
+
+    const [{ data: bookingPaymentsRows }, { data: bookingRefundsRows }] = await Promise.all([
+      supabase
+        .from("booking_payments")
+        .select("id, amount, status, payment_method, payment_provider, payment_provider_data, payment_provider_id, created_at")
+        .eq("booking_id", id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("booking_refunds")
+        .select("id, amount, status, refund_method, additional_charge_id, reason, created_at")
+        .eq("booking_id", id)
+        .order("created_at", { ascending: true }),
+    ]);
 
     const providerId = bookingRow.provider_id as string;
     const { data: providerLifecycleRow } = await supabase
@@ -377,7 +395,7 @@ export async function GET(
       location_id: (bookingData as { location_id?: string | null }).location_id ?? null,
       location_type: bookingData.location_type === "at_salon" ? "at_salon" : "at_home",
       // Financial fields — all guarded with Number() to prevent undefined.toFixed() crashes
-      // resolvedSubtotal falls back to summed line prices when stored subtotal is 0 but lines exist.
+      // resolvedSubtotal prefers summed line prices (services, add-ons, products) when lines exist.
       subtotal: resolvedSubtotal,
       tip_amount: Number((bookingData as Record<string, unknown>).tip_amount ?? 0),
       discount_amount: Number((bookingData as Record<string, unknown>).discount_amount ?? 0),
@@ -574,13 +592,14 @@ export async function GET(
         (bookingData.provider as { timezone?: string | null } | undefined)?.timezone,
       ),
       additional_charges: (bookingData.additional_charges ?? []).map((ac: unknown) => {
-        const a = ac as { id: string; description?: string; amount?: number; currency?: string; status?: string; requested_at?: string; paid_at?: string };
+        const a = ac as { id: string; description?: string; amount?: number; currency?: string; status?: string; refunded_amount?: number; requested_at?: string; paid_at?: string };
         return {
         id: a.id,
         description: a.description,
         amount: Number(a.amount),
         currency: a.currency,
         status: a.status,
+        refunded_amount: Number(a.refunded_amount ?? 0),
         requested_at: a.requested_at,
         paid_at: a.paid_at,
       }; }),
@@ -595,7 +614,7 @@ export async function GET(
         const giftCardAmount = Number((bookingData as Record<string, unknown>).gift_card_amount ?? 0);
         type AcRow = { status?: string; amount?: number };
         const unpaidCharges = (bookingData.additional_charges ?? [])
-          .filter((ac: AcRow) => ac.status !== "paid" && ac.status !== "rejected")
+          .filter((ac: AcRow) => isChargeOutstanding(ac.status))
           .reduce((sum: number, ac: AcRow) => addMoney(sum, Number(ac.amount ?? 0)), 0);
         return computeBookingOutstandingDisplay({
           totalAmount: bookingTotal,
@@ -630,7 +649,44 @@ export async function GET(
       }),
       pending_cash_refunds: pendingCashRefunds,
       customer_reschedule: customerReschedule,
+      statement: buildBookingStatement({
+        row: bookingData as Record<string, unknown>,
+        linesSubtotal: linesSubtotalFallback,
+        lines: (bookingData.booking_services ?? []).map((bs: unknown) => {
+          const row = bs as Record<string, unknown>;
+          const offering = row.offering as { title?: string } | undefined;
+          const offerings = row.offerings as { title?: string } | undefined;
+          const price = Number(row.price ?? 0);
+          return {
+            kind: "service" as const,
+            name: String(offering?.title ?? offerings?.title ?? row.offering_name ?? "Service"),
+            quantity: 1,
+            total: price,
+          };
+        }),
+        booking_payments: Array.isArray(bookingPaymentsRows) ? bookingPaymentsRows : [],
+        additional_charges: (Array.isArray(bookingData.additional_charges) ? bookingData.additional_charges : []).map((ac: unknown) => {
+          const a = ac as Record<string, unknown>;
+          return {
+            id: String(a.id),
+            description: a.description as string | undefined,
+            amount: a.amount as number | undefined,
+            currency: a.currency as string | undefined,
+            status: a.status as string | undefined,
+            refunded_amount: a.refunded_amount as number | undefined,
+            requested_at: a.requested_at as string | undefined,
+            paid_at: a.paid_at as string | undefined,
+          };
+        }),
+        booking_refunds: Array.isArray(bookingRefundsRows) ? bookingRefundsRows : [],
+        currency: String(bookingData.currency ?? "ZAR"),
+      }),
+      booking_statement_v1: isBookingStatementV1Enabled(),
     };
+    reportStatementMismatch("customer_booking_detail", id, transformedBooking.statement, {
+      balance_due: transformedBooking.outstanding_balance,
+      total_refunded: transformedBooking.total_refunded,
+    });
 
     return NextResponse.json({
       data: transformedBooking,

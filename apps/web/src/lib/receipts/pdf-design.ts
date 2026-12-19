@@ -1,4 +1,5 @@
 import type PDFDocument from "pdfkit";
+import { statusToneColors } from "@beautonomi/utils";
 
 type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -38,6 +39,8 @@ export function drawPdfHeader(
     subtitle?: string;
     documentNumber?: string;
     status?: string;
+    /** Colours the badge from the shared status tone scale; brand pink when omitted. */
+    statusTone?: string | null;
     note?: string | null;
   },
 ) {
@@ -66,11 +69,16 @@ export function drawPdfHeader(
 
   const badge = opts.status?.trim();
   if (badge) {
-    doc.roundedRect(410, y + 18, 111, 24, 12).fill("#FDF2F8");
+    const label = badge.length > 22 ? `${badge.slice(0, 20)}…` : badge;
+    doc.fontSize(8);
+    const textWidth = doc.widthOfString(label.toUpperCase());
+    const badgeW = Math.min(180, Math.max(90, textWidth + 24));
+    const badgeX = 545 - badgeW;
+    const toneColors = opts.statusTone ? statusToneColors(opts.statusTone) : null;
+    doc.roundedRect(badgeX, y + 18, badgeW, 24, 12).fill(toneColors?.bg ?? "#FDF2F8");
     doc
-      .fontSize(8)
-      .fillColor(RECEIPT_PDF.brandDark)
-      .text(badge.toUpperCase(), 416, y + 25, { width: 99, align: "center" });
+      .fillColor(toneColors?.fg ?? RECEIPT_PDF.brandDark)
+      .text(label.toUpperCase(), badgeX + 6, y + 25, { width: badgeW - 12, align: "center" });
   }
 
   if (opts.documentNumber) {
@@ -207,6 +215,124 @@ export function drawPdfPayments(
     doc.y = Math.max(doc.y, rowY + (row.detail ? 28 : 18));
     doc.moveTo(startX + 14, doc.y).lineTo(startX + width - 14, doc.y).strokeColor(RECEIPT_PDF.line).lineWidth(0.5).stroke();
     doc.moveDown(0.35);
+  }
+}
+
+export type PdfBookingStatement = {
+  currency?: string;
+  payment_state_label?: string;
+  charges?: Array<{
+    description?: string;
+    amount?: number;
+    status?: string;
+    refunded_amount?: number;
+    net_amount?: number;
+    paid_at?: string | null;
+  }>;
+  payments?: Array<{ label?: string; amount?: number; created_at?: string | null; status?: string }>;
+  refunds?: Array<{ amount?: number; created_at?: string | null; refund_method?: string | null }>;
+  totals?: {
+    booking_total?: number;
+    charges_total?: number;
+    gross_paid?: number;
+    refunded?: number;
+    net_paid?: number;
+    balance_due?: number;
+  };
+};
+
+function chargePdfDetail(
+  charge: NonNullable<PdfBookingStatement["charges"]>[number],
+  currency: string,
+): string {
+  const status = String(charge.status ?? "").toLowerCase();
+  const refunded = Number(charge.refunded_amount ?? 0);
+  const paidOn = charge.paid_at ? formatPdfDate(charge.paid_at) : null;
+  if (status === "refunded" || (refunded > 0 && refunded + 0.009 >= Number(charge.amount ?? 0))) {
+    return paidOn ? `Paid ${paidOn}, refunded (${moneyPdf(refunded || Number(charge.amount ?? 0), currency)})` : "Refunded";
+  }
+  if (status === "partially_refunded" || refunded > 0) {
+    return paidOn
+      ? `Paid ${paidOn}, partially refunded (${moneyPdf(refunded, currency)})`
+      : `Partially refunded (${moneyPdf(refunded, currency)})`;
+  }
+  if (status === "paid") return paidOn ? `Paid ${paidOn}` : "Paid";
+  if (status === "pending") return "Pending approval";
+  if (status === "approved") return "Awaiting payment";
+  if (status === "rejected") return "Declined";
+  if (status === "refunded") return "Refunded";
+  if (status === "partially_refunded") return "Partially refunded";
+  return "Extra charge";
+}
+
+/** Shared extra-charge, payment, refund, and net-paid block for booking PDFs. */
+export function drawBookingStatement(
+  doc: PdfDoc,
+  statement: PdfBookingStatement | null | undefined,
+  audience: "customer" | "provider",
+) {
+  if (!statement) return;
+  const currency = statement.currency || "ZAR";
+  const charges = statement.charges ?? [];
+  if (charges.length > 0) {
+    doc.moveDown(0.4);
+    drawPdfLineItems(
+      doc,
+      charges.map((charge) => ({
+        description: charge.description || "Extra charge",
+        detail: chargePdfDetail(charge, currency),
+        amount: moneyPdf(Number(charge.amount || 0), currency),
+      })),
+      { title: "Extra charges" },
+    );
+  }
+  const payments = statement.payments ?? [];
+  if (payments.length > 0) {
+    doc.moveDown(0.4);
+    drawPdfPayments(
+      doc,
+      payments.map((p) => ({
+        label: p.label || "Payment",
+        detail: p.created_at ? formatPdfDate(p.created_at) : null,
+        amount: moneyPdf(Number(p.amount || 0), currency),
+        tone: "success" as const,
+      })),
+    );
+  }
+  const refunds = statement.refunds ?? [];
+  if (refunds.length > 0) {
+    doc.moveDown(0.4);
+    drawPdfPayments(
+      doc,
+      refunds.map((r) => ({
+        label: "Refund",
+        detail: r.created_at ? formatPdfDate(r.created_at) : r.refund_method ?? null,
+        amount: `-${moneyPdf(Number(r.amount || 0), currency)}`,
+        tone: "warning" as const,
+      })),
+      { title: "Refunds" },
+    );
+  }
+  const t = statement.totals ?? {};
+  const rows = [
+    ...(Number(t.gross_paid || 0) > 0
+      ? [{ label: "Gross paid", value: moneyPdf(Number(t.gross_paid), currency) }]
+      : []),
+    ...(Number(t.refunded || 0) > 0
+      ? [{ label: "Refunded", value: `-${moneyPdf(Number(t.refunded), currency)}`, tone: "warning" as const }]
+      : []),
+    ...(Number(t.net_paid || 0) > 0
+      ? [{ label: "Net paid", value: moneyPdf(Number(t.net_paid), currency) }]
+      : []),
+    ...(Number(t.balance_due || 0) > 0
+      ? [{ label: "Balance due", value: moneyPdf(Number(t.balance_due), currency), tone: "danger" as const }]
+      : [{ label: "Settled", value: moneyPdf(0, currency), tone: "success" as const }]),
+  ];
+  if (rows.length > 0) {
+    drawPdfTotals(doc, rows, {
+      label: audience === "provider" ? "Net paid" : "Net paid",
+      value: moneyPdf(Number(t.net_paid || 0), currency),
+    });
   }
 }
 

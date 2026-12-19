@@ -3,7 +3,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireRoleInApi, userHasProviderAccessAdmin } from "@/lib/supabase/api-helpers";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
+import { buildBookingStatement } from "@/lib/receipts/build-booking-statement";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
 import { computeBookingReceiptFinancials } from "@/lib/receipts/build-booking-receipt";
+import { reportStatementMismatch } from "@/lib/receipts/statement-mismatch";
 import { parseReceiptDownloadToken } from "@/lib/receipts/receipt-download-token";
 import { addMoney, multiplyMoney, sumMoney } from "@beautonomi/utils";
 
@@ -51,6 +54,7 @@ type AdditionalChargeRow = {
   status?: string | null;
   requested_at?: string | null;
   paid_at?: string | null;
+  refunded_amount?: number | null;
 };
 
 type ProviderLocationRow = {
@@ -252,6 +256,8 @@ export async function GET(
           amount,
           payment_method,
           payment_provider,
+          payment_provider_data,
+          payment_provider_id,
           status,
           created_at
         ),
@@ -261,6 +267,7 @@ export async function GET(
           amount,
           currency,
           status,
+          refunded_amount,
           requested_at,
           paid_at
         ),
@@ -404,6 +411,7 @@ export async function GET(
       status: ac.status || "pending",
       requested_at: ac.requested_at || null,
       paid_at: ac.paid_at || null,
+      refunded_amount: Number((ac as AdditionalChargeRow & { refunded_amount?: number }).refunded_amount ?? 0),
     }));
 
     const providerRaw = (booking.provider && typeof booking.provider === "object"
@@ -565,7 +573,51 @@ export async function GET(
       receipt_footer: (providerForReceipt.receipt_footer as string) || null,
     };
 
-    return NextResponse.json({ receipt });
+    const { data: refundRows } = await supabase
+      .from("booking_refunds")
+      .select("id, amount, status, refund_method, additional_charge_id, reason, created_at")
+      .eq("booking_id", bookingId);
+
+    const statement = buildBookingStatement({
+      row: bookingRaw as unknown as Record<string, unknown>,
+      linesSubtotal,
+      lines: (receipt.services ?? []).map((s) => ({
+        kind: "service" as const,
+        name: String(s.name ?? "Service"),
+        quantity: Number(s.quantity ?? 1),
+        total: Number(s.total ?? 0),
+      })),
+      booking_payments: (booking.booking_payments || []) as Array<Record<string, unknown>>,
+      additional_charges: additionalCharges.map((ac) => ({
+        id: ac.id,
+        description: ac.description,
+        amount: ac.amount,
+        currency: ac.currency,
+        status: ac.status,
+        refunded_amount: (booking.additional_charges || []).find((x: AdditionalChargeRow) => x.id === ac.id)
+          ? Number(
+              (
+                (booking.additional_charges || []).find(
+                  (x: AdditionalChargeRow) => x.id === ac.id,
+                ) as AdditionalChargeRow & { refunded_amount?: number }
+              )?.refunded_amount ?? 0,
+            )
+          : 0,
+        requested_at: ac.requested_at,
+        paid_at: ac.paid_at,
+      })),
+      booking_refunds: refundRows ?? [],
+      currency: receipt.currency,
+    });
+    reportStatementMismatch("customer_receipt", bookingId, statement, {
+      balance_due: receipt.balance_due,
+      amount_paid: receipt.amount_paid,
+      total_refunded: receipt.total_refunded,
+    });
+
+    return NextResponse.json({
+      receipt: { ...receipt, statement, booking_statement_v1: isBookingStatementV1Enabled() },
+    });
   } catch (error: unknown) {
     console.error("Error generating receipt:", error);
     const message =

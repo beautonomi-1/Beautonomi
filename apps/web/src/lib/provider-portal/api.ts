@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 /**
  * Provider API Interface
  * Swappable interface for connecting to real backend later
@@ -891,7 +892,7 @@ export class ProviderApiClient implements ProviderApi {
       };
       const chargeRows = Array.isArray(booking.additional_charges) ? booking.additional_charges : [];
       const unpaidAdditionalCharges = chargeRows
-        .filter((charge: { status?: string }) => charge?.status !== "paid" && charge?.status !== "rejected")
+        .filter((charge: { status?: string }) => isChargeOutstanding(charge?.status))
         .reduce((sum: number, charge: { amount?: unknown }) => addMoney(sum, money(charge?.amount)), 0);
       (apt as any).products = booking.products || [];
       (apt as any).addons = booking.addons || [];
@@ -919,6 +920,8 @@ export class ProviderApiClient implements ProviderApi {
         (apt as any).outstanding_balance = money(booking.outstanding_balance);
       }
       (apt as any).payment_status = booking.payment_status;
+      (apt as any).statement = booking.statement;
+      (apt as any).booking_statement_v1 = booking.booking_statement_v1;
       (apt as any).tax_rate = booking.tax_rate;
       (apt as any).service_fee_percentage = booking.service_fee_percentage;
       (apt as any).version = booking.version;
@@ -1009,6 +1012,7 @@ export class ProviderApiClient implements ProviderApi {
       notes: booking.special_requests || "",
       cancellation_reason: booking.cancellation_reason,
       scheduled_at: booking.scheduled_at ?? null,
+      display_time_zone: booking.display_time_zone ?? null,
       location_type: booking.location_type || "at_salon",
       location_id: booking.location_id || "",
       location_name: location.name || "",
@@ -4219,7 +4223,29 @@ export class ProviderApiClient implements ProviderApi {
     const syncs = await this.listCalendarSyncs();
     const sync = syncs.find((s) => s.id === calendarSyncId);
     if (!sync) throw new Error("Calendar sync not found");
-    return CalendarSyncService.syncAppointmentToCalendar(appointment, sync);
+    const event = await CalendarSyncService.syncAppointmentToCalendar(appointment, sync);
+    if (event.sync_status === "unsupported") {
+      // Apple Calendar is a read-only iCal subscription; nothing was written.
+      // Do not store a fake event id that later reschedules would try to update.
+      return event;
+    }
+    try {
+      const { fetcher } = await import("@/lib/http/fetcher");
+      const res = (await fetcher.get(`/api/provider/calendar/sync`)) as { data?: Array<{ id?: string; metadata?: Record<string, unknown> }> };
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      const row = rows.find((item) => item.id === calendarSyncId);
+      const metadata = (row?.metadata ?? {}) as Record<string, unknown>;
+      const events = {
+        ...((metadata.events as Record<string, string> | undefined) ?? {}),
+        [appointment.id]: event.calendar_event_id,
+      };
+      await fetcher.patch(`/api/provider/calendar/sync/${calendarSyncId}`, {
+        metadata: { ...metadata, events },
+      });
+    } catch (persistErr) {
+      console.warn("Failed to persist calendar event id:", persistErr);
+    }
+    return event;
   }
 
   async syncCalendarToAppointments(_calendarSyncId: string): Promise<void> {

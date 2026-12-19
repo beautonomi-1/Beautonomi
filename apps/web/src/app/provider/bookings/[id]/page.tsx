@@ -7,6 +7,7 @@ import { ShareReceiptButton } from "@/components/receipts/ShareReceiptButton";
 import { formatBookingDateInTimeZone, formatBookingTimeInTimeZone, resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
 import { fromBusinessTime } from "@/lib/dates/provider-tz";
 import { formatInTimeZone } from "date-fns-tz";
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { isStandardVatRatePercent, normalizeTaxRatePercent } from "@/lib/tax/tax-rate-display";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import {
   CreditCard,
 } from "lucide-react";
 import { fetcher, FetchError, FetchTimeoutError } from "@/lib/http/fetcher";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { BookingReferencePanel } from "@/components/bookings/BookingReferencePanel";
 import { ClientMemoryPanel } from "@/components/provider/booking/ClientMemoryPanel";
 import type { ProviderClientMemory } from "@/lib/provider/provider-client-memory";
@@ -69,7 +71,12 @@ type ProviderBookingDetail = Booking & {
   db_status?: string | null;
   client_memory?: ProviderClientMemory | null;
   product_orders?: Array<{ id?: string; status?: string | null; fulfillment_type?: string | null }>;
+  statement?: import("@/components/receipts/BookingStatementPanel").WebBookingStatement;
+  booking_statement_v1?: boolean;
+  has_open_dispute?: boolean;
 };
+import { BookingStatementPanel } from "@/components/receipts/BookingStatementPanel";
+import { StatusPill } from "@/components/booking/StatusPill";
 import { toast } from "sonner";
 import Link from "next/link";
 import { BookingAuditLog } from "@/components/provider/BookingAuditLog";
@@ -341,9 +348,9 @@ function ProviderBookingDetail() {
   const [showProviderCompletionModal, setShowProviderCompletionModal] = useState(false);
   const completionSeenRef = useRef(false);
 
-  const loadBooking = useCallback(async () => {
+  const loadBooking = useCallback(async (opts?: { silent?: boolean }) => {
     try {
-      setIsLoading(true);
+      if (!opts?.silent) setIsLoading(true);
       setError(null);
       const response = await fetcher.get<{ data: ProviderBookingDetail }>(
         `/api/provider/bookings/${bookingId}`
@@ -359,7 +366,7 @@ function ProviderBookingDetail() {
       setError(errorMessage);
       console.error("Error loading booking:", err);
     } finally {
-      setIsLoading(false);
+      if (!opts?.silent) setIsLoading(false);
     }
   }, [bookingId]);
 
@@ -381,6 +388,48 @@ function ProviderBookingDetail() {
     loadBooking();
     loadAdditionalCharges();
   }, [loadBooking, loadAdditionalCharges]);
+
+  useEffect(() => {
+    if (!bookingId) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void loadBooking({ silent: true });
+        void loadAdditionalCharges();
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`provider-booking-detail-${bookingId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookings", filter: `id=eq.${bookingId}` },
+        scheduleReload,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "additional_charges", filter: `booking_id=eq.${bookingId}` },
+        scheduleReload,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "booking_refunds", filter: `booking_id=eq.${bookingId}` },
+        scheduleReload,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "booking_payments", filter: `booking_id=eq.${bookingId}` },
+        scheduleReload,
+      )
+      .subscribe();
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [bookingId, loadBooking, loadAdditionalCharges]);
 
   useEffect(() => {
     const tick = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -1170,7 +1219,7 @@ function ProviderBookingDetail() {
     if (!b) return;
     const unpaidChargesTotal = Array.isArray((b as any).additional_charges)
       ? (b as any).additional_charges
-          .filter((c: any) => c?.status !== "paid" && c?.status !== "rejected")
+          .filter((c: any) => isChargeOutstanding(c?.status))
           .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0)), 0)
       : Number((b as any).unpaid_additional_charges || 0);
     const outstanding = computeBookingOutstandingDisplay({
@@ -1234,7 +1283,7 @@ function ProviderBookingDetail() {
     if (cancelled) return;
 
     const unpaidCharges = additionalCharges
-      .filter((ac) => ac.status !== "paid" && ac.status !== "rejected")
+      .filter((ac) => isChargeOutstanding(ac.status))
       .reduce((sum, ac) => addMoney(sum, Number(ac.amount ?? 0)), 0);
     const outstandingAmt = computeBookingOutstandingDisplay({
       totalAmount: Number(b.total_amount ?? 0),
@@ -1304,7 +1353,7 @@ function ProviderBookingDetail() {
     const giftLocal = Number((b as any).gift_card_amount ?? 0);
     const unpaidChargesTotal = Array.isArray((b as any).additional_charges)
       ? (b as any).additional_charges
-          .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+          .filter((charge: any) => isChargeOutstanding(charge?.status))
           .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
       : 0;
     const outstandingLocal = computeBookingOutstandingDisplay({
@@ -1684,7 +1733,7 @@ function ProviderBookingDetail() {
   const unpaidChargesTotal = useMemo(
     () =>
       additionalCharges
-        .filter((ac) => ac.status !== "paid" && ac.status !== "rejected")
+        .filter((ac) => isChargeOutstanding(ac.status))
         .reduce((sum, ac) => addMoney(sum, Number(ac.amount ?? 0)), 0),
     [additionalCharges],
   );
@@ -2624,7 +2673,7 @@ function ProviderBookingDetail() {
                 </div>
                 {service.price != null && (
                   <p className="font-medium">
-                    {booking.currency} {Number(service.price).toFixed(2)}
+                    {formatMoney(Number(service.price))}
                   </p>
                 )}
               </div>
@@ -2679,7 +2728,7 @@ function ProviderBookingDetail() {
                     <p className="text-sm text-gray-600">{t("web.provider.bookings.detail.products.quantity", { count: line.quantity })}</p>
                   </div>
                   <p className="font-medium">
-                    {booking.currency} {(Number(line.totalPrice) || 0).toFixed(2)}
+                    {formatMoney(Number(line.totalPrice) || 0)}
                   </p>
                 </div>
               ))}
@@ -2823,12 +2872,15 @@ function ProviderBookingDetail() {
             bookingId={bookingId}
             show={outstanding > 0 && booking.status !== "cancelled"}
           />
+          {booking.booking_statement_v1 !== false && booking.statement?.totals ? (
+            <BookingStatementPanel statement={booking.statement} audience="provider" />
+          ) : (
           <div className="space-y-2">
             {collectBookingAddonLines(booking).map((line) => (
               <div key={line.id} className="flex justify-between">
                 <span className="text-gray-600">{bookingAddonLineLabel(line)}</span>
                 <span className="font-medium">
-                  {booking.currency} {(Number(line.totalPrice) || 0).toFixed(2)}
+                  {formatMoney(Number(line.totalPrice) || 0)}
                 </span>
               </div>
             ))}
@@ -2836,21 +2888,21 @@ function ProviderBookingDetail() {
               <div key={line.id} className="flex justify-between">
                 <span className="text-gray-600">{bookingProductLineLabel(line)}</span>
                 <span className="font-medium">
-                  {booking.currency} {(Number(line.totalPrice) || 0).toFixed(2)}
+                  {formatMoney(Number(line.totalPrice) || 0)}
                 </span>
               </div>
             ))}
             <div className="flex justify-between">
               <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.subtotal")}</span>
               <span className="font-medium">
-                {booking.currency} {(Number(booking.subtotal) || 0).toFixed(2)}
+                {formatMoney(Number(booking.subtotal) || 0)}
               </span>
             </div>
             {Number((booking as any).discount_amount ?? 0) > 0 && (
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.discount")}</span>
                 <span className="font-medium text-green-600">
-                  −{booking.currency} {Number((booking as any).discount_amount).toFixed(2)}
+                  −{formatMoney(Number((booking as any).discount_amount))}
                 </span>
               </div>
             )}
@@ -2858,7 +2910,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.promotion")}</span>
                 <span className="font-medium text-green-600">
-                  −{booking.currency} {Number((booking as any).promotion_discount_amount).toFixed(2)}
+                  −{formatMoney(Number((booking as any).promotion_discount_amount))}
                 </span>
               </div>
             )}
@@ -2866,7 +2918,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.membership")}</span>
                 <span className="font-medium text-green-600">
-                  −{booking.currency} {Number((booking as any).membership_discount_amount).toFixed(2)}
+                  −{formatMoney(Number((booking as any).membership_discount_amount))}
                 </span>
               </div>
             )}
@@ -2874,7 +2926,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.loyalty")}</span>
                 <span className="font-medium text-green-600">
-                  −{booking.currency} {Number((booking as any).loyalty_discount_amount).toFixed(2)}
+                  −{formatMoney(Number((booking as any).loyalty_discount_amount))}
                 </span>
               </div>
             )}
@@ -2882,7 +2934,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.travelFee")}</span>
                 <span className="font-medium">
-                  {booking.currency} {Number(booking.travel_fee).toFixed(2)}
+                  {formatMoney(Number(booking.travel_fee))}
                 </span>
               </div>
             )}
@@ -2890,7 +2942,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.platformFee")}</span>
                 <span className="font-medium">
-                  {booking.currency} {Number(booking.service_fee_amount).toFixed(2)}
+                  {formatMoney(Number(booking.service_fee_amount))}
                 </span>
               </div>
             )}
@@ -2904,7 +2956,7 @@ function ProviderBookingDetail() {
                     : t("web.provider.bookings.detail.paymentSummary.tax")}
                 </span>
                 <span className="font-medium text-blue-600">
-                  {booking.currency} {Number(booking.tax_amount).toFixed(2)}
+                  {formatMoney(Number(booking.tax_amount))}
                 </span>
               </div>
             )}
@@ -2912,7 +2964,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.tip")}</span>
                 <span className="font-medium">
-                  {booking.currency} {Number(booking.tip_amount).toFixed(2)}
+                  {formatMoney(Number(booking.tip_amount))}
                 </span>
               </div>
             )}
@@ -2920,7 +2972,7 @@ function ProviderBookingDetail() {
               <div className="flex justify-between">
                 <span className="font-semibold">{t("web.provider.bookings.detail.paymentSummary.total")}</span>
                 <span className="font-semibold text-lg">
-                  {booking.currency} {Number(booking.total_amount || 0).toFixed(2)}
+                  {formatMoney(Number(booking.total_amount || 0))}
                 </span>
               </div>
             </div>
@@ -2944,7 +2996,7 @@ function ProviderBookingDetail() {
                         rate: normalizeTaxRatePercent(booking.tax_rate).toFixed(1),
                       })
                     : t("web.provider.bookings.detail.paymentSummary.taxAmount")}
-                  {booking.currency} {Number(booking.tax_amount).toFixed(2)}.
+                  {formatMoney(Number(booking.tax_amount))}.
                   {booking.tax_rate != null && isStandardVatRatePercent(booking.tax_rate)
                     ? t("web.provider.bookings.detail.paymentSummary.sarsRemit")
                     : ""}
@@ -2953,21 +3005,12 @@ function ProviderBookingDetail() {
             )}
             <div className="flex justify-between text-sm text-gray-600 mt-2">
               <span>{t("web.provider.bookings.detail.paymentSummary.paymentStatus")}</span>
-              <span
-                className={`font-medium ${
-                  paymentDisplay.tone === "success"
-                    ? "text-green-600"
-                    : paymentDisplay.tone === "warning"
-                    ? "text-yellow-600"
-                    : paymentDisplay.tone === "danger"
-                      ? "text-red-600"
-                      : "text-gray-600"
-                }`}
-              >
+              <StatusPill tone={paymentDisplay.tone} className="px-2 py-0.5">
                 {paymentDisplay.label}
-              </span>
+              </StatusPill>
             </div>
           </div>
+          )}
         </div>
 
         {/* Additional Charges */}
@@ -3009,7 +3052,7 @@ function ProviderBookingDetail() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium">{c.description}</p>
                       <p className="text-sm text-gray-600 mt-1">
-                        {c.currency} {Number(c.amount).toFixed(2)}
+                        {formatMoney(Number(c.amount))}
                       </p>
                       <p className="text-xs text-gray-500 mt-1">
                         Requested: {c.requested_at ? new Date(c.requested_at).toLocaleString() : "N/A"}
@@ -3031,7 +3074,19 @@ function ProviderBookingDetail() {
                           : 'bg-gray-100 text-gray-800'
                       }`}
                     >
-                      {c.status === 'approved' ? t("web.provider.bookings.detail.charges.approvedAwaiting") : c.status}
+                      {c.status === "approved"
+                        ? t("web.provider.bookings.detail.charges.approvedAwaiting")
+                        : c.status === "paid"
+                          ? t("web.provider.bookings.detail.charges.paidStatus")
+                          : c.status === "pending"
+                            ? t("web.provider.bookings.detail.charges.pendingStatus")
+                            : c.status === "rejected"
+                              ? t("web.provider.bookings.detail.charges.declinedStatus")
+                              : c.status === "refunded"
+                                ? t("web.provider.bookings.detail.charges.refundedStatus")
+                                : c.status === "partially_refunded"
+                                  ? t("web.provider.bookings.detail.charges.partiallyRefundedStatus")
+                                  : t("web.provider.bookings.detail.charges.extraChargeStatus")}
                     </span>
                   </div>
                   {(c.status === 'pending' || c.status === 'approved') && (
@@ -3897,7 +3952,7 @@ function ProviderBookingDetail() {
                 return (
                   <>
                     <p className="text-sm text-gray-600">
-                      {c.description} · {c.currency} {Number(c.amount).toFixed(2)}
+                      {c.description} · {formatMoney(Number(c.amount))}
                     </p>
                     <div>
                       <label className="text-sm font-medium mb-1 block">{t("web.provider.bookings.detail.dialogs.paymentMethod")}</label>
@@ -4150,6 +4205,8 @@ function ProviderBookingDetail() {
             primaryOfferingId={booking.services?.[0]?.offering_id}
             customerName={typeof booking.customers?.full_name === "string" ? booking.customers.full_name : t("web.provider.bookings.detail.fallbacks.client")}
             walkInOrUnpaidComplete={Number(booking.total_paid ?? 0) <= 0.009}
+            paymentStatus={booking.payment_status}
+            hideRebook={booking.has_open_dispute === true}
             onDismiss={dismissProviderCompletionModal}
           />
         ) : null}
