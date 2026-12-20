@@ -211,6 +211,12 @@ export interface PublicConfigBundle {
    * drives public login + account copy when clients refresh the bundle.
    */
   auth: PublicAuthPolicy;
+  /** Public Turnstile site key for native apps. Never includes the secret. */
+  captcha?: {
+    required: boolean;
+    provider: "turnstile";
+    turnstile_site_key: string | null;
+  };
   flags: Record<string, ResolvedFlag>;
   modules: {
     on_demand: SafeOnDemandModuleConfig;

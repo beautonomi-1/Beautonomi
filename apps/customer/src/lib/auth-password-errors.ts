@@ -1,5 +1,10 @@
+import { isSupabaseCaptchaRejection, SUPABASE_CAPTCHA_CHALLENGE_MESSAGE } from "@/lib/auth/supabase-captcha";
+
 /** Maps Supabase Auth weak / breached-password errors for mobile UI. */
 export function messageFromAuthPasswordError(raw: string): string {
+  if (isSupabaseCaptchaRejection(raw)) {
+    return SUPABASE_CAPTCHA_CHALLENGE_MESSAGE;
+  }
   const lower = raw.toLowerCase();
   if (
     lower.includes("weak_password") ||

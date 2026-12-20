@@ -195,6 +195,7 @@ export default function ForgotPasswordScreen() {
           ...(formNarrow ? { alignItems: "center" as const } : {}),
         }}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
         keyboardDismissMode="on-drag"
       >
         <View style={containerStyle}>
@@ -239,7 +240,7 @@ export default function ForgotPasswordScreen() {
                 accessibilityLabelPrefix={fp("codeA11y")}
               />
             )}
-            {!codeVerified && captcha.required ? (
+            {!codeVerified && (captcha.required || !captcha.siteKeyConfigured) ? (
               <View style={{ marginTop: 12 }}>
                 <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
               </View>
@@ -247,7 +248,7 @@ export default function ForgotPasswordScreen() {
             {!codeVerified ? (
               <TouchableOpacity
                 onPress={() => void handleResend()}
-                disabled={resending || submitting}
+                disabled={resending || submitting || captcha.blocked || captcha.configurationBlocked}
                 style={{ alignSelf: "flex-start", marginTop: 10, paddingVertical: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={fp("resendA11y")}
@@ -340,7 +341,7 @@ export default function ForgotPasswordScreen() {
               accessibilityLabel={fp("emailInputA11y")}
             />
 
-            {captcha.required ? (
+            {captcha.required || !captcha.siteKeyConfigured ? (
               <View style={{ marginBottom: 16 }}>
                 <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
               </View>
@@ -348,7 +349,7 @@ export default function ForgotPasswordScreen() {
             <TouchableOpacity
               style={{ borderRadius: 12, paddingVertical: 14, backgroundColor: Colors.primary }}
               onPress={handleReset}
-              disabled={loading}
+              disabled={loading || captcha.blocked || captcha.configurationBlocked}
               accessibilityRole="button"
               accessibilityLabel={fp("sendResetLinkA11y")}
               accessibilityState={{ disabled: loading }}

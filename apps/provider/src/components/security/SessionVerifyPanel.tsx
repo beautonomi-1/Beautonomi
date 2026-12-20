@@ -328,7 +328,7 @@ export function SessionVerifyPanel({ onDone, onSignOut }: { onDone: () => void; 
             <Text style={securityStyles.title}>{sk("smsTitle")}</Text>
             <Text style={securityStyles.body}>{phone ? sk("smsBody") : sk("smsNoPhone")}</Text>
           </View>
-          {captcha.required ? (
+          {captcha.required || !captcha.siteKeyConfigured ? (
             <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
           ) : null}
           {phone && step.sent ? (

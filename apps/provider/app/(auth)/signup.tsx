@@ -477,9 +477,9 @@ export default function SignupScreen() {
     return (
       <ScreenContainer edges={["top"]} scrollable={false} keyboardAvoiding={false} reserveTabBarSpace={false} noPadding>
         <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#ffffff" }} behavior="padding">
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
             <View style={formStyle}>
-              {captcha.required ? (
+              {captcha.required || !captcha.siteKeyConfigured ? (
                 <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
               ) : null}
               <TouchableOpacity onPress={goToLogin} style={{ marginBottom: 16 }} accessibilityRole="button" accessibilityLabel={su("backToLoginA11y")}>
@@ -557,9 +557,9 @@ export default function SignupScreen() {
         behavior="padding"
         keyboardVerticalOffset={0}
       >
-        <ScrollView style={{ flex: 1, backgroundColor: "#ffffff" }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1, backgroundColor: "#ffffff" }} contentContainerStyle={scrollContentStyle} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
           <View style={formStyle}>
-            {captcha.required ? (
+            {captcha.required || !captcha.siteKeyConfigured ? (
               <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
             ) : null}
             <View style={{ alignItems: "center", marginBottom: 8 }}>

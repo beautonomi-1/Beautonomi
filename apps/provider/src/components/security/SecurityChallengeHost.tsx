@@ -170,7 +170,12 @@ export function SecurityChallengeHost() {
         setBusy(false);
         return;
       }
+      if (captcha.guard()) {
+        setBusy(false);
+        return;
+      }
       await grant({ method: "password", password, captcha_token: captcha.token });
+      captcha.note();
       return;
     }
     const digits = (value ?? code).replace(/\D/g, "");
@@ -279,7 +284,7 @@ export function SecurityChallengeHost() {
               </View>
             ) : null}
 
-            {captcha.required ? (
+            {captcha.required || !captcha.siteKeyConfigured ? (
               <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
             ) : null}
 

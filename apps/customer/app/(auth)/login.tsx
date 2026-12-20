@@ -739,6 +739,7 @@ export default function LoginScreen() {
             style={{ flex: 1 }}
             contentContainerStyle={scrollContentStyle}
             keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
             showsVerticalScrollIndicator={false}
           >
             <View style={formStyle}>
@@ -889,6 +890,7 @@ export default function LoginScreen() {
         style={{ flex: 1, backgroundColor: Colors.white }}
         contentContainerStyle={scrollContentStyle}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
         showsVerticalScrollIndicator={false}
       >
         <View style={formStyle}>

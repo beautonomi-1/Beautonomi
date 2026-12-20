@@ -137,6 +137,11 @@ export interface PublicConfigBundle {
   third_party: Record<string, unknown>;
   branding: Record<string, unknown>;
   auth: PublicAuthPolicy;
+  captcha?: {
+    required: boolean;
+    provider: "turnstile";
+    turnstile_site_key: string | null;
+  };
   flags: Record<string, ResolvedFlag>;
   modules: {
     on_demand: OnDemandModuleConfig;

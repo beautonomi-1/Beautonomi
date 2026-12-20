@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getPublicConfigBundle } from "@/lib/config";
 import type { Platform, Environment } from "@/lib/config/types";
 import { DEFAULT_PUBLIC_AUTH } from "@/lib/config/auth-policy-public";
+import { publicCaptchaConfig } from "@/lib/auth/public-captcha-config";
 import { resolveActiveMarketFromRequest } from "@/lib/tenant/resolve-active-market";
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 
@@ -98,6 +99,7 @@ export async function GET(request: NextRequest) {
           active_market_source: market.source,
         },
         auth: { ...DEFAULT_PUBLIC_AUTH },
+        captcha: publicCaptchaConfig(),
         amplitude: {
           api_key_public: null,
           environment: "production",
