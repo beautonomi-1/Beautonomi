@@ -19,4 +19,11 @@ describe("buildReceiptCacheKey", () => {
     expect(buildReceiptCacheKey({ ...baseInput, walletAmount: 50 })).not.toBe(baseKey);
     expect(buildReceiptCacheKey({ ...baseInput, giftCardAmount: 50 })).not.toBe(baseKey);
   });
+
+  it("changes when the statement fingerprint changes", () => {
+    const baseKey = buildReceiptCacheKey(baseInput);
+    expect(
+      buildReceiptCacheKey({ ...baseInput, statementFingerprint: "booking-statement-v1|refund-20" }),
+    ).not.toBe(baseKey);
+  });
 });

@@ -132,6 +132,11 @@ export default function LoginPage() {
   const [captchaKey, setCaptchaKey] = useState(0);
   const turnstileEnabled = AUTH_TURNSTILE_ENABLED;
   const captchaBlocked = captchaRequired && turnstileEnabled && !captchaToken;
+  const captchaSlot = captchaRequired ? (
+    <div className="mb-4">
+      <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
+    </div>
+  ) : null;
   /** Turnstile tokens are single-use: GoTrue spends one per request whether or not it succeeds. */
   const consumeCaptcha = () => {
     setCaptchaToken(undefined);
@@ -738,12 +743,6 @@ export default function LoginPage() {
           </div>
         )}
 
-        {captchaRequired ? (
-          <div className="mb-4">
-            <AuthTurnstile key={captchaKey} onToken={setCaptchaToken} />
-          </div>
-        ) : null}
-
         {/* ── Phone: enter number ── */}
         {phoneEnabled && method === "phone" && !otpSent && (
           <form
@@ -772,6 +771,7 @@ export default function LoginPage() {
                 <p className="mt-1.5 text-xs text-red-600" role="alert">{phoneInputError}</p>
               )}
             </div>
+            {captchaSlot}
             <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses}>
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.global.loginModal.sendingCode")}</span>
@@ -846,6 +846,7 @@ export default function LoginPage() {
                     : t("web.global.loginModal.resendCode")}
               </button>
             </div>
+            {captchaSlot}
             <Button
               type="button"
               disabled={loading || authSubmitBlocked || !isCompleteOtpForLength(otpCode, publicAuth.sms_otp_length)}
@@ -914,6 +915,7 @@ export default function LoginPage() {
                 </p>
               )}
             </div>
+            {captchaSlot}
             <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses}>
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.global.loginModal.sendingCode")}</span>
@@ -992,6 +994,7 @@ export default function LoginPage() {
                     : t("web.global.loginModal.resendCode")}
               </button>
             </div>
+            {captchaSlot}
             <Button
               type="button"
               disabled={loading || authSubmitBlocked || !isCompleteOtpForLength(emailOtpCode, publicAuth.email_otp_length)}
@@ -1094,6 +1097,7 @@ export default function LoginPage() {
                 {t("auth.rememberMe")}
               </label>
             </div>
+            {captchaSlot}
             <Button type="submit" disabled={loading || authSubmitBlocked || captchaBlocked} aria-busy={loading} className={primaryCtaClasses} data-testid="login-submit">
               {loading ? (
                 <span className="flex items-center gap-2">{spinner} {t("web.login.signingIn")}</span>

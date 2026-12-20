@@ -79,6 +79,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(adminSupabase, validation.bookingId, "rescheduled");
+
     // ── Portal post-flight: notify customer + provider of the new time.
     try {
       const { sendRescheduleNotification } = await import(

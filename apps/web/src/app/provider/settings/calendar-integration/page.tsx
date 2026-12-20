@@ -3,6 +3,7 @@
 import { useTranslation } from "@beautonomi/i18n";
 import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { providerApi } from "@/lib/provider-portal/api";
 import type { CalendarSync, CalendarProvider } from "@/lib/provider-portal/types";
 import { PageHeader } from "@/components/provider/PageHeader";
@@ -251,6 +252,18 @@ export default function CalendarIntegrationPage() {
                 </div>
               )}
 
+              {sync.provider === "apple" && (
+                <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                  <p>{t("web.provider.settings.pages.calendar-integration.appleNotSupported")}</p>
+                  <p className="mt-1 text-xs">
+                    {t("web.provider.settings.pages.calendar-integration.appleUseFeedLink")}{" "}
+                    <Link href="/provider/settings/calendar/links" className="font-medium underline">
+                      {t("web.provider.settings.pages.calendar-integration.openCalendarLinks")}
+                    </Link>
+                  </p>
+                </div>
+              )}
+
               {sync.sync_errors && sync.sync_errors.length > 0 && (
                 <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
                   <p className="text-sm font-medium text-red-800 mb-1">{t("web.provider.settings.pages.calendar-integration.syncErrors")}</p>
@@ -267,7 +280,7 @@ export default function CalendarIntegrationPage() {
                   variant="outline"
                   size="sm"
                   onClick={() => handleSync(sync)}
-                  disabled={!sync.is_active}
+                  disabled={!sync.is_active || sync.provider === "apple"}
                 >
                   <RefreshCw className="w-4 h-4 me-2" />
                   {t("web.provider.settings.pages.calendar-integration.syncNow")}
@@ -322,8 +335,9 @@ function ConnectCalendarDialog({
           const providers = result.data?.providers || [];
           setEnabledProviders(providers);
           // Set default provider to first enabled one
-          if (providers.length > 0 && !providers.includes(selectedProvider)) {
-            setSelectedProvider(providers[0] as CalendarProvider);
+          const connectable = providers.filter((p) => p !== "apple");
+          if (connectable.length > 0 && !connectable.includes(selectedProvider)) {
+            setSelectedProvider(connectable[0] as CalendarProvider);
           }
         })
         .catch((error) => {
@@ -390,7 +404,9 @@ function ConnectCalendarDialog({
                   <SelectItem value="outlook">{t("web.provider.portal.calendarLinkDialog.microsoftOutlook")}</SelectItem>
                 )}
                 {enabledProviders.includes("apple") && (
-                  <SelectItem value="apple">{t("web.provider.portal.calendarLinkDialog.appleCalendar")}</SelectItem>
+                  <SelectItem value="apple" disabled>
+                    {t("web.provider.settings.pages.calendar-integration.appleNotSupportedOption")}
+                  </SelectItem>
                 )}
                 {enabledProviders.length === 0 && (
                   <SelectItem value="none" disabled>
@@ -399,6 +415,14 @@ function ConnectCalendarDialog({
                 )}
               </SelectContent>
             </Select>
+            {enabledProviders.includes("apple") && (
+              <p className="mt-2 text-xs text-gray-500">
+                {t("web.provider.settings.pages.calendar-integration.appleUseFeedLink")}{" "}
+                <Link href="/provider/settings/calendar/links" className="font-medium text-primary underline">
+                  {t("web.provider.settings.pages.calendar-integration.openCalendarLinks")}
+                </Link>
+              </p>
+            )}
           </div>
 
           <div>
@@ -455,7 +479,7 @@ function ConnectCalendarDialog({
           </Button>
           <Button
             onClick={handleConnect}
-            disabled={isConnecting}
+            disabled={isConnecting || selectedProvider === "apple"}
             className="bg-primary hover:bg-primary-hover"
           >
             {isConnecting ? t("web.provider.settings.pages.calendar-integration.connecting") : t("web.provider.settings.pages.calendar-integration.connectCalendar")}

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { computeBookingReceiptFinancials } from "../build-booking-receipt";
 
 describe("computeBookingReceiptFinancials", () => {
-  it("uses stored subtotal when set and prefers total_paid for amount_paid", () => {
+  it("prefers line-item subtotal when stored subtotal drifts, and prefers total_paid for amount_paid", () => {
     const row = {
       subtotal: 60,
       tax_amount: 0,
@@ -27,7 +27,7 @@ describe("computeBookingReceiptFinancials", () => {
       booking_payments: [{ amount: 50, status: "completed" }],
       additional_charges: [],
     });
-    expect(f.subtotal).toBe(60);
+    expect(f.subtotal).toBe(999);
     expect(f.amountPaid).toBe(154.6);
     expect(f.balanceDue).toBe(0);
     expect(f.discountTotal).toBeCloseTo(5.4, 5);

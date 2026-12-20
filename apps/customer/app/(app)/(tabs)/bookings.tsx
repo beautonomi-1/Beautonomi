@@ -24,8 +24,9 @@ import { BookingCardSkeleton } from "@/components/Skeleton";
 import { supabase } from "@/lib/supabase/client";
 import { nextRealtimeTopic } from "@/lib/supabase/realtime-topic";
 import { getTenantLocaleTag } from "@/lib/locale";
-import { getBookingPaymentDisplay } from "@beautonomi/utils";
+import { formatMoney, getBookingPaymentDisplay } from "@beautonomi/utils";
 import { customerPaymentDisplayLabel, customerStatusPillLabel } from "@/lib/customer-booking-display-labels";
+import { StatusPill } from "@/components/booking/StatusPill";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 
@@ -206,7 +207,7 @@ function BookingCard({ booking, onPress }: { booking: Booking; onPress: () => vo
 
       <View style={{ marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: Colors.gray[100] }}>
         <Text style={{ fontSize: 20, fontWeight: "600", color: Colors.gray[900] }}>
-          {booking.currency} {booking.total_amount?.toFixed(2)}
+          {formatMoney(Number(booking.total_amount ?? 0), booking.currency || "ZAR")}
         </Text>
         {booking.is_group_booking && (
           <Text style={{ fontSize: 12, color: Colors.gray[500], marginTop: 2 }}>
@@ -223,10 +224,11 @@ function BookingCard({ booking, onPress }: { booking: Booking; onPress: () => vo
               </Text>
             </View>
           )}
-          {(paymentDisplay.isPaymentSettled || paymentDisplay.isDepositPaid) && (
-            <View style={{ backgroundColor: "#ECFDF5", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: "#047857" }}>{paymentChipLabel}</Text>
-            </View>
+          {(paymentDisplay.isPaymentSettled ||
+            paymentDisplay.isDepositPaid ||
+            paymentDisplay.isPartiallyRefunded ||
+            paymentDisplay.isRefunded) && (
+            <StatusPill tone={paymentDisplay.tone} label={paymentChipLabel} />
           )}
           {!booking.is_group_booking && booking.booking_source === "walk_in" && (
             <View style={{ backgroundColor: "#f0fdf4", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 }}>

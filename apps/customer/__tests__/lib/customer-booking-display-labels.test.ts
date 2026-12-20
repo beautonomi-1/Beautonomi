@@ -20,6 +20,15 @@ describe("customerPaymentDisplayLabel", () => {
     ).toBe("T:depositPaid");
   });
 
+  it("labels partially_refunded even when outstanding is zero", () => {
+    expect(
+      customerPaymentDisplayLabel(
+        { paymentStatus: "partially_refunded", outstandingBalance: 0 },
+        td,
+      ),
+    ).toBe("T:paymentStatusPartiallyRefunded");
+  });
+
   it("maps cash pending to pay at appointment", () => {
     expect(
       customerPaymentDisplayLabel(

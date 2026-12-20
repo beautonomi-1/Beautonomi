@@ -67,6 +67,11 @@ export async function PATCH(
       if (uErr) {
         throw uErr;
       }
+
+      const { syncProviderCalendarAfterBookingChange } = await import(
+        "@/lib/provider-portal/booking-calendar-change"
+      );
+      await syncProviderCalendarAfterBookingChange(bookingsAdmin, reqRow.booking_id, "rescheduled");
     }
 
     const { data: updated, error } = await supabase

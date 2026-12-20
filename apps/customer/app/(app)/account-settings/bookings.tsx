@@ -10,6 +10,8 @@ import type { Booking } from "@/types/api";
 import { fetchAllBookingsPages } from "@/features/bookings/fetchAllBookingsPages";
 import { useTranslation } from "@beautonomi/i18n";
 import { getTenantLocaleTag } from "@/lib/locale";
+import { formatMoney } from "@beautonomi/utils";
+import { customerStatusPillLabel } from "@/lib/customer-booking-display-labels";
 
 function parseValidDate(value: unknown): Date | null {
   if (typeof value !== "string" || !value) return null;
@@ -236,12 +238,18 @@ export default function AccountBookingsScreen() {
                     backgroundColor: b.status === "confirmed" ? "#DCFCE7" : b.status === "cancelled" ? "#FEE2E2" : Colors.gray[100],
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "500", color: Colors.gray[900] }}>{String(b.status).charAt(0).toUpperCase() + String(b.status).slice(1)}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "500", color: Colors.gray[900] }}>
+                    {customerStatusPillLabel(
+                      String(b.status ?? ""),
+                      String((b as { effective_status?: string }).effective_status ?? b.status ?? ""),
+                      (key) => String(t(`customer.mobile.screens.bookingDetail.${key}`)),
+                    )}
+                  </Text>
                 </View>
               </View>
               <Text style={{ color: Colors.gray[600], marginTop: 4 }}>{formatDate(b.scheduled_at)}</Text>
               <Text style={{ color: Colors.gray[600] }}>{formatTime(b.scheduled_at)}</Text>
-              <Text style={{ fontWeight: "600", color: Colors.gray[900], marginTop: 8 }}>{b.currency} {b.total_amount?.toFixed(2)}</Text>
+              <Text style={{ fontWeight: "600", color: Colors.gray[900], marginTop: 8 }}>{formatMoney(Number(b.total_amount ?? 0), b.currency || "ZAR")}</Text>
             </Pressable>
           ))
         )}

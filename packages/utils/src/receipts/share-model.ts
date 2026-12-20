@@ -43,6 +43,7 @@ export interface ReceiptFulfillment {
 
 export interface ReceiptRefund {
   amount: number;
+  netPaid?: number;
   reason?: string | null;
   method?: string | null;
   date?: string | null;

@@ -39,6 +39,8 @@ export interface ReceiptCacheKeyInput {
   totalRefunded: number;
   paymentStatus: string;
   balanceDue: number;
+  /** When present, invalidates cache on any statement line/charge/refund change. */
+  statementFingerprint?: string | null;
 }
 
 export function isFinalizedForCache(input: ReceiptCacheKeyInput): boolean {
@@ -54,17 +56,22 @@ export function isFinalizedForCache(input: ReceiptCacheKeyInput): boolean {
 }
 
 export function buildReceiptCacheKey(input: ReceiptCacheKeyInput): string {
+  const fp = input.statementFingerprint?.trim()
+    ? crypto.createHash("sha256").update(input.statementFingerprint.trim()).digest("hex").slice(0, 16)
+    : "legacy";
   const sig = crypto
     .createHash("sha256")
     .update(
       [
         input.bookingId,
+        fp,
         toMinorUnits(input.totalAmount || 0),
         toMinorUnits(input.totalPaid || 0),
         toMinorUnits(input.walletAmount || 0),
         toMinorUnits(input.giftCardAmount || 0),
         toMinorUnits(input.totalRefunded || 0),
         (input.paymentStatus || "").toLowerCase(),
+        toMinorUnits(input.balanceDue || 0),
       ].join("|"),
     )
     .digest("hex")

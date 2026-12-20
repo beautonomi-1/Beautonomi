@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -112,7 +113,7 @@ export async function validatePaycloudPaymentInitiate(
     }
     const hasUnpaidCharges = Array.isArray((booking as any).additional_charges)
       ? (booking as any).additional_charges.some(
-          (c: { status?: string }) => c?.status !== "paid" && c?.status !== "rejected",
+          (c: { status?: string }) => isChargeOutstanding(c?.status),
         )
       : false;
     if (booking.payment_status === "paid" && !hasUnpaidCharges) {
@@ -147,7 +148,7 @@ export async function validatePaycloudPaymentInitiate(
       if (b.status === "cancelled" || b.status === "no_show") return false;
       const hasUnpaidCharges = Array.isArray((b as any).additional_charges)
         ? (b as any).additional_charges.some(
-            (c: { status?: string }) => c?.status !== "paid" && c?.status !== "rejected",
+            (c: { status?: string }) => isChargeOutstanding(c?.status),
           )
         : false;
       return b.payment_status !== "paid" || hasUnpaidCharges;
@@ -202,6 +203,12 @@ export async function validatePaycloudPaymentInitiate(
     if (charge.status === "rejected") {
       return { ok: false, code: "CHARGE_NOT_COLLECTIBLE", message: "This charge was rejected.", status: 400 };
     }
+    if (charge.status === "refunded" || charge.status === "partially_refunded") {
+      return { ok: false, code: "CHARGE_NOT_COLLECTIBLE", message: "This charge was refunded.", status: 400 };
+    }
+    if (!isChargeOutstanding(charge.status)) {
+      return { ok: false, code: "CHARGE_NOT_COLLECTIBLE", message: "This charge cannot be collected.", status: 400 };
+    }
 
     const bookingId = (charge as { booking_id?: string }).booking_id;
     if (bookingId) {
@@ -241,8 +248,7 @@ export async function validatePaycloudPaymentInitiate(
         .from("additional_charges")
         .select("id")
         .eq("booking_id", params.entityId)
-        .neq("status", "paid")
-        .neq("status", "rejected");
+        .in("status", ["pending", "approved"]);
       const unpaidIds = new Set((unpaidCharges ?? []).map((c) => c.id));
       const conflicting = chargeInFlight.find(
         (p) => p.additional_charge_id && unpaidIds.has(p.additional_charge_id),

@@ -3,6 +3,7 @@
  * Generates iCal (.ics) files for calendar export
  */
 
+import { escapeIcsText, foldIcsLine } from "@beautonomi/utils";
 import { formatCustomerNameForCalendarFeed } from "@/lib/calendar/format-customer-name-for-feed";
 
 export interface CalendarEvent {
@@ -29,11 +30,7 @@ export interface CalendarEvent {
  * Escape text for iCal format
  */
 function escapeText(text: string): string {
-  return text
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\n/g, '\\n');
+  return escapeIcsText(text);
 }
 
 /**
@@ -71,16 +68,16 @@ export function generateICal(events: CalendarEvent[]): string {
     lines.push(`UID:${event.uid}`);
 
     // Summary (title)
-    lines.push(`SUMMARY:${escapeText(event.summary)}`);
+    lines.push(foldIcsLine(`SUMMARY:${escapeText(event.summary)}`));
 
     // Description
     if (event.description) {
-      lines.push(`DESCRIPTION:${escapeText(event.description)}`);
+      lines.push(foldIcsLine(`DESCRIPTION:${escapeText(event.description)}`));
     }
 
     // Location
     if (event.location) {
-      lines.push(`LOCATION:${escapeText(event.location)}`);
+      lines.push(foldIcsLine(`LOCATION:${escapeText(event.location)}`));
     }
 
     // Start time (UTC)
@@ -115,6 +112,12 @@ export function generateICal(events: CalendarEvent[]): string {
     if (event.attendee) {
       lines.push(`ATTENDEE;CN=${escapeText(event.attendee.name)}:MAILTO:${event.attendee.email}`);
     }
+
+    lines.push('BEGIN:VALARM');
+    lines.push('TRIGGER:-PT1H');
+    lines.push('ACTION:DISPLAY');
+    lines.push('DESCRIPTION:Reminder');
+    lines.push('END:VALARM');
 
     lines.push('END:VEVENT');
   }

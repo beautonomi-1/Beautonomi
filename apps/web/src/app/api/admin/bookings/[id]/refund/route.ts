@@ -117,6 +117,10 @@ export async function POST(
       }
       if (cancelledRows?.length) {
         await returnPackageSessionAfterCancel(supabase, id);
+        const { syncProviderCalendarAfterBookingChange } = await import(
+          "@/lib/provider-portal/booking-calendar-change"
+        );
+        await syncProviderCalendarAfterBookingChange(supabase, id, "cancelled");
       }
       return successResponse({
         id: null,
@@ -231,6 +235,10 @@ export async function POST(
       }
       if (cancelledRows?.length) {
         await returnPackageSessionAfterCancel(supabase, id);
+        const { syncProviderCalendarAfterBookingChange } = await import(
+          "@/lib/provider-portal/booking-calendar-change"
+        );
+        await syncProviderCalendarAfterBookingChange(supabase, id, "cancelled");
       }
 
       try {

@@ -5,13 +5,17 @@ import { describe, expect, it } from "vitest";
 describe("login page captcha", () => {
   const source = readFileSync(resolve(__dirname, "../../../app/login/page.tsx"), "utf8");
 
-  it("shows one Turnstile challenge above every sign-in step", () => {
+  it("shows one Turnstile challenge below the form fields", () => {
     const widgets = source.match(/<AuthTurnstile\b/g) ?? [];
     expect(widgets).toHaveLength(1);
     const widgetAt = source.indexOf("<AuthTurnstile");
     const firstStepAt = source.indexOf("Phone: enter number");
+    const phoneFieldAt = source.indexOf('htmlFor="login-phone"');
     expect(widgetAt).toBeGreaterThan(0);
-    expect(widgetAt).toBeLessThan(firstStepAt);
+    expect(firstStepAt).toBeGreaterThan(0);
+    expect(phoneFieldAt).toBeGreaterThan(firstStepAt);
+    expect(source).toContain("{captchaSlot}");
+    expect(source.indexOf("{captchaSlot}")).toBeGreaterThan(phoneFieldAt);
   });
 
   it("does not send a code or password until the challenge token exists", () => {

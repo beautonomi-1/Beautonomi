@@ -17,4 +17,9 @@ describe("supabase captcha", () => {
     expect(result.captchaRequired).toBe(true);
     expect(result.error.message).toBe("Complete the security check and try again.");
   });
+
+  it("maps invalid credentials to a friendly message", () => {
+    const result = fromSupabaseAuthError("Invalid login credentials");
+    expect(result.error.message).toBe("Email or password is incorrect.");
+  });
 });

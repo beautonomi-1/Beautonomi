@@ -83,7 +83,7 @@ export async function GET(
     const chargesWithDue = await Promise.all(
       ((charges || []) as Array<{ id: string; amount?: number; status?: string }>).map(async (charge) => {
         const status = String(charge.status ?? "").toLowerCase();
-        if (status === "paid" || status === "rejected") {
+        if (status === "paid" || status === "rejected" || status === "refunded" || status === "partially_refunded") {
           return { ...charge, amount_due: 0 };
         }
         const held = await sumAdditionalChargeTenderLegs(supabaseAdminCharges, id, charge.id);

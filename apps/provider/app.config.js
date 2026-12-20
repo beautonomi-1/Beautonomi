@@ -376,6 +376,14 @@ const BASE_EXPO_CONFIG = {
 };
 
 module.exports = () => {
+  const turnstileKey = String(
+    envFromFile.EXPO_PUBLIC_TURNSTILE_SITE_KEY ?? process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY ?? "",
+  ).trim();
+  if ((appEnv === "production" || appEnv === "preview") && !turnstileKey) {
+    throw new Error(
+      "EXPO_PUBLIC_TURNSTILE_SITE_KEY is required for preview and production EAS builds. Set it as an EAS secret.",
+    );
+  }
   const iosStoreId =
     envFromFile.EXPO_PUBLIC_IOS_APP_STORE_ID ??
     process.env.EXPO_PUBLIC_IOS_APP_STORE_ID ??

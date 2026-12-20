@@ -9,7 +9,8 @@
  *   3. Each numeric prefix in the canonical tree is unique, unless it is on the
  *      allowlist in scripts/migrations-allowed-duplicates.json.
  *   4. Known gaps in the numeric sequence are documented in
- *      scripts/migrations-allowed-gaps.json.
+ *      scripts/migrations-allowed-gaps.json. A documented skipped parent
+ *      still owns its 5-digit split migrations (1032 → 10320–10328).
  *
  * Any violation exits 1 and prints a machine-readable report.
  */
@@ -44,10 +45,11 @@ function loadJson(p, fallback) {
 }
 
 /** 4-digit prefix NNN1 is a split migration alongside canonical NNN (e.g. 2401 + 240). */
-function isSplitSubVersion(prefixNum, byPrefix) {
+function isSplitSubVersion(prefixNum, byPrefix, allowedGaps) {
   if (prefixNum < 1000) return false;
   const parent = Math.floor(prefixNum / 10);
-  return byPrefix.has(String(parent));
+  // A documented skipped parent (for example 1032) still owns its 5-digit splits.
+  return byPrefix.has(String(parent)) || allowedGaps.has(parent);
 }
 
 function hasMigrationPrefix(byPrefix, i) {
@@ -84,7 +86,7 @@ for (const [prefix, files] of byPrefix) {
 
 // 2. Sequence gap check (only fail on unexpected gaps). Split sub-versions do not widen the range.
 const prefixes = [...byPrefix.keys()].map(Number).sort((a, b) => a - b);
-const rangePrefixes = prefixes.filter((n) => !isSplitSubVersion(n, byPrefix));
+  const rangePrefixes = prefixes.filter((n) => !isSplitSubVersion(n, byPrefix, allowedGaps));
 if (rangePrefixes.length > 0) {
   const min = rangePrefixes[0];
   const max = rangePrefixes[rangePrefixes.length - 1];

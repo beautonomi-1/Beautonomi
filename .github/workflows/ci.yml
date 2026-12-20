@@ -365,16 +365,30 @@ jobs:
     name: Security advisors (staging)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+    # secrets cannot be used in job-level if; map the token and skip steps when unset.
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
+      - name: Detect whether the staging advisors token is configured
+        id: token
+        run: |
+          if [ -n "${SUPABASE_ACCESS_TOKEN}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "SUPABASE_ACCESS_TOKEN is not set; skipping security advisors check."
+          fi
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.token.outputs.present == 'true'
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: steps.token.outputs.present == 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: steps.token.outputs.present == 'true'
         with:
           node-version: 24
       - name: Check security advisors vs baseline
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        if: steps.token.outputs.present == 'true'
         run: node tooling/audit/check-supabase-advisors.mjs --remote=byfzhyqvtbasxptxdupf
 
   migration-hygiene:

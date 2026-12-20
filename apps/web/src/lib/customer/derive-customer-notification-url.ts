@@ -9,6 +9,32 @@ function isUuid(s: string): boolean {
   return UUID_RE.test(s.trim());
 }
 
+function bookingQueryFromRaw(raw?: string | null): string {
+  const value = (raw ?? "").trim();
+  if (!value) return "";
+  try {
+    const url =
+      value.startsWith("http://") || value.startsWith("https://")
+        ? new URL(value)
+        : new URL(value, "https://placeholder.local");
+    const params = new URLSearchParams();
+    const focus = url.searchParams.get("focus");
+    const chargeId = url.searchParams.get("charge_id");
+    if (focus) params.set("focus", focus);
+    if (chargeId) params.set("charge_id", chargeId);
+    return params.toString();
+  } catch {
+    return "";
+  }
+}
+
+function customerBookingHref(bookingId: string, rawLink?: string | null): string {
+  const query = bookingQueryFromRaw(rawLink);
+  return query
+    ? `/account-settings/bookings/${bookingId}?${query}`
+    : `/account-settings/bookings/${bookingId}`;
+}
+
 export function deriveCustomerNotificationHref(notification: {
   type?: string | null;
   link?: string | null;
@@ -46,12 +72,13 @@ export function deriveCustomerNotificationHref(notification: {
     typeof data.ticket_id === "string" && data.ticket_id.trim()
       ? data.ticket_id.trim()
       : null;
+  const rawLink = (notification.link ?? notification.action_url ?? "").trim();
   // Prefer explicit structured IDs over template/action URLs. Older templates
   // sometimes stored provider/admin web paths or `/bookings/:id`, which can
   // send customers to the error boundary even though the notification has the
   // correct customer booking id in metadata.
   if (bookingId && isUuid(bookingId)) {
-    return `/account-settings/bookings/${bookingId}`;
+    return customerBookingHref(bookingId, rawLink);
   }
   if (conversationId && isUuid(conversationId)) {
     return `/account-settings/messages?conversation=${encodeURIComponent(conversationId)}`;
@@ -60,12 +87,13 @@ export function deriveCustomerNotificationHref(notification: {
     return `/help/my-tickets/${ticketId}`;
   }
 
-  let raw = (notification.link ?? notification.action_url ?? "").trim();
+  let raw = rawLink;
   if (!raw) return undefined;
 
   if (raw.startsWith("http://") || raw.startsWith("https://")) {
     try {
-      raw = new URL(raw).pathname;
+      const parsed = new URL(raw);
+      raw = `${parsed.pathname}${parsed.search}`;
     } catch {
       return undefined;
     }
@@ -88,12 +116,13 @@ export function deriveCustomerNotificationHref(notification: {
   }
 
   if (raw.startsWith("/bookings/") || raw.startsWith("/account-settings/bookings/")) {
-    const seg = raw
+    const pathOnly = raw.split("?")[0] ?? raw;
+    const seg = pathOnly
       .replace(/^\/account-settings\/bookings\/?/, "")
       .replace(/^\/bookings\/?/, "")
       .split("/")
       .filter(Boolean)[0];
-    if (seg && isUuid(seg)) return `/account-settings/bookings/${seg}`;
+    if (seg && isUuid(seg)) return customerBookingHref(seg, raw);
     return "/account-settings/bookings";
   }
 

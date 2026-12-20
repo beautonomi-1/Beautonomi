@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest } from "next/server";
 import { addMinutes } from "date-fns";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -316,7 +317,7 @@ export async function GET(request: NextRequest) {
           const coverage = Math.max(paidAfterRefunds, walletGiftCoverage);
           const unpaidAdditionalCharges = Array.isArray(booking.additional_charges)
             ? booking.additional_charges
-                .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+                .filter((charge: any) => isChargeOutstanding(charge?.status))
                 .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
             : 0;
           const balanceDue = computeBookingOutstandingDisplay({

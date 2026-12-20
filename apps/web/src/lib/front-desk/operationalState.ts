@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 /**
  * Operational State Logic for Front Desk
  * Derives display badges from booking status, current_stage, and time.
@@ -32,7 +33,7 @@ export function getOperationalBadge(booking: Booking): OperationalBadge {
   const giftCardAmount = Number((booking as any).gift_card_amount || 0);
   const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
     ? (booking as any).additional_charges
-        .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+        .filter((charge: any) => isChargeOutstanding(charge?.status))
         .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
     : 0;
   const outstanding = computeBookingOutstandingDisplay({

@@ -14,6 +14,7 @@ import {
   drawPdfHeader,
   drawPdfInfoGrid,
   drawPdfLineItems,
+  drawBookingStatement,
   drawPdfPayments,
   drawPdfSectionTitle,
   drawPdfTotals,
@@ -22,6 +23,7 @@ import {
   moneyPdf,
 } from "@/lib/receipts/pdf-design";
 import { assertReceiptInvariant } from "@/lib/bookings/display-invariants";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
 import { isPaidBookingPaymentStatus } from "@/lib/payments/booking-payment-status";
 
 // Wave 2.5 (audit 2026-04 final 100/100): 60s serverless budget +
@@ -100,6 +102,7 @@ export async function GET(
     }
 
     // Wave 2.5: serve from cache when booking is finalized.
+    const statement = (r as ReceiptData & { statement?: { cache_fingerprint?: string } }).statement;
     const cacheInput = {
       bookingId: id,
       totalAmount: Number(r.total_amount || 0),
@@ -109,6 +112,7 @@ export async function GET(
       totalRefunded: Number((r as ReceiptData & { total_refunded?: number }).total_refunded || 0),
       paymentStatus: String(r.payment_status || ""),
       balanceDue: Number(r.balance_due || 0),
+      statementFingerprint: statement?.cache_fingerprint ?? null,
     };
     const canCache = isFinalizedForCache(cacheInput);
     const cacheKey = canCache ? buildReceiptCacheKey(cacheInput) : null;
@@ -138,18 +142,22 @@ export async function GET(
     };
     const platformFeePercent = formatPercent(r.service_fee_percentage);
     const platformFeeLabel = platformFeePercent
-      ? `Platform fee (${platformFeePercent}%, customer-paid, retained by platform)`
-      : "Platform fee (customer-paid, retained by platform)";
+      ? `Booking protection (${platformFeePercent}%, customer-paid, retained by Beautonomi)`
+      : "Booking protection (customer-paid, retained by Beautonomi)";
 
     const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true });
     const chunks: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));
 
+    const statementHeader = (
+      r as ReceiptData & { statement?: { payment_state_label?: string; payment_state_tone?: string } }
+    ).statement;
     drawPdfHeader(doc, {
       title: "Receipt",
       subtitle: "Provider copy for booking payment records",
       documentNumber: r.invoice_number || id,
-      status: r.payment_status || "pending",
+      status: statementHeader?.payment_state_label || r.payment_status || "pending",
+      statusTone: statementHeader?.payment_state_tone ?? null,
       note: r.receipt_header,
     });
 
@@ -211,6 +219,8 @@ export async function GET(
       { title: "Items" },
     );
 
+    const statementEnabledForPdf =
+      Boolean((r as ReceiptData & { statement?: unknown }).statement) && isBookingStatementV1Enabled();
     drawPdfTotals(
       doc,
       [
@@ -245,9 +255,9 @@ export async function GET(
         // Payments section below). Showing them as negative deductions from total
         // here while ALSO including them in `amount_paid` (which migration 582 makes
         // total_paid include) double-counts. Refunds and amount_paid stay summary lines.
-        ...(Number(r.total_refunded || 0) > 0 ? [{ label: "Refunded", value: `-${money(r.total_refunded)}`, tone: "warning" as const }] : []),
-        ...(Number(r.amount_paid || 0) > 0 ? [{ label: "Amount paid", value: money(r.amount_paid) }] : []),
-        ...(Number(r.balance_due || 0) > 0 ? [{ label: "Balance due", value: money(r.balance_due), tone: "danger" as const }] : []),
+        ...(!statementEnabledForPdf && Number(r.total_refunded || 0) > 0 ? [{ label: "Refunded", value: `-${money(r.total_refunded)}`, tone: "warning" as const }] : []),
+        ...(!statementEnabledForPdf && Number(r.amount_paid || 0) > 0 ? [{ label: "Amount paid", value: money(r.amount_paid) }] : []),
+        ...(!statementEnabledForPdf && Number(r.balance_due || 0) > 0 ? [{ label: "Balance due", value: money(r.balance_due), tone: "danger" as const }] : []),
       ],
       { label: "Total", value: money(r.total_amount) },
     );
@@ -255,10 +265,11 @@ export async function GET(
     // Payments section (Finance-truth 2026-05): one row per paid
     // booking_payments row with method label, so wallet+card / gift+card splits,
     // deposits, and balance settlements are visible to the provider.
+    const statementForPdfEarly = (r as ReceiptData & { statement?: unknown }).statement;
     const completedPayments = (r.transactions || []).filter(
       (t) => isPaidBookingPaymentStatus(t.status),
     );
-    if (completedPayments.length > 0) {
+    if ((!statementForPdfEarly || !isBookingStatementV1Enabled()) && completedPayments.length > 0) {
       doc.moveDown(0.4);
       drawPdfPayments(
         doc,
@@ -285,8 +296,10 @@ export async function GET(
       cancellation_fee: Number(r.cancellation_fee ?? 0),
     });
 
-    // Additional charges
-    if (r.additional_charges && r.additional_charges.length > 0) {
+    const statementForPdf = (r as ReceiptData & { statement?: Parameters<typeof drawBookingStatement>[1] }).statement;
+    if (statementForPdf && isBookingStatementV1Enabled()) {
+      drawBookingStatement(doc, { ...statementForPdf, currency }, "provider");
+    } else if (r.additional_charges && r.additional_charges.length > 0) {
       doc.moveDown(0.4);
       drawPdfLineItems(
         doc,

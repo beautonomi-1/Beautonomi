@@ -229,6 +229,11 @@ export async function POST(
 
     const updatedBooking = updatedRows[0];
 
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(adminSupabase, bookingId, "cancelled");
+
     const entitlementId = (booking as { customer_package_entitlement_id?: string | null })
       .customer_package_entitlement_id;
     if (entitlementId) {

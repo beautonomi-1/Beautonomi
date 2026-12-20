@@ -34,7 +34,13 @@ function mapBookingPayments(
     .filter((t) => {
       const row = t as LooseRecord;
       const status = String(row.status ?? "").toLowerCase();
-      return status === "completed" || status === "paid" || status === "success";
+      return (
+        status === "completed" ||
+        status === "paid" ||
+        status === "success" ||
+        status === "partially_refunded" ||
+        status === "refunded"
+      );
     })
     .map((t) => {
       const row = t as LooseRecord;
@@ -104,7 +110,7 @@ function bookingMoneyLines(receipt: LooseRecord, useProviderNames: boolean): Rec
   pushMoney(lines, "Tax", useProviderNames ? receipt.tax_amount : receipt.tax);
   pushMoney(
     lines,
-    "Platform fee",
+    useProviderNames ? "Booking protection (customer-paid, retained by Beautonomi)" : "Booking protection",
     useProviderNames ? receipt.platform_fee_amount : receipt.platform_fee_amount ?? receipt.fees,
   );
   pushMoney(lines, "Travel fee", receipt.travel_fee);
@@ -127,6 +133,17 @@ function bookingMoneyLines(receipt: LooseRecord, useProviderNames: boolean): Rec
     pushMoney(lines, "Gift card", receipt.gift_card_amount, "discount");
   }
   return lines;
+}
+
+function statementChargeLineItems(statement: LooseRecord | undefined): ReceiptLineItem[] {
+  if (!statement || !Array.isArray(statement.charges)) return [];
+  return (statement.charges as LooseRecord[]).map((c) => ({
+    description: str(c.description) ?? "Extra charge",
+    quantity: 1,
+    unitPrice: num(c.amount),
+    lineTotal: num(c.net_amount ?? c.amount),
+    meta: str(c.status)?.replace(/_/g, " ") ?? null,
+  }));
 }
 
 function visitTypeFromLocation(locationType: unknown): string | null {
@@ -156,9 +173,17 @@ export function bookingShareModelFromCustomerReceipt(
     formatPostalAddress(serviceAddress) ??
     formatPostalAddress(provider.address as LooseRecord | null | undefined);
 
-  const total = num(receipt.total);
-  const balanceDue = num(receipt.balance_due);
-  const totalRefunded = num(receipt.total_refunded);
+  const statement = receipt.statement as LooseRecord | undefined;
+  const stmtTotals = (statement?.totals ?? {}) as LooseRecord;
+  const total =
+    stmtTotals.booking_total != null
+      ? num(stmtTotals.booking_total)
+      : num(receipt.total);
+  const balanceDue =
+    stmtTotals.balance_due != null ? num(stmtTotals.balance_due) : num(receipt.balance_due);
+  const totalRefunded =
+    stmtTotals.refunded != null ? num(stmtTotals.refunded) : num(receipt.total_refunded);
+  const netPaid = stmtTotals.net_paid != null ? num(stmtTotals.net_paid) : null;
 
   return {
     kind: "booking",
@@ -166,21 +191,31 @@ export function bookingShareModelFromCustomerReceipt(
     reference: str(receipt.booking_number) ?? "—",
     title: "Beautonomi Booking",
     status: str(receipt.status),
-    paymentStatus: str(receipt.payment_status),
+    paymentStatus: str(statement?.payment_state_label) ?? str(receipt.payment_status),
     when: str(receipt.service_date ?? receipt.booking_date),
     whenLabel: "Appointment",
     parties,
     location,
     visitType: visitTypeFromLocation(receipt.location_type),
-    lineItems: bookingLineItemsFromCustomerReceipt(receipt),
+    lineItems: [
+      ...bookingLineItemsFromCustomerReceipt(receipt),
+      ...statementChargeLineItems(statement),
+    ],
     moneyLines: bookingMoneyLines(receipt, false),
-    payments: mapBookingPayments(receipt.transactions, currency),
+    payments:
+      Array.isArray(statement?.payments) && (statement.payments as unknown[]).length > 0
+        ? (statement.payments as LooseRecord[]).map((p) => ({
+            label: str(p.label) ?? "Payment",
+            amount: num(p.amount),
+            currency,
+          }))
+        : mapBookingPayments(receipt.transactions, currency),
     balanceDue: balanceDue > 0.01 ? balanceDue : null,
     total,
     currency,
     refund:
       totalRefunded > 0
-        ? { amount: totalRefunded }
+        ? { amount: totalRefunded, netPaid: netPaid != null && netPaid > 0 ? netPaid : undefined }
         : null,
     deepLink: opts?.deepLink ?? null,
     groupBookingRef: str(receipt.group_booking_ref),
@@ -221,9 +256,15 @@ export function bookingShareModelFromProviderReceipt(
     });
   }
 
-  const total = num(receipt.total_amount ?? receipt.total);
-  const balanceDue = num(receipt.balance_due);
-  const totalRefunded = num(receipt.total_refunded);
+  const statement = receipt.statement as LooseRecord | undefined;
+  const stmtTotals = (statement?.totals ?? {}) as LooseRecord;
+  const total =
+    stmtTotals.booking_total != null ? num(stmtTotals.booking_total) : num(receipt.total_amount ?? receipt.total);
+  const balanceDue =
+    stmtTotals.balance_due != null ? num(stmtTotals.balance_due) : num(receipt.balance_due);
+  const totalRefunded =
+    stmtTotals.refunded != null ? num(stmtTotals.refunded) : num(receipt.total_refunded);
+  const netPaid = stmtTotals.net_paid != null ? num(stmtTotals.net_paid) : null;
 
   const participants = Array.isArray(receipt.group_participants)
     ? (receipt.group_participants as unknown[])
@@ -241,7 +282,7 @@ export function bookingShareModelFromProviderReceipt(
     reference: str(receipt.invoice_number ?? receipt.booking_number) ?? "—",
     title: "Beautonomi Booking",
     status: str(receipt.status),
-    paymentStatus: str(receipt.payment_status),
+    paymentStatus: str(statement?.payment_state_label) ?? str(receipt.payment_status),
     when: str(receipt.booking_date ?? receipt.service_date),
     whenLabel: "Appointment",
     parties,
@@ -249,13 +290,26 @@ export function bookingShareModelFromProviderReceipt(
       formatPostalAddress(receipt.service_address as LooseRecord | null | undefined) ??
       formatPostalAddress(provider.address as LooseRecord | null | undefined),
     visitType: visitTypeFromLocation(receipt.location_type),
-    lineItems: bookingLineItemsFromProviderReceipt(receipt),
+    lineItems: [
+      ...bookingLineItemsFromProviderReceipt(receipt),
+      ...statementChargeLineItems(statement),
+    ],
     moneyLines: bookingMoneyLines(receipt, true),
-    payments: mapBookingPayments(receipt.transactions, currency),
+    payments:
+      Array.isArray(statement?.payments) && (statement.payments as unknown[]).length > 0
+        ? (statement.payments as LooseRecord[]).map((p) => ({
+            label: str(p.label) ?? "Payment",
+            amount: num(p.amount),
+            currency,
+          }))
+        : mapBookingPayments(receipt.transactions, currency),
     balanceDue: balanceDue > 0.01 ? balanceDue : null,
     total,
     currency,
-    refund: totalRefunded > 0 ? { amount: totalRefunded } : null,
+    refund:
+      totalRefunded > 0
+        ? { amount: totalRefunded, netPaid: netPaid != null && netPaid > 0 ? netPaid : undefined }
+        : null,
     deepLink: opts?.deepLink ?? null,
     referralSource: str(receipt.referral_source_name),
     bookingSource: str(receipt.booking_source),

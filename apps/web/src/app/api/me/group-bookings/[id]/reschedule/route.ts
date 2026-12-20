@@ -246,6 +246,13 @@ export async function POST(
       }
     }
 
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    for (const booking of bookings) {
+      await syncProviderCalendarAfterBookingChange(adminSupabase, booking.id, "rescheduled");
+    }
+
     // Create booking events for all bookings
     for (const booking of bookings) {
       await adminSupabase.from('booking_events').insert({

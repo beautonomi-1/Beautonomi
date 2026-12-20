@@ -9,6 +9,7 @@ import { runContentModerationSweep } from "../content-moderation";
 import { runProviderOpsSweepForTenant } from "../provider-ops";
 import { runMembershipDunningSweepForTenant } from "../membership-dunning";
 import { runReviewFraudSweepForTenant } from "../trust-review-fraud";
+import { interpretWithAi } from "@/lib/search/interpret-search-ai";
 
 /**
  * Live cron entry for each operational role.
@@ -26,12 +27,13 @@ const OPERATIONAL_ENTRYPOINTS = {
   "membership-shepherd": runMembershipDunningSweepForTenant,
   "trust-monitor": runReviewFraudSweepForTenant,
   "content-moderator": runContentModerationSweep,
+  "search-understanding": interpretWithAi,
 } as const;
 
 describe("workforce contract coverage", () => {
   it("binds every operational roster key to a real workflow function", () => {
     const operational = AGENT_WORKFORCE_CONTRACTS.filter((c) => c.mode === "operational");
-    expect(operational).toHaveLength(10);
+    expect(operational).toHaveLength(11);
     for (const contract of operational) {
       const entry = OPERATIONAL_ENTRYPOINTS[contract.key as keyof typeof OPERATIONAL_ENTRYPOINTS];
       expect(typeof entry, contract.key).toBe("function");

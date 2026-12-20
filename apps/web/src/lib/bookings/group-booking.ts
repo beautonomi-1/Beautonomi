@@ -349,6 +349,11 @@ export async function rescheduleGroupBooking(
     }
 
     await shiftBookingResourcesByDelta(supabase, bookingId, timeOffsetMs);
+
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(supabase, bookingId, "rescheduled");
   }
 
   await supabase

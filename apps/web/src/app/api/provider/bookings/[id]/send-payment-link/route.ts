@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -161,7 +162,7 @@ export async function POST(
     const linkCurrency = (booking as { currency?: string | null }).currency ?? undefined;
     const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
       ? (booking as any).additional_charges
-          .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+          .filter((charge: any) => isChargeOutstanding(charge?.status))
           .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0), linkCurrency), 0)
       : 0;
     const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, bookingId, linkCurrency);

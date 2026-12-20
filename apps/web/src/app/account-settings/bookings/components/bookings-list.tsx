@@ -20,7 +20,8 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Calendar, MapPin, Clock, User, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { getBookingLifecycleDisplay, getBookingPaymentDisplay } from "@beautonomi/utils";
+import { StatusPill } from "@/components/booking/StatusPill";
+import { formatMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay } from "@beautonomi/utils";
 
 interface BookingsListProps {
   status?: "upcoming" | "past" | "cancelled";
@@ -290,10 +291,13 @@ export default function BookingsList({
                 >
                   {lifecycleDisplay.label}
                 </span>
-                {(paymentDisplay.isPaymentSettled || paymentDisplay.isDepositPaid) && (
-                  <span className="px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {(paymentDisplay.isPaymentSettled ||
+                  paymentDisplay.isDepositPaid ||
+                  paymentDisplay.isPartiallyRefunded ||
+                  paymentDisplay.isRefunded) && (
+                  <StatusPill tone={paymentDisplay.tone} className="py-1.5">
                     {paymentDisplay.label}
-                  </span>
+                  </StatusPill>
                 )}
                 {isGroupBooking && (
                   <span className="px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight bg-violet-50 text-violet-800 border border-violet-200">
@@ -367,7 +371,7 @@ export default function BookingsList({
 
               <div className="mt-6 pt-4 border-t border-gray-200/50">
                 <p className="text-xl md:text-2xl font-semibold text-gray-900 mb-1">
-                  {booking.currency} {booking.total_amount?.toFixed(2)}
+                  {formatMoney(Number(booking.total_amount || 0), booking.currency)}
                 </p>
                 <p className="text-xs md:text-sm text-gray-500 font-light">
                   {t("web.accountSettings.bookings.bookingNumber", { number: booking.booking_number })}

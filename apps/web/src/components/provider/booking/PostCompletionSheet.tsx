@@ -32,6 +32,8 @@ type PostCompletionSheetProps = {
   customerName: string;
   /** When false, client already paid online — share copy only nudges rebook. */
   walkInOrUnpaidComplete?: boolean;
+  paymentStatus?: string | null;
+  hideRebook?: boolean;
   onDismiss: (markSeen: boolean) => void;
   onRated?: () => void;
 };
@@ -54,11 +56,16 @@ export function PostCompletionSheet({
   primaryOfferingId,
   customerName,
   walkInOrUnpaidComplete = true,
+  paymentStatus,
+  hideRebook = false,
   onDismiss,
   onRated,
 }: PostCompletionSheetProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  const payment = String(paymentStatus ?? "").toLowerCase();
+  const hideRebookPrompt =
+    hideRebook || payment === "refunded" || payment === "fully_refunded" || payment === "disputed";
   const [step, setStep] = useState<PostCompletionStep>("choose");
   const [hasExistingRating, setHasExistingRating] = useState(false);
   const [rateStars, setRateStars] = useState(0);
@@ -329,7 +336,7 @@ export function PostCompletionSheet({
                 </section>
               ) : null}
 
-              {rebookPreview ? (
+              {rebookPreview && !hideRebookPrompt ? (
                 <section className="rounded-2xl border border-gray-200 p-4 text-start">
                   <div className="mb-1 flex items-center gap-2">
                     <MessageCircle className="h-4 w-4 text-gray-900" aria-hidden />

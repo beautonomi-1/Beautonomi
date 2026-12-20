@@ -1,3 +1,6 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
+import { buildBookingStatement } from "@/lib/receipts/build-booking-statement";
+import { isBookingStatementV1Enabled } from "@/lib/feature-flags/booking-statement";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 import { NextRequest, NextResponse } from "next/server";
@@ -66,7 +69,8 @@ import {
   computeBookingOutstandingDisplay,
   computePackageAppliedForDisplay,
 } from "@/lib/bookings/display-invariants";
-import { addMoney, roundCurrency } from "@beautonomi/utils";
+import { addMoney, multiplyMoney, roundCurrency } from "@beautonomi/utils";
+import * as Sentry from "@sentry/nextjs";
 import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { resolveBookingDisplayTimeZone } from "@/lib/bookings/display-datetime";
 import { syncAppointmentProductOrder } from "@/lib/orders/sync-appointment-product-order";
@@ -414,7 +418,7 @@ export async function GET(
           price,
           offerings:offerings!booking_addons_addon_id_fkey(id, title, duration_minutes, applicable_service_ids)
         ),
-        additional_charges(id, amount, status),
+        additional_charges(id, description, amount, currency, status, refunded_amount, requested_at, paid_at),
         custom_offer:custom_offers!bookings_custom_offer_id_fkey(
           id,
           notes,
@@ -448,10 +452,28 @@ export async function GET(
 
     const bookingData = booking as BookingDbRow;
     const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, id);
+    const [{ data: providerBookingPayments }, { data: providerBookingRefunds }] = await Promise.all([
+      supabaseAdmin
+        .from("booking_payments")
+        .select("id, amount, status, payment_method, payment_provider, payment_provider_data, payment_provider_id, created_at")
+        .eq("booking_id", id)
+        .order("created_at", { ascending: true }),
+      supabaseAdmin
+        .from("booking_refunds")
+        .select("id, amount, status, refund_method, additional_charge_id, reason, created_at")
+        .eq("booking_id", id)
+        .order("created_at", { ascending: true }),
+    ]);
     const { data: linkedProductOrders } = await supabaseAdmin
       .from("product_orders")
       .select("id, status, fulfillment_type, payment_status")
       .eq("booking_id", id);
+    const { data: openDispute } = await supabaseAdmin
+      .from("booking_disputes")
+      .select("id")
+      .eq("booking_id", id)
+      .eq("status", "open")
+      .maybeSingle();
     const lifecycle = enrichBookingLifecycleFields({
       status: String(bookingData.status ?? ""),
       scheduled_at: String(bookingData.scheduled_at ?? ""),
@@ -631,7 +653,7 @@ export async function GET(
         const gift = Number((bookingData as Record<string, unknown>).gift_card_amount ?? 0);
         type AcRow = { status?: string; amount?: number };
         const unpaidCharges = ((bookingData as unknown as { additional_charges?: AcRow[] }).additional_charges ?? [])
-          .filter((ac) => ac.status !== "paid" && ac.status !== "rejected")
+          .filter((ac) => isChargeOutstanding(ac.status))
           .reduce((sum, ac) => addMoney(sum, Number(ac.amount ?? 0)), 0);
         return computeBookingOutstandingDisplay({
           totalAmount: tot,
@@ -744,6 +766,32 @@ export async function GET(
         return true;
       })(),
       product_orders: linkedProductOrders ?? [],
+      statement: buildBookingStatement({
+        row: bookingData as unknown as Record<string, unknown>,
+        linesSubtotal: sumProviderBookingLineSubtotal({
+          servicePrices: ((bookingData.booking_services ?? []) as Array<{ price?: number }>).map((row) => row.price),
+          addons: ((bookingData as { booking_addons?: Array<{ price?: number | string | null; quantity?: number | string | null }> }).booking_addons ?? []),
+          productTotals: ((bookingData.booking_products ?? []) as Array<{ total_price?: number | null; unit_price?: number | null; quantity?: number | null }>).map((row) =>
+            row.total_price ?? multiplyMoney(Number(row.unit_price ?? 0), Number(row.quantity ?? 1)),
+          ),
+          currency: String(bookingData.currency ?? lastResortCurrency),
+        }),
+        booking_payments: Array.isArray(providerBookingPayments) ? providerBookingPayments : [],
+        additional_charges: ((bookingData as { additional_charges?: Array<Record<string, unknown>> }).additional_charges ?? []).map((ac) => ({
+          id: String(ac.id),
+          description: ac.description as string | undefined,
+          amount: ac.amount as number | undefined,
+          currency: ac.currency as string | undefined,
+          status: ac.status as string | undefined,
+          refunded_amount: ac.refunded_amount as number | undefined,
+          requested_at: ac.requested_at as string | undefined,
+          paid_at: ac.paid_at as string | undefined,
+        })),
+        booking_refunds: Array.isArray(providerBookingRefunds) ? providerBookingRefunds : [],
+        currency: String(bookingData.currency ?? lastResortCurrency),
+      }),
+      booking_statement_v1: isBookingStatementV1Enabled(),
+      has_open_dispute: Boolean(openDispute?.id),
     } as unknown as BookingResponse;
 
     // Load booking custom field values (provider can read their bookings' values via RLS)
@@ -1932,6 +1980,29 @@ export async function PATCH(
       await returnPackageSessionAfterCancel(supabaseAdminPatch, id);
     }
 
+    try {
+      const rescheduled =
+        typeof scheduled_at === "string" &&
+        scheduled_at.trim().length > 0 &&
+        scheduled_at !== String((currentBooking as BookingRow).scheduled_at ?? "");
+      if (dbStatus === "cancelled" || rescheduled) {
+        const { syncProviderCalendarAfterBookingChange } = await import(
+          "@/lib/provider-portal/booking-calendar-change"
+        );
+        await syncProviderCalendarAfterBookingChange(
+          supabaseAdminPatch,
+          id,
+          dbStatus === "cancelled" ? "cancelled" : "rescheduled",
+        );
+      }
+    } catch (calendarErr) {
+      console.warn("[provider PATCH bookings/:id] calendar sync update failed:", calendarErr);
+      Sentry.captureException(calendarErr, {
+        tags: { workflow: "provider_booking_calendar_sync" },
+        extra: { bookingId: id },
+      });
+    }
+
     const linkedGroupId = (currentBooking as { group_booking_id?: string | null }).group_booking_id;
     if (linkedGroupId && updateData.status !== undefined) {
       try {
@@ -3055,7 +3126,7 @@ export async function PATCH(
 
     const patchUnpaidCharges = Array.isArray((bookingData as any).additional_charges)
       ? (bookingData as any).additional_charges
-          .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+          .filter((charge: any) => isChargeOutstanding(charge?.status))
           .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0)), 0)
       : 0;
     const patchWalletAmount = Number((bookingData as any).wallet_amount ?? 0);

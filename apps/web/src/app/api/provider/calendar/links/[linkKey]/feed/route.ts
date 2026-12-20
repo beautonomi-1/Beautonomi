@@ -4,10 +4,7 @@ import { formatCalendarEventSummary } from "@/lib/calendar/format-customer-name-
 import { emptyCalendarScopeId, visibleBookingIdsForStaff } from "@/lib/auth/calendar-scope";
 import { fetchInIdChunks } from "@/lib/provider-ops/postgrest-unbounded";
 import { dashboardBookingLocationOrFilter } from "@/lib/server/provider/dashboard-booking-location-filter";
-
-function escapeIcalText(s: string) {
-  return s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
-}
+import { escapeIcsText, foldIcsLine } from "@beautonomi/utils";
 
 function formatIcalDate(d: Date) {
   return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
@@ -107,7 +104,7 @@ export async function GET(
     "VERSION:2.0",
     "PRODID:-//Beautonomi//Provider Calendar//EN",
     "CALSCALE:GREGORIAN",
-    "X-WR-CALNAME:" + escapeIcalText(link.name || "Bookings"),
+    foldIcsLine("X-WR-CALNAME:" + escapeIcsText(link.name || "Bookings")),
   ];
 
   for (const b of bookings || []) {
@@ -123,7 +120,7 @@ export async function GET(
     lines.push(`DTSTAMP:${formatIcalDate(now)}`);
     lines.push(`DTSTART:${formatIcalDate(start)}`);
     lines.push(`DTEND:${formatIcalDate(end)}`);
-    lines.push(`SUMMARY:${escapeIcalText(title)}`);
+    lines.push(foldIcsLine(`SUMMARY:${escapeIcsText(title)}`));
     lines.push("END:VEVENT");
   }
 

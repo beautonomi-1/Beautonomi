@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Download, Printer, ArrowLeft, CheckCircle2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/booking/StatusPill";
 import { fetcher, FetchError } from "@/lib/http/fetcher";
 import { toast } from "sonner";
 import LoadingTimeout from "@/components/ui/loading-timeout";
@@ -13,9 +13,9 @@ import Link from "next/link";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useTenantLocaleTag } from "@/hooks/useTenantLocaleTag";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
-import { isPaidBookingPaymentStatus } from "@/lib/payments/booking-payment-status";
-import { getBookingLifecycleDisplay, getBookingPaymentDisplay, addMoney } from "@beautonomi/utils";
+import { getBookingLifecycleDisplay, getBookingPaymentDisplay, addMoney, chargeStatusTone } from "@beautonomi/utils";
 import { ShareReceiptButton } from "@/components/receipts/ShareReceiptButton";
+import { BookingStatementPanel, type WebBookingStatement } from "@/components/receipts/BookingStatementPanel";
 import { useTranslation, type TFunction } from "@beautonomi/i18n";
 
 /** Normalize `/api/bookings/.../receipt` JSON (flat `{ receipt }` vs `{ data: { receipt } }`). */
@@ -123,6 +123,8 @@ interface Receipt {
   }>;
   receipt_header?: string | null;
   receipt_footer?: string | null;
+  statement?: WebBookingStatement;
+  booking_statement_v1?: boolean;
 }
 
 function paymentMethodWebLabel(
@@ -149,8 +151,10 @@ function paymentMethodWebLabel(
 function chargeStatusLabel(status: string, t: TFunction): string {
   if (status === "paid") return t("web.accountSettings.bookingReceipt.chargePaid");
   if (status === "pending") return t("web.accountSettings.bookingReceipt.chargePending");
-  if (status === "unpaid") return t("web.accountSettings.bookingReceipt.chargeUnpaid");
-  return status;
+  if (status === "unpaid" || status === "approved") return t("web.accountSettings.bookingReceipt.chargeUnpaid");
+  if (status === "refunded") return t("web.accountSettings.bookingReceipt.chargeRefunded");
+  if (status === "partially_refunded") return t("web.accountSettings.bookingReceipt.chargePartiallyRefunded");
+  return t("web.accountSettings.bookingReceipt.additionalCharges");
 }
 
 export default function ReceiptPage() {
@@ -327,18 +331,12 @@ export default function ReceiptPage() {
                 <CardTitle className="text-4xl font-semibold tracking-tight print:text-3xl">{t("web.accountSettings.bookingReceipt.receipt")}</CardTitle>
                 <p className="text-sm text-slate-300 print:text-slate-600">{t("web.accountSettings.bookingReceipt.bookingNumber", { number: receipt.booking_number })}</p>
               </div>
-              <Badge
-                className={
-                  paymentDisplay.tone === "success"
-                    ? "w-fit border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800"
-                    : paymentDisplay.tone === "warning"
-                    ? "w-fit border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800"
-                    : "w-fit border border-red-200 bg-red-50 px-3 py-1 text-red-800"
-                }
+              <StatusPill
+                tone={paymentDisplay.tone}
+                icon={paymentDisplay.isPaymentSettled ? <CheckCircle2 className="h-3 w-3" aria-hidden /> : undefined}
               >
-                {paymentDisplay.isPaymentSettled && <CheckCircle2 className="me-1 h-3 w-3" />}
                 {paymentDisplay.label}
-              </Badge>
+              </StatusPill>
             </div>
             {lifecycleDisplay.isAwaitingProviderConfirmation && (
               <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:border-slate-200 print:bg-white print:text-slate-700">
@@ -426,6 +424,13 @@ export default function ReceiptPage() {
               </div>
             )}
 
+            {receipt.booking_statement_v1 !== false && receipt.statement?.totals ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:rounded-lg print:shadow-none">
+                <BookingStatementPanel statement={receipt.statement} />
+              </div>
+            ) : null}
+
+            {receipt.booking_statement_v1 !== false && receipt.statement?.totals ? null : (
             <div className="ms-auto max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:rounded-lg print:shadow-none">
               <div className="flex justify-between text-sm">
                 <span className="text-slate-600">{t("web.accountSettings.bookingReceipt.subtotal")}</span>
@@ -523,14 +528,16 @@ export default function ReceiptPage() {
                 </div>
               )}
             </div>
+            )}
 
             {/* §Finance-truth 2026-05: Payments breakdown (one row per
                 completed booking_payments). Matches PDF + mobile so wallet,
                 gift card, card, cash, and EFT splits are all visible. */}
-            {(() => {
-              const completed = (receipt.transactions || []).filter(
-                (t) => isPaidBookingPaymentStatus(t.status),
-              );
+            {receipt.booking_statement_v1 !== false && receipt.statement?.totals ? null : (() => {
+              const completed = (receipt.transactions || []).filter((tx) => {
+                const s = String(tx.status ?? "").toLowerCase();
+                return s === "completed" || s === "partially_refunded" || s === "refunded";
+              });
               if (completed.length === 0) return null;
               return (
                 <div className="rounded-2xl border border-slate-200 p-5 print:rounded-lg">
@@ -568,9 +575,9 @@ export default function ReceiptPage() {
                         <span>{charge.description}</span>
                         <div className="flex items-center gap-2">
                           <span>{formatCurrency(charge.amount)}</span>
-                          <Badge variant="outline" className={`text-xs ${charge.status === "paid" ? "bg-green-50 text-green-700 border-green-200" : ""}`}>
+                          <StatusPill tone={chargeStatusTone(charge.status)} className="px-2 py-0.5">
                             {chargeStatusLabel(charge.status, t)}
-                          </Badge>
+                          </StatusPill>
                         </div>
                       </div>
                       {charge.paid_at && (

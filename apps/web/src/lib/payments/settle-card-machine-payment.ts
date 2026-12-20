@@ -35,7 +35,7 @@ import {
 import { rollbackCollectibleSplitLeg } from "@/lib/bookings/rollback-collectible-split-leg";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { notifyTerminalCaptureOnAlreadyPaidBooking } from "@/lib/payments/terminal-capture-on-paid-notify";
-import { addMoney, roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { addMoney, isChargeOutstanding, roundCurrency, subtractMoney } from "@beautonomi/utils";
 
 /** Provider-collected card-machine rails that share settle/reverse semantics. */
 export type CardMachinePaymentProvider = "paycloud" | "yoco";
@@ -222,7 +222,7 @@ export function capturedFundsCoverCharges(input: {
 function unpaidChargeRows(booking: { additional_charges?: AdditionalChargeRow[] | null }): AdditionalChargeRow[] {
   if (!Array.isArray(booking.additional_charges)) return [];
   return booking.additional_charges.filter(
-    (c) => c?.status !== "paid" && c?.status !== "rejected" && Boolean(c?.id),
+    (c) => isChargeOutstanding(c?.status) && Boolean(c?.id),
   );
 }
 
@@ -936,7 +936,7 @@ async function settleAdditionalChargePayment(
   if (!booking || booking.provider_id !== input.providerId) {
     return { settled: false, reason: "charge_not_found" };
   }
-  if (charge.status === "paid" || charge.status === "rejected") {
+  if (!isChargeOutstanding(charge.status)) {
     return { settled: true, reason: "already_paid", bookingId: charge.booking_id };
   }
 
@@ -1139,6 +1139,16 @@ async function reverseBookingCardMachinePayments(
     );
     if (refundInsertAmount <= 0) continue;
 
+    const chargeIdFromPayment = (() => {
+      const data = ((p as { payment_provider_data?: { additional_charge_id?: string } }).payment_provider_data ??
+        {}) as { additional_charge_id?: string };
+      if (typeof data.additional_charge_id === "string" && data.additional_charge_id) {
+        return data.additional_charge_id;
+      }
+      const pid = String((p as { payment_provider_id?: string }).payment_provider_id ?? "");
+      const match = pid.match(/:additional:([0-9a-f-]{36})/i);
+      return match?.[1] ?? null;
+    })();
     const { error } = await supabase.from("booking_refunds").insert({
       booking_id: p.booking_id,
       payment_id: p.id,
@@ -1152,6 +1162,7 @@ async function reverseBookingCardMachinePayments(
       status: "completed",
       notes: `${PROVIDER_LABEL[input.paymentProvider]} ${reversalKind} of ${input.origProviderPaymentId}`,
       created_by: input.processedBy ?? null,
+      ...(chargeIdFromPayment ? { additional_charge_id: chargeIdFromPayment } : {}),
     });
     if (error && error.code !== "23505") throw error;
 

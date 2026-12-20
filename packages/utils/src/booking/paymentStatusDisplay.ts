@@ -16,6 +16,8 @@ export type BookingPaymentDisplay = {
   isPaymentSettled: boolean;
   isDepositPaid: boolean;
   isPaymentPending: boolean;
+  isPartiallyRefunded?: boolean;
+  isRefunded?: boolean;
 };
 
 /**
@@ -184,6 +186,30 @@ export function getBookingPaymentDisplay(input: {
     };
   }
 
+  if (paymentStatus === "partially_refunded") {
+    return {
+      label: "Partially refunded",
+      description: "This booking has a partial refund recorded.",
+      tone: "warning",
+      isPaymentSettled: false,
+      isDepositPaid: false,
+      isPaymentPending: outstanding > 0,
+      isPartiallyRefunded: true,
+    };
+  }
+
+  if (paymentStatus === "refunded") {
+    return {
+      label: "Refunded",
+      description: "This booking payment has been refunded.",
+      tone: "neutral",
+      isPaymentSettled: false,
+      isDepositPaid: false,
+      isPaymentPending: false,
+      isRefunded: true,
+    };
+  }
+
   if (
     (paymentStatus === "paid" && (!hasOutstandingBalance || outstanding <= 0)) ||
     (paymentStatus === "pending" && hasOutstandingBalance && outstanding <= 0)
@@ -218,28 +244,6 @@ export function getBookingPaymentDisplay(input: {
       tone: "warning",
       isPaymentSettled: false,
       isDepositPaid: true,
-      isPaymentPending: false,
-    };
-  }
-
-  if (paymentStatus === "partially_refunded") {
-    return {
-      label: "Partially refunded",
-      description: "This booking has a partial refund recorded.",
-      tone: "warning",
-      isPaymentSettled: outstanding <= 0,
-      isDepositPaid: false,
-      isPaymentPending: outstanding > 0,
-    };
-  }
-
-  if (paymentStatus === "refunded") {
-    return {
-      label: "Refunded",
-      description: "This booking payment has been refunded.",
-      tone: "neutral",
-      isPaymentSettled: false,
-      isDepositPaid: false,
       isPaymentPending: false,
     };
   }

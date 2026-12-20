@@ -99,4 +99,32 @@ describe("validatePaycloudPaymentInitiate", () => {
     );
     expect(sale.ok).toBe(true);
   });
+
+  it("refuses a refunded extra charge on the card machine", async () => {
+    const chargeCollectible = {
+      from: (table: string) => {
+        const row =
+          table === "paycloud_terminals"
+            ? terminal
+            : table === "additional_charges"
+              ? { status: "refunded", booking_id: "booking-1", bookings: { provider_id: "provider-1" } }
+              : null;
+        const chain: Record<string, unknown> = {};
+        const self = () => chain;
+        chain.select = self;
+        chain.eq = self;
+        chain.maybeSingle = async () => ({ data: row });
+        return chain;
+      },
+    } as never;
+    const result = await validatePaycloudPaymentInitiate(chargeCollectible, {
+      providerId: "provider-1",
+      terminalId: "terminal-1",
+      entityType: "additional_charge",
+      entityId: "charge-1",
+      environment: "sandbox",
+    });
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe("CHARGE_NOT_COLLECTIBLE");
+  });
 });

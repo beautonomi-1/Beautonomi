@@ -271,6 +271,10 @@ export async function DELETE(
       return errorResponse("This booking changed, reload", "CONFLICT", 409);
     }
     await returnPackageSessionAfterCancel(supabase, id);
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(supabase, id, "cancelled");
 
     try {
       const { matchWaitlistOnCancellation } = await import("@/lib/waitlist/matching");

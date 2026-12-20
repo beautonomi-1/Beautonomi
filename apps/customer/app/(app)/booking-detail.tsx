@@ -32,10 +32,30 @@ import { shareCustomerBookingReceipt } from "@/lib/share-receipt";
 import { trackAdditionalChargePaid, trackBookingCancelled } from "@/lib/analytics";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Clipboard from "expo-clipboard";
-import * as Calendar from "expo-calendar";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
-import { subtractMoney, addMoney, formatMoney, multiplyMoney, normalizeTipPercentPresets, percentOf, roundCurrency, bookingAddonLineLabel, bookingProductLineLabel, collectBookingAddonLines, collectBookingProductLines } from "@beautonomi/utils";
-import { showPermissionRecoveryAlert } from "@/lib/native-permissions";
+import {
+  subtractMoney,
+  addMoney,
+  formatMoney,
+  multiplyMoney,
+  normalizeTipPercentPresets,
+  percentOf,
+  roundCurrency,
+  bookingAddonLineLabel,
+  bookingProductLineLabel,
+  collectBookingAddonLines,
+  collectBookingProductLines,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+  bookingCalendarEndFromStart,
+  isChargeOutstanding,
+  statusToneColors,
+  type BookingDisplayTone,
+} from "@beautonomi/utils";
+import { BookingStatementCard } from "@/components/booking/BookingStatementCard";
+import { DeviceCalendarUserError, hasStoredDeviceCalendarEvent, removeBookingFromDeviceCalendar, saveBookingToDeviceCalendar } from "@/lib/device-calendar";
+import { captureError } from "@/lib/sentry";
+import { openAppSettings } from "@/lib/native-permissions";
 import {
   ARRIVAL_PIN_CUSTOMER_HEADING,
   ARRIVAL_PIN_CUSTOMER_SUBTITLE,
@@ -143,36 +163,8 @@ function parseValidDate(value: unknown): Date | null {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-/** UTC `YYYYMMDDTHHmmss` with trailing `Z` — matches `apps/web/src/lib/calendar/ics.ts` and server `.ics` generation. */
-function formatInstantForGoogleCalendar(d: Date): string {
-  return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-}
-
-function getGoogleCalendarUrl(params: { title: string; description: string; location: string; start: Date; end: Date }): string {
-  const startSeg = formatInstantForGoogleCalendar(params.start).replace("Z", "");
-  const endSeg = formatInstantForGoogleCalendar(params.end).replace("Z", "");
-  const q = new URLSearchParams({
-    action: "TEMPLATE",
-    text: params.title,
-    dates: `${startSeg}/${endSeg}`,
-    location: params.location,
-    ...(params.description ? { details: params.description } : {}),
-  });
-  return `https://calendar.google.com/calendar/render?${q.toString()}`;
-}
-
-/** Outlook on the web — same deep-link pattern as `apps/web` checkout & account booking pages. */
-function getOutlookCalendarUrl(params: { title: string; description: string; location: string; start: Date; end: Date }): string {
-  const q = new URLSearchParams({
-    path: "/calendar/action/compose",
-    rru: "addevent",
-    subject: params.title,
-    startdt: params.start.toISOString(),
-    enddt: params.end.toISOString(),
-    body: params.description,
-    location: params.location,
-  });
-  return `https://outlook.live.com/owa/0/?${q.toString()}`;
+function bookingPaymentToneColor(tone: BookingDisplayTone): string {
+  return statusToneColors(tone).dot;
 }
 
 const COMPLETION_MODAL_STORAGE_KEY = "booking_completion_modal_seen_";
@@ -304,6 +296,7 @@ export default function BookingDetailScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [icsLoading, setIcsLoading] = useState(false);
   const [nativeCalLoading, setNativeCalLoading] = useState(false);
+  const [storedCalendarEvent, setStoredCalendarEvent] = useState(false);
   const [activeTab, setActiveTab] = useState<"tracking" | "receipt" | "details">("tracking");
   const [cancelReasonModalOpen, setCancelReasonModalOpen] = useState(false);
   const [cancelPreviewOpen, setCancelPreviewOpen] = useState(false);
@@ -432,6 +425,20 @@ export default function BookingDetailScreen() {
   useEffect(() => {
     load();
   }, [id, load]);
+
+  useEffect(() => {
+    if (!id || Platform.OS === "web") {
+      setStoredCalendarEvent(false);
+      return;
+    }
+    let cancelled = false;
+    void hasStoredDeviceCalendarEvent(id).then((has) => {
+      if (!cancelled) setStoredCalendarEvent(has);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, booking?.scheduled_at, booking?.status]);
 
   const respondCashRefund = useCallback(
     async (refundId: string, action: "confirm" | "dispute") => {
@@ -690,7 +697,7 @@ export default function BookingDetailScreen() {
   // receipt tab so the customer sees the full payment options immediately.
   useEffect(() => {
     if (!booking || !id) return;
-    const wantsChargeFocus = focusParam === "additional_charge" || chargeIdParam !== "";
+    const wantsChargeFocus = focusParam === "additional_charge" || focusParam === "refund" || chargeIdParam !== "";
     if (!wantsChargeFocus) return;
 
     setActiveTab("receipt");
@@ -720,6 +727,15 @@ export default function BookingDetailScreen() {
       return () => clearTimeout(clearTimer);
     }
   }, [booking, focusParam, chargeIdParam, chargeFocusFetchStatus, id]);
+
+  useEffect(() => {
+    if (!booking || chargeFocusFetchStatus !== "done") return;
+    if (!chargeIdParam && focusParam !== "additional_charge" && focusParam !== "refund") return;
+    const timer = setTimeout(() => {
+      router.setParams({ focus: "", charge_id: "" });
+    }, 2800);
+    return () => clearTimeout(timer);
+  }, [booking, chargeFocusFetchStatus, chargeIdParam, focusParam]);
 
   // Highlight + scroll when a charge_id target appears after async fallback fetch.
   useEffect(() => {
@@ -933,6 +949,26 @@ export default function BookingDetailScreen() {
           event: "UPDATE",
           schema: "public",
           table: "additional_charges",
+          filter: `booking_id=eq.${id}`,
+        },
+        scheduleReload,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "booking_refunds",
+          filter: `booking_id=eq.${id}`,
+        },
+        scheduleReload,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "booking_payments",
           filter: `booking_id=eq.${id}`,
         },
         scheduleReload,
@@ -1518,60 +1554,49 @@ export default function BookingDetailScreen() {
         Alert.alert(bd("notAvailableOnWebTitle"), bd("notAvailableOnWebBody"));
         return;
       }
+      if (!id) return;
       haptic.light();
       setNativeCalLoading(true);
       try {
-        const { status } = await Calendar.requestCalendarPermissionsAsync();
-        let calendarAllowed = status === "granted";
-        if (!calendarAllowed) {
-          calendarAllowed = await showPermissionRecoveryAlert(
-            {
-              title: bd("calendarAccessTitle"),
-              message: bd("calendarAccessBody"),
-            },
-            {
-              canAskAgain: true,
-              retry: async () => {
-                const retry = await Calendar.requestCalendarPermissionsAsync();
-                return retry.status === "granted";
-              },
-            },
-          );
-        }
-        if (!calendarAllowed) {
-          return;
-        }
-        let calendarId: string | null = null;
-        const defaultCal = await Calendar.getDefaultCalendarAsync();
-        if (defaultCal?.id && defaultCal.allowsModifications) {
-          calendarId = defaultCal.id;
-        } else {
-          const calendars = await Calendar.getCalendarsAsync(Calendar.EntityTypes.EVENT);
-          const writable = calendars.find((c) => c.allowsModifications);
-          calendarId = writable?.id ?? null;
-        }
-        if (!calendarId) {
-          Alert.alert(bd("noCalendarTitle"), bd("noCalendarBody"));
-          return;
-        }
         const tz = resolveBookingTimezone((booking as { display_time_zone?: string | null })?.display_time_zone);
-        await Calendar.createEventAsync(calendarId, {
+        await saveBookingToDeviceCalendar({
+          bookingId: id,
           title: params.title,
-          startDate: params.start,
-          endDate: params.end,
+          description: params.description,
           location: params.location,
-          notes: params.description,
+          start: params.start,
+          end: params.end,
           timeZone: tz,
         });
+        setStoredCalendarEvent(true);
         haptic.success();
-        Alert.alert(bd("savedToCalendarTitle"), bd("savedToCalendarBody"));
+        Alert.alert(
+          storedCalendarEvent ? bd("calendarUpdatedTitle") : bd("savedToCalendarTitle"),
+          storedCalendarEvent ? bd("calendarUpdatedBody") : bd("savedToCalendarBody"),
+        );
       } catch (e) {
-        Alert.alert(bd("couldNotSaveCalendarTitle"), getApiErrorMessage(e as Error, bd("couldNotSaveCalendarBody")));
+        captureError(e, { scope: "device_calendar_save", bookingId: id });
+        if (e instanceof DeviceCalendarUserError && e.openSettings) {
+          Alert.alert(bd("calendarAccessTitle"), bd("calendarAccessBody"), [
+            { text: bd("calendarGoogleCta"), onPress: () => Linking.openURL(googleCalendarUrl({ ...params, timeZone: resolveBookingTimezone((booking as { display_time_zone?: string | null })?.display_time_zone) })) },
+            { text: bd("calendarOpenSettings"), onPress: () => void openAppSettings() },
+            { text: "OK", style: "cancel" },
+          ]);
+        } else {
+          const message =
+            e instanceof DeviceCalendarUserError
+              ? e.message
+              : bd("couldNotSaveCalendarBody");
+          Alert.alert(bd("couldNotSaveCalendarTitle"), message, [
+            { text: bd("calendarGoogleCta"), onPress: () => Linking.openURL(googleCalendarUrl({ ...params, timeZone: resolveBookingTimezone((booking as { display_time_zone?: string | null })?.display_time_zone) })) },
+            { text: "OK", style: "cancel" },
+          ]);
+        }
       } finally {
         setNativeCalLoading(false);
       }
     },
-    [booking, bd],
+    [booking, bd, id, storedCalendarEvent],
   );
 
   const handleRefreshArrivalVerification = async () => {
@@ -1872,6 +1897,44 @@ export default function BookingDetailScreen() {
   const renderPaymentBreakdownCore = () => {
     const bookingCurrency = booking.currency || getTenantDefaultCurrency();
     const moneyFmt = (amount: number) => formatMoney(amount, bookingCurrency);
+    const statement = (booking as { statement?: Parameters<typeof BookingStatementCard>[0]["statement"]; booking_statement_v1?: boolean })
+      .statement;
+    const statementEnabled = (booking as { booking_statement_v1?: boolean }).booking_statement_v1 !== false;
+    if (statementEnabled && statement?.totals) {
+      return (
+        <BookingStatementCard
+          statement={statement}
+          labels={{
+            extraCharges: bd("additionalChargesTitle"),
+            payments: bd("paymentTotalPaid"),
+            refunds: bd("paymentStatusRefunded"),
+            netPaid: bd("paymentNetPaid"),
+            balanceDue: bd("paymentOutstandingBalance"),
+            settled: bd("paymentSettled"),
+            bookingProtection: bd("paymentPlatformFee"),
+            bookingProtectionPct: (pct) => bd("paymentPlatformFeePct", { rate: pct }),
+            membership: bd("paymentMembership"),
+            travel: bd("paymentTravelFee"),
+            tip: bd("paymentTip"),
+            subtotal: bd("paymentSubtotal"),
+            total: bd("paymentTotal"),
+            paidOn: (date) => bd("additionalChargePaidOn", { date }),
+            promotion: bd("paymentPromotion"),
+            loyalty: bd("paymentLoyalty"),
+            packageDiscount: bd("paymentPackage"),
+            cancellationFee: bd("paymentCancellationFee"),
+            grandTotal: bd("paymentTotal"),
+            grossPaid: bd("paymentTotalPaid"),
+            chargePaid: bd("additionalChargePaid"),
+            chargePending: bd("additionalChargePending"),
+            chargeAwaitingPayment: bd("additionalChargeAwaitingPayment"),
+            chargeDeclined: bd("additionalChargeDeclined"),
+            chargeRefunded: bd("paymentStatusRefunded"),
+            chargePartiallyRefunded: bd("paymentStatusPartiallyRefunded"),
+          }}
+        />
+      );
+    }
     return (
     <>
       {packageName ? (
@@ -1912,13 +1975,13 @@ export default function BookingDetailScreen() {
               ? bd("paymentTaxWithRate", { rate: Number((booking as any).tax_rate) })
               : bd("paymentTax")}
           </Text>
-          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{booking.currency} {Number(booking.tax_amount).toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{moneyFmt(Number(booking.tax_amount))}</Text>
         </View>
       )}
       {genericDiscountAmount > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentDiscount")}</Text>
-          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{booking.currency} {genericDiscountAmount.toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{moneyFmt(genericDiscountAmount)}</Text>
         </View>
       )}
       {loyaltyDiscountAmount > 0 && (
@@ -1930,25 +1993,25 @@ export default function BookingDetailScreen() {
                 })
               : bd("paymentLoyalty")}
           </Text>
-          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{booking.currency} {loyaltyDiscountAmount.toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{moneyFmt(loyaltyDiscountAmount)}</Text>
         </View>
       )}
       {membershipDiscountAmount > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentMembership")}</Text>
-          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{booking.currency} {membershipDiscountAmount.toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{moneyFmt(membershipDiscountAmount)}</Text>
         </View>
       )}
       {promotionDiscountAmount > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentPromotion")}</Text>
-          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{booking.currency} {promotionDiscountAmount.toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: "#16a34a" }}>-{moneyFmt(promotionDiscountAmount)}</Text>
         </View>
       )}
       {Number((booking as any).travel_fee) > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentTravelFee")}</Text>
-          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{booking.currency} {Number((booking as any).travel_fee).toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{moneyFmt(Number((booking as any).travel_fee))}</Text>
         </View>
       )}
       {platformFeeAmount > 0 && (
@@ -1960,24 +2023,24 @@ export default function BookingDetailScreen() {
                 })
               : bd("paymentPlatformFee")}
           </Text>
-          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{booking.currency} {platformFeeAmount.toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{moneyFmt(platformFeeAmount)}</Text>
         </View>
       )}
       {Number((booking as any).tip_amount) > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentTip")}</Text>
-          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{booking.currency} {Number((booking as any).tip_amount).toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{moneyFmt(Number((booking as any).tip_amount))}</Text>
         </View>
       )}
       {Number((booking as any).cancellation_fee) > 0 && (
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
           <Text style={{ fontSize: 14, color: Colors.gray[500] }}>{bd("paymentCancellationFee")}</Text>
-          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{booking.currency} {Number((booking as any).cancellation_fee).toFixed(2)}</Text>
+          <Text style={{ fontSize: 14, color: Colors.gray[700] }}>{moneyFmt(Number((booking as any).cancellation_fee))}</Text>
         </View>
       )}
       <View style={{ flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: Colors.gray[200], paddingTop: 8, marginTop: 4 }}>
         <Text style={{ fontSize: 16, fontWeight: "700", color: Colors.gray[900] }}>{bd("paymentTotal")}</Text>
-        <Text style={{ fontSize: 16, fontWeight: "700", color: Colors.gray[900] }}>{booking.currency} {Number(booking.total_amount || 0).toFixed(2)}</Text>
+        <Text style={{ fontSize: 16, fontWeight: "700", color: Colors.gray[900] }}>{moneyFmt(Number(booking.total_amount || 0))}</Text>
       </View>
       {(booking as any).deposit_required && (booking as any).payment_option === "deposit" && Number((booking as any).deposit_amount || 0) > 0 && (
         <View style={{ marginTop: 6, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -1985,7 +2048,7 @@ export default function BookingDetailScreen() {
 {(booking as any).deposit_percentage ? bd("paymentDepositPct", { pct: String((booking as any).deposit_percentage) }) : bd("paymentDeposit")}
           </Text>
           <Text style={{ fontSize: 13, fontWeight: "600", color: Colors.gray[700] }}>
-            {booking.currency} {Number((booking as any).deposit_amount).toFixed(2)}
+            {moneyFmt(Number((booking as any).deposit_amount))}
           </Text>
         </View>
       )}
@@ -2006,7 +2069,7 @@ export default function BookingDetailScreen() {
               <View style={{ marginTop: 4, flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ fontSize: 13, color: Colors.gray[600] }}>{bd("paymentPaidWallet")}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: Colors.gray[700] }}>
-                  {booking.currency} {walletPaid.toFixed(2)}
+                  {moneyFmt(walletPaid)}
                 </Text>
               </View>
             )}
@@ -2014,7 +2077,7 @@ export default function BookingDetailScreen() {
               <View style={{ marginTop: 4, flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ fontSize: 13, color: Colors.gray[600] }}>{bd("paymentPaidGiftCard")}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: Colors.gray[700] }}>
-                  {booking.currency} {giftPaid.toFixed(2)}
+                  {moneyFmt(giftPaid)}
                 </Text>
               </View>
             )}
@@ -2022,7 +2085,7 @@ export default function BookingDetailScreen() {
               <View style={{ marginTop: 4, flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ fontSize: 13, color: Colors.gray[600] }}>{bd("paymentPaidCardOther")}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: Colors.gray[700] }}>
-                  {booking.currency} {otherPaid.toFixed(2)}
+                  {moneyFmt(otherPaid)}
                 </Text>
               </View>
             )}
@@ -2039,7 +2102,7 @@ export default function BookingDetailScreen() {
               >
                 <Text style={{ fontSize: 13, color: Colors.gray[600], fontWeight: "600" }}>{bd("paymentTotalPaid")}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "700", color: Colors.gray[700] }}>
-                  {booking.currency} {totalPaid.toFixed(2)}
+                  {moneyFmt(totalPaid)}
                 </Text>
               </View>
             )}
@@ -2057,11 +2120,7 @@ export default function BookingDetailScreen() {
               backgroundColor:
                 Number(booking.outstanding_balance) > 0
                   ? "#F59E0B"
-                  : booking.payment_status === "paid"
-                    ? "#22C55E"
-                    : booking.payment_status === "partially_paid"
-                      ? "#F59E0B"
-                      : "#9CA3AF",
+                  : bookingPaymentToneColor(paymentDisplay.tone),
             }}
           />
           <Text style={{ fontSize: 12, color: Colors.gray[500] }}>
@@ -2073,7 +2132,7 @@ export default function BookingDetailScreen() {
         <View style={{ marginTop: 6, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text style={{ fontSize: 13, color: Colors.gray[600] }}>{bd("paymentOutstandingBalance")}</Text>
           <Text style={{ fontSize: 14, fontWeight: "600", color: "#B45309" }}>
-            {booking.currency} {Number(booking.outstanding_balance).toFixed(2)}
+            {moneyFmt(Number(booking.outstanding_balance))}
           </Text>
         </View>
       )}
@@ -2376,7 +2435,7 @@ export default function BookingDetailScreen() {
               style={{ marginEnd: 8 }}
             />
             <Text style={{ fontSize: 14, color: Colors.gray[800], flex: 1 }}>
-{bd("paymentUseWallet", { currency: booking?.currency || "ZAR", amount: walletBalance.toFixed(2) })}
+{bd("paymentUseWallet", { amount: formatMoney(walletBalance, booking?.currency || "ZAR") })}
             </Text>
           </Pressable>
         ) : null}
@@ -2430,7 +2489,20 @@ export default function BookingDetailScreen() {
           const unpaid = isPending || isApproved;
           const cur = (c.currency as string | undefined) || booking.currency;
           const statusRaw = typeof c.status === "string" ? c.status : "";
-          const statusLabel = statusRaw.replace(/_/g, " ");
+          const statusLabel =
+            statusRaw === "partially_refunded"
+              ? bd("paymentStatusPartiallyRefunded")
+              : statusRaw === "refunded"
+                ? bd("paymentStatusRefunded")
+                : statusRaw === "paid"
+                  ? bd("additionalChargePaid")
+                  : statusRaw === "pending"
+                    ? bd("additionalChargePending")
+                    : statusRaw === "approved"
+                      ? bd("additionalChargeAwaitingPayment")
+                      : statusRaw === "rejected"
+                        ? bd("additionalChargeDeclined")
+                        : bd("additionalChargeDefault");
           const chargeLoadingThis = additionalChargePayLoadingId === String(c.id);
           const approveLoadingThis = additionalChargeApproveLoadingId === String(c.id);
           const cardLoadingThis = additionalChargeCardLoadingId === String(c.id);
@@ -2451,7 +2523,7 @@ export default function BookingDetailScreen() {
                 <View style={{ flex: 1, marginEnd: 8 }}>
                   <Text style={{ fontSize: 14, color: Colors.gray[800] }}>{c.description || bd("additionalChargeDefault")}</Text>
                   <Text style={{ fontSize: 13, color: Colors.gray[500] }}>
-                    {cur} {Number(c.amount || 0).toFixed(2)}
+                    {formatMoney(Number(c.amount || 0), cur)}
                   </Text>
                   {c.paid_at ? (
                     <Text style={{ fontSize: 12, color: Colors.gray[400], marginTop: 2 }}>{bd("additionalChargePaidOn", { date: new Date(c.paid_at).toLocaleDateString() })}</Text>
@@ -2463,7 +2535,14 @@ export default function BookingDetailScreen() {
                       paddingHorizontal: 10,
                       paddingVertical: 6,
                       borderRadius: 8,
-                      backgroundColor: c.status === "paid" ? "#DCFCE7" : c.status === "rejected" ? "#FEE2E2" : Colors.gray[100],
+                      backgroundColor:
+                        c.status === "paid"
+                          ? "#DCFCE7"
+                          : c.status === "rejected"
+                            ? "#FEE2E2"
+                            : c.status === "refunded" || c.status === "partially_refunded"
+                              ? "#FEF3C7"
+                              : Colors.gray[100],
                     }}
                   >
                     <Text
@@ -3451,7 +3530,7 @@ export default function BookingDetailScreen() {
                     {payRemainingTipAmount > 0 ? (
                       <Text style={{ marginTop: 8, fontSize: 13, color: Colors.gray[600] }}>
                         {bd("payRemainingTipLine", {
-                          amount: `${booking?.currency ?? ""} ${payRemainingTipAmount.toFixed(2)}`,
+                          amount: formatMoney(payRemainingTipAmount, booking?.currency || getTenantDefaultCurrency()),
                         })}
                       </Text>
                     ) : null}
@@ -3483,15 +3562,67 @@ export default function BookingDetailScreen() {
                 </Text>
               </View>
             ) : null}
-            {(focusParam === "additional_charge" || chargeIdParam !== "") &&
+            {focusParam === "refund" ? (
+              <View
+                style={{
+                  marginBottom: 16,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: "#FDE68A",
+                  backgroundColor: "#FFFBEB",
+                  padding: 16,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "600", color: "#92400E", marginBottom: 6 }}>
+                  {bd("refundHighlightTitle")}
+                </Text>
+                <Text style={{ fontSize: 13, color: "#B45309" }}>{bd("refundHighlightBody")}</Text>
+              </View>
+            ) : null}
+            {chargeIdParam !== "" &&
             chargeFocusFetchStatus === "done" &&
-            !(booking?.additional_charges ?? []).some(
-              (c: { status?: string }) => c.status === "pending" || c.status === "approved",
+            (booking?.additional_charges ?? []).some((c: { id?: string; status?: string }) => {
+              if (String(c.id) !== chargeIdParam) return false;
+              const s = String(c.status ?? "").toLowerCase();
+              return s === "paid" || s === "refunded" || s === "partially_refunded";
+            }) ? (
+              <View
+                style={{
+                  marginBottom: 16,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: "#BBF7D0",
+                  backgroundColor: "#F0FDF4",
+                  padding: 16,
+                }}
+              >
+                {(() => {
+                  const row = (booking?.additional_charges ?? []).find(
+                    (c: { id?: string }) => String(c.id) === chargeIdParam,
+                  ) as { status?: string; paid_at?: string | null } | undefined;
+                  const refunded = row?.status === "refunded" || row?.status === "partially_refunded";
+                  const date = row?.paid_at ? new Date(row.paid_at).toLocaleDateString() : "";
+                  return (
+                    <>
+                      <Text style={{ fontSize: 14, fontWeight: "600", color: "#166534", marginBottom: 6 }}>
+                        {refunded ? bd("chargeAlreadyRefundedTitle") : bd("chargeAlreadyPaidTitle")}
+                      </Text>
+                      <Text style={{ fontSize: 13, color: "#15803D" }}>
+                        {refunded
+                          ? bd("chargeAlreadyRefundedBody", { date: date || "—" })
+                          : bd("chargeAlreadyPaidBody", { date: date || "—" })}
+                      </Text>
+                    </>
+                  );
+                })()}
+              </View>
+            ) : null}
+            {chargeIdParam !== "" &&
+            chargeFocusFetchStatus === "done" &&
+            !(booking?.additional_charges ?? []).some((c: { id?: string; status?: string }) =>
+              String(c.id) === chargeIdParam ? isChargeOutstanding(c.status) : false,
             ) &&
-            (chargeIdParam === "" ||
-              !(booking?.additional_charges ?? []).some(
-                (c: { id?: string }) => String(c.id) === chargeIdParam,
-              )) ? (
+            !(booking?.additional_charges ?? []).some((c: { id?: string }) => String(c.id) === chargeIdParam) ? (
               <View
                 style={{
                   marginBottom: 16,
@@ -3514,6 +3645,7 @@ export default function BookingDetailScreen() {
                     focusAppliedRef.current = false;
                     chargeFetchAttemptedRef.current = false;
                     setChargeFocusFetchStatus("idle");
+                    router.setParams({ focus: "", charge_id: "" });
                     void load();
                   }}
                   style={{
@@ -3673,7 +3805,7 @@ export default function BookingDetailScreen() {
                     )}
                   </View>
                   <Text style={{ fontSize: 14, fontWeight: "500", color: Colors.gray[900] }}>
-                    {booking.currency} {price.toFixed(2)}
+                    {formatMoney(price, booking.currency || getTenantDefaultCurrency())}
                   </Text>
                 </View>
               );
@@ -3708,7 +3840,7 @@ export default function BookingDetailScreen() {
                 <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: Colors.gray[100] }}>
                   <Text style={{ fontSize: 14, color: Colors.gray[800], flex: 1 }}>{addonName}{qty > 1 ? ` x${qty}` : ""}</Text>
                   <Text style={{ fontSize: 14, fontWeight: "500", color: Colors.gray[900] }}>
-                    {booking.currency} {multiplyMoney(price, qty).toFixed(2)}
+                    {formatMoney(multiplyMoney(price, qty), booking.currency || getTenantDefaultCurrency())}
                   </Text>
                 </View>
               );
@@ -3724,7 +3856,7 @@ export default function BookingDetailScreen() {
                 <View key={line.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: Colors.gray[100] }}>
                   <Text style={{ fontSize: 14, color: Colors.gray[800], flex: 1 }}>{line.name === "Product" ? bd("productFallback") : bookingProductLineLabel(line)}</Text>
                   <Text style={{ fontSize: 14, fontWeight: "500", color: Colors.gray[900] }}>
-                    {booking.currency} {line.totalPrice.toFixed(2)}
+                    {formatMoney(line.totalPrice, booking.currency || getTenantDefaultCurrency())}
                   </Text>
                 </View>
               ))}
@@ -3930,7 +4062,8 @@ export default function BookingDetailScreen() {
         {booking.status !== "cancelled" && (() => {
           const totalMinutes = (services || []).reduce((sum: number, s: any) => sum + (s.duration_minutes ?? s.offering?.duration_minutes ?? 0), 0);
           const calStart = parseValidDate(booking.selected_datetime);
-          const calEnd = calStart ? new Date(calStart.getTime() + totalMinutes * 60 * 1000) : null;
+          const calEnd = calStart ? bookingCalendarEndFromStart(calStart, totalMinutes) : null;
+          const calTz = resolveBookingTimezone((booking as { display_time_zone?: string | null })?.display_time_zone);
           const addressObj = (booking as any).address;
           const calLocation = location
             ? ((location as { address?: string }).address || [location.name, (location as { address_line1?: string }).address_line1, (location as { city?: string }).city].filter(Boolean).join(", ") || "—")
@@ -3989,13 +4122,40 @@ export default function BookingDetailScreen() {
                     ) : (
                       <Ionicons name="phone-portrait-outline" size={16} color={Colors.primary} style={{ marginEnd: 6 }} />
                     )}
-                    <Text style={{ fontWeight: "600", color: Colors.primary }}>{bd("calendarPhoneAppCta")}</Text>
+                    <Text style={{ fontWeight: "600", color: Colors.primary }}>
+                      {storedCalendarEvent && booking.status !== "cancelled" ? bd("calendarUpdateCta") : bd("calendarPhoneAppCta")}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+                {Platform.OS !== "web" && booking.status === "cancelled" && storedCalendarEvent ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      haptic.light();
+                      void removeBookingFromDeviceCalendar(id)
+                        .then((removed) => {
+                          if (removed) {
+                            setStoredCalendarEvent(false);
+                            Alert.alert(bd("calendarRemovedTitle"), bd("calendarRemovedBody"));
+                          }
+                        })
+                        .catch((err) => {
+                          captureError(err, { scope: "device_calendar_remove", bookingId: id });
+                          Alert.alert(bd("couldNotSaveCalendarTitle"), bd("couldNotSaveCalendarBody"));
+                        });
+                    }}
+                    style={chipRow}
+                    accessibilityRole="button"
+                    accessibilityLabel={bd("calendarRemoveCta")}
+                  >
+                    <Text style={{ fontWeight: "600", color: Colors.gray[700] }}>{bd("calendarRemoveCta")}</Text>
                   </TouchableOpacity>
                 ) : null}
                 <TouchableOpacity
                   onPress={() => {
                     haptic.light();
-                    Linking.openURL(getGoogleCalendarUrl(calPayload));
+                    Linking.openURL(
+                      googleCalendarUrl({ ...calPayload, timeZone: calTz }),
+                    );
                   }}
                   style={chipRow}
                   accessibilityRole="button"
@@ -4007,7 +4167,7 @@ export default function BookingDetailScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     haptic.light();
-                    Linking.openURL(getOutlookCalendarUrl(calPayload));
+                    Linking.openURL(outlookCalendarUrl(calPayload));
                   }}
                   style={chipRow}
                   accessibilityRole="button"
@@ -4404,8 +4564,8 @@ export default function BookingDetailScreen() {
                   <Text style={{ fontSize: 14, color: "#374151", lineHeight: 20 }}>
                     {bd("cancelPreviewMessage", {
                       currency: cur,
-                      fee: fee.toFixed(2),
-                      refund: refund.toFixed(2),
+                      fee: formatMoney(fee, cur),
+                      refund: formatMoney(refund, cur),
                       capBlock:
                         cancelPreview.refund_capped_by_paid_amount === true
                           ? `\n\n${bd("cancelPreviewCapNote")}`
@@ -4417,7 +4577,7 @@ export default function BookingDetailScreen() {
                     <Text style={{ fontSize: 14, color: "#374151" }}>
                       {bd("cancelPreviewInPersonRefund", {
                         currency: cur,
-                        amount: inPerson.toFixed(2),
+                        amount: formatMoney(inPerson, cur),
                       })}
                     </Text>
                   ) : null}
@@ -4446,8 +4606,8 @@ export default function BookingDetailScreen() {
                         <Text style={{ fontSize: 13, color: "#92400E" }}>
                           {bd("cancelGroupPreviewOtherBookings", {
                             currency: cur,
-                            refund: cancelPreview.group.other_bookings_wallet_refund.toFixed(2),
-                            fee: cancelPreview.group.other_bookings_cancellation_fee.toFixed(2),
+                            refund: formatMoney(cancelPreview.group.other_bookings_wallet_refund, cur),
+                            fee: formatMoney(cancelPreview.group.other_bookings_cancellation_fee, cur),
                           })}
                         </Text>
                       ) : null}
@@ -4455,7 +4615,7 @@ export default function BookingDetailScreen() {
                         <Text style={{ fontSize: 13, color: "#92400E" }}>
                           {bd("cancelPreviewInPersonRefund", {
                             currency: cur,
-                            amount: cancelPreview.group.other_bookings_in_person_refund_due.toFixed(2),
+                            amount: formatMoney(cancelPreview.group.other_bookings_in_person_refund_due, cur),
                           })}
                         </Text>
                       ) : null}
@@ -4463,7 +4623,7 @@ export default function BookingDetailScreen() {
                         <Text style={{ fontSize: 13, color: "#92400E" }}>
                           {bd("cancelGroupPreviewGuestShares", {
                             currency: cur,
-                            amount: Number(cancelPreview.guest_shares_refunded).toFixed(2),
+                            amount: formatMoney(Number(cancelPreview.guest_shares_refunded), cur),
                           })}
                         </Text>
                       ) : null}

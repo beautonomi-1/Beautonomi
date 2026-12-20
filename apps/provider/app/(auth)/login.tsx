@@ -4,6 +4,7 @@ import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/Ap
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "@/constants/colors";
 import { BeautonomiLogo } from "@/components/ui/BeautonomiLogo";
 import { useResponsive } from "@/hooks/useResponsive";
@@ -103,13 +104,15 @@ export default function LoginScreen() {
   const smsOtpLen = auth.sms_otp_length;
   const smsOtpExpiryMin = Math.max(1, Math.round(auth.sms_otp_expiration_seconds / 60));
   const formNarrow = isTablet || Platform.OS === "web";
+  const insets = useSafeAreaInsets();
   const formStyle = formNarrow ? { width: "100%" as const, maxWidth: Math.min(420, contentMaxWidth), alignSelf: "center" as const } : undefined;
   const scrollContentStyle = {
     flexGrow: 1,
     justifyContent: "center" as const,
     backgroundColor: "#ffffff",
     paddingHorizontal: screenPadding,
-    paddingVertical: 48,
+    paddingTop: 48,
+    paddingBottom: 48 + insets.bottom,
     ...(formNarrow ? { alignItems: "center" as const } : {}),
   };
 
@@ -619,9 +622,6 @@ export default function LoginScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View style={formStyle}>
-              {captcha.required ? (
-                <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
-              ) : null}
               <View
                 style={{
                   borderWidth: 1,
@@ -671,6 +671,9 @@ export default function LoginScreen() {
                 />
                 {signupOtpError ? (
                   <Text style={{ marginTop: 12, textAlign: "center", fontSize: 12, color: "#EF4444" }}>{signupOtpError}</Text>
+                ) : null}
+                {captcha.required || !captcha.siteKeyConfigured ? (
+                  <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
                 ) : null}
                 <TouchableOpacity
                   onPress={() => void handleVerifySignupOtp()}
@@ -762,9 +765,6 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={formStyle}>
-          {captcha.required ? (
-            <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
-          ) : null}
         {/* Logo accent */}
         <View style={{ alignItems: "center", marginBottom: 8 }}>
           <View
@@ -934,10 +934,13 @@ export default function LoginScreen() {
                   smsAutofill
                   accessibilityLabelPrefix={al("loginVerificationCodeA11y")}
                 />
+                {captcha.required || !captcha.siteKeyConfigured ? (
+                  <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+                ) : null}
                 <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 8, marginBottom: 8 }}>
                   <TouchableOpacity
                     onPress={() => void handleResendPhoneOtp()}
-                    disabled={smsResendCooldown > 0 || resendingSms || loading}
+                    disabled={smsResendCooldown > 0 || resendingSms || loading || captcha.blocked || captcha.configurationBlocked}
                     accessibilityRole="button"
                     accessibilityLabel={al("resendSmsCodeA11y")}
                     style={{ opacity: smsResendCooldown > 0 || resendingSms || loading ? 0.5 : 1 }}
@@ -1037,7 +1040,7 @@ export default function LoginScreen() {
               <View>
                 <TouchableOpacity
                   onPress={() => void handleVerifyOtp()}
-                  disabled={loading || !isCompleteOtpForLength(token, smsOtpLen)}
+                  disabled={loading || !isCompleteOtpForLength(token, smsOtpLen) || captcha.blocked || captcha.configurationBlocked}
                   style={{
                     backgroundColor: PRIMARY,
                     borderRadius: 12,
@@ -1068,9 +1071,12 @@ export default function LoginScreen() {
               </View>
             ) : (
               <>
+                {captcha.required || !captcha.siteKeyConfigured ? (
+                  <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+                ) : null}
                 <TouchableOpacity
                   onPress={handleSendOtp}
-                  disabled={loading}
+                  disabled={loading || captcha.blocked || captcha.configurationBlocked}
                   style={{
                     backgroundColor: PRIMARY,
                     borderRadius: 12,
@@ -1283,6 +1289,9 @@ export default function LoginScreen() {
                     </Text>
                   </TouchableOpacity>
                 </View>
+                {captcha.required || !captcha.siteKeyConfigured ? (
+                  <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+                ) : null}
                 <TouchableOpacity
                   onPress={() => void handleVerifyEmailOtp()}
                   disabled={loading || !isCompleteOtpForLength(emailOtpCode, emailOtpLen)}
@@ -1324,9 +1333,12 @@ export default function LoginScreen() {
                     minuteWord: emailOtpExpiryMin === 1 ? al("minuteSingular") : al("minutePlural"),
                   })}
                 </Text>
+                {captcha.required || !captcha.siteKeyConfigured ? (
+                  <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+                ) : null}
                 <TouchableOpacity
                   onPress={handleSendEmailOtp}
-                  disabled={loading}
+                  disabled={loading || captcha.blocked || captcha.configurationBlocked}
                   style={{
                     backgroundColor: PRIMARY,
                     borderRadius: 12,
@@ -1356,10 +1368,14 @@ export default function LoginScreen() {
               </>
             )}
 
+            {(captcha.required || !captcha.siteKeyConfigured) && (isSignup || !emailOtpMode) ? (
+              <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
+            ) : null}
+
             {(isSignup || !emailOtpMode) && (
               <TouchableOpacity
                 onPress={handleEmailSubmit}
-                disabled={loading}
+                disabled={loading || captcha.blocked || captcha.configurationBlocked}
                 style={{
                   backgroundColor: PRIMARY,
                   borderRadius: 12,

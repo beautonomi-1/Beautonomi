@@ -12,6 +12,8 @@ import { useTranslation } from "@beautonomi/i18n";
 import type { Appointment } from "@/lib/provider-portal/types";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
 import { BookingSectionCard, BookingSectionLabel, BookingSummaryRow } from "../ui";
+import { BookingStatementPanel, type WebBookingStatement } from "@/components/receipts/BookingStatementPanel";
+import { StatusPill } from "@/components/booking/StatusPill";
 
 interface BookingPaymentSummarySectionProps {
   appointment: Appointment;
@@ -52,6 +54,17 @@ export function BookingPaymentSummarySection({
   });
 
   if (totalAmount <= 0 && outstanding <= 0 && totalPaid <= 0 && addonLines.length === 0 && productLines.length === 0) return null;
+
+  const statement = (appointment as unknown as { statement?: WebBookingStatement; booking_statement_v1?: boolean }).statement;
+  const statementEnabled = (appointment as unknown as { booking_statement_v1?: boolean }).booking_statement_v1 !== false;
+  if (statementEnabled && statement?.totals) {
+    return (
+      <BookingSectionCard>
+        <BookingSectionLabel className="mb-3">{t("web.provider.bookings.detail.paymentSummaryBlock.title")}</BookingSectionLabel>
+        <BookingStatementPanel statement={statement} audience="provider" />
+      </BookingSectionCard>
+    );
+  }
 
   return (
     <BookingSectionCard>
@@ -96,10 +109,12 @@ export function BookingPaymentSummarySection({
       {outstanding > 0 ? (
         <BookingSummaryRow label={t("web.provider.bookings.detail.paymentSummaryBlock.balanceDue")} value={formatMoney(outstanding)} emphasize />
       ) : null}
-      <BookingSummaryRow
-        label={t("web.provider.bookings.detail.paymentSummaryBlock.statusLabel")}
-        value={paymentDisplay.label}
-      />
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <span className="text-sm text-gray-600">{t("web.provider.bookings.detail.paymentSummaryBlock.statusLabel")}</span>
+        <StatusPill tone={paymentDisplay.tone} className="px-2 py-0.5">
+          {paymentDisplay.label}
+        </StatusPill>
+      </div>
     </BookingSectionCard>
   );
 }

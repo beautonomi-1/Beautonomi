@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { findOpenTerminalPayments } from "@/lib/payments/open-terminal-payments";
 import { computeWalletGiftCoverageOutstanding } from "@/lib/bookings/provider-booking-finance";
@@ -92,7 +93,7 @@ export function decideCompletionBlockers(input: {
     if (!childBookingEligibleForCompletionComplete(b)) continue;
     const childCurrency = completionCurrency(b.currency) ?? groupCurrency;
     const unpaidAdditionalCharges = (b.additional_charges ?? [])
-      .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+      .filter((c) => isChargeOutstanding(c?.status))
       .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0), childCurrency), 0);
     balanceDue = addMoney(balanceDue, computeWalletGiftCoverageOutstanding({
       totalAmount: Number(b.total_amount ?? 0),
@@ -201,7 +202,7 @@ export async function evaluateSingleBookingCompletion(
   }
   const bookingCurrency = completionCurrency(b.currency);
   const unpaidAdditionalCharges = (charges ?? [])
-    .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+    .filter((c) => isChargeOutstanding(c?.status))
     .reduce((s, c) => addMoney(s, Number(c?.amount ?? 0), bookingCurrency), 0);
   const balanceDue = roundCurrency(
     computeWalletGiftCoverageOutstanding({

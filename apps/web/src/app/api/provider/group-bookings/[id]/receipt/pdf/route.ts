@@ -15,6 +15,7 @@ import {
   formatPdfDate,
   moneyPdf,
 } from "@/lib/receipts/pdf-design";
+import { chargeStatusLabel, paymentStateLabel, paymentStateTone } from "@/lib/receipts/payment-state-labels";
 
 export const maxDuration = 60;
 
@@ -40,6 +41,7 @@ type GroupReceiptData = {
     platform_fee_amount?: number | null;
     amount_paid?: number | null;
     refunded?: number | null;
+    statement?: { totals?: { net_paid?: number; charges_total?: number }; charges?: Array<{ description?: string; status?: string; refunded_amount?: number }> } | null;
   }>;
   // §Group-booking-audit 2026-05 (receipt completeness): flat list of every
   // recorded `booking_payments` row across the group so the PDF renders a
@@ -75,6 +77,8 @@ type GroupReceiptData = {
   group_session_total?: number;
   amount_paid?: number;
   total_refunded?: number;
+  net_paid?: number;
+  charges_total?: number;
   balance_due?: number;
   estimated_session_amount?: number;
   is_estimate_only?: boolean;
@@ -132,7 +136,8 @@ export async function GET(
       title: "Group Receipt",
       subtitle: "Aggregate provider copy for group booking records",
       documentNumber: r.ref_number,
-      status: r.payment_status || r.status || "pending",
+      status: paymentStateLabel(r.payment_status || "pending"),
+      statusTone: paymentStateTone(r.payment_status || "pending"),
       note: r.provider?.receipt_header,
     });
 
@@ -174,9 +179,13 @@ export async function GET(
           item.addons_summary ? `Extras: ${item.addons_summary}` : null,
           item.booking_number ? `Linked booking ${item.booking_number}` : "No linked participant invoice",
           Number(item.tax_amount || 0) > 0 ? `Tax ${money(item.tax_amount)}` : null,
-          Number(item.platform_fee_amount || 0) > 0 ? `Platform fee ${money(item.platform_fee_amount)}` : null,
+          Number(item.platform_fee_amount || 0) > 0 ? `Booking protection ${money(item.platform_fee_amount)}` : null,
           item.amount_paid != null ? `Paid ${money(item.amount_paid)}` : null,
           item.refunded ? `Refunded ${money(item.refunded)}` : null,
+          item.statement?.totals?.net_paid != null ? `Net paid ${money(item.statement.totals.net_paid)}` : null,
+          ...(item.statement?.charges ?? []).map((charge) =>
+            `${charge.description || "Extra charge"} ${chargeStatusLabel(charge.status)}${Number(charge.refunded_amount || 0) > 0 ? ` refunded ${money(charge.refunded_amount)}` : ""}`.trim(),
+          ),
         ].filter(Boolean).join(" · "),
         amount: money(item.booking_total ?? item.service_amount ?? 0),
       })),
@@ -262,13 +271,15 @@ export async function GET(
         ...(Number(r.travel_fee || 0) > 0 ? [{ label: "Travel fee", value: money(r.travel_fee) }] : []),
         ...(Number(r.tax_amount || 0) > 0 ? [{ label: "Tax", value: money(r.tax_amount) }] : []),
         ...(Number(r.platform_fee_amount || 0) > 0
-          ? [{ label: "Platform fee (customer-paid, retained by platform)", value: money(r.platform_fee_amount) }]
+          ? [{ label: "Booking protection (customer-paid, retained by Beautonomi)", value: money(r.platform_fee_amount) }]
           : []),
         ...(!isEstimateOnly && Number(r.group_session_total || 0) !== Number(r.total_amount || 0)
           ? [{ label: "Group session total", value: money(r.group_session_total) }]
           : []),
         ...(Number(r.amount_paid || 0) > 0 ? [{ label: "Amount paid", value: money(r.amount_paid) }] : []),
+        ...(Number(r.charges_total || 0) > 0 ? [{ label: "Extra charges", value: money(r.charges_total) }] : []),
         ...(Number(r.total_refunded || 0) > 0 ? [{ label: "Refunded", value: `-${money(r.total_refunded)}`, tone: "warning" as const }] : []),
+        ...(Number(r.net_paid || 0) > 0 ? [{ label: "Net paid", value: money(r.net_paid) }] : []),
         ...(isEstimateOnly
           ? [{ label: "Estimated session amount", value: money(estimateAmount) }]
           : Number(r.balance_due || 0) > 0

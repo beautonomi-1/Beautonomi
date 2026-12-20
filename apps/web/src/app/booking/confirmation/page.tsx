@@ -18,6 +18,8 @@ import { useRefreshAmplitudeIdentify } from "@/hooks/useAmplitude";
 import { clearBookingFlowStorage } from "@/app/booking/components/booking-flow-persistence";
 import { pendingConfirmationSlaDisplay, slaSettingsFromHours } from "@/lib/bookings/pending-confirmation-sla-copy";
 import { useTranslation } from "@beautonomi/i18n";
+import { BookingStatementPanel, type WebBookingStatement } from "@/components/receipts/BookingStatementPanel";
+import { StatusPill } from "@/components/booking/StatusPill";
 
 interface BookingDetails {
   id: string;
@@ -100,6 +102,8 @@ interface BookingDetails {
   special_requests?: string;
   payment_status?: string;
   payment_provider?: string;
+  statement?: WebBookingStatement;
+  booking_statement_v1?: boolean;
   display_time_zone?: string | null;
   pending_confirmation_sla?: { body?: string; overnight?: boolean; lastMinute?: boolean };
   recurring_series_id?: string | null;
@@ -588,7 +592,9 @@ export default function BookingConfirmationPage() {
                                 pending: t("web.booking.confirmation.chargeStatusPending"),
                                 approved: t("web.booking.confirmation.chargeStatusApproved"),
                                 rejected: t("web.booking.confirmation.chargeStatusRejected"),
-                              } as Record<string, string>)[charge.status] ?? charge.status.replace(/_/g, " ")}
+                                refunded: t("web.booking.confirmation.chargeStatusRefunded"),
+                                partially_refunded: t("web.booking.confirmation.chargeStatusPartiallyRefunded"),
+                              } as Record<string, string>)[charge.status ?? ""] ?? t("web.booking.confirmation.additionalCharges")}
                             </span>
                           )}
                         </div>
@@ -611,6 +617,12 @@ export default function BookingConfirmationPage() {
               </div>
             )}
 
+            {booking.booking_statement_v1 !== false && booking.statement?.totals ? (
+              <div className="border-t pt-4">
+                <BookingStatementPanel statement={booking.statement} />
+              </div>
+            ) : (
+            <>
             {/* Price breakdown — matches checkout when fees/taxes/loyalty apply */}
             {(() => {
               const travel = booking.travel_fee ?? 0;
@@ -765,12 +777,14 @@ export default function BookingConfirmationPage() {
               ) : (
                 <p className="text-sm text-gray-500 mt-1">
                   {t("web.booking.confirmation.paymentStatus")}{" "}
-                  <span className={paymentDisplay.tone === "success" ? "text-green-600 font-medium" : "text-yellow-600 font-medium"}>
+                  <StatusPill tone={paymentDisplay.tone} className="ms-1 px-2 py-0.5 align-middle">
                     {paymentDisplay.label}
-                  </span>
+                  </StatusPill>
                 </p>
               )}
             </div>
+            </>
+            )}
 
             {/* Special Requests */}
             {booking.special_requests && (

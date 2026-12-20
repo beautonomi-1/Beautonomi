@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest } from "next/server";
 import {
   getProviderIdForUser,
@@ -119,7 +120,7 @@ export async function GET(request: NextRequest) {
           const charges = (row as { additional_charges?: Array<{ amount?: number | null; status?: string | null }> | null })
             .additional_charges;
           const unpaidAdditionalCharges = (charges ?? [])
-            .filter((c) => c?.status !== "paid" && c?.status !== "rejected")
+            .filter((c) => isChargeOutstanding(c?.status))
             .reduce((s, c) => s + Number(c?.amount ?? 0), 0);
           const balance_due = roundCurrency(
             computeBookingOutstandingDisplay({

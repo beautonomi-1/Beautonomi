@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError, errorResponse } from "@/lib/supabase/api-helpers";
@@ -137,7 +138,7 @@ export async function POST(
       .select("amount, status")
       .eq("booking_id", id);
     const unpaidAdditionalCharges = ((chargesForOutstanding as Array<{ amount?: number; status?: string }> | null) ?? [])
-      .filter((charge) => charge.status !== "paid" && charge.status !== "rejected")
+      .filter((charge) => isChargeOutstanding(charge.status))
       .reduce((sum, charge) => addMoney(sum, Number(charge.amount || 0), chargeCurrency), 0);
     const remainingBalance = computeBookingOutstandingDisplay({
       totalAmount: Number(bookingData.total_amount ?? 0),

@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeWalletGiftCoverageOutstanding } from "@/lib/bookings/provider-booking-finance";
 import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
@@ -39,7 +40,7 @@ export async function computeExpectedAmountForEntity(
       if (!booking || booking.status === "cancelled" || booking.status === "no_show") return null;
       const unpaidAdditional = Array.isArray((booking as any).additional_charges)
         ? (booking as any).additional_charges
-            .filter((c: any) => c?.status !== "paid" && c?.status !== "rejected")
+            .filter((c: any) => isChargeOutstanding(c?.status))
             .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0)), 0)
         : 0;
       const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabase, entityId);
@@ -89,7 +90,7 @@ export async function computeExpectedAmountForEntity(
       for (const booking of bookings) {
         const unpaidAdditional = Array.isArray((booking as any).additional_charges)
           ? (booking as any).additional_charges
-              .filter((c: any) => c?.status !== "paid" && c?.status !== "rejected")
+              .filter((c: any) => isChargeOutstanding(c?.status))
               .reduce((s: number, c: any) => addMoney(s, Number(c?.amount || 0), currency), 0)
           : 0;
         const bookingId = String((booking as { id?: string }).id ?? "");
@@ -164,7 +165,7 @@ export async function computeExpectedAmountForEntity(
       if (!charge) return null;
       const booking = (charge as any).bookings;
       if (!booking || booking.provider_id !== providerId) return null;
-      if (charge.status === "paid" || charge.status === "rejected") return null;
+      if (!isChargeOutstanding(charge.status)) return null;
       const bookingId = String((charge as { booking_id?: string }).booking_id ?? "");
       const chargeCurrency = String(charge.currency ?? booking.currency ?? "ZAR");
       const held = bookingId

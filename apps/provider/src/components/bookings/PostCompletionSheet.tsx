@@ -46,6 +46,7 @@ type PostCompletionSheetProps = {
   hasExistingRating: boolean;
   /** When false, client already paid online — share copy only nudges rebook. */
   walkInOrUnpaidComplete?: boolean;
+  paymentStatus?: string | null;
   providerPublicBookUrl?: string | null;
   clientDisplayName?: string | null;
   initialStep?: PostCompletionStep;
@@ -86,6 +87,7 @@ export function PostCompletionSheet({
   primaryOfferingId,
   hasExistingRating,
   walkInOrUnpaidComplete = true,
+  paymentStatus,
   providerPublicBookUrl,
   clientDisplayName,
   initialStep = "choose",
@@ -97,6 +99,12 @@ export function PostCompletionSheet({
 }: PostCompletionSheetProps) {
   const router = useRouter();
   const { t } = useTranslation();
+  const payment = String(paymentStatus ?? "").toLowerCase();
+  const hideRebookPrompt =
+    payment === "refunded" ||
+    payment === "fully_refunded" ||
+    payment === "disputed" ||
+    payment === "dispute";
   const pc = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t("provider.mobile.screens.postCompletion." + key, opts) as string,
@@ -403,7 +411,7 @@ export function PostCompletionSheet({
                   </TouchableOpacity>
                 </View>
               ) : null}
-              {rebookPreview ? (
+              {rebookPreview && !hideRebookPrompt ? (
                 <View style={{ borderWidth: 1, borderColor: Colors.gray[200], borderRadius: 16, padding: 14, marginBottom: 10 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
                     <Ionicons name="chatbubble-outline" size={16} color={Colors.gray[900]} style={{ marginEnd: 6 }} />

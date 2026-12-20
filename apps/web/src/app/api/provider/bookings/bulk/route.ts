@@ -259,6 +259,10 @@ export async function POST(request: NextRequest) {
           }
           if (newStatus === "cancelled") {
             await returnPackageSessionAfterCancel(supabaseAdmin, booking.id);
+            const { syncProviderCalendarAfterBookingChange } = await import(
+              "@/lib/provider-portal/booking-calendar-change"
+            );
+            await syncProviderCalendarAfterBookingChange(supabaseAdmin, booking.id, "cancelled");
           }
           if (newStatus === "completed" && row.status !== "completed") {
             await releaseFinishedVisitTail(supabaseAdmin, booking.id, new Date());

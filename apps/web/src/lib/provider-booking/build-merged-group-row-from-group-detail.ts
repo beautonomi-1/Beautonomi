@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { multiplyMoney, addMoney, subtractMoney } from "@beautonomi/utils";
 import {
@@ -9,7 +10,7 @@ import {
 function sumUnpaidAdditionalCharges(charges: unknown): number {
   if (!Array.isArray(charges)) return 0;
   return charges
-    .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+    .filter((charge: any) => isChargeOutstanding(charge?.status))
     .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount ?? 0)), 0);
 }
 

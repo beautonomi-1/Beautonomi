@@ -137,4 +137,15 @@ describe("booking payment and lifecycle display", () => {
     expect(lifecycle.label).toBe("Waiting for salon to close out");
     expect(lifecycle.tone).toBe("warning");
   });
+
+  it("partially_refunded is not settled and uses warning tone", () => {
+    const payment = getBookingPaymentDisplay({
+      paymentStatus: "partially_refunded",
+      outstandingBalance: 0,
+    });
+    expect(payment.label).toBe("Partially refunded");
+    expect(payment.isPaymentSettled).toBe(false);
+    expect(payment.isPartiallyRefunded).toBe(true);
+    expect(payment.tone).toBe("warning");
+  });
 });

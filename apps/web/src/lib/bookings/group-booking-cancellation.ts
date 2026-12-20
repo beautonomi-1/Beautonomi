@@ -205,6 +205,10 @@ export async function cancelGroupBooking(
       claimedForSettlement = Array.isArray(claimed) && claimed.length > 0;
       if (claimedForSettlement) {
         await returnPackageSessionAfterCancel(bookingsAdmin, bookingId);
+        const { syncProviderCalendarAfterBookingChange } = await import(
+          "@/lib/provider-portal/booking-calendar-change"
+        );
+        await syncProviderCalendarAfterBookingChange(bookingsAdmin, bookingId, "cancelled");
       }
     }
     if (claimedForSettlement) {
@@ -386,6 +390,10 @@ export async function cancelGroupBookingParticipant(
       } else {
         visitCancelled = true;
         await returnPackageSessionAfterCancel(bookingsAdmin, linkedBookingId);
+        const { syncProviderCalendarAfterBookingChange } = await import(
+          "@/lib/provider-portal/booking-calendar-change"
+        );
+        await syncProviderCalendarAfterBookingChange(bookingsAdmin, linkedBookingId, "cancelled");
         try {
           const { settleBookingFinanceById } = await import("./settle-booking-cancellation");
           await settleBookingFinanceById(bookingsAdmin, linkedBookingId, "provider");

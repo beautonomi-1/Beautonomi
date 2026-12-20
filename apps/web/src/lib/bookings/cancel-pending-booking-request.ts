@@ -74,6 +74,11 @@ export async function cancelPendingBookingRequest(
     return { ok: false, reason: "already_resolved" };
   }
 
+  const { syncProviderCalendarAfterBookingChange } = await import(
+    "@/lib/provider-portal/booking-calendar-change"
+  );
+  await syncProviderCalendarAfterBookingChange(admin, bookingId, "cancelled");
+
   try {
     await restoreBookingRetailStock(admin, bookingId);
   } catch (stockErr) {

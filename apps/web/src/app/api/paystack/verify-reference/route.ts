@@ -1,3 +1,4 @@
+import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { addMoney } from "@beautonomi/utils";
 
@@ -563,7 +564,7 @@ export async function GET(request: NextRequest) {
     if (paymentType === "booking_remaining") {
       const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
         ? (booking as any).additional_charges
-            .filter((charge: any) => charge?.status !== "paid" && charge?.status !== "rejected")
+            .filter((charge: any) => isChargeOutstanding(charge?.status))
             .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0), paystackCurrency), 0)
         : 0;
       const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingIdParam, paystackCurrency);

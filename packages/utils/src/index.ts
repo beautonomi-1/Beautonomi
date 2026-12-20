@@ -39,6 +39,15 @@ export {
   toIsoUtcTimestamp,
 } from "./dates";
 export {
+  bookingCalendarEndFromStart,
+  bookingCalendarIcsText,
+  escapeIcsText,
+  foldIcsLine,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+  type BookingCalendarEventInput,
+} from "./calendar/booking-calendar";
+export {
   formatFrontDeskRangeCaption,
   getMetricRangeParams,
   type FrontDeskMetricRange,
@@ -200,6 +209,13 @@ export {
   type BookingLifecycleDisplay,
   type BookingPaymentDisplay,
 } from "./booking/paymentStatusDisplay";
+export {
+  STATUS_TONE_SCALE,
+  chargeStatusTone,
+  statusToneColors,
+  type StatusToneColors,
+} from "./booking/statusToneScale";
+export { isChargeOutstanding, isChargeSettledForOutstanding } from "./booking/chargeOutstanding";
 export {
   CUSTOMER_TRACKING_STEP_WEB_LABELS,
   buildCustomerTrackingSteps,

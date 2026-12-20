@@ -126,6 +126,11 @@ export async function POST(
       );
     }
 
+    const { syncProviderCalendarAfterBookingChange } = await import(
+      "@/lib/provider-portal/booking-calendar-change"
+    );
+    await syncProviderCalendarAfterBookingChange(adminSupabase, bookingId, "rescheduled");
+
     // ── Customer-only post-flight: reschedule notification + Amplitude.
     try {
       const { sendRescheduleNotification } = await import(

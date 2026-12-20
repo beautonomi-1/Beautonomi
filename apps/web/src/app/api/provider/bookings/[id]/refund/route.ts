@@ -929,9 +929,9 @@ export async function POST(
           : storeCreditNotice?.message ?? "";
     const notifyUrl =
       storeCreditNotice?.title === "Gift card returned"
-        ? `/account-settings/bookings/${bookingId}`
+        ? `/account-settings/bookings/${bookingId}?focus=refund`
         : refundMethod === "cash" || refundMethod === "original"
-          ? `/account-settings/bookings/${bookingId}`
+          ? `/account-settings/bookings/${bookingId}?focus=refund`
           : "/account-settings/wallet";
     try {
       const { notifyProviderTeamUsers } = await import("@/lib/notifications/notify-provider-team");

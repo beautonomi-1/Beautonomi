@@ -804,7 +804,7 @@ export interface CalendarEvent {
   appointment_id: string;
   calendar_provider: CalendarProvider;
   calendar_event_id: string; // External calendar event ID
-  sync_status: "synced" | "pending" | "failed";
+  sync_status: "synced" | "pending" | "failed" | "unsupported";
   last_sync_date: string;
   error_message?: string;
 }
