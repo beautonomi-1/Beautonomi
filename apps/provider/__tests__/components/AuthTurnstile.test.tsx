@@ -5,6 +5,10 @@ jest.mock("@/config/public-env", () => ({
   APP_URL: "https://www.beautonomi.co.za",
   TURNSTILE_SITE_KEY: "0x4AAAA-site-key",
 }));
+jest.mock("@/lib/config-bundle", () => ({
+  fetchConfigBundle: jest.fn(async () => ({ captcha: { turnstile_site_key: "0x4AAAA-site-key" } })),
+  getCachedConfigBundle: jest.fn(() => null),
+}));
 
 import { useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { captchaAuthOption } from "@/lib/auth/supabase-captcha";
@@ -14,6 +18,16 @@ describe("useAuthCaptcha", () => {
     const { result } = renderHook(() => useAuthCaptcha());
     expect(result.current.required).toBe(true);
     expect(result.current.blocked).toBe(true);
+  });
+
+  it("blocks submit until Turnstile returns a token", () => {
+    const { result } = renderHook(() => useAuthCaptcha());
+    let blocked = false;
+    act(() => {
+      blocked = result.current.guard();
+    });
+    expect(blocked).toBe(true);
+    expect(result.current.token).toBeUndefined();
   });
 
   it("flags a premature submit, then unblocks once Turnstile returns a token", () => {

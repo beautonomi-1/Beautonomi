@@ -620,6 +620,7 @@ export default function LoginScreen() {
             style={{ flex: 1, backgroundColor: "#ffffff" }}
             contentContainerStyle={scrollContentStyle}
             keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
           >
             <View style={formStyle}>
               <View
@@ -763,6 +764,7 @@ export default function LoginScreen() {
         style={{ flex: 1, backgroundColor: "#ffffff" }}
         contentContainerStyle={scrollContentStyle}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
       >
         <View style={formStyle}>
         {/* Logo accent */}

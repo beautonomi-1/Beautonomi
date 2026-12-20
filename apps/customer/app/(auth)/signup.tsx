@@ -554,10 +554,11 @@ export default function SignupScreen() {
             style={{ flex: 1 }}
             contentContainerStyle={scrollContentStyle}
             keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
             showsVerticalScrollIndicator={false}
           >
             <View style={formStyle}>
-              {captcha.required ? (
+              {captcha.required || !captcha.siteKeyConfigured ? (
                 <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
               ) : null}
               <TouchableOpacity
@@ -728,10 +729,11 @@ export default function SignupScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={scrollContentStyle}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
         showsVerticalScrollIndicator={false}
       >
         <View style={formStyle}>
-          {captcha.required ? (
+          {captcha.required || !captcha.siteKeyConfigured ? (
             <AuthTurnstile resetKey={captcha.resetKey} onToken={captcha.setToken} prompted={captcha.prompted} />
           ) : null}
         {/* Back button */}

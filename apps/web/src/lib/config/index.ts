@@ -9,6 +9,7 @@ import { SUPPORT_ASSISTANT_AGENT_KEY } from "@/lib/support/support-assistant/ava
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { resolvePublicAuthPolicyForTenant } from "@/lib/config/resolve-public-auth-policy";
+import { publicCaptchaConfig } from "@/lib/auth/public-captcha-config";
 import type {
   PublicConfigBundle,
   GetPublicConfigBundleParams,
@@ -587,6 +588,7 @@ export async function getPublicConfigBundle(params: GetPublicConfigBundleParams)
     third_party,
     branding,
     auth,
+    captcha: publicCaptchaConfig(),
     flags: flagsWithCalV2,
     modules: {
       on_demand,
