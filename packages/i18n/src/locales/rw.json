@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partiellement remboursé",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu."
+        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu.",
+        "additionalChargeHighlightTitle": "Kwishyura byiyongera birakenewe",
+        "additionalChargeHighlightBody": "Utanga serivisi yawe yongeyeho amafaranga yiyongera kuri ubu bukode.",
+        "chargePaymentRetryTitle": "Kwishyura ntibyuzuye",
+        "chargePaymentRetryBody": "Reba amafaranga ari hasi hanyuma ugerageze kwishyura nanone."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

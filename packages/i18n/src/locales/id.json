@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partially reembolsado",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu."
+        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu.",
+        "additionalChargeHighlightTitle": "Pembayaran tambahan jatuh tempo",
+        "additionalChargeHighlightBody": "Penyedia Anda menambahkan biaya ekstra pada pemesanan ini.",
+        "chargePaymentRetryTitle": "Pembayaran belum selesai",
+        "chargePaymentRetryBody": "Tinjau biaya di bawah ini dan coba bayar lagi."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

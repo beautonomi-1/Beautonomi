@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "E puseleditswe",
         "additionalChargePartiallyRefunded": "Partially e puseleditswe",
         "refundHighlightTitle": "puseletso recorded",
-        "refundHighlightBody": "Puseletso ea peeletso ena e thathamisitsoe ho resiti."
+        "refundHighlightBody": "Puseletso ea peeletso ena e thathamisitsoe ho resiti.",
+        "additionalChargeHighlightTitle": "Tefo e eketsehileng ea lokela",
+        "additionalChargeHighlightBody": "Mofani oa hau o kentse tefiso e eketsehileng ho booking ena.",
+        "chargePaymentRetryTitle": "Tefo ha ea phethoa",
+        "chargePaymentRetryBody": "Hlahloba tefiso e ka tlase ebe u leka ho lefa hape."
       },
       "payAdditionalCharge": {
         "notFound": "Additional lefisa ha e fumanehe",

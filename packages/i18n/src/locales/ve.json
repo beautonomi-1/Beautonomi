@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Yo vhuedzedzwa",
         "additionalChargePartiallyRefunded": "Partially yo vhuedzedzwa",
         "refundHighlightTitle": "mbuyiso recorded",
-        "refundHighlightBody": "U vhuyedzedzwa ha tshelede ya u buka uhu zwo ṅwalwa kha rasiti."
+        "refundHighlightBody": "U vhuyedzedzwa ha tshelede ya u buka uhu zwo ṅwalwa kha rasiti.",
+        "additionalChargeHighlightTitle": "Mbadelo yo engedzwaho i a ṱoḓea",
+        "additionalChargeHighlightBody": "Muṋetshedzi waṋu o engedza mbadelo yo engedzwaho kha booking iyi.",
+        "chargePaymentRetryTitle": "Mbadelo a yo ngo fhela",
+        "chargePaymentRetryBody": "Sedzulusani mbadelo i re fhasi ni lingedze u badela hafhu."
       },
       "payAdditionalCharge": {
         "notFound": "Additional badelisa a tsho wanala",

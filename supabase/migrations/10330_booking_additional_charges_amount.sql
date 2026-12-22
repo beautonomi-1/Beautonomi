@@ -59,7 +59,8 @@ BEGIN
     USING ERRCODE = '23514',
           HINT = 'total_amount must equal line items plus additional_charges_amount; add tax_amount only when tax_inclusive is false.';
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql
+SET search_path = public, extensions, pg_temp;
 
 DROP TRIGGER IF EXISTS validate_booking_total_trigger ON public.bookings;
 CREATE TRIGGER validate_booking_total_trigger
@@ -177,6 +178,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.settle_additional_charge_on_booking(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.settle_additional_charge_on_booking(uuid, uuid) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.settle_additional_charge_on_booking(uuid, uuid) TO service_role;
 
 -- Backfill. Only two shapes are written, both of which pass validate_booking_total():

@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Imali ibuyiselwe",
         "additionalChargePartiallyRefunded": "Partially imali ibuyiselwe",
         "refundHighlightTitle": "imali ebuyisiwe recorded",
-        "refundHighlightBody": "Imbuyiselo yalokhu kubhukha isohlwini lwerisidi."
+        "refundHighlightBody": "Imbuyiselo yalokhu kubhukha isohlwini lwerisidi.",
+        "additionalChargeHighlightTitle": "Inkokhelo eyengeziwe iyadingeka",
+        "additionalChargeHighlightBody": "Umhlinzeki wakho ungeze inkokhelo eyengeziwe kulokhu kubhukha.",
+        "chargePaymentRetryTitle": "Inkokhelo ayiqediwe",
+        "chargePaymentRetryBody": "Buyekeza inkokhelo ngezansi bese uzama ukukhokha futhi."
       },
       "payAdditionalCharge": {
         "notFound": "Additional khokhisa akutholakali",

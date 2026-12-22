@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "E buseditswe",
         "additionalChargePartiallyRefunded": "Partially e buseditswe",
         "refundHighlightTitle": "pusetso recorded",
-        "refundHighlightBody": "Pusetso ya madi a peeletso eno e kwadilwe mo rasiti."
+        "refundHighlightBody": "Pusetso ya madi a peeletso eno e kwadilwe mo rasiti.",
+        "additionalChargeHighlightTitle": "Tuelo e e oketsegileng e a tlhokega",
+        "additionalChargeHighlightBody": "Motlamedi wa gago o tsentse tuediso e e oketsegileng mo booking eno.",
+        "chargePaymentRetryTitle": "Tuelo ga e a wediwa",
+        "chargePaymentRetryBody": "Sekaseka tuediso e e fa tlase mme o leke go duela gape."
       },
       "payAdditionalCharge": {
         "notFound": "Additional duelela ga e bonwe",

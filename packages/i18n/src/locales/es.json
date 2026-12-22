@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Reembolsado",
         "additionalChargePartiallyRefunded": "Partially reembolsado",
         "refundHighlightTitle": "reembolso recorded",
-        "refundHighlightBody": "El reembolso de esta reserva figura en el recibo."
+        "refundHighlightBody": "El reembolso de esta reserva figura en el recibo.",
+        "additionalChargeHighlightTitle": "Pago adicional pendiente",
+        "additionalChargeHighlightBody": "Tu proveedor añadió un cargo extra a esta reserva.",
+        "chargePaymentRetryTitle": "Pago no completado",
+        "chargePaymentRetryBody": "Revisa el cargo de abajo e intenta pagar de nuevo."
       },
       "payAdditionalCharge": {
         "notFound": "Additional cobrar no encontrado",

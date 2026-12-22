@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "E pusetšwe",
         "additionalChargePartiallyRefunded": "Partially e pusetšwe",
         "refundHighlightTitle": "pusetšo recorded",
-        "refundHighlightBody": "Pušetšo ya go beakanya ye e lokeleditšwe rasiti."
+        "refundHighlightBody": "Pušetšo ya go beakanya ye e lokeleditšwe rasiti.",
+        "additionalChargeHighlightTitle": "Tefelo ye nngwe e a nyakega",
+        "additionalChargeHighlightBody": "Moabi wa gago o okeditše tefišo ye nngwe go booking ye.",
+        "chargePaymentRetryTitle": "Tefelo ga se ya phethwa",
+        "chargePaymentRetryBody": "Lekola tefišo ye ka tlase gomme o leke go lefa gape."
       },
       "payAdditionalCharge": {
         "notFound": "Additional lefisa ga e humanwe",

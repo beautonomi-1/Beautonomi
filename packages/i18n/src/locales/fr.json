@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partiellement remboursé",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu."
+        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu.",
+        "additionalChargeHighlightTitle": "Paiement supplémentaire dû",
+        "additionalChargeHighlightBody": "Votre prestataire a ajouté des frais supplémentaires à cette réservation.",
+        "chargePaymentRetryTitle": "Paiement non effectué",
+        "chargePaymentRetryBody": "Vérifiez les frais ci-dessous et réessayez de payer."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

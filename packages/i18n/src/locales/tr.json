@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partially reembolsado",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu."
+        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu.",
+        "additionalChargeHighlightTitle": "Ek ödeme gerekli",
+        "additionalChargeHighlightBody": "Sağlayıcınız bu rezervasyona ek bir ücret ekledi.",
+        "chargePaymentRetryTitle": "Ödeme tamamlanmadı",
+        "chargePaymentRetryBody": "Aşağıdaki ücreti inceleyin ve tekrar ödemeyi deneyin."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

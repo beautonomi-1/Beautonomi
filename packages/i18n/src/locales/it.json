@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Reembolsado",
         "additionalChargePartiallyRefunded": "Partially reembolsado",
         "refundHighlightTitle": "reembolso recorded",
-        "refundHighlightBody": "A reembolso for this marcação is listed on the recibo."
+        "refundHighlightBody": "A reembolso for this marcação is listed on the recibo.",
+        "additionalChargeHighlightTitle": "Pagamento aggiuntivo dovuto",
+        "additionalChargeHighlightBody": "Il tuo professionista ha aggiunto un costo extra a questa prenotazione.",
+        "chargePaymentRetryTitle": "Pagamento non completato",
+        "chargePaymentRetryBody": "Controlla il costo qui sotto e prova a pagare di nuovo."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",
