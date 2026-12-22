@@ -100,6 +100,19 @@ export function resolveEffectiveNotificationType(
   const templateKey =
     typeof data.template_key === "string" ? data.template_key.toLowerCase().trim() : "";
   const dataType = data.type != null ? String(data.type).toLowerCase().trim() : "";
+  if (
+    (nType === "payment_received" || dataType === "payment_received") &&
+    (templateKey === "additional_charge_requested" || forwardChargeIdFromNotificationData(data))
+  ) {
+    return "additional_charge_requested";
+  }
+  // Base-balance links (`/bookings/{id}/pay`) carry no charge id and keep their own type.
+  if (
+    (nType === "payment_link_sent" || dataType === "payment_link_sent") &&
+    forwardChargeIdFromNotificationData(data)
+  ) {
+    return "additional_charge_requested";
+  }
   if (nType) return nType;
   if (templateKey) return templateKey;
   if (dataType) return dataType;
@@ -625,11 +638,19 @@ export function navigateFromNotification(n: Notification): void {
   // ── Link / action_url heuristics (fallback) ───────────────────────────────
   if (link) {
     if (link.includes("/account-settings/bookings/") || link.includes("/bookings/")) {
-      const segments = link.split("/").filter(Boolean);
+      const pathOnly = link.split(/[?#]/)[0] ?? link;
+      const segments = pathOnly.split("/").filter(Boolean);
       const bookingsIdx = segments.findIndex((s) => s === "bookings");
       const bookingId = bookingsIdx >= 0 && bookingsIdx + 1 < segments.length ? segments[bookingsIdx + 1] : null;
       if (bookingId && bookingId.length > 8) {
-        router.push({ pathname: "/(app)/booking-detail", params: { id: bookingId } });
+        const linkParams: Record<string, string> = { id: bookingId };
+        const payAdditionalChargeId = getUuidAfterSegment(pathOnly, "pay-additional");
+        const chargeId = payAdditionalChargeId || getLinkParam(link, "charge_id");
+        const focus = payAdditionalChargeId ? "additional_charge" : getLinkParam(link, "focus");
+        if (focus) linkParams.focus = focus;
+        else if (chargeId) linkParams.focus = "additional_charge";
+        if (chargeId) linkParams.charge_id = chargeId;
+        router.push({ pathname: "/(app)/booking-detail", params: linkParams });
         return;
       }
     }

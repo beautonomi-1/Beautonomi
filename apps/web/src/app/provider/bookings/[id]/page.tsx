@@ -682,6 +682,35 @@ function ProviderBookingDetail() {
     }
   }, [booking, bookingId, handleStatusChange, isLoading, router, searchParams]);
 
+  // `?charge_id=` (notification / App Link): scroll to and highlight that charge row once.
+  const focusChargeId = searchParams.get("charge_id")?.trim() ?? "";
+  const chargeFocusHandledRef = useRef<string | null>(null);
+  const [highlightedChargeId, setHighlightedChargeId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusChargeId || !booking || isLoading) return;
+    const key = `${bookingId}:${focusChargeId}`;
+    if (chargeFocusHandledRef.current === key) return;
+    if (!additionalCharges.some((c) => c.id === focusChargeId)) return;
+    chargeFocusHandledRef.current = key;
+    setHighlightedChargeId(focusChargeId);
+  }, [additionalCharges, booking, bookingId, focusChargeId, isLoading]);
+
+  useEffect(() => {
+    if (!highlightedChargeId) return;
+    const scrollTimer = setTimeout(() => {
+      const el =
+        document.getElementById(`additional-charge-${highlightedChargeId}`) ??
+        document.getElementById("additional-charges");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    const clearTimer = setTimeout(() => setHighlightedChargeId(null), 4000);
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearTimer);
+    };
+  }, [highlightedChargeId]);
+
   const handleConfirmNoShow = async () => {
     if (!booking) return;
     try {
@@ -3040,13 +3069,14 @@ function ProviderBookingDetail() {
               {additionalCharges.map((c) => (
                 <div
                   key={c.id}
-                  className={`p-4 border rounded-lg ${
+                  id={`additional-charge-${c.id}`}
+                  className={`p-4 border rounded-lg scroll-mt-24 transition-shadow ${
                     c.status === 'paid'
                       ? 'bg-green-50 border-green-200'
                       : c.status === 'pending' || c.status === 'approved'
                       ? 'bg-yellow-50 border-yellow-200'
                       : 'bg-gray-50 border-gray-200'
-                  }`}
+                  }${highlightedChargeId === c.id ? ' ring-2 ring-amber-400' : ''}`}
                 >
                   <div className="flex flex-wrap justify-between items-start gap-2 mb-2">
                     <div className="flex-1 min-w-0">

@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       // (validate / create / forms / payment / post-effects) without
       // changing the client-facing shape.
       let stage: "preflight" | "idempotency" | "captcha" | "validate_input" | "auth"
-        | "tenant_resolve" | "market_check" | "ensure_profile" | "reschedule_cancel"
+        | "consumed_hold_resume" | "tenant_resolve" | "market_check" | "ensure_profile" | "reschedule_cancel"
         | "stale_pending_cancel" | "validate_forms" | "validate_booking" | "create_booking" | "persist_forms"
         | "consume_hold" | "process_payment" | "post_effects" | "idempotency_cache" = "preflight";
       try {
@@ -217,6 +217,53 @@ export async function POST(request: NextRequest) {
         }
 
         const supabaseAdmin = await getSupabaseAdmin();
+
+        if (validatedDraft.hold_id) {
+          stage = "consumed_hold_resume";
+          const { data: priorHold } = await supabaseAdmin
+            .from("booking_holds")
+            .select("hold_status, metadata")
+            .eq("id", validatedDraft.hold_id)
+            .maybeSingle();
+          const priorMeta = (priorHold as { metadata?: Record<string, unknown> | null } | null)?.metadata ?? {};
+          const priorBookingId =
+            (priorHold as { hold_status?: string } | null)?.hold_status === "consumed" &&
+            typeof priorMeta.booking_id === "string"
+              ? priorMeta.booking_id.trim()
+              : "";
+          if (priorBookingId) {
+            const { resolveCachedBookingCheckout } = await import(
+              "./_helpers/resolve-cached-booking-checkout"
+            );
+            // Scoped to user.id: another account replaying the hold id gets "dead", never the booking.
+            const resolved = await resolveCachedBookingCheckout(
+              supabaseAdmin,
+              priorBookingId,
+              user.id,
+              typeof priorMeta.payment_url === "string" ? priorMeta.payment_url : null,
+            );
+            if (resolved.kind === "already_paid") {
+              return successResponse({
+                booking_id: resolved.bookingId,
+                payment_url: null,
+                payment_reference: resolved.paymentReference,
+                already_paid: true,
+              });
+            }
+            if (resolved.kind === "payable") {
+              return successResponse({
+                booking_id: resolved.bookingId,
+                payment_url: resolved.paymentUrl,
+                payment_reference: resolved.paymentReference,
+              });
+            }
+            return errorResponse(
+              "This checkout is no longer available. Please start a new booking.",
+              "CHECKOUT_NO_LONGER_PAYABLE",
+              409,
+            );
+          }
+        }
 
         stage = "tenant_resolve";
         const tenantRes = await requirePublicTenant(request);
@@ -545,9 +592,23 @@ export async function POST(request: NextRequest) {
         stage = "consume_hold";
         // 4b. Consume the hold so it no longer blocks availability
         if (validatedDraft.hold_id) {
+          const { data: holdMetaRow } = await supabaseAdmin
+            .from("booking_holds")
+            .select("metadata")
+            .eq("id", validatedDraft.hold_id)
+            .maybeSingle();
+          const holdMeta =
+            holdMetaRow && typeof (holdMetaRow as { metadata?: unknown }).metadata === "object"
+              ? ((holdMetaRow as { metadata: Record<string, unknown> | null }).metadata ?? {})
+              : {};
+          // booking_id lets the hold API and a resubmit resume this checkout after a hosted-page cancel.
           await supabaseAdmin
             .from("booking_holds")
-            .update({ hold_status: "consumed", consuming_at: null })
+            .update({
+              hold_status: "consumed",
+              consuming_at: null,
+              metadata: { ...holdMeta, booking_id: booking.id },
+            })
             .eq("id", validatedDraft.hold_id)
             .in("hold_status", ["active", "consuming"]);
         }

@@ -8,6 +8,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { successResponse, handleApiError } from "@/lib/supabase/api-helpers";
+import { getSupabaseServer } from "@/lib/supabase/server";
 import { requirePublicTenant } from "@/lib/tenant/require-public-tenant";
 import { getCancellationPolicy } from "@/lib/bookings/cancellation-policy";
 import { getTenantRegionConfig } from "@/lib/regions/config";
@@ -66,7 +67,57 @@ async function handleGet(
       );
     }
 
-    if (hold.hold_status !== "active" && hold.hold_status !== "consuming") {
+    const metadataEarly = (hold.metadata as Record<string, unknown>) || {};
+    const consumedBookingId =
+      typeof metadataEarly.booking_id === "string" && metadataEarly.booking_id.trim()
+        ? metadataEarly.booking_id.trim()
+        : null;
+    let checkoutResumable = false;
+    let resumePaymentStatus: string | null = null;
+    let skipHoldExpiry = false;
+
+    const consumedInactive = () =>
+      handleApiError(
+        new Error("Hold is no longer active"),
+        "This slot is no longer available.",
+        "HOLD_INACTIVE",
+        410,
+      );
+
+    if (hold.hold_status === "consumed") {
+      // Only the booking customer may resume; everyone else gets the same public 410 with no booking id.
+      if (!consumedBookingId) return consumedInactive();
+      const authClient = await getSupabaseServer(request);
+      const {
+        data: { user },
+      } = await authClient.auth.getUser();
+      if (!user?.id) return consumedInactive();
+      const { data: bookingRow } = await supabase
+        .from("bookings")
+        .select("id, status, payment_status, customer_id")
+        .eq("id", consumedBookingId)
+        .eq("customer_id", user.id)
+        .maybeSingle();
+      if (!bookingRow) return consumedInactive();
+      // Pure read: the gateway probe and hosted-checkout refresh happen on the consume replay.
+      const bookingStatus = String((bookingRow as { status?: string | null }).status ?? "").toLowerCase();
+      const payStatus = String((bookingRow as { payment_status?: string | null }).payment_status ?? "").toLowerCase();
+      const alreadyPaid = payStatus === "paid" || payStatus === "succeeded";
+      const payable =
+        (bookingStatus === "pending_payment" || bookingStatus === "pending" || bookingStatus === "confirmed") &&
+        payStatus === "pending";
+      if (!alreadyPaid && !payable) {
+        return handleApiError(
+          new Error("Booking no longer payable"),
+          "This checkout is no longer available. Please start a new booking.",
+          "CHECKOUT_NO_LONGER_PAYABLE",
+          410,
+        );
+      }
+      checkoutResumable = payable;
+      resumePaymentStatus = payStatus;
+      skipHoldExpiry = true;
+    } else if (hold.hold_status !== "active" && hold.hold_status !== "consuming") {
       return handleApiError(
         new Error("Hold is no longer active"),
         hold.hold_status === "expired"
@@ -78,7 +129,7 @@ async function handleGet(
     }
 
     const expiresAt = new Date(hold.expires_at);
-    if (expiresAt < new Date()) {
+    if (!skipHoldExpiry && expiresAt < new Date()) {
       await supabase
         .from("booking_holds")
         .update({ hold_status: "expired", consuming_at: null })
@@ -92,7 +143,7 @@ async function handleGet(
       );
     }
 
-    const metadata = (hold.metadata as Record<string, any>) || {};
+    const metadata = metadataEarly as Record<string, any>;
     const packageIdFromMetadata =
       typeof metadata.package_id === "string" && metadata.package_id.trim()
         ? metadata.package_id.trim()
@@ -272,6 +323,9 @@ async function handleGet(
       /** ISO time from server — use with client `Date.now()` to correct clock skew for hold countdowns. */
       server_now: new Date().toISOString(),
       hold_id: hold.id,
+      booking_id: hold.hold_status === "consumed" ? consumedBookingId ?? undefined : undefined,
+      checkout_resumable: checkoutResumable,
+      payment_status: resumePaymentStatus ?? undefined,
       provider_id: hold.provider_id,
       provider_slug: providerSlug,
       /** IANA zone (e.g. Africa/Johannesburg). Clients format the slot in this zone, not the device zone. */

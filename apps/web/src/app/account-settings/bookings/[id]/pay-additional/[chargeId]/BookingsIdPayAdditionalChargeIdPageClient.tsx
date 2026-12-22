@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { fetcher, FetchError, FetchTimeoutError } from "@/lib/http/fetcher";
 import LoadingTimeout from "@/components/ui/loading-timeout";
 import EmptyState from "@/components/ui/empty-state";
@@ -40,6 +40,8 @@ export default function PayAdditionalChargePage() {
   const { user } = useAuth();
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const paymentCancelled = searchParams?.get("charge_cancelled") === "1";
   const bookingId = params.id as string;
   const chargeId = params.chargeId as string;
 
@@ -234,6 +236,21 @@ export default function PayAdditionalChargePage() {
           <p className="text-gray-600 mb-6">
             {t("web.accountSettings.payAdditionalCharge.subtitle")}
           </p>
+
+          {paymentCancelled ? (
+            <div role="status" className="mb-6 rounded-lg border border-pink-200 bg-pink-50 p-4">
+              <p className="text-sm font-semibold text-pink-900">
+                {t("web.accountSettings.bookings.chargePaymentRetryTitle", {
+                  defaultValue: "Payment not completed",
+                })}
+              </p>
+              <p className="text-sm text-pink-800 mt-1">
+                {t("web.accountSettings.bookings.chargePaymentRetryBody", {
+                  defaultValue: "Review the charge below and try paying again.",
+                })}
+              </p>
+            </div>
+          ) : null}
 
           {/* Charge Details */}
           <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6">

@@ -17,6 +17,8 @@ export function recomputeProviderBookingEditTotals(input: {
   ratePercent: number;
   inclusive: boolean;
   currency?: string | null;
+  /** Settled additional charges already included in `bookings.total_amount`. */
+  additionalChargesAmount?: number;
 }): { taxAmount: number; taxRatePercent: number; totalAmount: number } {
   const ratePercent = input.registered && input.ratePercent > 0 ? input.ratePercent : 0;
   const currency = input.currency ?? undefined;
@@ -33,12 +35,20 @@ export function recomputeProviderBookingEditTotals(input: {
     tipAmount: roundCurrency(Math.max(0, input.tipAmount), currency),
     currency,
   });
+  const additionalChargesAmount = roundCurrency(
+    Math.max(0, Number(input.additionalChargesAmount ?? 0)),
+    currency,
+  );
   return {
     taxAmount: roundCurrency(totals.taxAmount, currency),
     taxRatePercent: ratePercent,
     totalAmount: addMoney(
-      totals.totalAmount,
-      roundCurrency(Math.max(0, input.serviceFeeAmount), currency),
+      addMoney(
+        totals.totalAmount,
+        roundCurrency(Math.max(0, input.serviceFeeAmount), currency),
+        currency,
+      ),
+      additionalChargesAmount,
       currency,
     ),
   };

@@ -29,6 +29,17 @@ describe("recomputeProviderBookingEditTotals", () => {
     expect(result).toEqual({ taxAmount: 0, taxRatePercent: 0, totalAmount: 115 });
   });
 
+  it("adds settled additional_charges_amount on top of line-item total", () => {
+    const result = recomputeProviderBookingEditTotals({
+      ...base,
+      subtotal: 100,
+      registered: false,
+      ratePercent: 0,
+      additionalChargesAmount: 12.5,
+    });
+    expect(result.totalAmount).toBe(112.5);
+  });
+
   it("extracts 15% from an inclusive shelf price", () => {
     const result = recomputeProviderBookingEditTotals({
       ...base,

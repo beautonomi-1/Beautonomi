@@ -296,7 +296,8 @@ async function handlePost(
 
       const status = (currentHold as { hold_status?: string }).hold_status;
       const expiresAtRaw = (currentHold as { expires_at?: string }).expires_at;
-      if (status === "expired" || (expiresAtRaw && new Date(expiresAtRaw) < new Date())) {
+      // Consumed holds outlive expires_at: the booking already exists, so resume must not 410 on the slot timer.
+      if (status !== "consumed" && (status === "expired" || (expiresAtRaw && new Date(expiresAtRaw) < new Date()))) {
         return handleApiError(
           new Error("Hold has expired"),
           "Your hold has expired. Please select a new time.",

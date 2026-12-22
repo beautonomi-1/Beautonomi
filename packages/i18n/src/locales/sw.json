@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Imerejeshwa",
         "additionalChargePartiallyRefunded": "Imerejeshwa kwa kiasi",
         "refundHighlightTitle": "Rejesho recorded",
-        "refundHighlightBody": "Pesa zilizorejeshwa kwa nafasi hii zimeorodheshwa kwenye risiti."
+        "refundHighlightBody": "Pesa zilizorejeshwa kwa nafasi hii zimeorodheshwa kwenye risiti.",
+        "additionalChargeHighlightTitle": "Malipo ya ziada yanahitajika",
+        "additionalChargeHighlightBody": "Mtoa huduma wako ameongeza malipo ya ziada kwenye uhifadhi huu.",
+        "chargePaymentRetryTitle": "Malipo hayajakamilika",
+        "chargePaymentRetryBody": "Kagua malipo hapa chini na ujaribu kulipa tena."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge haijapatikana",

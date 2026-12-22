@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partially reembolsado",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "A reembolso for this marcação is listed on the recibo."
+        "refundHighlightBody": "A reembolso for this marcação is listed on the recibo.",
+        "additionalChargeHighlightTitle": "Extra betaling verschuldigd",
+        "additionalChargeHighlightBody": "Uw aanbieder heeft een extra toeslag aan deze boeking toegevoegd.",
+        "chargePaymentRetryTitle": "Betaling niet voltooid",
+        "chargePaymentRetryBody": "Bekijk de toeslag hieronder en probeer opnieuw te betalen."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

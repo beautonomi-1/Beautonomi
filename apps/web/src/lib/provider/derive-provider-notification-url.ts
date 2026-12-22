@@ -45,7 +45,7 @@ function bookingIdFromPath(pathname: string): string | null {
 /** Keep only the query keys the provider booking page actually reads. */
 function providerBookingPath(id: string, searchParams: URLSearchParams): string {
   const q = new URLSearchParams();
-  for (const key of ["action", "collectPaycloud", "collectYoco"] as const) {
+  for (const key of ["action", "collectPaycloud", "collectYoco", "charge_id"] as const) {
     const value = searchParams.get(key);
     if (value) q.set(key, value);
   }
@@ -216,7 +216,10 @@ export function deriveProviderPortalNotificationUrl(
   }
 
   if (isProviderNotificationUuid(d.booking_id)) {
-    return `/provider/bookings/${String(d.booking_id).trim()}`;
+    const chargeId = d.charge_id ?? d.additional_charge_id;
+    const q = new URLSearchParams();
+    if (isProviderNotificationUuid(chargeId)) q.set("charge_id", chargeId.trim());
+    return providerBookingPath(String(d.booking_id).trim(), q);
   }
   if (isProviderNotificationUuid(d.group_booking_id)) {
     return `/provider/group-bookings?open_group_id=${encodeURIComponent(String(d.group_booking_id).trim())}`;

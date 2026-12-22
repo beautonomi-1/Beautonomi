@@ -5,6 +5,9 @@
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Notification types that ask the customer to pay an additional charge. */
+const CHARGE_REQUEST_TYPES = new Set(["additional_charge_requested", "additional_payment_requested"]);
+
 function isUuid(s: string): boolean {
   return UUID_RE.test(s.trim());
 }
@@ -35,6 +38,39 @@ function customerBookingHref(bookingId: string, rawLink?: string | null): string
     : `/account-settings/bookings/${bookingId}`;
 }
 
+/**
+ * Charge requests open the pay-additional screen; base payment links keep `/bookings/{id}/pay`.
+ * Returns undefined for every other booking notification.
+ */
+function customerPaymentHref(
+  bookingId: string,
+  nType: string,
+  templateKey: string,
+  chargeId: string | null,
+  rawLink: string,
+): string | undefined {
+  const isChargeRequest =
+    CHARGE_REQUEST_TYPES.has(nType) ||
+    templateKey === "additional_charge_requested" ||
+    ((nType === "payment_received" || nType === "payment_link_sent") && Boolean(chargeId));
+  if (isChargeRequest) {
+    if (chargeId && isUuid(chargeId)) {
+      return `/account-settings/bookings/${bookingId}/pay-additional/${chargeId}`;
+    }
+    return `/account-settings/bookings/${bookingId}?focus=additional_charge`;
+  }
+  if (nType === "payment_link_sent") {
+    const payAdditional = rawLink.match(/\/pay-additional\/([0-9a-f-]{36})/i);
+    if (payAdditional && isUuid(payAdditional[1])) {
+      return `/account-settings/bookings/${bookingId}/pay-additional/${payAdditional[1]}`;
+    }
+    if (rawLink.includes(`/bookings/${bookingId}/pay`) && !rawLink.includes("/account-settings/")) {
+      return `/bookings/${bookingId}/pay`;
+    }
+  }
+  return undefined;
+}
+
 export function deriveCustomerNotificationHref(notification: {
   type?: string | null;
   link?: string | null;
@@ -62,6 +98,12 @@ export function deriveCustomerNotificationHref(notification: {
       : typeof data.bookingId === "string" && data.bookingId.trim()
         ? data.bookingId.trim()
         : null;
+  const chargeId =
+    typeof data.charge_id === "string" && data.charge_id.trim()
+      ? data.charge_id.trim()
+      : typeof data.additional_charge_id === "string" && data.additional_charge_id.trim()
+        ? data.additional_charge_id.trim()
+        : null;
   const conversationId =
     typeof data.conversation_id === "string" && data.conversation_id.trim()
       ? data.conversation_id.trim()
@@ -78,7 +120,10 @@ export function deriveCustomerNotificationHref(notification: {
   // send customers to the error boundary even though the notification has the
   // correct customer booking id in metadata.
   if (bookingId && isUuid(bookingId)) {
-    return customerBookingHref(bookingId, rawLink);
+    return (
+      customerPaymentHref(bookingId, nType, templateKey, chargeId, rawLink) ??
+      customerBookingHref(bookingId, rawLink)
+    );
   }
   if (conversationId && isUuid(conversationId)) {
     return `/account-settings/messages?conversation=${encodeURIComponent(conversationId)}`;
@@ -117,6 +162,12 @@ export function deriveCustomerNotificationHref(notification: {
 
   if (raw.startsWith("/bookings/") || raw.startsWith("/account-settings/bookings/")) {
     const pathOnly = raw.split("?")[0] ?? raw;
+    const payAdditional = pathOnly.match(
+      /^\/account-settings\/bookings\/([0-9a-f-]{36})\/pay-additional\/([0-9a-f-]{36})\/?$/i,
+    );
+    if (payAdditional && isUuid(payAdditional[1]) && isUuid(payAdditional[2])) {
+      return `/account-settings/bookings/${payAdditional[1]}/pay-additional/${payAdditional[2]}`;
+    }
     const seg = pathOnly
       .replace(/^\/account-settings\/bookings\/?/, "")
       .replace(/^\/bookings\/?/, "")

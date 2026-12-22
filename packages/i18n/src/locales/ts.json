@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Yi tlheriseriwile",
         "additionalChargePartiallyRefunded": "Partially yi tlheriseriwile",
         "refundHighlightTitle": "nxavo recorded",
-        "refundHighlightBody": "Ku tlheriseriwa mali ya ku bukuta loku ku xaxametiwile eka risiti."
+        "refundHighlightBody": "Ku tlheriseriwa mali ya ku bukuta loku ku xaxametiwile eka risiti.",
+        "additionalChargeHighlightTitle": "Hakelo yo engetela ya laveka",
+        "additionalChargeHighlightBody": "Muphakeli wa wena u engetele hakelo yo engetela eka booking leyi.",
+        "chargePaymentRetryTitle": "Hakelo a yi hetisekanga",
+        "chargePaymentRetryBody": "Languta hakelo laha hansi kutani u ringeta ku hakela nakambe."
       },
       "payAdditionalCharge": {
         "notFound": "Additional hakelisa a xi kumiwi",

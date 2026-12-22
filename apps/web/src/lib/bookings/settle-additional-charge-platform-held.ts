@@ -19,6 +19,7 @@ import { addMoney, percentOf, roundCurrency, subtractMoney } from "@beautonomi/u
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { resolveCommissionPercentageForBooking } from "@/lib/finance/resolve-commission-percentage-for-booking";
 import type { CommissionMode } from "@/lib/bookings/record-booking-online-charge-ledger";
+import { settleAdditionalChargeOnBooking } from "@/lib/bookings/settle-additional-charge-on-booking";
 
 interface SettleAdditionalChargePlatformHeldInput {
   /** Paystack reference or stable idempotency reference for the charge. */
@@ -116,6 +117,7 @@ export async function settleAdditionalChargePlatformHeld(
   const feesInCurrency = convertFromSmallestUnit(feesSmallestUnit, settleCurrency);
 
   if (chargeData.status === "paid") {
+    await settleAdditionalChargeOnBooking(admin, bookingId, chargeId);
     return { ok: true, alreadySettled: true };
   }
 
@@ -161,31 +163,17 @@ export async function settleAdditionalChargePlatformHeld(
     created_at: new Date().toISOString(),
   });
 
-  if (ptInsertError) {
-    if ((ptInsertError as { code?: string }).code === "23505") {
-      // Already settled by webhook or parallel path.
-      return { ok: true, alreadySettled: true };
-    }
+  if (ptInsertError && (ptInsertError as { code?: string }).code !== "23505") {
     throw ptInsertError;
   }
 
   const now = new Date().toISOString();
 
-  // Mark charge paid
-  await admin
-    .from("additional_charges")
-    .update({ status: "paid", paid_at: now })
-    .eq("id", chargeId)
-    .eq("booking_id", bookingId);
-
-  // Increment booking total_amount
-  await admin
-    .from("bookings")
-    .update({
-      total_amount: addMoney(Number(bookingData.total_amount ?? 0), chargeAmountMajor, settleCurrency),
-      updated_at: now,
-    })
-    .eq("id", bookingId);
+  // Only the call that flips the charge to paid writes the ledger below.
+  const settlement = await settleAdditionalChargeOnBooking(admin, bookingId, chargeId);
+  if (settlement.alreadySettled) {
+    return { ok: true, alreadySettled: true };
+  }
 
   // Finance ledger
   await admin.from("finance_transactions").insert({

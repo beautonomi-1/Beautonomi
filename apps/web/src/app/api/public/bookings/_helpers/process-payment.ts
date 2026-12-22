@@ -581,7 +581,9 @@ export async function processPayment(
       baseUrl,
       clientCallbackUrl: clientCb || undefined,
       defaultSuccessPath: webSuccessPath.startsWith("/") ? webSuccessPath.split("?")[0]! : "/checkout/success",
-      defaultCancelPath: `/checkout/cancelled?booking_id=${encodeURIComponent(booking.id)}`,
+      defaultCancelPath: `/checkout/cancelled?booking_id=${encodeURIComponent(booking.id)}${
+        validatedDraft.hold_id ? `&hold_id=${encodeURIComponent(validatedDraft.hold_id)}` : ""
+      }`,
       query: {
         booking_id: booking.id,
         booking_number: booking.booking_number || undefined,

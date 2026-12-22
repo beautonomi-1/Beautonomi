@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Terugbetaal",
         "additionalChargePartiallyRefunded": "Partially terugbetaal",
         "refundHighlightTitle": "terugbetaling recorded",
-        "refundHighlightBody": "'n Terugbetaling vir hierdie bespreking word op die kwitansie gelys."
+        "refundHighlightBody": "'n Terugbetaling vir hierdie bespreking word op die kwitansie gelys.",
+        "additionalChargeHighlightTitle": "Bykomende betaling verskuldig",
+        "additionalChargeHighlightBody": "Jou diensverskaffer het 'n ekstra heffing by hierdie bespreking gevoeg.",
+        "chargePaymentRetryTitle": "Betaling nie voltooi nie",
+        "chargePaymentRetryBody": "Hersien die heffing hieronder en probeer weer betaal."
       },
       "payAdditionalCharge": {
         "notFound": "Additional hef nie gevind nie",

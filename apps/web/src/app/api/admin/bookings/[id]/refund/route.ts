@@ -17,6 +17,7 @@ import {
 } from "@/lib/bookings/deduct-booking-retail-stock";
 import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-session-after-cancel";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
+import { allocateBookingRefundToAdditionalCharges } from "@/lib/bookings/allocate-booking-refund-to-additional-charges";
 
 /**
  * POST /api/admin/bookings/[id]/refund
@@ -203,6 +204,7 @@ export async function POST(
     }
 
     const refundId = outcome.refundId;
+    await allocateBookingRefundToAdditionalCharges(supabase, { bookingId: id, refundId });
 
     if (refundAmount >= b.total_amount) {
       let stockReturned: Awaited<ReturnType<typeof restoreBookingRetailStock>> = [];

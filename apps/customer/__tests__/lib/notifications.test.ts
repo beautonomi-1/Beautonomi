@@ -324,6 +324,25 @@ describe("navigateFromNotification", () => {
     });
   });
 
+  it("treats payment_received with charge template as additional_charge_requested", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000333";
+    const chargeId = "00000000-0000-4000-8000-000000000444";
+    navigateFromNotification({
+      id: "n-pay-received",
+      type: "payment_received",
+      title: "Additional payment requested",
+      message: "Extra charge",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId, charge_id: chargeId, template_key: "additional_charge_requested" },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
   it("routes payment_request in-app row to receipt focus with charge_id", () => {
     const bookingId = "00000000-0000-4000-8000-000000000333";
     const chargeId = "00000000-0000-4000-8000-000000000444";
@@ -340,6 +359,156 @@ describe("navigateFromNotification", () => {
     expect(pushMock).toHaveBeenCalledWith({
       pathname: "/(app)/booking-detail",
       params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
+  it("routes payment_link_sent with charge_id to additional charge focus", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a01";
+    const chargeId = "00000000-0000-4000-8000-000000000a02";
+    navigateFromNotification({
+      id: "n-link-charge",
+      type: "payment_link_sent",
+      title: "Payment Link Ready",
+      message: "Pay now",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId, charge_id: chargeId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
+  it("keeps payment_link_sent without charge_id on the plain booking route", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a03";
+    navigateFromNotification({
+      id: "n-link-base",
+      type: "payment_link_sent",
+      title: "Payment Link Ready",
+      message: "Pay now",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId },
+    });
+  });
+
+  it("routes enum-fallback payment_received with data.charge_id to additional charge focus", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a04";
+    const chargeId = "00000000-0000-4000-8000-000000000a05";
+    navigateFromNotification({
+      id: "n-enum-fallback",
+      type: "payment_received",
+      title: "Payment Link Ready",
+      message: "Pay now",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId, charge_id: chargeId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
+  it("keeps payment_received without charge id on the plain booking route", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a06";
+    navigateFromNotification({
+      id: "n-paid",
+      type: "payment_received",
+      title: "Payment received",
+      message: "Thanks",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId },
+    });
+  });
+
+  it("routes additional_charge_paid to additional charge focus with charge_id", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a07";
+    const chargeId = "00000000-0000-4000-8000-000000000a08";
+    navigateFromNotification({
+      id: "n-charge-paid",
+      type: "additional_charge_paid",
+      title: "Additional charge paid",
+      message: "Paid",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId, charge_id: chargeId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
+  it("routes refund_processed with charge id to refund focus", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a09";
+    const chargeId = "00000000-0000-4000-8000-000000000a10";
+    navigateFromNotification({
+      id: "n-refund",
+      type: "refund_processed",
+      title: "Refund processed",
+      message: "Refunded",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      data: { booking_id: bookingId, charge_id: chargeId },
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "refund", charge_id: chargeId },
+    });
+  });
+
+  it("parses pay-additional/{chargeId} from the link fallback", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a11";
+    const chargeId = "00000000-0000-4000-8000-000000000a12";
+    navigateFromNotification({
+      id: "n-link-pay-additional",
+      type: "system",
+      title: "Payment requested",
+      message: "Pay now",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      action_url: `https://beautonomi.com/account-settings/bookings/${bookingId}/pay-additional/${chargeId}`,
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "additional_charge", charge_id: chargeId },
+    });
+  });
+
+  it("parses focus and charge_id query from the link fallback", () => {
+    const bookingId = "00000000-0000-4000-8000-000000000a13";
+    const chargeId = "00000000-0000-4000-8000-000000000a14";
+    navigateFromNotification({
+      id: "n-link-refund",
+      type: "system",
+      title: "Refund",
+      message: "Refunded",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      action_url: `/account-settings/bookings/${bookingId}?focus=refund&charge_id=${chargeId}`,
+    });
+
+    expect(pushMock).toHaveBeenCalledWith({
+      pathname: "/(app)/booking-detail",
+      params: { id: bookingId, focus: "refund", charge_id: chargeId },
     });
   });
 

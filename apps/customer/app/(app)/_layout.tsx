@@ -49,7 +49,11 @@ function handleCustomerDeepLink(url: string): boolean {
   const params = Object.fromEntries(new URLSearchParams(query));
 
   if (path === "booking-detail" && params.id) {
-    router.replace({ pathname: "/(app)/booking-detail", params: { id: params.id } } as never);
+    const detailParams: Record<string, string> = { id: params.id };
+    for (const key of ["focus", "charge_id", "charge_cancelled", "action"] as const) {
+      if (params[key]) detailParams[key] = params[key];
+    }
+    router.replace({ pathname: "/(app)/booking-detail", params: detailParams } as never);
     return true;
   }
   if (path === "account-settings/custom-requests") {

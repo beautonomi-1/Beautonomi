@@ -386,6 +386,11 @@ const CategoryPill = memo(function CategoryPill({
   imagePriority?: "low" | "normal" | "high";
 }) {
   const { t } = useTranslation();
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUri]);
+  const showRemoteImage = Boolean(imageUri) && !imageFailed;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -404,9 +409,9 @@ const CategoryPill = memo(function CategoryPill({
       accessibilityState={{ selected: active }}
       accessibilityHint={t("customer.mobile.screens.homeTab.categoryHint", { label })}
     >
-      {imageUri ? (
+      {showRemoteImage ? (
         <Image
-          source={{ uri: imageUri }}
+          source={{ uri: imageUri! }}
           style={{
             width: 18,
             height: 18,
@@ -416,6 +421,7 @@ const CategoryPill = memo(function CategoryPill({
           contentFit="contain"
           priority={imagePriority}
           accessibilityIgnoresInvertColors
+          onError={() => setImageFailed(true)}
         />
       ) : ionIcon ? (
         <Ionicons

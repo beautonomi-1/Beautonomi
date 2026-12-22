@@ -34,6 +34,7 @@ import {
   roundCurrency2,
   type RefundResult,
 } from "@/lib/bookings/refund-processing";
+import { allocateBookingRefundToAdditionalCharges } from "@/lib/bookings/allocate-booking-refund-to-additional-charges";
 
 export type CancellationSettledBy =
   | "customer"
@@ -688,6 +689,23 @@ async function maybeVoidGiftCardRedemption(
 }
 
 /**
+ * A cancelled or no-show visit no longer owes pending/approved extras.
+ * `additional_charges_status_check` has no 'cancelled', so they become 'rejected'.
+ */
+async function closeUnpaidAdditionalCharges(admin: SupabaseClient, bookingId: string): Promise<void> {
+  try {
+    const { error } = await admin
+      .from("additional_charges")
+      .update({ status: "rejected", updated_at: new Date().toISOString() })
+      .eq("booking_id", bookingId)
+      .in("status", ["pending", "approved"]);
+    if (error) console.warn("[settleBookingCancellation] closing unpaid extra charges failed:", error);
+  } catch (err) {
+    console.warn("[settleBookingCancellation] closing unpaid extra charges failed:", err);
+  }
+}
+
+/**
  * Refund split-payment guest shares held on a cancelled booking to the guests' cards.
  * Returns the guest-paid amount that was still held (refunded now, or left in a failed
  * `booking_refunds` row for retry) so it can be excluded from the lead customer's credit.
@@ -1035,6 +1053,12 @@ export async function settleBookingCancellation(
   } catch (cashErr) {
     console.error("[settleBookingCancellation] cash obligation failed:", cashErr);
   }
+
+  await closeUnpaidAdditionalCharges(admin, bookingId);
+  await allocateBookingRefundToAdditionalCharges(admin, {
+    bookingId,
+    refundId: refundResult.success ? (refundResult.refundId ?? null) : null,
+  });
 
   // A failed wallet credit leaves a failed store_credit refund row that the
   // auto wallet credit cron (or finance staff) replays; the settle-pending

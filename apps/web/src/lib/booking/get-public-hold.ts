@@ -35,6 +35,18 @@ export async function getPublicHoldRedirectInfo(
     : providers?.slug;
   if (!slug) return null;
 
+  // Consumed holds still redirect so a cancelled hosted checkout can resume; the hold API
+  // decides whether this caller may pay that booking.
+  if (hold.hold_status === "consumed") {
+    return {
+      holdId: hold.id,
+      providerId: hold.provider_id,
+      providerSlug: slug,
+      holdStatus: hold.hold_status,
+      expiresAt: hold.expires_at,
+    };
+  }
+
   if (hold.hold_status !== "active" && hold.hold_status !== "consuming") {
     return null;
   }

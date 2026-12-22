@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Remboursé",
         "additionalChargePartiallyRefunded": "Partiellement remboursé",
         "refundHighlightTitle": "Remboursement recorded",
-        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu."
+        "refundHighlightBody": "Un remboursement pour cette réservation est indiqué sur le reçu.",
+        "additionalChargeHighlightTitle": "अतिरिक्त भुगतान देय है",
+        "additionalChargeHighlightBody": "आपके प्रदाता ने इस बुकिंग पर एक अतिरिक्त शुल्क जोड़ा है।",
+        "chargePaymentRetryTitle": "भुगतान पूरा नहीं हुआ",
+        "chargePaymentRetryBody": "नीचे दिए गए शुल्क की समीक्षा करें और फिर से भुगतान करने का प्रयास करें।"
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge introuvable",

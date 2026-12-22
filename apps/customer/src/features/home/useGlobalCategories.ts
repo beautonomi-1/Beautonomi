@@ -7,7 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { resolveGlobalCategoryIconUri } from "@beautonomi/utils";
 import { api } from "@/lib/api-client";
-import { APP_URL } from "@/config/public-env";
+import { getBackendUrl } from "@/config/public-env";
 
 export interface GlobalCategory {
   id: string;
@@ -42,7 +42,7 @@ export function getCategoryIcon(slug: string): string {
 
 /** Absolute URI for `<Image source={{ uri }} />`, or `null` to use `getCategoryIcon(slug)` instead. */
 export function getGlobalCategoryImageUri(icon: string | null | undefined): string | null {
-  return resolveGlobalCategoryIconUri(icon, APP_URL);
+  return resolveGlobalCategoryIconUri(icon, getBackendUrl());
 }
 
 export function useGlobalCategories() {

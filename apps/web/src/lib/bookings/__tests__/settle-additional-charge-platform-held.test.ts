@@ -3,9 +3,8 @@
  *
  * Covers:
  *  - Happy path: produces exactly one additional_charge_payment + provider_earnings
- *    finance_transactions row, marks charge paid, increments booking total_amount.
- *  - Idempotency: when payment_transactions unique constraint fires (code 23505),
- *    returns { ok: true, alreadySettled: true } and makes no additional writes.
+ *    finance_transactions row; settle_additional_charge_on_booking marks paid + bumps totals.
+ *  - Idempotency: only the call whose settle RPC flips the charge writes the ledger.
  *  - Missing booking: throws.
  *  - Already-paid charge: returns { ok: true, alreadySettled: true } early.
  */
@@ -60,7 +59,9 @@ function buildAdminMock({
   ptInsertError = null as unknown,
   ftInsertCalls = [] as unknown[],
   bpInsertCalls = [] as unknown[],
+  alreadySettled = false,
 } = {}) {
+  const rpc = vi.fn().mockResolvedValue({ data: { already_settled: alreadySettled }, error: null });
   const ptInsert = vi.fn().mockResolvedValue({ error: ptInsertError });
   const ftInsert = vi.fn().mockImplementation((row: unknown) => {
     ftInsertCalls.push(row);
@@ -114,7 +115,7 @@ function buildAdminMock({
     return { insert: vi.fn().mockResolvedValue({ error: null }) };
   });
 
-  return { from, ptInsert, ftInsert, bpInsert, acUpdate, ftInsertCalls, bpInsertCalls };
+  return { from, rpc, ptInsert, ftInsert, bpInsert, acUpdate, ftInsertCalls, bpInsertCalls };
 }
 
 // Mock the heavy external dependencies so the unit test stays lightweight
@@ -139,10 +140,10 @@ describe("settleAdditionalChargePlatformHeld", () => {
   it("happy path: returns ok, writes finance_transactions twice (commission + earnings)", async () => {
     const ftInsertCalls: unknown[] = [];
     const bpInsertCalls: unknown[] = [];
-    const { from } = buildAdminMock({ ftInsertCalls, bpInsertCalls });
+    const { from, rpc } = buildAdminMock({ ftInsertCalls, bpInsertCalls });
 
     const result = await settleAdditionalChargePlatformHeld(
-      { from } as any,
+      { from, rpc } as any,
       {
         reference: "ref-001",
         amountSmallestUnit: 10000, // 100 ZAR in kobo
@@ -171,7 +172,7 @@ describe("settleAdditionalChargePlatformHeld", () => {
 
   it("rounds a zero-decimal extra charge before the commission split", async () => {
     const ftInsertCalls: unknown[] = [];
-    const { from } = buildAdminMock({
+    const { from, rpc } = buildAdminMock({
       ftInsertCalls,
       booking: {
         id: "booking-1",
@@ -192,7 +193,7 @@ describe("settleAdditionalChargePlatformHeld", () => {
     });
 
     await settleAdditionalChargePlatformHeld(
-      { from } as any,
+      { from, rpc } as any,
       {
         reference: "ref-xof",
         amountSmallestUnit: 150,
@@ -220,10 +221,10 @@ describe("settleAdditionalChargePlatformHeld", () => {
 
   it("F2-60: provider_collected takes 0 platform commission", async () => {
     const ftInsertCalls: unknown[] = [];
-    const { from } = buildAdminMock({ ftInsertCalls });
+    const { from, rpc } = buildAdminMock({ ftInsertCalls });
 
     await settleAdditionalChargePlatformHeld(
-      { from } as any,
+      { from, rpc } as any,
       {
         reference: "ref-terminal",
         amountSmallestUnit: 10000,
@@ -248,13 +249,16 @@ describe("settleAdditionalChargePlatformHeld", () => {
     expect(earningsRow?.amount).toBe(100);
   });
 
-  it("idempotency: 23505 unique constraint on payment_transactions -> alreadySettled", async () => {
-    const { from } = buildAdminMock({
+  it("idempotency: 23505 replay after another call settled the charge -> alreadySettled, no ledger", async () => {
+    const ftInsertCalls: unknown[] = [];
+    const { from, rpc } = buildAdminMock({
       ptInsertError: { code: "23505", message: "unique violation" },
+      alreadySettled: true,
+      ftInsertCalls,
     });
 
     const result = await settleAdditionalChargePlatformHeld(
-      { from } as any,
+      { from, rpc } as any,
       {
         reference: "ref-dup",
         amountSmallestUnit: 10000,
@@ -265,10 +269,57 @@ describe("settleAdditionalChargePlatformHeld", () => {
     );
 
     expect(result).toEqual({ ok: true, alreadySettled: true });
+    expect(rpc).toHaveBeenCalledWith("settle_additional_charge_on_booking", {
+      p_booking_id: "booking-1",
+      p_charge_id: "charge-1",
+    });
+    expect(ftInsertCalls).toHaveLength(0);
+  });
+
+  it("recovery: 23505 but charge still unpaid -> this call settles and writes the ledger once", async () => {
+    const ftInsertCalls: unknown[] = [];
+    const { from, rpc } = buildAdminMock({
+      ptInsertError: { code: "23505", message: "unique violation" },
+      ftInsertCalls,
+    });
+
+    const result = await settleAdditionalChargePlatformHeld(
+      { from, rpc } as any,
+      {
+        reference: "ref-crashed",
+        amountSmallestUnit: 10000,
+        bookingId: "booking-1",
+        chargeId: "charge-1",
+        customerId: "customer-1",
+      }
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(ftInsertCalls).toHaveLength(2);
+  });
+
+  it("non-unique payment_transactions error propagates before settlement", async () => {
+    const { from, rpc } = buildAdminMock({
+      ptInsertError: { code: "57014", message: "timeout" },
+    });
+
+    await expect(
+      settleAdditionalChargePlatformHeld(
+        { from, rpc } as any,
+        {
+          reference: "ref-err",
+          amountSmallestUnit: 10000,
+          bookingId: "booking-1",
+          chargeId: "charge-1",
+          customerId: "customer-1",
+        },
+      ),
+    ).rejects.toMatchObject({ code: "57014" });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("already-paid charge -> alreadySettled early without writing payment_transactions", async () => {
-    const { from, ptInsert } = buildAdminMock({
+    const { from, rpc, ptInsert } = buildAdminMock({
       charge: {
         id: "charge-1",
         status: "paid",
@@ -279,7 +330,7 @@ describe("settleAdditionalChargePlatformHeld", () => {
     });
 
     const result = await settleAdditionalChargePlatformHeld(
-      { from } as any,
+      { from, rpc } as any,
       {
         reference: "ref-paid",
         amountSmallestUnit: 10000,
@@ -291,14 +342,16 @@ describe("settleAdditionalChargePlatformHeld", () => {
 
     expect(result).toEqual({ ok: true, alreadySettled: true });
     expect(ptInsert).not.toHaveBeenCalled();
+    // Repair call so a paid charge missing from additional_charges_amount is counted.
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 
   it("missing booking -> throws with descriptive message", async () => {
-    const { from } = buildAdminMock({ booking: null as any });
+    const { from, rpc } = buildAdminMock({ booking: null as any });
 
     await expect(
       settleAdditionalChargePlatformHeld(
-        { from } as any,
+        { from, rpc } as any,
         {
           reference: "ref-x",
           amountSmallestUnit: 10000,

@@ -917,6 +917,17 @@ export default function BookCheckoutScreen() {
   const consumeInFlightRef = useRef(false);
   const paystackHostedCheckout = useInAppPaystackCheckout();
   const checkoutIdempotencyKeyRef = useRef<string | null>(null);
+  const [consumedResumeBookingId, setConsumedResumeBookingId] = useState<string | null>(null);
+  const [abandoningCheckout, setAbandoningCheckout] = useState(false);
+  /** A consumed hold whose booking is already paid (hold API: 200, not resumable) opens that booking once. */
+  const paidConsumedRedirectRef = useRef<string | null>(null);
+  const openPaidConsumedBooking = useCallback((bookingId: string) => {
+    if (paidConsumedRedirectRef.current === bookingId) return;
+    paidConsumedRedirectRef.current = bookingId;
+    setConsumedResumeBookingId(null);
+    setError(null);
+    router.replace({ pathname: "/(app)/booking-detail", params: { id: bookingId } });
+  }, []);
   /** Tracks whether the initial hold load has completed — suppresses the focus re-check on first mount. */
   const holdLoadedRef = useRef(false);
 
@@ -931,10 +942,11 @@ export default function BookCheckoutScreen() {
       if (!holdLoadedRef.current || !normalizedHoldId || bookingConfirmedData || consuming) return;
       (async () => {
         try {
-          const res = await api.get<{ hold_status: string }>(
-            `/api/public/booking-holds/${normalizedHoldId}`,
-            { timeout: 10_000 }
-          );
+          const res = await api.get<{
+            hold_status?: string;
+            checkout_resumable?: boolean;
+            booking_id?: string;
+          }>(`/api/public/booking-holds/${normalizedHoldId}`, { timeout: 10_000 });
           if (res.error) {
             // API returns HTTP 410 (HOLD_INACTIVE) when the hold is no longer active.
             const httpStatus = getHttpErrorStatus(res.error);
@@ -945,7 +957,17 @@ export default function BookCheckoutScreen() {
             // Other errors (network, timeout) are non-blocking
           } else if (res.data) {
             const holdStatusVal = (res.data as { hold_status?: string }).hold_status;
-            if (holdStatusVal && holdStatusVal !== "active" && holdStatusVal !== "consuming") {
+            const resumable =
+              holdStatusVal === "consumed" &&
+              (res.data as { checkout_resumable?: boolean }).checkout_resumable === true;
+            const consumedBookingId = (res.data as { booking_id?: string }).booking_id;
+            if (resumable && consumedBookingId) {
+              setConsumedResumeBookingId(String(consumedBookingId));
+              setError(null);
+            } else if (holdStatusVal === "consumed" && consumedBookingId) {
+              openPaidConsumedBooking(String(consumedBookingId));
+            } else if (holdStatusVal && holdStatusVal !== "active" && holdStatusVal !== "consuming") {
+              setConsumedResumeBookingId(null);
               setError(t("checkout.holdExpiredFallback"));
             }
           }
@@ -953,8 +975,43 @@ export default function BookCheckoutScreen() {
           // Non-blocking — don't interrupt checkout on network error
         }
       })();
-    }, [normalizedHoldId, bookingConfirmedData, consuming, t])
+    }, [normalizedHoldId, bookingConfirmedData, consuming, t, openPaidConsumedBooking])
   );
+  /** Cancel an unpaid resumed checkout: the server asks the gateway first and only releases an unpaid booking. */
+  const handleAbandonCheckout = useCallback(async () => {
+    if (!normalizedHoldId || !consumedResumeBookingId || abandoningCheckout) return;
+    setAbandoningCheckout(true);
+    try {
+      const res = await api.post<{ action?: string; booking_id?: string }>(
+        `/api/public/booking-holds/${normalizedHoldId}/abandon-checkout`,
+        {},
+        { timeout: 30_000 },
+      );
+      if (res.error) {
+        setError(getApiErrorMessage(res.error, t("checkout.holdInactiveFallback")));
+        return;
+      }
+      const action = res.data?.action;
+      if (action === "settled") {
+        openPaidConsumedBooking(String(res.data?.booking_id ?? consumedResumeBookingId));
+      } else if (action === "in_progress") {
+        Alert.alert(
+          t("checkout.bookingSuccessTitlePendingPayment"),
+          t("checkout.bookingSuccessPendingPaymentBody"),
+        );
+      } else if (action === "released") {
+        haptic.light();
+        setConsumedResumeBookingId(null);
+        setError(t("checkout.holdInactiveFallback"));
+      } else {
+        setError(t("common.error"));
+      }
+    } catch (e) {
+      setError(getApiErrorMessage(e, t("common.error")));
+    } finally {
+      setAbandoningCheckout(false);
+    }
+  }, [normalizedHoldId, consumedResumeBookingId, abandoningCheckout, t, openPaidConsumedBooking]);
   // §customer-verification-gate (proactive): warn before the user fills in the
   // whole checkout only to be blocked at submit. Server remains the enforcer —
   // /api/me/verification precomputes the same first-booking gate condition.
@@ -1226,6 +1283,22 @@ export default function BookCheckoutScreen() {
         } else {
           setServerClockOffsetMs(0);
         }
+        if (
+          data.hold_status === "consumed" &&
+          (data as { checkout_resumable?: boolean }).checkout_resumable &&
+          typeof (data as { booking_id?: string }).booking_id === "string"
+        ) {
+          setConsumedResumeBookingId(String((data as { booking_id: string }).booking_id));
+        } else if (
+          data.hold_status === "consumed" &&
+          typeof (data as { booking_id?: string }).booking_id === "string"
+        ) {
+          openPaidConsumedBooking(String((data as { booking_id: string }).booking_id));
+          return;
+        } else {
+          setConsumedResumeBookingId(null);
+        }
+
         const holdData: HoldData = {
           hold_id: (data.hold_id ?? data.id ?? hold_id) as string,
           provider_on_demand_accept_enabled: (
@@ -1330,7 +1403,7 @@ export default function BookCheckoutScreen() {
       cancelled = true;
       if (holdRef.current) setLoading(false);
     };
-  }, [normalizedHoldId, routeProviderName, routeProviderThumbnail]);
+  }, [normalizedHoldId, routeProviderName, routeProviderThumbnail, openPaidConsumedBooking]);
 
   const checkoutTrackedRef = useRef(false);
   const productPrefillFromLinkAppliedRef = useRef(false);
@@ -1345,6 +1418,10 @@ export default function BookCheckoutScreen() {
   /* Track hold expiry reactively — CountdownBar updates its own UI, but the main screen needs
      to disable the CTA and reflect the expired state without waiting for the next hold fetch. */
   useEffect(() => {
+    if (consumedResumeBookingId) {
+      setIsSlotExpired(false);
+      return;
+    }
     if (!hold?.expires_at) {
       setIsSlotExpired(false);
       return;
@@ -1362,7 +1439,7 @@ export default function BookCheckoutScreen() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [hold?.expires_at, serverClockOffsetMs]);
+  }, [hold?.expires_at, serverClockOffsetMs, consumedResumeBookingId]);
 
   useEffect(() => {
     if (!hold?.provider_id) return;
@@ -2640,7 +2717,11 @@ export default function BookCheckoutScreen() {
   const handleRequestNow = useCallback(async () => {
     if (!hold_id || !hold || !user) return;
     if (!holdServerReady) return;
-    if (hold.expires_at && getHoldTimeRemaining(hold.expires_at, serverClockOffsetMs).expired) {
+    if (
+      !consumedResumeBookingId &&
+      hold.expires_at &&
+      getHoldTimeRemaining(hold.expires_at, serverClockOffsetMs).expired
+    ) {
       setError(t("checkout.slotExpiredMessage"));
       return;
     }
@@ -2723,7 +2804,11 @@ export default function BookCheckoutScreen() {
       return;
     }
 
-    if (hold.expires_at && getHoldTimeRemaining(hold.expires_at, serverClockOffsetMs).expired) {
+    if (
+      !consumedResumeBookingId &&
+      hold.expires_at &&
+      getHoldTimeRemaining(hold.expires_at, serverClockOffsetMs).expired
+    ) {
       setError(t("checkout.slotExpiredMessage"));
       return;
     }
@@ -3280,7 +3365,13 @@ export default function BookCheckoutScreen() {
             return;
           }
           if (bookingId) {
-            navigateToBooking(bookingId, routeRescheduleBookingId ?? undefined, "pending_payment");
+            setConsumedResumeBookingId(bookingId);
+            setError(
+              t(
+                "checkout.paymentNotCompletedBody",
+                "You can try again below — your slot is still reserved while payment is outstanding.",
+              ),
+            );
           } else {
             Alert.alert(
               t("checkout.paymentPendingPollTitle"),
@@ -3605,7 +3696,7 @@ export default function BookCheckoutScreen() {
             accessibilityRole="none"
           >
             {/* Countdown */}
-            {hold.expires_at && (
+            {hold.expires_at && !consumedResumeBookingId && (
               <CountdownBar expiresAt={hold.expires_at} clockOffsetMs={serverClockOffsetMs} t={t} />
             )}
 
@@ -6251,6 +6342,59 @@ export default function BookCheckoutScreen() {
                 }}
               >
                 <Text style={{ color: "#B91C1C", fontSize: 13, lineHeight: 18 }}>{error}</Text>
+              </View>
+            ) : null}
+            {consumedResumeBookingId && !error ? (
+              <View
+                style={{
+                  backgroundColor: "#FFFBEB",
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  marginBottom: 10,
+                  borderWidth: 1,
+                  borderColor: "#FDE68A",
+                }}
+              >
+                <Text style={{ color: "#92400E", fontSize: 14, fontWeight: "700" }}>
+                  {t("checkout.paymentNotCompletedTitle")}
+                </Text>
+                <Text style={{ color: "#B45309", fontSize: 13, lineHeight: 18, marginTop: 2 }}>
+                  {t("checkout.paymentNotCompletedBody")}
+                  {t("checkout.paymentCancelledBookingSaved")}
+                </Text>
+                <View style={{ flexDirection: "row", gap: 16, marginTop: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      haptic.medium();
+                      handleComplete();
+                    }}
+                    disabled={consuming || abandoningCheckout}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common.retry")}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: "700", color: Colors.primary }}>
+                      {t("common.retry")}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      void handleAbandonCheckout();
+                    }}
+                    disabled={consuming || abandoningCheckout}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common.cancel")}
+                    accessibilityState={{ busy: abandoningCheckout }}
+                  >
+                    {abandoningCheckout ? (
+                      <ActivityIndicator size="small" color="#92400E" />
+                    ) : (
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: "#92400E" }}>
+                        {t("common.cancel")}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             ) : null}
             {/* Price summary */}

@@ -40,6 +40,7 @@ export default function BookingPaymentCallbackPage() {
   const prefix = "web.accountSettings.bookingPaymentCallback";
   const bookingId = params.id as string;
   const payRemaining = searchParams.get("pay_remaining") === "1";
+  const chargeId = searchParams.get("charge_id")?.trim() || null;
   const nativeAppContext = searchParams.get("context") === "app";
   const hosted = readHostedCheckoutReturnParams(searchParams);
   const reference = hosted.reference || null;
@@ -141,10 +142,16 @@ export default function BookingPaymentCallbackPage() {
   useEffect(() => {
     if (status !== "error" || !bookingId) return;
     const timeout = setTimeout(() => {
-      router.replace(`/account-settings/bookings/${bookingId}`);
+      if (chargeId) {
+        router.replace(
+          `/account-settings/bookings/${bookingId}/pay-additional/${encodeURIComponent(chargeId)}?charge_cancelled=1`,
+        );
+      } else {
+        router.replace(`/account-settings/bookings/${bookingId}`);
+      }
     }, 4500);
     return () => clearTimeout(timeout);
-  }, [status, bookingId, router]);
+  }, [status, bookingId, chargeId, router]);
 
   return (
     <>

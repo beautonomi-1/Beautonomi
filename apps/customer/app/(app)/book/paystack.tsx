@@ -5,7 +5,8 @@
 import { PaystackReturnScreen } from "@/components/payment/PaystackReturnScreen";
 import type { RouteTarget } from "@/lib/payments/resolvePaystackVerifyRoute";
 import { useTranslation } from "@beautonomi/i18n";
-import { useMemo } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useMemo } from "react";
 
 function resolveBookingTarget(verifyData: unknown): RouteTarget | null {
   let cur: unknown = verifyData;
@@ -22,10 +23,42 @@ function resolveBookingTarget(verifyData: unknown): RouteTarget | null {
   return null;
 }
 
+/**
+ * Additional-charge returns carry `charge_id`; land on that charge row. `payment_return=1`
+ * stops booking-detail from auto-starting a new checkout while the charge settles.
+ */
+function resolveBookingReturnTarget(
+  verifyData: unknown,
+  chargeId: string,
+  bookingIdParam: string,
+): RouteTarget | null {
+  const target = resolveBookingTarget(verifyData);
+  if (!chargeId) return target;
+  const bookingId = target?.params?.id || bookingIdParam;
+  if (!bookingId) return target;
+  return {
+    pathname: "/(app)/booking-detail",
+    params: {
+      id: bookingId,
+      focus: "additional_charge",
+      charge_id: chargeId,
+      payment_return: "1",
+    },
+  };
+}
+
 const FALLBACK: RouteTarget = { pathname: "/(app)/(tabs)/bookings" };
+
+function firstParam(value: string | string[] | undefined): string {
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === "string" ? v.trim() : "";
+}
 
 export default function BookPaystackReturnScreen() {
   const { t } = useTranslation();
+  const params = useLocalSearchParams<{ charge_id?: string | string[]; booking_id?: string | string[] }>();
+  const chargeId = firstParam(params.charge_id);
+  const bookingIdParam = firstParam(params.booking_id);
   const pr = (key: string) =>
     t(`customer.mobile.components.paystackReturn.${key}`) as string;
   const labels = useMemo(
@@ -37,10 +70,14 @@ export default function BookPaystackReturnScreen() {
     }),
     [t],
   );
+  const resolveTarget = useCallback(
+    (verifyData: unknown) => resolveBookingReturnTarget(verifyData, chargeId, bookingIdParam),
+    [chargeId, bookingIdParam],
+  );
 
   return (
     <PaystackReturnScreen
-      resolveTarget={resolveBookingTarget}
+      resolveTarget={resolveTarget}
       cancelledRoute={FALLBACK}
       fallbackRoute={FALLBACK}
       labels={labels}

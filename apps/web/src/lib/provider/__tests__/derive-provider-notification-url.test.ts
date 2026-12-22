@@ -4,6 +4,7 @@ import { deriveProviderPortalNotificationUrl } from "../derive-provider-notifica
 const BOOKING = "98945c09-4964-488e-a9eb-d2df1918c109";
 const GROUP = "50604050-1111-4111-8111-111111111111";
 const CLIENT = "0350ad64-f317-4464-9a19-6c39be1f1255";
+const CHARGE = "7c1d2e3f-4a5b-4c6d-8e7f-901234567890";
 
 describe("deriveProviderPortalNotificationUrl", () => {
   it("keeps a provider booking link, including the confirm action", () => {
@@ -103,5 +104,35 @@ describe("deriveProviderPortalNotificationUrl", () => {
         data: { booking_id: BOOKING },
       }),
     ).toBe(`/provider/bookings/${BOOKING}`);
+  });
+
+  it("keeps charge_id on a provider booking link", () => {
+    expect(
+      deriveProviderPortalNotificationUrl({
+        link: `/provider/bookings/${BOOKING}?charge_id=${CHARGE}`,
+      }),
+    ).toBe(`/provider/bookings/${BOOKING}?charge_id=${CHARGE}`);
+  });
+
+  it("keeps charge_id when rewriting a customer or app booking path", () => {
+    expect(
+      deriveProviderPortalNotificationUrl({
+        link: `/account-settings/bookings/${BOOKING}?charge_id=${CHARGE}`,
+      }),
+    ).toBe(`/provider/bookings/${BOOKING}?charge_id=${CHARGE}`);
+    expect(
+      deriveProviderPortalNotificationUrl({
+        link: `/(app)/(tabs)/more/bookings/${BOOKING}?charge_id=${CHARGE}&utm=x`,
+      }),
+    ).toBe(`/provider/bookings/${BOOKING}?charge_id=${CHARGE}`);
+  });
+
+  it("adds charge_id from data when only booking_id identifies the booking", () => {
+    expect(
+      deriveProviderPortalNotificationUrl({
+        type: "additional_charge_paid",
+        data: { booking_id: BOOKING, charge_id: CHARGE },
+      }),
+    ).toBe(`/provider/bookings/${BOOKING}?charge_id=${CHARGE}`);
   });
 });

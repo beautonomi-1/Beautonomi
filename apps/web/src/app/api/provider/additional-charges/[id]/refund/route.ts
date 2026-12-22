@@ -5,8 +5,7 @@ import { getProviderIdForUser, successResponse, notFoundResponse, handleApiError
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { initiatePaycloudRefund } from "@/lib/payments/initiate-paycloud-refund";
 import { getPaycloudNotifyUrl } from "@/lib/payments/paycloud-credentials";
-import { computeRefundCaps } from "@/lib/bookings/booking-refund-limits";
-import { isPlatformCollected } from "@/lib/bookings/payment-collected-classifier";
+import { isInPersonCollected, isPlatformCollected } from "@/lib/bookings/payment-collected-classifier";
 import { addMoney, subtractMoney } from "@beautonomi/utils";
 import { applyAdditionalChargeRefundState } from "@/lib/bookings/apply-additional-charge-refund";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
@@ -72,17 +71,42 @@ export async function POST(
     if (chargeStatus !== "paid" && chargeStatus !== "partially_refunded") {
       return errorResponse("Only paid additional charges can be refunded", "INVALID_STATUS", 400);
     }
-    const remainingRefundable = Math.max(
-      0,
-      subtractMoney(Number(charge.amount ?? 0), Number((charge as { refunded_amount?: number }).refunded_amount ?? 0)),
-    );
-    if (amount > remainingRefundable + 0.02) {
-      return errorResponse("Refund amount exceeds the remaining charge amount", "INVALID_AMOUNT", 400);
-    }
-
     const bookingId = (charge as { booking_id?: string }).booking_id;
     if (!bookingId) {
       return errorResponse("Charge is not linked to a booking", "INVALID_CHARGE", 400);
+    }
+
+    const { data: booking } = await supabaseAdmin
+      .from("bookings")
+      .select("id, customer_id, currency, payment_status, total_paid, total_refunded, tenant_id, provider_id, booking_number, ref_number")
+      .eq("id", bookingId)
+      .eq("provider_id", providerId)
+      .maybeSingle();
+
+    if (!booking) return notFoundResponse("Booking not found");
+
+    const currency = String(booking.currency || "ZAR").toUpperCase();
+    const remainingRefundable = Math.max(
+      0,
+      subtractMoney(
+        Number(charge.amount ?? 0),
+        Number((charge as { refunded_amount?: number }).refunded_amount ?? 0),
+        currency,
+      ),
+    );
+    if (amount > remainingRefundable + 0.01) {
+      return errorResponse("Refund amount exceeds the remaining charge amount", "INVALID_AMOUNT", 400);
+    }
+    const bookingRefundable = Math.max(
+      0,
+      subtractMoney(Number(booking.total_paid ?? 0), Number(booking.total_refunded ?? 0), currency),
+    );
+    if (amount > bookingRefundable + 0.01) {
+      return errorResponse(
+        `Refund amount exceeds what is still refundable on this booking (${bookingRefundable.toFixed(2)}).`,
+        "INVALID_AMOUNT",
+        400,
+      );
     }
 
     if (refundMethod === "original") {
@@ -100,21 +124,6 @@ export async function POST(
         const tt = Number(p.trans_type ?? 1);
         return tt === 1 || tt === 11;
       }) as SaleRow | undefined;
-
-      if (!salePayment) {
-        const { data: bookingLevel } = await supabaseAdmin
-          .from("provider_paycloud_payments")
-          .select("id, terminal_id, status, trans_type")
-          .eq("provider_id", providerId)
-          .eq("booking_id", bookingId)
-          .eq("status", "successful")
-          .order("created_at", { ascending: false })
-          .limit(5);
-        salePayment = (bookingLevel ?? []).find((p) => {
-          const tt = Number(p.trans_type ?? 1);
-          return tt === 1 || tt === 11;
-        }) as SaleRow | undefined;
-      }
 
       if (!salePayment) {
         return errorResponse(
@@ -148,46 +157,71 @@ export async function POST(
     }
 
     // Wallet/cash: record against the parent booking (shared caps / ledger).
-    const { data: booking } = await supabaseAdmin
-      .from("bookings")
-      .select("id, customer_id, currency, payment_status, total_paid, total_refunded, wallet_amount, gift_card_amount, tenant_id, provider_id, booking_number, ref_number")
-      .eq("id", bookingId)
-      .eq("provider_id", providerId)
-      .maybeSingle();
+    const { data: chargePayments } = await supabaseAdmin
+      .from("booking_payments")
+      .select("amount, payment_method, payment_provider, payment_provider_id, payment_provider_data, status")
+      .eq("booking_id", bookingId)
+      .in("status", ["completed", "partially_refunded"]);
+    const linked = (chargePayments ?? []).filter((p) => {
+      const data = (p.payment_provider_data ?? {}) as { additional_charge_id?: string };
+      return (
+        data.additional_charge_id === chargeId ||
+        String(p.payment_provider_id ?? "").includes(`:additional:${chargeId}`)
+      );
+    });
+    if (linked.length === 0) {
+      return errorResponse(
+        "No payment is linked to this extra charge, so it cannot be refunded here. Refund it from the booking instead.",
+        "NO_LINKED_CHARGE_PAYMENT",
+        409,
+      );
+    }
 
-    if (!booking) return notFoundResponse("Booking not found");
+    // Pending rows count too: an unconfirmed cash refund still holds its money.
+    const { data: priorChargeRefunds } = await supabaseAdmin
+      .from("booking_refunds")
+      .select("amount, refund_method, status")
+      .eq("booking_id", bookingId)
+      .eq("additional_charge_id", chargeId)
+      .in("status", ["pending", "completed"]);
+    const priorRefundedBy = (methods: string[]) =>
+      (priorChargeRefunds ?? [])
+        .filter((r) => methods.includes(String(r.refund_method ?? "")))
+        .reduce((s, r) => addMoney(s, Math.max(0, Number(r.amount ?? 0)), currency), 0);
 
     let chargeOnlineCap: number | null = null;
+    let chargeInPersonCap: number | null = null;
     if (refundMethod === "store_credit") {
-      const bookingCaps = await computeRefundCaps(supabaseAdmin, bookingId, {
-        customer_id: booking.customer_id,
-        total_paid: booking.total_paid,
-        total_refunded: booking.total_refunded,
-        wallet_amount: booking.wallet_amount,
-        gift_card_amount: booking.gift_card_amount,
-        tenant_id: booking.tenant_id,
-      });
-      const { data: chargePayments } = await supabaseAdmin
-        .from("booking_payments")
-        .select("amount, payment_method, payment_provider, payment_provider_id, payment_provider_data, status")
-        .eq("booking_id", bookingId)
-        .in("status", ["completed", "partially_refunded"]);
-      const linked = (chargePayments ?? []).filter((p) => {
-        const data = (p.payment_provider_data ?? {}) as { additional_charge_id?: string };
-        return (
-          data.additional_charge_id === chargeId ||
-          String(p.payment_provider_id ?? "").endsWith(`:additional:${chargeId}`)
-        );
-      });
       const linkedOnline = linked
         .filter((p) => isPlatformCollected(p))
-        .reduce((s, p) => addMoney(s, Number(p.amount ?? 0)), 0);
-      chargeOnlineCap =
-        linked.length > 0 ? Math.min(linkedOnline, bookingCaps.onlineCap) : bookingCaps.onlineCap;
+        .reduce((s, p) => addMoney(s, Number(p.amount ?? 0), currency), 0);
+      if (linkedOnline <= 0.009) {
+        return errorResponse(
+          "This extra charge was not paid online, so it cannot be refunded to the wallet. Refund it as cash or on the card machine.",
+          "NO_LINKED_ONLINE_PAYMENT",
+          409,
+        );
+      }
+      chargeOnlineCap = Math.max(0, subtractMoney(linkedOnline, priorRefundedBy(["store_credit"]), currency));
       if (amount > chargeOnlineCap + 0.01) {
         return errorResponse(
           `Wallet refunds for this charge are limited to ${chargeOnlineCap.toFixed(2)} paid online. Refund in-person amounts as cash or on the card machine.`,
           "WALLET_REFUND_CAP_EXCEEDED",
+          400,
+        );
+      }
+    } else if (refundMethod === "cash") {
+      const linkedInPerson = linked
+        .filter((p) => isInPersonCollected(p))
+        .reduce((s, p) => addMoney(s, Number(p.amount ?? 0), currency), 0);
+      chargeInPersonCap = Math.max(
+        0,
+        subtractMoney(linkedInPerson, priorRefundedBy(["cash", "original"]), currency),
+      );
+      if (amount > chargeInPersonCap + 0.01) {
+        return errorResponse(
+          `Cash refunds for this charge are limited to ${chargeInPersonCap.toFixed(2)} collected in person. Amounts paid online must be refunded as wallet credit.`,
+          "CASH_REFUND_CAP_EXCEEDED",
           400,
         );
       }
@@ -278,7 +312,7 @@ export async function POST(
             amount,
             refund_method: refundMethod,
           },
-          action_url: `/account-settings/bookings/${bookingId}?focus=refund`,
+          action_url: `/account-settings/bookings/${bookingId}?focus=refund&charge_id=${encodeURIComponent(chargeId)}`,
         });
       } catch (customerNotifyErr) {
         console.warn("Failed to notify customer about charge refund:", customerNotifyErr);
@@ -296,6 +330,7 @@ export async function POST(
           reason,
           refund_method: refundMethod,
           charge_online_cap: chargeOnlineCap,
+          charge_in_person_cap: chargeInPersonCap,
           actor_user_id: permissionCheck.user.id,
         },
         created_by: permissionCheck.user.id,

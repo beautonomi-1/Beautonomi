@@ -25,6 +25,17 @@ function parseSafe(url: string): { pathname: string; search: string; host: strin
   }
 }
 
+function bookingDetailRoute(
+  bookingId: string,
+  extra: Record<string, string | null | undefined> = {},
+): string {
+  const params = new URLSearchParams({ id: bookingId });
+  for (const [key, value] of Object.entries(extra)) {
+    if (value) params.set(key, value);
+  }
+  return `/(app)/booking-detail?${params.toString()}`;
+}
+
 function bookingPaystackRoute(search: string): string {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const paymentType = params.get("payment_type");
@@ -103,16 +114,18 @@ export function redirectSystemPath({ path }: RedirectSystemPathParams): string {
       return withQuery("/(app)/payments-return", normalizePaymentReturnSearch(pathname, search));
     }
 
-    const bookingDetailMatch = pathname.match(/\/account-settings\/bookings\/([^/]+)\/?$/);
-    if (bookingDetailMatch) {
+    const payAdditionalMatch = pathname.match(
+      /\/account-settings\/bookings\/([^/]+)\/pay-additional\/([^/]+)\/?$/,
+    );
+    if (payAdditionalMatch) {
+      const bookingId = decodeURIComponent(payAdditionalMatch[1]);
+      const chargeId = decodeURIComponent(payAdditionalMatch[2]);
       const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-      if (params.get("pay_remaining_cancelled") === "1" || params.get("charge_cancelled") === "1") {
-        if (!params.get("booking_id")) {
-          params.set("booking_id", decodeURIComponent(bookingDetailMatch[1]));
-        }
-        const normalized = normalizePaymentReturnSearch(pathname, `?${params.toString()}`);
-        return withQuery("/(app)/book/paystack", normalized);
-      }
+      return bookingDetailRoute(bookingId, {
+        focus: "additional_charge",
+        charge_id: chargeId,
+        charge_cancelled: params.get("charge_cancelled") === "1" ? "1" : null,
+      });
     }
 
     const bookingCallbackMatch = pathname.match(
@@ -125,6 +138,31 @@ export function redirectSystemPath({ path }: RedirectSystemPathParams): string {
       }
       const q = params.toString();
       return withQuery("/(app)/book/paystack", q ? `?${q}` : "");
+    }
+
+    const bookingDetailMatch = pathname.match(/\/account-settings\/bookings\/([^/]+)\/?$/);
+    if (bookingDetailMatch) {
+      const bookingId = decodeURIComponent(bookingDetailMatch[1]);
+      const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+      if (params.get("pay_remaining_cancelled") === "1") {
+        if (!params.get("booking_id")) {
+          params.set("booking_id", bookingId);
+        }
+        const normalized = normalizePaymentReturnSearch(pathname, `?${params.toString()}`);
+        return withQuery("/(app)/book/paystack", normalized);
+      }
+      return bookingDetailRoute(bookingId, {
+        focus: params.get("focus"),
+        charge_id: params.get("charge_id"),
+        charge_cancelled: params.get("charge_cancelled") === "1" ? "1" : null,
+      });
+    }
+
+    const payBalanceMatch = pathname.match(/^\/bookings\/([^/]+)\/pay\/?$/);
+    if (payBalanceMatch) {
+      return bookingDetailRoute(decodeURIComponent(payBalanceMatch[1]), {
+        action: "pay_remaining",
+      });
     }
 
     if (pathname === "/booking" || pathname.startsWith("/booking/")) {

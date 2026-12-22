@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "مسترد",
         "additionalChargePartiallyRefunded": "تم ردها جزئيا",
         "refundHighlightTitle": "استرداد recorded",
-        "refundHighlightBody": "تم إدراج المبلغ المسترد لهذا الحجز في الإيصال."
+        "refundHighlightBody": "تم إدراج المبلغ المسترد لهذا الحجز في الإيصال.",
+        "additionalChargeHighlightTitle": "دفعة إضافية مستحقة",
+        "additionalChargeHighlightBody": "أضاف مزودك رسومًا إضافية على هذا الحجز.",
+        "chargePaymentRetryTitle": "لم يكتمل الدفع",
+        "chargePaymentRetryBody": "راجع الرسوم أدناه وحاول الدفع مرة أخرى."
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge غير موجود",

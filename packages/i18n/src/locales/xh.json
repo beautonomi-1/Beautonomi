@@ -21765,7 +21765,11 @@
         "additionalChargeRefunded": "Kubuyiselwe imali",
         "additionalChargePartiallyRefunded": "Partially kubuyiselwe imali",
         "refundHighlightTitle": "imbuyiselo recorded",
-        "refundHighlightBody": "Imbuyekezo yolu bhukisho idweliswe kwirisithi."
+        "refundHighlightBody": "Imbuyekezo yolu bhukisho idweliswe kwirisithi.",
+        "additionalChargeHighlightTitle": "Intlawulo eyongezelelweyo iyafuneka",
+        "additionalChargeHighlightBody": "Umboneleli wakho wongeze intlawulo eyongezelelweyo kule bhukhisho.",
+        "chargePaymentRetryTitle": "Intlawulo ayigqitywanga",
+        "chargePaymentRetryBody": "Jonga intlawulo engezantsi uze uzame ukuhlawula kwakhona."
       },
       "payAdditionalCharge": {
         "notFound": "Additional hlawulisa ayifunyanwa",

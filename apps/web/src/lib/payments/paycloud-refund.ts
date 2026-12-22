@@ -122,7 +122,7 @@ export async function completePaycloudRefund(
               additional_charge_id: charge.id,
               amount: Math.max(0, Number(refundPayment.amount ?? 0)),
             },
-            action_url: `/account-settings/bookings/${charge.booking_id}?focus=refund`,
+            action_url: `/account-settings/bookings/${charge.booking_id}?focus=refund&charge_id=${encodeURIComponent(charge.id)}`,
           });
         }
       } catch (notifyErr) {

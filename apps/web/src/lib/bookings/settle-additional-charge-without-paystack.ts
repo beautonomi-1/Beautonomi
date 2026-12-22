@@ -11,6 +11,7 @@ import {
 } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { additionalChargeAmountStillDue } from "@/lib/bookings/display-invariants";
 import { syncBookingAfterPaystackSuccess } from "@/lib/bookings/sync-booking-after-paystack-success";
+import { settleAdditionalChargeOnBooking } from "@/lib/bookings/settle-additional-charge-on-booking";
 
 function paymentCurrencyCode(value: string | null | undefined): string | null {
   const code = String(value ?? "").trim().toUpperCase();
@@ -98,7 +99,15 @@ export async function settleAdditionalChargeWithoutPaystack(
     .eq("id", chargeId)
     .eq("booking_id", bookingId)
     .maybeSingle();
-  if (!charge || (charge as { status?: string }).status === "paid") {
+  if (!charge) {
+    return { ok: true };
+  }
+  if ((charge as { status?: string }).status === "paid") {
+    try {
+      await settleAdditionalChargeOnBooking(admin, bookingId, chargeId);
+    } catch (settleErr) {
+      console.error("[settle-additional-charge-without-paystack] total repair failed:", settleErr);
+    }
     return { ok: true };
   }
   const ledgerCurrency = await additionalChargeLedgerCurrency(
@@ -126,12 +135,7 @@ export async function settleAdditionalChargeWithoutPaystack(
     await completeWalletGiftSyntheticPayments(admin, bookingId, {
       paymentLegSuffix: `:additional:${chargeId}`,
     });
-    if ((charge as { status?: string }).status !== "paid") {
-      await admin.from("additional_charges").update({
-        status: "paid",
-        paid_at: new Date().toISOString(),
-      }).eq("id", chargeId).eq("booking_id", bookingId);
-    }
+    await settleAdditionalChargeOnBooking(admin, bookingId, chargeId);
     return { ok: true };
   }
 
@@ -149,6 +153,15 @@ export async function settleAdditionalChargeWithoutPaystack(
       const message = captureErr instanceof Error ? captureErr.message : String(captureErr);
       return { ok: false, error: message || "Gift card could not be captured." };
     }
+  }
+  try {
+    const settlement = await settleAdditionalChargeOnBooking(admin, bookingId, chargeId);
+    if (settlement.alreadySettled) {
+      return { ok: true };
+    }
+  } catch (settleErr) {
+    const message = settleErr instanceof Error ? settleErr.message : String(settleErr);
+    return { ok: false, error: message || "Failed to settle additional charge on booking." };
   }
   const heldSuffix = `:additional:${chargeId}`;
   const { data: heldTenderRows } = await admin
@@ -250,28 +263,6 @@ export async function settleAdditionalChargeWithoutPaystack(
     paymentProvider: walletAmountApplied > 0 ? "wallet" : "gift_card",
   });
 
-  await admin.from("additional_charges").update({
-    status: "paid",
-    paid_at: new Date().toISOString(),
-  }).eq("id", chargeId).eq("booking_id", bookingId);
-
-  const { data: bookingRow } = await admin
-    .from("bookings")
-    .select("total_amount")
-    .eq("id", bookingId)
-    .maybeSingle();
-  await admin
-    .from("bookings")
-    .update({
-      total_amount:
-        addMoney(
-          Number((bookingRow as { total_amount?: number } | null)?.total_amount ?? 0),
-          collectible,
-        ),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", bookingId);
-
   await admin.from("booking_events").insert({
     booking_id: bookingId,
     event_type: "additional_payment_paid",
@@ -370,12 +361,14 @@ export async function settleAdditionalChargeRemainderAfterHold(
     .eq("transaction_type", "walk_in_additional_charge")
     .eq("description", description)
     .limit(1);
+  // Settle totals before any payment row lands, so a rejected total leaves nothing half-written.
+  try {
+    await settleAdditionalChargeOnBooking(admin, input.bookingId, input.chargeId);
+  } catch (settleErr) {
+    const message = settleErr instanceof Error ? settleErr.message : String(settleErr);
+    return { ok: false, error: message || "Failed to settle additional charge on booking." };
+  }
   if (Array.isArray(existingRecognition) && existingRecognition.length > 0) {
-    await admin
-      .from("additional_charges")
-      .update({ status: "paid", paid_at: new Date().toISOString() })
-      .eq("id", input.chargeId)
-      .eq("booking_id", input.bookingId);
     return { ok: true };
   }
 
@@ -525,29 +518,6 @@ export async function settleAdditionalChargeRemainderAfterHold(
       created_at: new Date().toISOString(),
     });
   }
-
-  const { data: bookingRow } = await admin
-    .from("bookings")
-    .select("total_amount")
-    .eq("id", input.bookingId)
-    .maybeSingle();
-  await admin
-    .from("bookings")
-    .update({
-      total_amount: addMoney(
-        Number((bookingRow as { total_amount?: number } | null)?.total_amount ?? 0),
-        addMoney(ledger.held, ledger.remainder, ledgerCurrency),
-        ledgerCurrency,
-      ),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", input.bookingId);
-
-  await admin
-    .from("additional_charges")
-    .update({ status: "paid", paid_at: new Date().toISOString() })
-    .eq("id", input.chargeId)
-    .eq("booking_id", input.bookingId);
 
   return { ok: true };
 }
