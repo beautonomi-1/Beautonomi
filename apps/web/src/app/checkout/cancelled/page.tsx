@@ -20,6 +20,7 @@ function CancelledContent() {
   const { t } = useTranslation();
   const params = useSearchParams();
   const bookingId = params.get("booking_id");
+  const holdId = params.get("hold_id");
   const paymentType = params.get("payment_type");
   const offerId = params.get("offer_id");
   const nativeContext = isNativeAppContext(params.get("context"));
@@ -81,6 +82,9 @@ function CancelledContent() {
   if (paymentType === "custom_offer" && offerId) {
     backHref = "/account-settings/custom-requests";
     backLabel = t("checkout.cancelledBackToOffer");
+  } else if (holdId?.trim()) {
+    backHref = `/book/continue?hold_id=${encodeURIComponent(holdId.trim())}`;
+    backLabel = t("checkout.cancelledReturnToBooking");
   } else if (bookingId) {
     backHref = `/bookings/${encodeURIComponent(bookingId)}/pay`;
     backLabel = t("checkout.cancelledReturnToBooking");

@@ -741,9 +741,10 @@ export default function BookingDetailScreen() {
 
   const router = useRouter();
   const { afterRatingSubmitted, sheetProps: storeReviewSheetProps } = useStoreReviewAfterRating("client_rating");
-  const { id, focusPayment, collectYoco, collectPaystack, collectPaycloud, return_group_id, openReschedule, openCancel, highlightConfirm, step, action, posted, handover } =
+  const { id, focusPayment, collectYoco, collectPaystack, collectPaycloud, return_group_id, openReschedule, openCancel, highlightConfirm, step, action, posted, handover, charge_id: chargeIdParam } =
     useLocalSearchParams<{
     id: string;
+    charge_id?: string;
     focusPayment?: string;
     collectYoco?: string;
     collectPaystack?: string;
@@ -1266,6 +1267,42 @@ export default function BookingDetailScreen() {
   );
   const additionalCharges: AdditionalCharge[] = additionalChargesData?.charges ?? [];
   const settlementPlan = additionalChargesData?.settlementPlan ?? null;
+
+  // `charge_id` deep link (notification / App Link): scroll to and highlight that charge once.
+  const focusChargeId = (Array.isArray(chargeIdParam) ? chargeIdParam[0] : chargeIdParam)?.trim() ?? "";
+  const chargeFocusHandledRef = useRef<string | null>(null);
+  const chargeRowYRef = useRef<Record<string, number>>({});
+  const [highlightedChargeId, setHighlightedChargeId] = useState<string | null>(null);
+  const [pendingChargeScrollId, setPendingChargeScrollId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!focusChargeId || !data) return;
+    const key = `${id}:${focusChargeId}`;
+    if (chargeFocusHandledRef.current === key) return;
+    if (!additionalCharges.some((c) => c.id === focusChargeId)) return;
+    chargeFocusHandledRef.current = key;
+    setHighlightedChargeId(focusChargeId);
+    setPendingChargeScrollId(focusChargeId);
+  }, [additionalCharges, data, focusChargeId, id]);
+
+  useEffect(() => {
+    if (!pendingChargeScrollId) return;
+    const timer = setTimeout(() => {
+      const rowY = chargeRowYRef.current[pendingChargeScrollId] ?? 0;
+      mainScrollRef.current?.scrollTo({
+        y: Math.max(0, chargesBlockYRef.current + rowY - 12),
+        animated: true,
+      });
+      setPendingChargeScrollId(null);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pendingChargeScrollId]);
+
+  useEffect(() => {
+    if (!highlightedChargeId) return;
+    const timer = setTimeout(() => setHighlightedChargeId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [highlightedChargeId]);
 
   const { data: bookingResourcesData, refresh: refreshResources } = useApi<{ resources: BookingResourceRow[] }>(
     `/api/provider/bookings/${id}/resources`,
@@ -5467,7 +5504,17 @@ export default function BookingDetailScreen() {
               </View>
             )}
             {additionalCharges.map((c) => (
-              <View key={c.id} style={twStyle("rounded-lg border border-gray-100 bg-gray-50 p-3 mb-2")}>
+              <View
+                key={c.id}
+                style={twStyle(
+                  highlightedChargeId === c.id
+                    ? "rounded-lg border-2 border-amber-400 bg-amber-50 p-3 mb-2"
+                    : "rounded-lg border border-gray-100 bg-gray-50 p-3 mb-2",
+                )}
+                onLayout={(e) => {
+                  chargeRowYRef.current[c.id] = e.nativeEvent.layout.y;
+                }}
+              >
                 <View style={twStyle("flex-row flex-wrap items-start justify-between gap-2")}>
                   <View style={twStyle("flex-1 min-w-0")}>
                     <Text style={twStyle("font-medium text-gray-900")} numberOfLines={2}>

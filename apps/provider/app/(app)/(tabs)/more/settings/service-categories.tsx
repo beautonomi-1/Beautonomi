@@ -22,9 +22,31 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { twStyle } from "@/lib/twStyle";
-import { APP_URL, getBackendUrl } from "@/config/public-env";
+import { getBackendUrl } from "@/config/public-env";
 import { resolveGlobalCategoryIconUri } from "@beautonomi/utils";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+
+function CategoryIconImage({
+  uri,
+  fallbackName,
+}: {
+  uri: string;
+  fallbackName: keyof typeof Ionicons.glyphMap;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <Ionicons name={fallbackName} size={20} color="#6366f1" />;
+  }
+  return (
+    <Image
+      source={{ uri }}
+      style={{ width: 22, height: 22 }}
+      resizeMode="contain"
+      accessibilityIgnoresInvertColors
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 interface Category {
   id: string;
@@ -290,7 +312,7 @@ export default function ServiceCategoriesScreen() {
             const cat = item as Category & { type: "own" | "global" };
             const iconUri = resolveGlobalCategoryIconUri(
               cat.icon,
-              (APP_URL || getBackendUrl()).replace(/\/$/, ""),
+              getBackendUrl().replace(/\/$/, ""),
             );
             return (
               <TouchableOpacity
@@ -303,12 +325,7 @@ export default function ServiceCategoriesScreen() {
                 <View style={twStyle("flex-row items-center")}>
                   <View style={twStyle("h-10 w-10 items-center justify-center rounded-xl bg-indigo-50")}>
                     {iconUri ? (
-                      <Image
-                        source={{ uri: iconUri }}
-                        style={{ width: 22, height: 22 }}
-                        resizeMode="contain"
-                        accessibilityIgnoresInvertColors
-                      />
+                      <CategoryIconImage uri={iconUri} fallbackName={(cat.icon as keyof typeof Ionicons.glyphMap) || "grid-outline"} />
                     ) : (
                       <Ionicons
                         name={(cat.icon as keyof typeof Ionicons.glyphMap) || "grid-outline"}

@@ -147,7 +147,7 @@ export async function POST(
           amount: chargeAmount,
           description: chargeData.description,
         },
-        action_url: `/account-settings/bookings/${bookingId}`,
+        action_url: `/account-settings/bookings/${bookingId}/pay-additional/${chargeId}`,
       });
     } catch (notifErr) {
       console.warn("Failed to insert in-app notification for additional charge:", notifErr);

@@ -85,7 +85,7 @@ export async function POST(
         provider_id, 
         customer_id,
         location_id,
-        additional_charges(amount,status),
+        additional_charges(id,amount,status,description),
         customers:users!bookings_customer_id_fkey(
           id, 
           full_name, 
@@ -224,16 +224,30 @@ export async function POST(
 
     const appBase = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
     const bookingRef = booking.ref_number || booking.booking_number || bookingId.slice(0, 8).toUpperCase();
-    // Route the customer to the correct pay surface:
-    // - base balance outstanding → /bookings/[id]/pay (pay-remaining → Paystack)
-    // - base settled but additional charges owed → booking detail, where each
-    //   charge is paid via the dedicated additional-charge flow that settles the
-    //   charge row, bumps total_amount, and posts provider_earnings. pay-remaining
-    //   does NOT settle additional_charges rows, so it must not be used for them.
-    const paymentLink =
-      baseOutstanding > 0
-        ? `${appBase}/bookings/${bookingId}/pay`
-        : `${appBase}/account-settings/bookings/${bookingId}`;
+    const outstandingChargeRows = Array.isArray((booking as any).additional_charges)
+      ? (booking as any).additional_charges.filter((charge: { status?: string; id?: string }) =>
+          isChargeOutstanding(charge?.status),
+        )
+      : [];
+    // Base balance first through pay-remaining; once the base is settled, unpaid charges
+    // are paid on their own screen (pay-remaining never settles additional_charges rows).
+    const singleCharge =
+      baseOutstanding <= 0 && outstandingChargeRows.length === 1 && outstandingChargeRows[0]?.id
+        ? (outstandingChargeRows[0] as { id: string; amount?: number; description?: string | null })
+        : null;
+    let paymentPath: string;
+    let linkAmount: number;
+    if (baseOutstanding > 0) {
+      paymentPath = `/bookings/${bookingId}/pay`;
+      linkAmount = baseOutstanding;
+    } else if (singleCharge) {
+      paymentPath = `/account-settings/bookings/${bookingId}/pay-additional/${singleCharge.id}`;
+      linkAmount = Number(singleCharge.amount ?? 0);
+    } else {
+      paymentPath = `/account-settings/bookings/${bookingId}?focus=additional_charge`;
+      linkAmount = unpaidAdditionalCharges;
+    }
+    const paymentLink = `${appBase}${paymentPath}`;
 
     // Create notification for customer (will be sent via OneSignal)
     try {
@@ -242,15 +256,16 @@ export async function POST(
         user_id: booking.customer_id,
         type: "payment_link_sent",
         title: "Payment Link Ready",
-        message: `Pay ${formatMoney(amountDue)} for booking ${bookingRef}. Open: ${paymentLink}`,
+        message: `Pay ${formatMoney(linkAmount)} for booking ${bookingRef}. Open: ${paymentLink}`,
         data: {
           booking_id: bookingId,
           booking_ref: bookingRef,
-          amount: booking.total_amount,
+          amount: linkAmount,
           payment_link: paymentLink,
           delivery_method,
+          ...(singleCharge ? { charge_id: singleCharge.id } : {}),
         },
-        action_url: paymentLink,
+        action_url: paymentPath,
       });
 
       // Send push notification via OneSignal using template
@@ -268,20 +283,38 @@ export async function POST(
           channels = channels.filter((c) => c !== "sms");
         }
 
-        await sendTemplateNotification(
-          "payment_pending",
-          [booking.customer_id],
-          {
-            amount: formatMoney(amountDue),
-            booking_number: String(bookingRef),
-            payment_method: "Paystack",
-            booking_id: bookingId,
-            payment_link: paymentLink,
-          },
-          channels,
-          // In-app bell row inserted manually above; skip template auto-insert.
-          { appType: "customer", skipInApp: true }
-        );
+        if (singleCharge) {
+          // Charge template URL is the pay-additional screen, so push taps land on the charge.
+          await sendTemplateNotification(
+            "additional_charge_requested",
+            [booking.customer_id],
+            {
+              charge_amount: formatMoney(linkAmount),
+              charge_description: String(singleCharge.description ?? "Additional charge"),
+              remaining_balance: formatMoney(amountDue),
+              booking_number: String(bookingRef),
+              booking_id: bookingId,
+              charge_id: singleCharge.id,
+            },
+            channels,
+            { appType: "customer", skipInApp: true, emailCtaPath: paymentPath },
+          );
+        } else {
+          await sendTemplateNotification(
+            "payment_pending",
+            [booking.customer_id],
+            {
+              amount: formatMoney(linkAmount),
+              booking_number: String(bookingRef),
+              payment_method: "Paystack",
+              booking_id: bookingId,
+              payment_link: paymentLink,
+            },
+            channels,
+            // In-app bell row inserted manually above; skip template auto-insert.
+            { appType: "customer", skipInApp: true, emailCtaPath: paymentPath }
+          );
+        }
       } catch (pushError) {
         console.warn("OneSignal push notification failed:", pushError);
       }

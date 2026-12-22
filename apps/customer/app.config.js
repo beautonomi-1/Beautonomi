@@ -113,7 +113,7 @@ if (previewRelease) {
 
 const stagingHttpsHosts =
   appEnv === "preview" ? ["staging.beautonomi.com", "staging.beautonomi.co.za"] : [];
-const customerLinkPaths = ["/bookings", "/book", "/booking", "/account-settings", "/explore"];
+const customerLinkPaths = ["/bookings", "/book", "/booking", "/account-settings", "/explore", "/checkout"];
 
 /** Base config (previously in app.json). Kept here so expo-doctor passes its
  *  "app.config.js should use app.json values" check and we have a single
@@ -237,21 +237,25 @@ const BASE_EXPO_CONFIG = {
           { scheme: "https", host: "beautonomi.com", pathPrefix: "/booking" },
           { scheme: "https", host: "beautonomi.com", pathPrefix: "/account-settings" },
           { scheme: "https", host: "beautonomi.com", pathPrefix: "/explore" },
+          { scheme: "https", host: "beautonomi.com", pathPrefix: "/checkout" },
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/bookings" },
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/book" },
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/booking" },
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/account-settings" },
           { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/explore" },
+          { scheme: "https", host: "www.beautonomi.com", pathPrefix: "/checkout" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/bookings" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/book" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/booking" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/account-settings" },
           { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/explore" },
+          { scheme: "https", host: "beautonomi.co.za", pathPrefix: "/checkout" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/bookings" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/book" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/booking" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/account-settings" },
           { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/explore" },
+          { scheme: "https", host: "www.beautonomi.co.za", pathPrefix: "/checkout" },
           ...stagingHttpsHosts.flatMap((host) =>
             customerLinkPaths.map((pathPrefix) => ({ scheme: "https", host, pathPrefix })),
           ),

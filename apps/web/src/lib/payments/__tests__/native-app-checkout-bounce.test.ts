@@ -136,6 +136,25 @@ describe("native-app-checkout-bounce", () => {
       new URLSearchParams("context=app&charge_cancelled=1&charge_id=c1"),
     )!;
     expect(new URL(charge).searchParams.get("cancelled")).toBe("1");
+
+    const payPage = resolveCustomerNativeBouncePath(
+      "/account-settings/bookings/b42/pay-additional/c9",
+      new URLSearchParams("context=app&charge_id=c9&charge_cancelled=1"),
+    )!;
+    expect(payPage).toMatch(/^customer:\/\/book\/paystack\?/);
+    const pq = new URL(payPage).searchParams;
+    expect(pq.get("booking_id")).toBe("b42");
+    expect(pq.get("charge_id")).toBe("c9");
+    expect(pq.get("cancelled")).toBe("1");
+  });
+
+  it("does not bounce the pay-additional page without a cancel marker", () => {
+    expect(
+      resolveCustomerNativeBouncePath(
+        "/account-settings/bookings/b42/pay-additional/c9",
+        new URLSearchParams("context=app"),
+      ),
+    ).toBeNull();
   });
 
   it("does not bounce booking detail without a cancel marker", () => {

@@ -147,6 +147,16 @@ export async function POST(
     if (chargeStatus === "rejected") {
       return errorResponse("This charge has been rejected", "CHARGE_REJECTED", 400);
     }
+    if (chargeStatus === "refunded" || chargeStatus === "partially_refunded") {
+      return errorResponse(
+        "This charge has been refunded and cannot be collected again",
+        "CHARGE_REFUNDED",
+        409,
+      );
+    }
+    if (chargeStatus === "cancelled") {
+      return errorResponse("This charge has been cancelled", "CHARGE_CANCELLED", 409);
+    }
 
     const chargeAmount = Number(charge.amount);
     const currency = charge.currency || booking.currency || lastResortCurrency;

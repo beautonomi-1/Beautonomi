@@ -241,8 +241,10 @@ describe("F4-06 leftover money helpers", () => {
     expect(vat).toMatch(/addMoney\(netAmount, taxAmount, currency(?:,\s*[^)]*)?\)/);
     const tip = src("lib/bookings/increment-booking-tip.ts");
     expect(tip).toMatch(/addMoney\(Number\(booking.tip_amount \?\? 0(?:,\s*[^)]*)?\), rounded(?:,\s*[^)]*)?\)/);
+    // Extra-charge totals move only in settle_additional_charge_on_booking (10330), never via JS arithmetic.
     const extraCharge = src("lib/bookings/settle-additional-charge-platform-held.ts");
-    expect(extraCharge).toMatch(/addMoney\(Number\(bookingData.total_amount \?\? 0(?:,\s*[^)]*)?\), chargeAmountMajor(?:,\s*[^)]*)?\)/);
+    expect(extraCharge).toContain("settleAdditionalChargeOnBooking(admin, bookingId, chargeId)");
+    expect(extraCharge).not.toMatch(/total_amount:\s*addMoney/);
     const reschedule = src("lib/bookings/reschedule-carry-over.ts");
     expect(reschedule).toMatch(/addMoney\(Number\(row.wallet_amount \?\? 0(?:,\s*[^)]*)?\), applied(?:,\s*[^)]*)?\)/);
     const payout = src("lib/provider/available-payout-balance.ts");
@@ -945,9 +947,8 @@ describe("F4-06 leftover money helpers", () => {
 
   it("adds leftover extra-charge persist total / held wallet+gift money with helpers", () => {
     const extra = src("lib/bookings/settle-additional-charge-without-paystack.ts");
-    expect(extra.replace(/\s+/g, " ")).toContain(
-      "addMoney( Number((bookingRow as { total_amount?: number } | null)?.total_amount ?? 0), collectible,",
-    );
+    expect(extra).toContain("settleAdditionalChargeOnBooking(admin, bookingId, chargeId)");
+    expect(extra).not.toMatch(/total_amount:\s*addMoney/);
     expect(extra).toMatch(/addMoney\(input.heldWallet, input.heldGift(?:,\s*[^)]*)?\)/);
     const terminal = src("lib/payments/resolve-terminal-expected-amount.ts");
     expect(terminal).toMatch(/addMoney\(held.wallet, held.gift(?:,\s*[^)]*)?\)/);

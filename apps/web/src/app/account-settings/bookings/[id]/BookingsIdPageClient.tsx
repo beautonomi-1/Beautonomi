@@ -1073,6 +1073,29 @@ export default function BookingDetailPage() {
           <p className="mt-1 text-sm text-amber-800">{t("web.accountSettings.bookings.refundHighlightBody")}</p>
         </div>
       ) : null}
+      {searchParams.get("focus") === "additional_charge" ||
+      searchParams.get("charge_cancelled") === "1" ? (
+        <div className="mb-6 rounded-lg border border-pink-200 bg-pink-50 p-4">
+          <p className="text-sm font-semibold text-pink-900">
+            {searchParams.get("charge_cancelled") === "1"
+              ? t("web.accountSettings.bookings.chargePaymentRetryTitle", {
+                  defaultValue: "Payment not completed",
+                })
+              : t("web.accountSettings.bookings.additionalChargeHighlightTitle", {
+                  defaultValue: "Additional payment due",
+                })}
+          </p>
+          <p className="mt-1 text-sm text-pink-800">
+            {searchParams.get("charge_cancelled") === "1"
+              ? t("web.accountSettings.bookings.chargePaymentRetryBody", {
+                  defaultValue: "Review the charge below and try paying again.",
+                })
+              : t("web.accountSettings.bookings.additionalChargeHighlightBody", {
+                  defaultValue: "Your provider added an extra charge to this booking.",
+                })}
+          </p>
+        </div>
+      ) : null}
 
       {/* Payment Summary */}
       <div className="bg-white border border-gray-200 rounded-lg p-4 md:p-6 mb-6">

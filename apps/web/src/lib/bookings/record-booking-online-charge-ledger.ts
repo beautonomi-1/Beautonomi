@@ -65,6 +65,7 @@ type BookingRow = {
   tenant_id?: string | null;
   currency?: string | null;
   total_amount?: number | null;
+  additional_charges_amount?: number | null;
   tip_amount?: number | null;
   tax_amount?: number | null;
   travel_fee?: number | null;
@@ -174,7 +175,7 @@ export async function recordBookingOnlineChargeLedger(
   const { data: booking, error: bookingError } = await supabase
     .from("bookings")
     .select(
-      "id, booking_number, provider_id, tenant_id, currency, total_amount, tip_amount, tax_amount, travel_fee, platform_fee_amount, service_fee_amount, platform_service_fee, promotion_discount_amount, membership_discount_amount, loyalty_discount_amount",
+      "id, booking_number, provider_id, tenant_id, currency, total_amount, additional_charges_amount, tip_amount, tax_amount, travel_fee, platform_fee_amount, service_fee_amount, platform_service_fee, promotion_discount_amount, membership_discount_amount, loyalty_discount_amount",
     )
     .eq("id", input.bookingId)
     .maybeSingle();
@@ -244,7 +245,11 @@ export async function recordBookingOnlineChargeLedger(
   const travelFee = resolvedLevels.travel;
   const serviceFeeAmount = resolvedLevels.platformFee;
 
-  const bookingTotal = Number(bookingData.total_amount || 0);
+  const settledAdditional = Math.max(0, Number(bookingData.additional_charges_amount ?? 0));
+  const bookingTotal = Math.max(
+    0,
+    subtractMoney(Number(bookingData.total_amount || 0), settledAdditional, bookingCurrency),
+  );
   const commissionContext = await fetchBookingCommissionContext(supabase, input.bookingId, {
     chargeAmount: totalCollectedForCommission,
     excludeReference: input.reference,

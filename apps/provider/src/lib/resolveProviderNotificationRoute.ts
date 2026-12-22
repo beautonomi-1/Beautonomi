@@ -50,6 +50,13 @@ export const PROVIDER_BOOKING_TEMPLATE_KEYS = new Set([
   "provider_dispute_resolved",
 ]);
 
+const PROVIDER_BOOKING_CHARGE_TYPES = new Set([
+  "additional_charge_paid",
+  "additional_payment_approved",
+  "additional_payment_rejected",
+  "staff_refund_issued",
+]);
+
 export const PROVIDER_CUSTOM_REQUEST_TEMPLATE_KEYS = new Set([
   "provider_custom_request",
   "provider_custom_offer_declined",
@@ -307,6 +314,22 @@ export function applyProviderNotificationRoute(router: ExpoRouter, data: Record<
       } else {
         router.push("/(app)/(tabs)/bookings");
       }
+      return true;
+    }
+
+    // Charge lifecycle + customer payments open the booking (charge row focused when known).
+    // `payment_received` without a booking id is a payout/earnings notice and stays on More.
+    const isChargeNotice =
+      PROVIDER_BOOKING_CHARGE_TYPES.has(typeLc) ||
+      PROVIDER_BOOKING_CHARGE_TYPES.has(templateKey.toLowerCase());
+    if (bookingId && (isChargeNotice || typeLc === "payment_received")) {
+      const chargeId =
+        String(data.charge_id ?? data.additional_charge_id ?? "").trim() ||
+        getLinkParam(actionUrl, "charge_id");
+      router.push({
+        pathname: "/(app)/(tabs)/bookings/[id]",
+        params: { id: bookingId, ...(chargeId ? { charge_id: chargeId } : {}) },
+      });
       return true;
     }
 

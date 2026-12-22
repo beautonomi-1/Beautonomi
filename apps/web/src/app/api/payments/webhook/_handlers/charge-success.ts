@@ -57,6 +57,7 @@ import { recordBookingStripePayment } from "@/lib/bookings/record-booking-stripe
 import { recordBookingFlutterwavePayment } from "@/lib/bookings/record-booking-flutterwave-payment";
 import { recordBookingOnlineChargeLedger } from "@/lib/bookings/record-booking-online-charge-ledger";
 import { syncBookingAfterPaystackSuccess } from "@/lib/bookings/sync-booking-after-paystack-success";
+import { settleAdditionalChargeOnBooking } from "@/lib/bookings/settle-additional-charge-on-booking";
 import {
   completeWalletGiftSyntheticPayments,
   ensureWalletGiftBookingPayments,
@@ -5621,6 +5622,7 @@ async function handleAdditionalChargeSuccess(
       .eq("booking_id", bookingId)
       .limit(1);
     if ((sameReference ?? []).length > 0) {
+      await settleAdditionalChargeOnBooking(supabase, bookingId, chargeId);
       try {
         const { notifyAdditionalChargePaid } = await import(
           "@/lib/notifications/notify-additional-charge-paid"
@@ -5818,40 +5820,30 @@ async function handleAdditionalChargeSuccess(
     },
     created_at: new Date().toISOString(),
   });
-  if (paymentTxInsertError) {
-    if (paymentTxInsertError.code === "23505") {
-      console.log(`Additional charge payment ${reference} was settled concurrently`);
-      try {
-        const { notifyAdditionalChargePaid } = await import(
-          "@/lib/notifications/notify-additional-charge-paid"
-        );
-        await notifyAdditionalChargePaid(supabase, chargeId);
-      } catch {
-        /* best-effort */
-      }
-      return;
-    }
+  if (paymentTxInsertError && paymentTxInsertError.code !== "23505") {
     throw paymentTxInsertError;
   }
-
-  await supabase.from("additional_charges")
-    .update({
-      status: "paid",
-      paid_at: new Date().toISOString(),
-    })
-    .eq("id", chargeId)
-    .eq("booking_id", bookingId);
-
-  await supabase.from("bookings")
-    .update({
-      total_amount: addMoney(
-        Number(bookingData.total_amount ?? 0),
-        chargeAmountMajor,
-        additionalChargeCurrency,
-      ),
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", bookingId);
+  // Only the call that flips the charge to paid writes the ledger, so a retry after a
+  // recorded payment whose settlement failed finishes the job without double-posting.
+  const settlement = await settleAdditionalChargeOnBooking(supabase, bookingId, chargeId);
+  if (settlement.alreadySettled) {
+    if (!paymentTxInsertError) {
+      console.error(
+        `[additional-charge] ${reference} captured after charge ${chargeId} was already settled by another path; review for refund`,
+      );
+    } else {
+      console.log(`Additional charge payment ${reference} was settled concurrently`);
+    }
+    try {
+      const { notifyAdditionalChargePaid } = await import(
+        "@/lib/notifications/notify-additional-charge-paid"
+      );
+      await notifyAdditionalChargePaid(supabase, chargeId);
+    } catch {
+      /* best-effort */
+    }
+    return;
+  }
 
   const heldSuffix = `:additional:${chargeId}`;
   const { data: heldTenderRows } = await supabase

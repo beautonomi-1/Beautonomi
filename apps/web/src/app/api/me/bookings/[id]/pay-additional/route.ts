@@ -11,10 +11,13 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { z } from "zod";
 import type { Booking } from "@/types/beautonomi";
+import { addMoney } from "@beautonomi/utils";
 import { convertToSmallestUnit, generateTransactionReference } from "@/lib/payments/paystack";
 import { initializeOnlinePayment } from "@/lib/payments/online-payment";
 import { resolvePaymentTenantForBookingRequest } from "@/lib/bookings/resolve-payment-tenant";
 import { getTenantRegionConfig } from "@/lib/regions/config";
+import { additionalChargeAmountStillDue } from "@/lib/bookings/display-invariants";
+import { sumAdditionalChargeTenderLegs } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 
 const payAdditionalSchema = z.object({
   charge_id: z.string().uuid(),
@@ -116,14 +119,27 @@ export async function POST(
     const reference = generateTransactionReference("additional", charge_id);
     const addlAppUrl = process.env.NEXT_PUBLIC_APP_URL || "";
     const callbackUrl = `${addlAppUrl}/account-settings/bookings/${encodeURIComponent(id)}/payment-callback?charge_id=${encodeURIComponent(charge_id)}`;
-    const addlCancelAction = `${addlAppUrl}/account-settings/bookings/${encodeURIComponent(id)}?charge_cancelled=1&charge_id=${encodeURIComponent(charge_id)}`;
+    const addlCancelAction = `${addlAppUrl}/account-settings/bookings/${encodeURIComponent(id)}/pay-additional/${encodeURIComponent(charge_id)}?charge_cancelled=1&charge_id=${encodeURIComponent(charge_id)}`;
 
     const chargeCurrency =
       (charge as any).currency || bookingData.currency || lastResortCurrency;
+    const chargeAmount = Number((charge as any).amount || 0);
+    const heldLegs = await sumAdditionalChargeTenderLegs(admin, id, charge_id);
+    const cardAmount = additionalChargeAmountStillDue(
+      chargeAmount,
+      addMoney(heldLegs.wallet, heldLegs.gift, chargeCurrency),
+    );
+    if (cardAmount <= 0.009) {
+      return errorResponse(
+        "This charge is already covered by wallet or gift card. Use the charge pay screen to finish.",
+        "ALREADY_COVERED",
+        400,
+      );
+    }
     const onlineInit = await initializeOnlinePayment({
       tenantId: paymentTenantId,
       email,
-      amountInSmallestUnit: convertToSmallestUnit(Number((charge as any).amount || 0), chargeCurrency),
+      amountInSmallestUnit: convertToSmallestUnit(cardAmount, chargeCurrency),
       currency: chargeCurrency,
       reference,
       callbackUrl,

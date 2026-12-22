@@ -68,7 +68,7 @@ import { reverseGeocodeCoordinates } from "@/lib/reverse-geocode-address";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { twStyle } from "@/lib/twStyle";
 import { Colors } from "@/constants/colors";
-import { APP_URL, getBackendUrl } from "@/config/public-env";
+import { getBackendUrl } from "@/config/public-env";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useInAppBanner } from "@/providers/InAppBannerProvider";
@@ -2755,6 +2755,25 @@ function Step9Zones() {
 
 type Cat = { id: string; name: string; icon?: string };
 
+function CategoryLogo({ uri, selected }: { uri: string | null; selected: boolean }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+  if (!uri || failed) {
+    return <Ionicons name="pricetag-outline" size={26} color={selected ? Colors.primary : "#64748b"} />;
+  }
+  return (
+    <ExpoImage
+      source={{ uri }}
+      style={{ width: 46, height: 46 }}
+      contentFit="contain"
+      accessibilityIgnoresInvertColors
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function Step10Categories() {
   const ow = useOw();
   const { formData, updateFormData } = useOnboardingWizard();
@@ -2849,7 +2868,7 @@ function Step10Categories() {
         scrollEnabled={false}
         renderItem={({ item }: { item: Cat }) => {
           const on = (formData.global_category_ids || []).includes(item.id);
-          const categoryIconOrigin = (APP_URL || getBackendUrl()).replace(/\/$/, "");
+          const categoryIconOrigin = getBackendUrl().replace(/\/$/, "");
           const iconUri = resolveGlobalCategoryIconUri(item.icon, categoryIconOrigin);
           return (
             <TouchableOpacity
@@ -2875,16 +2894,7 @@ function Step10Categories() {
                   `mb-3 h-16 w-16 items-center justify-center rounded-2xl border ${on ? "border-primary bg-white" : "border-slate-100 bg-slate-50"}`
                 )}
               >
-                {iconUri ? (
-                  <ExpoImage
-                    source={{ uri: iconUri }}
-                    style={{ width: 46, height: 46 }}
-                    contentFit="contain"
-                    accessibilityIgnoresInvertColors
-                  />
-                ) : (
-                  <Ionicons name="pricetag-outline" size={26} color={on ? Colors.primary : "#64748b"} />
-                )}
+                <CategoryLogo uri={iconUri} selected={on} />
               </View>
               <Text
                 style={twStyle(

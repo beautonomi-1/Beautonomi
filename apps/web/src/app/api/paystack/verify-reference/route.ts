@@ -1,4 +1,3 @@
-import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { addMoney } from "@beautonomi/utils";
 
@@ -29,8 +28,11 @@ import {
   mergeStoredCheckoutMetadata,
   normalizePaystackMetadata,
 } from "@/lib/payments/normalize-paystack-metadata";
-import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
-import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
+import { additionalChargeAmountStillDue, computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
+import {
+  sumAdditionalChargeTenderLegs,
+  sumPendingWalletGiftBookingPayments,
+} from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { resolveTenantIdForFinanceLedger } from "@/lib/finance/resolve-tenant-id-for-ledger";
 import { recordProductOrderPayment } from "@/lib/orders/record-product-order-payment";
 import { recordTerminalOrderPayment } from "@/lib/terminal/record-terminal-order-payment";
@@ -562,11 +564,6 @@ export async function GET(request: NextRequest) {
     const chargeId = (metadata.additional_charge_id || metadata.charge_id) as string | undefined;
 
     if (paymentType === "booking_remaining") {
-      const unpaidAdditionalCharges = Array.isArray((booking as any).additional_charges)
-        ? (booking as any).additional_charges
-            .filter((charge: any) => isChargeOutstanding(charge?.status))
-            .reduce((sum: number, charge: any) => addMoney(sum, Number(charge?.amount || 0), paystackCurrency), 0)
-        : 0;
       const pendingWalletGift = await sumPendingWalletGiftBookingPayments(admin, bookingIdParam, paystackCurrency);
       const remaining = computeBookingOutstandingDisplay({
         totalAmount: Number(booking.total_amount ?? 0),
@@ -574,7 +571,7 @@ export async function GET(request: NextRequest) {
         totalRefunded: Number((booking as any).total_refunded ?? 0),
         walletAmount: Number((booking as any).wallet_amount ?? 0),
         giftCardAmount: Number((booking as any).gift_card_amount ?? 0),
-        unpaidAdditionalCharges,
+        unpaidAdditionalCharges: 0,
         paymentStatus: (booking as any).payment_status ?? null,
         pendingWalletGiftAmount: pendingWalletGift,
         currency: paystackCurrency,
@@ -604,9 +601,28 @@ export async function GET(request: NextRequest) {
       }
 
       const ch = charge as { amount?: number; status?: string };
-      if (ch.status !== "paid") {
-        const expected = Number(ch.amount ?? 0);
-        if (Math.abs(amountInCurrency - expected) > 0.02) {
+      const chargeStatus = String(ch.status ?? "").toLowerCase();
+      if (chargeStatus === "refunded" || chargeStatus === "partially_refunded") {
+        return successResponse({
+          verified: false,
+          paystackStatus: txStatus,
+          message: "This additional charge has been refunded",
+          code: "CHARGE_REFUNDED",
+        });
+      }
+      if (chargeStatus !== "paid") {
+        const chargeAmount = Number(ch.amount ?? 0);
+        const held = await sumAdditionalChargeTenderLegs(admin, bookingIdParam, chargeId, paystackCurrency);
+        const stillDue = additionalChargeAmountStillDue(
+          chargeAmount,
+          addMoney(held.wallet, held.gift, paystackCurrency),
+          paystackCurrency,
+        );
+        const expectedFull = chargeAmount;
+        const amountOk =
+          Math.abs(amountInCurrency - expectedFull) <= 0.02 ||
+          (stillDue > 0.02 && Math.abs(amountInCurrency - stillDue) <= 0.02);
+        if (!amountOk) {
           return successResponse({
             verified: false,
             paystackStatus: txStatus,

@@ -239,11 +239,14 @@ export async function POST(
       baseUrl: chargeAppUrl,
       clientCallbackUrl: callbackFromClient || undefined,
       defaultSuccessPath: `/account-settings/bookings/${bookingId}/payment-callback`,
-      defaultCancelPath: `/account-settings/bookings/${bookingId}`,
+      defaultCancelPath: `/account-settings/bookings/${bookingId}/pay-additional/${encodeURIComponent(chargeId)}`,
       query: { charge_id: chargeId },
     });
     const chargeCallbackUrl = hostedCharge.successUrl;
-    const chargeCancelAction = `${hostedCharge.cancelUrl}${hostedCharge.cancelUrl.includes("?") ? "&" : "?"}charge_cancelled=1&charge_id=${encodeURIComponent(chargeId)}`;
+    const chargeCancelExtra = hostedCharge.cancelUrl.includes("charge_id=")
+      ? "charge_cancelled=1"
+      : `charge_cancelled=1&charge_id=${encodeURIComponent(chargeId)}`;
+    const chargeCancelAction = `${hostedCharge.cancelUrl}${hostedCharge.cancelUrl.includes("?") ? "&" : "?"}${chargeCancelExtra}`;
 
     let onlineInit: Awaited<ReturnType<typeof initializeOnlinePayment>>;
     try {

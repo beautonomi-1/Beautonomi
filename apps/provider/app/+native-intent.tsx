@@ -76,6 +76,12 @@ export function redirectSystemPath({ path }: RedirectSystemPathParams): string {
       return withQuery("/join", search);
     }
 
+    const providerBookingMatch = pathname.match(/^\/provider\/bookings\/([^/]+)\/?$/);
+    if (providerBookingMatch) {
+      const bookingId = decodeURIComponent(providerBookingMatch[1]);
+      return `/(app)/(tabs)/more/bookings/${encodeURIComponent(bookingId)}${search}`;
+    }
+
     // Provider onboarding invite (admin-sent link opens provider app)
     if (pathname === "/provider/onboarding" || pathname.startsWith("/provider/onboarding/")) {
       const inviteSearch = isAbsoluteUrl ? parseSafe(path).search : (path.includes("?") ? path.slice(path.indexOf("?")) : "");

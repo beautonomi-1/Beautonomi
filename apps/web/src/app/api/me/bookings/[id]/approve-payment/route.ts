@@ -7,6 +7,7 @@ import {
   notFoundResponse,
   errorResponse,
 } from "@/lib/supabase/api-helpers";
+import { insertNotification } from "@/lib/notifications/insert-notification";
 import { z } from "zod";
 import type { Booking } from "@/types/beautonomi";
 
@@ -57,7 +58,7 @@ export async function POST(
       return notFoundResponse("Booking not found");
     }
 
-    // Update additional charge row
+    // Only a pending charge can be approved/rejected; the status filter makes the transition atomic.
     const { data: chargeRow, error: chargeError } = await (getSupabaseAdmin()
       .from("additional_charges") as any)
       .update({
@@ -67,11 +68,28 @@ export async function POST(
       })
       .eq("id", charge_id)
       .eq("booking_id", id)
+      .eq("status", "pending")
       .select("*")
-      .single();
+      .maybeSingle();
 
-    if (chargeError || !chargeRow) {
-      return notFoundResponse("Charge not found");
+    if (chargeError) {
+      return handleApiError(chargeError, "Failed to approve payment");
+    }
+    if (!chargeRow) {
+      const { data: existingCharge } = await (getSupabaseAdmin()
+        .from("additional_charges") as any)
+        .select("id, status")
+        .eq("id", charge_id)
+        .eq("booking_id", id)
+        .maybeSingle();
+      if (!existingCharge) {
+        return notFoundResponse("Charge not found");
+      }
+      return errorResponse(
+        `This payment request is already ${String(existingCharge.status ?? "processed")} and can no longer be ${approved ? "approved" : "rejected"}.`,
+        "CHARGE_NOT_PENDING",
+        409,
+      );
     }
 
     // Notify provider owner
@@ -93,17 +111,29 @@ export async function POST(
 
         const providerUserId = (providerRow as any)?.user_id;
         if (providerUserId) {
+          const providerBookingUrl = `/provider/bookings/${id}?charge_id=${encodeURIComponent(charge_id)}`;
+          const notificationType = approved ? "additional_payment_approved" : "additional_payment_rejected";
+          const notificationMessage = `Customer has ${approved ? "approved" : "rejected"} an additional payment request for booking ${(bookingRow as any)?.booking_number || ""}.`;
+          await insertNotification({
+            user_id: providerUserId,
+            type: notificationType,
+            title: "Additional Payment Update",
+            message: notificationMessage,
+            // Rows fall back to type "system" until the enum has these values; template_key keeps routing exact.
+            data: { type: notificationType, template_key: notificationType, booking_id: id, charge_id },
+            action_url: providerBookingUrl,
+          });
           await sendToUser(
             providerUserId,
             {
               title: "Additional Payment Update",
-              message: `Customer has ${approved ? "approved" : "rejected"} an additional payment request for booking ${(bookingRow as any)?.booking_number || ""}.`,
+              message: notificationMessage,
               data: {
-                type: approved ? "additional_payment_approved" : "additional_payment_rejected",
+                type: notificationType,
                 booking_id: id,
                 charge_id,
               },
-              url: `/provider/bookings/${id}`,
+              url: providerBookingUrl,
             },
             ["push"],
             { appType: "provider" }

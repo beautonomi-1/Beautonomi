@@ -99,6 +99,65 @@ describe("resolveProviderNotificationRoute", () => {
     expect(push).toHaveBeenCalledWith("/(app)/(tabs)/more/settings/subscription");
   });
 
+  it("opens the booking for payment_received with booking_id", () => {
+    const ok = applyProviderNotificationRoute(router, {
+      type: "payment_received",
+      booking_id: "booking-pay-1",
+    });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith({
+      pathname: "/(app)/(tabs)/bookings/[id]",
+      params: { id: "booking-pay-1" },
+    });
+  });
+
+  it("keeps payout-style payment_received without booking_id on More", () => {
+    const ok = applyProviderNotificationRoute(router, { type: "payment_received" });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith("/(app)/(tabs)/more");
+  });
+
+  it("keeps provider payout template notices on More", () => {
+    const ok = applyProviderNotificationRoute(router, {
+      template_key: "provider_payout_sent",
+      type: "payment_received",
+      booking_id: "booking-payout",
+    });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith("/(app)/(tabs)/more");
+  });
+
+  it.each([
+    "additional_charge_paid",
+    "additional_payment_approved",
+    "additional_payment_rejected",
+    "staff_refund_issued",
+  ])("opens the booking with charge_id for %s", (type) => {
+    const ok = applyProviderNotificationRoute(router, {
+      type,
+      booking_id: "booking-charge-1",
+      charge_id: "charge-1",
+    });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith({
+      pathname: "/(app)/(tabs)/bookings/[id]",
+      params: { id: "booking-charge-1", charge_id: "charge-1" },
+    });
+  });
+
+  it("reads charge_id from action_url when data omits it", () => {
+    const ok = applyProviderNotificationRoute(router, {
+      template_key: "additional_charge_paid",
+      booking_id: "booking-charge-2",
+      action_url: "/provider/bookings/booking-charge-2?charge_id=charge-2",
+    });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith({
+      pathname: "/(app)/(tabs)/bookings/[id]",
+      params: { id: "booking-charge-2", charge_id: "charge-2" },
+    });
+  });
+
   it("returns false for unknown types", () => {
     const ok = applyProviderNotificationRoute(router, { type: "unknown_event_type" });
     expect(ok).toBe(false);

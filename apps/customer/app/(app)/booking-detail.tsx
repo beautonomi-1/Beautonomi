@@ -243,6 +243,9 @@ export default function BookingDetailScreen() {
     focus?: string;
     refund_confirm?: string | string[];
     refund_dispute?: string | string[];
+    charge_cancelled?: string | string[];
+    payment_return?: string | string[];
+    action?: string | string[];
   }>();
   /** Expo Router may pass `id` as a string[]; cancel/PDF must use the real UUID. */
   const id = useMemo(() => {
@@ -272,6 +275,22 @@ export default function BookingDetailScreen() {
     const v = Array.isArray(raw) ? raw[0] : raw;
     return typeof v === "string" ? v.trim() : "";
   }, [bookingParams.refund_dispute]);
+  const chargeCancelledParam = useMemo(() => {
+    const raw = bookingParams.charge_cancelled;
+    const v = Array.isArray(raw) ? raw[0] : raw;
+    return typeof v === "string" ? v.trim() : "";
+  }, [bookingParams.charge_cancelled]);
+  const paymentReturnParam = useMemo(() => {
+    const raw = bookingParams.payment_return;
+    const v = Array.isArray(raw) ? raw[0] : raw;
+    return typeof v === "string" ? v.trim() : "";
+  }, [bookingParams.payment_return]);
+  /** action=pay_remaining forwarded by the `/bookings/{id}/pay` App Link */
+  const actionParam = useMemo(() => {
+    const raw = bookingParams.action;
+    const v = Array.isArray(raw) ? raw[0] : raw;
+    return typeof v === "string" ? v.trim() : "";
+  }, [bookingParams.action]);
   const cashRefundRespondedRef = useRef(false);
   const [cashRefundActionLoading, setCashRefundActionLoading] = useState(false);
   const { contentPadding, contentMaxWidth, isTablet } = useResponsive();
@@ -369,6 +388,14 @@ export default function BookingDetailScreen() {
   const [chargeFocusFetchStatus, setChargeFocusFetchStatus] = useState<"idle" | "loading" | "done">("idle");
   const [shouldScrollToCharges, setShouldScrollToCharges] = useState(false);
   const [highlightedChargeId, setHighlightedChargeId] = useState<string | null>(null);
+  /** `${bookingId}:${chargeId}` already auto-started (or skipped) from a deep link. */
+  const chargeAutoPayKeyRef = useRef<string | null>(null);
+  /** Booking id whose `action=pay_remaining` deep link was already consumed. */
+  const payRemainingAutoStartedRef = useRef<string | null>(null);
+  /** Latest pay handler; it is declared after the loading early-returns so hooks cannot reference it directly. */
+  const payAdditionalChargeRef = useRef<
+    ((chargeId: string, chargeAmount: number) => Promise<void>) | null
+  >(null);
   const [groupPaymentSummary, setGroupPaymentSummary] = useState<{
     amount_paid: number;
     currency: string;
@@ -732,7 +759,7 @@ export default function BookingDetailScreen() {
     if (!booking || chargeFocusFetchStatus !== "done") return;
     if (!chargeIdParam && focusParam !== "additional_charge" && focusParam !== "refund") return;
     const timer = setTimeout(() => {
-      router.setParams({ focus: "", charge_id: "" });
+      router.setParams({ focus: "", charge_id: "", charge_cancelled: "", payment_return: "" });
     }, 2800);
     return () => clearTimeout(timer);
   }, [booking, chargeFocusFetchStatus, chargeIdParam, focusParam]);
@@ -1477,6 +1504,42 @@ export default function BookingDetailScreen() {
     }
   };
 
+  // `/bookings/{id}/pay` App Link → start pay-remaining once the booking has loaded.
+  useEffect(() => {
+    if (actionParam !== "pay_remaining" || !booking || !id) return;
+    if (payRemainingAutoStartedRef.current === id) return;
+    payRemainingAutoStartedRef.current = id;
+    router.setParams({ action: "" });
+    if (!showPayRemaining) return;
+    setActiveTab("receipt");
+    void handlePayRemaining();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- handlePayRemaining is recreated each render; ref guard runs it once
+  }, [actionParam, booking, id, showPayRemaining]);
+
+  // Pay-additional deep link → start checkout for that charge once, unless the customer just
+  // cancelled (show retry copy) or is returning from a payment that is still settling.
+  useEffect(() => {
+    if (!booking || !id || focusParam !== "additional_charge" || !chargeIdParam) return;
+    const key = `${id}:${chargeIdParam}`;
+    if (chargeAutoPayKeyRef.current === key) return;
+    if (chargeCancelledParam === "1") {
+      chargeAutoPayKeyRef.current = key;
+      Alert.alert(bd("paymentPendingTitle"), bd("paymentCancelledRetryBody"));
+      return;
+    }
+    if (paymentReturnParam === "1") {
+      chargeAutoPayKeyRef.current = key;
+      return;
+    }
+    const row = ((booking.additional_charges ?? []) as Array<{ id?: unknown; status?: string; amount?: unknown }>).find(
+      (c) => String(c.id) === chargeIdParam,
+    );
+    if (!row) return;
+    chargeAutoPayKeyRef.current = key;
+    if (row.status !== "pending" && row.status !== "approved") return;
+    void payAdditionalChargeRef.current?.(chargeIdParam, Number(row.amount || 0));
+  }, [booking, id, focusParam, chargeIdParam, chargeCancelledParam, paymentReturnParam, bd]);
+
   const downloadReceiptNative = useCallback(async () => {
     const bid = booking?.id;
     if (!bid) return;
@@ -2153,7 +2216,7 @@ export default function BookingDetailScreen() {
     if (!id || !booking) return;
     haptic.light();
     setAdditionalChargePayLoadingId(chargeId);
-    const chargeReturnTo = `/(app)/booking-detail?id=${encodeURIComponent(id)}`;
+    const chargeReturnTo = `/(app)/booking-detail?id=${encodeURIComponent(id)}&focus=additional_charge&charge_id=${encodeURIComponent(chargeId)}`;
     try {
       const hasToken = await hasSupabaseAccessToken();
       if (!hasToken) {
@@ -2295,6 +2358,7 @@ export default function BookingDetailScreen() {
       setAdditionalChargePayLoadingId(null);
     }
   };
+  payAdditionalChargeRef.current = handlePayAdditionalCharge;
 
   const handleApproveRejectCharge = async (chargeId: string, approved: boolean) => {
     if (!id || !booking) return;
@@ -2322,7 +2386,7 @@ export default function BookingDetailScreen() {
     if (!id || !booking) return;
     haptic.light();
     setAdditionalChargeCardLoadingId(chargeId);
-    const cardChargeReturnTo = `/(app)/booking-detail?id=${encodeURIComponent(id)}`;
+    const cardChargeReturnTo = `/(app)/booking-detail?id=${encodeURIComponent(id)}&focus=additional_charge&charge_id=${encodeURIComponent(chargeId)}`;
     try {
       const hasToken = await hasSupabaseAccessToken();
       if (!hasToken) {

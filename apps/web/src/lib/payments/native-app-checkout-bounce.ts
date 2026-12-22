@@ -83,6 +83,14 @@ export function resolveCustomerNativeBouncePath(pathname: string, params: URLSea
     return buildCustomerAppDeepLink("book/paystack", q);
   }
 
+  const payAdditionalMatch = pathname.match(/\/account-settings\/bookings\/([^/]+)\/pay-additional\/([^/]+)\/?$/);
+  if (payAdditionalMatch) {
+    if (params.get("charge_cancelled") !== "1") return null;
+    if (!q.get("booking_id")) q.set("booking_id", decodeURIComponent(payAdditionalMatch[1]));
+    if (!q.get("charge_id")) q.set("charge_id", decodeURIComponent(payAdditionalMatch[2]));
+    return buildCustomerAppDeepLink("book/paystack", q);
+  }
+
   if (pathname.includes("/checkout/cancelled")) {
     if (paymentType === "custom_offer") return buildCustomerAppDeepLink("custom-offer-paystack", q);
     if (paymentType === "membership") return buildCustomerAppDeepLink("membership-paystack", q);

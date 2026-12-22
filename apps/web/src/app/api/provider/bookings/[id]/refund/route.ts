@@ -42,6 +42,7 @@ import {
   sumAwaitingMachineRefunds,
 } from "@/lib/bookings/awaiting-machine-refunds";
 import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
+import { allocateBookingRefundToAdditionalCharges } from "@/lib/bookings/allocate-booking-refund-to-additional-charges";
 
 /**
  * POST /api/provider/bookings/[id]/refund
@@ -949,6 +950,10 @@ export async function POST(
     } catch (staffNotifyErr) {
       console.warn("Failed to notify staff about the refund:", staffNotifyErr);
     }
+    if (!awaitingMachineRefund) {
+      await allocateBookingRefundToAdditionalCharges(supabaseAdmin, { bookingId, refundId });
+    }
+
     if (booking.customer_id) {
       try {
         const { insertNotification } = await import("@/lib/notifications/insert-notification");

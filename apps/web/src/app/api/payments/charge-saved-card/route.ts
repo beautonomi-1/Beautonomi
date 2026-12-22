@@ -26,6 +26,8 @@ import { revalidateBookingSlotBeforePayment } from "@/lib/bookings/revalidate-bo
 import { recordProductOrderPayment } from "@/lib/orders/record-product-order-payment";
 import { applyWalletTopupFromSuccessfulPaystackCharge } from "@/lib/wallet/apply-wallet-topup-from-paystack-success";
 import { settleAdditionalChargePlatformHeld } from "@/lib/bookings/settle-additional-charge-platform-held";
+import { additionalChargeAmountStillDue } from "@/lib/bookings/display-invariants";
+import { sumAdditionalChargeTenderLegs } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { z } from "zod";
 import {
   extractIdempotencyKey,
@@ -36,6 +38,7 @@ import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { isPaymentMethodExpired } from "@/lib/payments/payment-method-expiry";
 import { assertTransactionalMarketAllowedForTenantId } from "@/lib/tenant/market-availability";
 import { clientMajorAmountSchema } from "@/lib/payments/client-amount-bounds";
+import { addMoney } from "@beautonomi/utils";
 
 const chargeSavedCardSchema = z
   .object({
@@ -252,6 +255,9 @@ export async function POST(request: NextRequest) {
       if (acStatus === "paid") {
         return errorResponse("This additional charge has already been paid", "ALREADY_PAID", 400);
       }
+      if (acStatus === "refunded" || acStatus === "partially_refunded") {
+        return errorResponse("This additional charge has been refunded", "CHARGE_REFUNDED", 400);
+      }
       if (acStatus === "rejected") {
         return errorResponse("This additional charge has been rejected", "CHARGE_REJECTED", 400);
       }
@@ -385,7 +391,23 @@ export async function POST(request: NextRequest) {
         return errorResponse("Invalid additional charge amount", "INVALID_CHARGE", 400);
       }
       chargeCurrency = (acAmountRow as { currency?: string | null } | null)?.currency || lastResortCurrency;
-      amountInSmallestUnit = convertToSmallestUnit(acAmount, chargeCurrency);
+      const heldLegs = await sumAdditionalChargeTenderLegs(
+        supabaseAdmin,
+        additionalChargeBookingId,
+        additionalChargeIdFromMeta,
+      );
+      const stillDue = additionalChargeAmountStillDue(
+        acAmount,
+        addMoney(heldLegs.wallet, heldLegs.gift, chargeCurrency),
+      );
+      if (stillDue <= 0.009) {
+        return errorResponse(
+          "Wallet or gift card already covers this charge. Complete payment without charging the saved card.",
+          "ALREADY_COVERED",
+          400,
+        );
+      }
+      amountInSmallestUnit = convertToSmallestUnit(stillDue, chargeCurrency);
     } else if (giftCardOrderIdFromMeta && !productOrderIdFromMeta) {
       const { data: gcoAmount } = await (supabase.from("gift_card_orders") as any)
         .select("total_amount, currency")

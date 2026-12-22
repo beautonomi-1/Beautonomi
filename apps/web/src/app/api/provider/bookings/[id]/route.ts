@@ -1645,6 +1645,7 @@ export async function PATCH(
         ratePercent: resolvedVat.ratePercent,
         inclusive: resolvedVat.inclusive,
         currency: bookingCurrency,
+        additionalChargesAmount: money(current.additional_charges_amount),
       });
       updateData.subtotal = nextSubtotal;
       updateData.discount_amount = discountAmount;
@@ -2782,6 +2783,7 @@ export async function PATCH(
         ratePercent: resolvedVat.ratePercent,
         inclusive: resolvedVat.inclusive,
         currency: bookingCurrency,
+        additionalChargesAmount: money(currentMoney.additional_charges_amount),
       });
       const nextPaymentStatus = paymentStatusAfterBookingTotal({
         totalAmount: recomputed.totalAmount,

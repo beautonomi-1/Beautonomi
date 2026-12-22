@@ -11,6 +11,7 @@ import {
   CSP_NONCE_HEADER,
   generateCspNonce,
 } from '@/lib/security/csp-nonce';
+import { REQUEST_PATH_HEADER } from '@/lib/http/request-path-header';
 import { enforceAdminIpAllowlist, isAdminScopedPath } from '@/lib/security/admin-ip-allowlist';
 import { getServerUserSafe } from '@/lib/supabase/auth-errors';
 import { ALL_ADMIN_ROLES } from '@beautonomi/admin-access';
@@ -161,6 +162,7 @@ function withCspReportOnly(request: NextRequest, response: NextResponse): NextRe
   const nonce = generateCspNonce();
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(CSP_NONCE_HEADER, nonce);
+  requestHeaders.set(REQUEST_PATH_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
 
   const adminSpa = isAdminSpaDocument(request.nextUrl.pathname);
   if (!adminSpa) {
@@ -617,7 +619,7 @@ export async function proxy(request: NextRequest) {
       pathname.startsWith('/profile')
     ) {
       if (!user) {
-        return redirectToLogin(pathname);
+        return redirectToLogin(`${pathname}${request.nextUrl.search}`);
       }
       // All authenticated users can access customer routes
       return finalizePageResponse(request, response);
@@ -647,7 +649,7 @@ export async function proxy(request: NextRequest) {
         }
 
         if (!user) {
-          return redirectToLogin(pathname);
+          return redirectToLogin(`${pathname}${request.nextUrl.search}`);
         }
 
         // Allow customers to access onboarding

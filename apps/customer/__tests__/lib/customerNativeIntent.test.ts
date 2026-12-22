@@ -70,6 +70,70 @@ describe("customer +native-intent payment returns", () => {
     expect(out).toContain("cancelled=1");
   });
 
+  it("maps pay-additional to booking detail with charge focus", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b1/pay-additional/c1",
+      initial: true,
+    });
+    expect(out).toBe("/(app)/booking-detail?id=b1&focus=additional_charge&charge_id=c1");
+  });
+
+  it("carries charge_cancelled=1 on pay-additional cancel returns", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b1/pay-additional/c1?charge_cancelled=1&context=app",
+      initial: true,
+    });
+    expect(out).toBe(
+      "/(app)/booking-detail?id=b1&focus=additional_charge&charge_id=c1&charge_cancelled=1",
+    );
+  });
+
+  it("maps exact booking detail to booking-detail preserving focus params", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b2?focus=refund&charge_id=c2&utm=x",
+      initial: true,
+    });
+    expect(out).toBe("/(app)/booking-detail?id=b2&focus=refund&charge_id=c2");
+  });
+
+  it("maps several-charges booking URL to additional charge focus", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b3?focus=additional_charge",
+      initial: true,
+    });
+    expect(out).toBe("/(app)/booking-detail?id=b3&focus=additional_charge");
+  });
+
+  it("maps booking detail charge_cancelled to booking-detail (not the paystack return)", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b4?focus=additional_charge&charge_id=c4&charge_cancelled=1",
+      initial: true,
+    });
+    expect(out).toBe(
+      "/(app)/booking-detail?id=b4&focus=additional_charge&charge_id=c4&charge_cancelled=1",
+    );
+  });
+
+  it("maps base balance /bookings/{id}/pay to booking-detail pay_remaining action", () => {
+    const out = redirectSystemPath({
+      path: "https://beautonomi.com/bookings/b5/pay",
+      initial: true,
+    });
+    expect(out).toBe("/(app)/booking-detail?id=b5&action=pay_remaining");
+  });
+
+  it("keeps charge_id on booking payment-callback returns", () => {
+    const out = redirectSystemPath({
+      path: "https://app.beautonomi.com/account-settings/bookings/b6/payment-callback?charge_id=c6&reference=r6",
+      initial: true,
+    });
+    expect(out).toContain("/(app)/book/paystack?");
+    expect(out).toContain("charge_id=c6");
+    expect(out).toContain("reference=r6");
+    expect(out).toContain("booking_id=b6");
+    expect(out).not.toContain("booking-detail");
+  });
+
   it("maps customer:// deep link", () => {
     const out = redirectSystemPath({
       path: "customer://book/paystack?reference=abc",

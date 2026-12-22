@@ -55,7 +55,7 @@ export async function notifyAdditionalChargePaid(
       title: "Additional Payment Confirmed",
       message: `Your additional payment of ${currency} ${amountMajor.toFixed(2)} for booking #${bookingRef} was successful.`,
       data: { booking_id: row.booking_id, charge_id: chargeId, amount: amountMajor },
-      action_url: `/account-settings/bookings/${row.booking_id}`,
+      action_url: `/account-settings/bookings/${row.booking_id}?focus=additional_charge&charge_id=${encodeURIComponent(chargeId)}`,
     });
     await sendToUser(
       customerId,
@@ -63,7 +63,7 @@ export async function notifyAdditionalChargePaid(
         title: "Additional Payment Confirmed",
         message: `Your additional payment of ${currency} ${amountMajor.toFixed(2)} for booking #${bookingRef} was successful.`,
         data: { type: "additional_charge_paid", booking_id: row.booking_id, charge_id: chargeId },
-        url: `/account-settings/bookings/${row.booking_id}`,
+        url: `/account-settings/bookings/${row.booking_id}?focus=additional_charge&charge_id=${encodeURIComponent(chargeId)}`,
       },
       ["push"],
       { appType: "customer" },
@@ -84,7 +84,7 @@ export async function notifyAdditionalChargePaid(
         title: "Additional Payment Received",
         message: `Additional payment of ${currency} ${amountMajor.toFixed(2)} received for booking #${bookingRef}.`,
         data: { booking_id: row.booking_id, charge_id: chargeId, amount: amountMajor },
-        action_url: `/provider/bookings/${row.booking_id}`,
+        action_url: `/provider/bookings/${row.booking_id}?charge_id=${encodeURIComponent(chargeId)}`,
       });
       await sendToUser(
         providerUserId,
@@ -92,7 +92,7 @@ export async function notifyAdditionalChargePaid(
           title: "Additional Payment Received",
           message: `Additional payment of ${currency} ${amountMajor.toFixed(2)} received for booking #${bookingRef}.`,
           data: { type: "additional_charge_paid", booking_id: row.booking_id, charge_id: chargeId },
-          url: `/provider/bookings/${row.booking_id}`,
+          url: `/provider/bookings/${row.booking_id}?charge_id=${encodeURIComponent(chargeId)}`,
         },
         ["push"],
         { appType: "provider" },

@@ -2,7 +2,7 @@
  * Bump when global category image assets change so browsers / native Image caches refetch.
  * Web can override per deploy via `NEXT_PUBLIC_CATEGORY_ICON_CACHE_REVISION` (pass into `withGlobalCategoryIconCacheBust`).
  */
-export const GLOBAL_CATEGORY_ICON_CACHE_REVISION = "20260414b";
+export const GLOBAL_CATEGORY_ICON_CACHE_REVISION = "20261220a";
 
 /** Append cache-bust query param (`cic_rev`) for category artwork URLs. */
 export function withGlobalCategoryIconCacheBust(href: string, revision?: string): string {
@@ -70,9 +70,29 @@ export function resolveLegacyGlobalCategoryIconPath(icon: string | null | undefi
 }
 
 /**
+ * Native apps load PNGs; web keeps SVG paths unchanged.
+ * Only bundled `/images/*.svg` assets have a `.png` sibling; uploaded (storage) icons are left alone.
+ */
+export function globalCategoryIconPathForNative(iconPath: string): string {
+  if (!iconPath) return iconPath;
+  if (iconPath.startsWith("data:")) return iconPath;
+  let pathname = iconPath;
+  if (/^https?:\/\//i.test(iconPath)) {
+    try {
+      pathname = new URL(iconPath).pathname;
+    } catch {
+      return iconPath;
+    }
+  }
+  if (pathname.startsWith("/images/") && /\.svg(\?|$)/i.test(iconPath)) {
+    return iconPath.replace(/\.svg(?=\?|$)/i, ".png");
+  }
+  return iconPath;
+}
+
+/**
  * Resolve `global_service_categories.icon` values for React Native / Expo `Image`.
- * Web stores root-relative paths (`/images/foo.png`); native needs an absolute `https` URI.
- * Resolved http(s) URLs include a cache-bust query for updated PNGs/SVGs.
+ * Web stores root-relative paths (`/images/foo.svg`); native loads matching `.png` assets.
  */
 export function resolveGlobalCategoryIconUri(
   icon: string | null | undefined,
@@ -84,12 +104,12 @@ export function resolveGlobalCategoryIconUri(
     return s;
   }
   if (s.startsWith("http://") || s.startsWith("https://")) {
-    return withGlobalCategoryIconCacheBust(s);
+    return withGlobalCategoryIconCacheBust(globalCategoryIconPathForNative(s));
   }
 
   const origin = webOrigin.replace(/\/$/, "").trim();
   const path = s.startsWith("/") ? s : resolveLegacyGlobalCategoryIconPath(s);
   if (!path) return null;
   if (!origin) return null;
-  return withGlobalCategoryIconCacheBust(`${origin}${path}`);
+  return withGlobalCategoryIconCacheBust(`${origin}${globalCategoryIconPathForNative(path)}`);
 }

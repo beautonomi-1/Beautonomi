@@ -1433,8 +1433,22 @@ export default function BookingFlow() {
       .get<{ data?: { hold_status?: string } }>(`/api/public/booking-holds/${id}`)
       .catch(() => null)
       .then((res) => {
-        const status = res?.data?.hold_status;
-        if (status && status !== "active" && status !== "consuming") {
+        const row = res?.data as
+          | { hold_status?: string; checkout_resumable?: boolean; booking_id?: string }
+          | undefined;
+        const status = row?.hold_status;
+        const consumedBookingId =
+          status === "consumed" && typeof row?.booking_id === "string" ? row.booking_id.trim() : "";
+        if (consumedBookingId && !row?.checkout_resumable) {
+          window.location.assign(`/account-settings/bookings/${encodeURIComponent(consumedBookingId)}`);
+          return;
+        }
+        if (
+          status &&
+          status !== "active" &&
+          status !== "consuming" &&
+          !(status === "consumed" && row?.checkout_resumable)
+        ) {
           toast.error(t("web.book.gate.holdExpired"));
           const idx = activeStepOrder.indexOf("calendar");
           if (idx >= 0) setCurrentStepIndex(idx);
