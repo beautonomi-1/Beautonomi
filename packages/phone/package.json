@@ -16,6 +16,6 @@
     "libphonenumber-js": "^1.12.42"
   },
   "devDependencies": {
-    "vitest": "^4.1.8"
+    "vitest": "^5.1.2"
   }
 }

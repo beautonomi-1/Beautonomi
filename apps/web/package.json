@@ -131,9 +131,9 @@
     "@sentry/node": "10.76.2",
     "@sentry/react": "10.76.2",
     "@sentry/vercel-edge": "10.76.2",
-    "@testing-library/dom": "^10.0.0",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.0.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.19.17",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
@@ -152,7 +152,7 @@
     "react-i18next": "^16.6.6",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.8"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "react-remove-scroll": "^2.7.2"
