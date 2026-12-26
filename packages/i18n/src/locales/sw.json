@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Imelipwa kwenye uhifadhi wa awali",
     "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio.",
     "stylistReceives": "{{name}} anapokea",
-    "leaveCheckoutMessageUnpaidBooking": "Nafasi yako itaendelea kuhifadhiwa hadi ulipe, ughairi au dirisha la malipo ambalo halijalipwa liishe."
+    "unpaid": {
+      "body": "Nafasi yako imehifadhiwa. Maliza kulipa ili kuikamilisha.",
+      "pay": "Lipa {{amount}}",
+      "changeOrCancel": "Badilisha au ghairi",
+      "leaveTitle": "Ungependa kuondoka bila kulipa?",
+      "leaveBody": "Unaweza kuweka nafasi hii na kulipa kutoka Nafasi Zilizohifadhiwa ikiwa bado iko wazi, au uighairi na uchague kitu kingine.",
+      "stay": "Baki hapa",
+      "leaveKeep": "Ondoka na uweke nafasi",
+      "cancelAndChange": "Ghairi nafasi na uibadilishe",
+      "released": "Nafasi imeghairiwa. Chagua wakati mpya. Misimbo ya ofa na zawadi inahitaji kuwekwa tena.",
+      "inProgress": "Malipo yako bado yanachakatwa, kwa hivyo nafasi hii haiwezi kughairiwa kwa sasa. Angalia tena baada ya muda mfupi.",
+      "travel": "Usafiri",
+      "serviceFee": "Ada ya huduma",
+      "tax": "Kodi",
+      "taxIncluded": "Kodi (imejumuishwa)",
+      "tip": "Bakshishi",
+      "discount": "Punguzo",
+      "wallet": "Pochi",
+      "giftCard": "Kadi ya zawadi",
+      "credit": "Salio la kubadilisha ratiba",
+      "othersPay": "Inalipwa na wageni wengine",
+      "payLater": "Lipa baadaye"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Malipo yako ya awali yanatosha kwa uhifadhi huu.",
         "rescheduleCreditIntro": "Kiasi chochote ulicholipa mtandaoni kwa uhifadhi wa awali kinatumika hapa. Unalipa tofauti pekee.",
         "rescheduleCreditApplied": "Imelipwa kwenye uhifadhi wa awali",
-        "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio.",
-        "leaveUnpaidConfirm": "Ungependa kuondoka kwenye malipo? Uhifadhi wako ambao haujalipwa hautahifadhiwa hadi ulipe, ughairi au dirisha la kulipa liishe."
+        "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio."
       },
       "addToWaitlist": {
         "enterName": "Tafadhali weka your jina",

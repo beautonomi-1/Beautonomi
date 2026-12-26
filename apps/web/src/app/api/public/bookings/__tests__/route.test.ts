@@ -29,6 +29,13 @@ const mockCreateBookingRecord = vi.fn();
 const mockProcessPayment = vi.fn();
 const mockPostBookingEffects = vi.fn();
 const mockReleaseBookingSlotAfterPaymentFailure = vi.fn();
+const mockResolveCachedBookingCheckout = vi.fn();
+const TEST_HOLD_ID = "00000000-0000-4000-8000-000000000066";
+let holdRow: Record<string, unknown> | null = null;
+
+vi.mock("@/app/api/public/bookings/_helpers/resolve-cached-booking-checkout", () => ({
+  resolveCachedBookingCheckout: (...args: unknown[]) => mockResolveCachedBookingCheckout(...args),
+}));
 
 vi.mock("@/lib/rate-limit/booking-creation", () => ({
   checkBookingCreationRateLimit: (...args: unknown[]) => mockCheckBookingCreationRateLimit(...args),
@@ -117,6 +124,14 @@ function makeRequest(body: unknown) {
 function buildSupabaseAdminMock() {
   return {
     from: vi.fn((table: string) => {
+      if (table === "booking_holds") {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: async () => ({ data: holdRow, error: null }),
+        };
+        return chain;
+      }
       if (table === "tenants") {
         return {
           select: vi.fn(() => ({
@@ -157,6 +172,7 @@ function buildSupabaseAdminMock() {
 describe("POST /api/public/bookings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    holdRow = null;
     mockCheckBookingCreationRateLimit.mockResolvedValue({ allowed: true });
     mockIncrementBookingCreation.mockReturnValue(undefined);
     mockRequirePublicTenant.mockResolvedValue({ tenantId: TEST_TENANT_ID });
@@ -239,6 +255,43 @@ describe("POST /api/public/bookings", () => {
     expect(res.status).toBe(400);
     expect(body.error?.code).toBe("VALIDATION_ERROR");
     expect(mockValidateBooking).not.toHaveBeenCalled();
+  });
+
+  it("resumes the unpaid booking of a consumed hold even when the cart is empty", async () => {
+    mockGetSupabaseServer.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: TEST_USER_ID } }, error: null }) },
+    });
+    holdRow = { id: TEST_HOLD_ID, hold_status: "consumed", metadata: { booking_id: TEST_BOOKING_ID } };
+    mockResolveCachedBookingCheckout.mockResolvedValue({
+      kind: "payable",
+      bookingId: TEST_BOOKING_ID,
+      paymentUrl: "https://paystack.com/pay/again",
+      paymentReference: "ref_1",
+    });
+
+    const { POST } = await import("../route");
+    const res = await POST(makeRequest({ ...validBookingBody(), services: [], hold_id: TEST_HOLD_ID }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toMatchObject({
+      booking_id: TEST_BOOKING_ID,
+      payment_url: "https://paystack.com/pay/again",
+    });
+    expect(mockCreateBookingRecord).not.toHaveBeenCalled();
+  });
+
+  it("still rejects an empty cart on an active hold", async () => {
+    mockGetSupabaseServer.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: TEST_USER_ID } }, error: null }) },
+    });
+    holdRow = { id: TEST_HOLD_ID, hold_status: "active", metadata: {} };
+
+    const { POST } = await import("../route");
+    const res = await POST(makeRequest({ ...validBookingBody(), services: [], hold_id: TEST_HOLD_ID }));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error?.code).toBe("VALIDATION_ERROR");
+    expect(mockResolveCachedBookingCheckout).not.toHaveBeenCalled();
   });
 
   it("creates a booking and returns payment details on the happy path", async () => {

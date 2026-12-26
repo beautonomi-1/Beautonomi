@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "मूल बुकिंग पर चुकाया गया",
     "rescheduleCreditSurplus": "बचा हुआ {{amount}} क्रेडिट के रूप में आपके वॉलेट में रहता है।",
     "stylistReceives": "{{name}} को मिलता है",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "आपकी बुकिंग सहेज ली गई है। इसे पूरा करने के लिए भुगतान पूरा करें।",
+      "pay": "{{amount}} का भुगतान करें",
+      "changeOrCancel": "बदलें या रद्द करें",
+      "leaveTitle": "बिना भुगतान किए जाएँ?",
+      "leaveBody": "आप यह बुकिंग रख सकते हैं और इसके खुले रहने तक बुकिंग से भुगतान कर सकते हैं, या इसे रद्द करके कुछ और चुन सकते हैं।",
+      "stay": "यहीं रहें",
+      "leaveKeep": "जाएँ और बुकिंग रखें",
+      "cancelAndChange": "बुकिंग रद्द करें और बदलें",
+      "released": "बुकिंग रद्द हो गई। नया समय चुनें। प्रोमो और गिफ़्ट कोड फिर से लगाने होंगे।",
+      "inProgress": "आपका भुगतान अभी प्रोसेस हो रहा है, इसलिए यह बुकिंग अभी रद्द नहीं की जा सकती। थोड़ी देर में फिर देखें।",
+      "travel": "यात्रा",
+      "serviceFee": "सेवा शुल्क",
+      "tax": "कर",
+      "taxIncluded": "कर (शामिल)",
+      "tip": "टिप",
+      "discount": "छूट",
+      "wallet": "वॉलेट",
+      "giftCard": "गिफ़्ट कार्ड",
+      "credit": "रीशेड्यूल क्रेडिट",
+      "othersPay": "अन्य मेहमानों द्वारा भुगतान",
+      "payLater": "बाद में भुगतान करें"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "आपका मूल भुगतान इस बुकिंग को कवर करता है।",
         "rescheduleCreditIntro": "मूल बुकिंग के लिए ऑनलाइन चुकाई गई कोई भी राशि यहाँ लगती है। आप केवल अंतर चुकाते हैं।",
         "rescheduleCreditApplied": "मूल बुकिंग पर चुकाया गया",
-        "rescheduleCreditSurplus": "बचा हुआ {{amount}} क्रेडिट के रूप में आपके वॉलेट में रहता है।",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "बचा हुआ {{amount}} क्रेडिट के रूप में आपके वॉलेट में रहता है।"
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

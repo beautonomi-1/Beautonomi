@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "በመጀመሪያው ቀጠሮ ተከፍሏል",
     "rescheduleCreditSurplus": "የቀረው {{amount}} በቦርሳዎ እንደ ክሬዲት ይቆያል።",
     "stylistReceives": "{{name}} ይቀበላል",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "ቦታ ማስያዝዎ ተቀምጧል። ለማጠናቀቅ ክፍያዎን ይጨርሱ።",
+      "pay": "{{amount}} ይክፈሉ",
+      "changeOrCancel": "ይቀይሩ ወይም ይሰርዙ",
+      "leaveTitle": "ሳይከፍሉ ይወጣሉ?",
+      "leaveBody": "ይህን ቦታ ማስያዝ አቆይተው ክፍት እስካለ ድረስ ከቦታ ማስያዣዎች መክፈል ይችላሉ፣ ወይም ሰርዘው ሌላ መምረጥ ይችላሉ።",
+      "stay": "እዚህ ይቆዩ",
+      "leaveKeep": "ይውጡ እና ቦታ ማስያዙን ያቆዩ",
+      "cancelAndChange": "ቦታ ማስያዙን ሰርዘው ይቀይሩ",
+      "released": "ቦታ ማስያዙ ተሰርዟል። አዲስ ሰዓት ይምረጡ። የማስተዋወቂያ እና የስጦታ ኮዶች እንደገና መግባት አለባቸው።",
+      "inProgress": "ክፍያዎ አሁንም በሂደት ላይ ስለሆነ ይህ ቦታ ማስያዝ ገና ሊሰረዝ አይችልም። ትንሽ ቆይተው እንደገና ይመልከቱ።",
+      "travel": "ጉዞ",
+      "serviceFee": "የአገልግሎት ክፍያ",
+      "tax": "ግብር",
+      "taxIncluded": "ግብር (ተካትቷል)",
+      "tip": "ጉርሻ",
+      "discount": "ቅናሽ",
+      "wallet": "የኪስ ቦርሳ",
+      "giftCard": "የስጦታ ካርድ",
+      "credit": "የቀጠሮ ለውጥ ክሬዲት",
+      "othersPay": "በሌሎች እንግዶች የሚከፈል",
+      "payLater": "በኋላ ይክፈሉ"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "የመጀመሪያ ክፍያዎ ይህን ቀጠሮ ይሸፍናል።",
         "rescheduleCreditIntro": "ለመጀመሪያው ቀጠሮ በመስመር ላይ የከፈሉት ማንኛውም መጠን እዚህ ይተገበራል። ልዩነቱን ብቻ ይከፍላሉ።",
         "rescheduleCreditApplied": "በመጀመሪያው ቀጠሮ ተከፍሏል",
-        "rescheduleCreditSurplus": "የቀረው {{amount}} በቦርሳዎ እንደ ክሬዲት ይቆያል።",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "የቀረው {{amount}} በቦርሳዎ እንደ ክሬዲት ይቆያል።"
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

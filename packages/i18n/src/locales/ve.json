@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Yo badelwa kha bugu yanu ya u thoma",
     "rescheduleCreditSurplus": "Zwe zwa sala zwa {{amount}} zwi dzula kha tshikwama tshanu sa khredithi.",
     "stylistReceives": "{{name}} u tanganedza",
-    "leaveCheckoutMessageUnpaidBooking": "U buka haṋu hu dzula ho vhulungea u swikela ni tshi badela, u zwi khansela, kana fasiṱere ḽa u bvisa tshelede ḽi songo badelwaho ḽi tshi fhela."
+    "unpaid": {
+      "body": "U buka haṋu ho vhulungwa. Fhedzisani u badela uri hu khunyelele.",
+      "pay": "Badelani {{amount}}",
+      "changeOrCancel": "Shandukisani kana ni khansele",
+      "leaveTitle": "Ni khou ṱuwa ni songo badela?",
+      "leaveBody": "Ni nga vhulunga u buka uhu na badela kha U Buka musi hu tshe ho vulea, kana na hu khansela na nanga zwiṅwe.",
+      "stay": "Dzulani fhano",
+      "leaveKeep": "Ṱuwani ni vhulunge u buka",
+      "cancelAndChange": "Khanselani u buka ni hu shandukise",
+      "released": "U buka ho khanselwa. Nangani tshifhinga tshiswa. Khoudu dza phuromo na dza tshifhiwa dzi tea u dzheniswa hafhu.",
+      "inProgress": "Mbadelo yaṋu i kha ḓi shumiwa, ngauralo u buka uhu a hu athu u nga khanselwa. Sedzani hafhu hu si kale.",
+      "travel": "Lwendo",
+      "serviceFee": "Mbadelo ya tshumelo",
+      "tax": "Muthelo",
+      "taxIncluded": "Muthelo (wo katelwa)",
+      "tip": "Thiphi",
+      "discount": "Phungudzelo",
+      "wallet": "Tshipatshi",
+      "giftCard": "Garaṱa ya tshifhiwa",
+      "credit": "Khirediti ya u dzudzanya hafhu",
+      "othersPay": "Zwi badelwa nga vhaṅwe vhaeni",
+      "payLater": "Badelani nga murahu"
+    }
   },
   "payments": {
     "pay": "Badela",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Badelo yanu ya u thoma i katela hei bugu.",
         "rescheduleCreditIntro": "Tshelede iṅwe na iṅwe ye na i badela nga inthanethe kha bugu ya u thoma i shumisiwa fhano. Ni badela phambano fhedzi.",
         "rescheduleCreditApplied": "Yo badelwa kha bugu yanu ya u thoma",
-        "rescheduleCreditSurplus": "Zwe zwa sala zwa {{amount}} zwi dzula kha tshikwama tshanu sa khredithi.",
-        "leaveUnpaidConfirm": "Litshani u bvisa? U buka haṋu hu songo badelwaho hu ḓo dzula ho vhewa u swikela ni tshi badela, u hu khansela, kana fasiṱere ḽa u bvisa tshelede ḽi tshi fhela."
+        "rescheduleCreditSurplus": "Zwe zwa sala zwa {{amount}} zwi dzula kha tshikwama tshanu sa khredithi."
       },
       "addToWaitlist": {
         "enterName": "Enter your dzina",

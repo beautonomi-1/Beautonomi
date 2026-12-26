@@ -49,9 +49,16 @@ function resolveBookingReturnTarget(
 
 const FALLBACK: RouteTarget = { pathname: "/(app)/(tabs)/bookings" };
 
-function cancelledRouteForParams(holdId: string, bookingId: string): RouteTarget {
+function cancelledRouteForParams(
+  holdId: string,
+  bookingId: string,
+  rescheduleId: string,
+): RouteTarget {
   if (holdId) {
-    return { pathname: "/(app)/book/continue", params: { hold_id: holdId } };
+    return {
+      pathname: "/(app)/book/continue",
+      params: { hold_id: holdId, ...(rescheduleId ? { reschedule_booking_id: rescheduleId } : {}) },
+    };
   }
   if (bookingId) {
     return { pathname: "/(app)/booking-detail", params: { id: bookingId } };
@@ -70,10 +77,12 @@ export default function BookPaystackReturnScreen() {
     charge_id?: string | string[];
     booking_id?: string | string[];
     hold_id?: string | string[];
+    reschedule_booking_id?: string | string[];
   }>();
   const chargeId = firstParam(params.charge_id);
   const bookingIdParam = firstParam(params.booking_id);
   const holdIdParam = firstParam(params.hold_id);
+  const rescheduleIdParam = firstParam(params.reschedule_booking_id);
   const pr = (key: string) =>
     t(`customer.mobile.components.paystackReturn.${key}`) as string;
   const labels = useMemo(
@@ -91,8 +100,8 @@ export default function BookPaystackReturnScreen() {
   );
 
   const cancelledRoute = useMemo(
-    () => cancelledRouteForParams(holdIdParam, bookingIdParam),
-    [holdIdParam, bookingIdParam],
+    () => cancelledRouteForParams(holdIdParam, bookingIdParam, rescheduleIdParam),
+    [holdIdParam, bookingIdParam, rescheduleIdParam],
   );
 
   return (

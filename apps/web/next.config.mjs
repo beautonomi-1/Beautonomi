@@ -372,6 +372,10 @@ const nextConfig = {
         headers: EMBEDDABLE_BOOKING_HEADERS,
       },
       {
+        source: '/checkout/cancelled',
+        headers: EMBEDDABLE_BOOKING_HEADERS,
+      },
+      {
         source: '/auth/callback',
         headers: EMBEDDABLE_BOOKING_HEADERS,
       },

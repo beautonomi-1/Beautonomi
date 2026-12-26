@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Yi hakeriwe eka buku ya wena yo sungula",
     "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti.",
     "stylistReceives": "{{name}} u amukela",
-    "leaveCheckoutMessageUnpaidBooking": "Buku ya wena yi tshama yi hlayisiwile ku kondza u hakela, u yi khansela, kutani fasitere ro xava leri nga hakeriwangiki ri hela."
+    "unpaid": {
+      "body": "Ku buka ka wena ku hlayisiwile. Heta ku hakela leswaku ku hetiseka.",
+      "pay": "Hakela {{amount}}",
+      "changeOrCancel": "Cinca kumbe khansela",
+      "leaveTitle": "U famba u nga hakelangi?",
+      "leaveBody": "U nga hlayisa ku buka loku u hakela eka Ku Buka loko ka ha pfulekile, kumbe u ku khansela u hlawula swin'wana.",
+      "stay": "Tshama laha",
+      "leaveKeep": "Famba u hlayisa ku buka",
+      "cancelAndChange": "Khansela ku buka u ku cinca",
+      "released": "Ku buka ku khanseriwile. Hlawula nkarhi wuntshwa. Tikhodi ta promo na ta nyiko ti fanele ku nghenisiwa nakambe.",
+      "inProgress": "Hakelo ya wena ya ha tirhiwa, hikwalaho ku buka loku ku nga ka ku nga khanseriwi sweswi. Languta nakambe ku nga ri khale.",
+      "travel": "Rendzo",
+      "serviceFee": "Hakelo ya vukorhokeri",
+      "tax": "Xibalo",
+      "taxIncluded": "Xibalo (xi katsiwile)",
+      "tip": "Thipi",
+      "discount": "Xihungulo",
+      "wallet": "Xipaci",
+      "giftCard": "Khadi ra nyiko",
+      "credit": "Khirediti yo hlela nakambe",
+      "othersPay": "Swi hakeriwa hi vaendzi van'wana",
+      "payLater": "Hakela endzhaku"
+    }
   },
   "payments": {
     "pay": "Hakela",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Hakelo ya wena yo sungula yi katsa buku leri.",
         "rescheduleCreditIntro": "Mali yihi na yihi leyi u yi hakeleke hi inthanete eka buku yo sungula yi tirhisiwa laha. U hakela ku hambana ntsena.",
         "rescheduleCreditApplied": "Yi hakeriwe eka buku ya wena yo sungula",
-        "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti.",
-        "leaveUnpaidConfirm": "Ku tshika ku xava? Buku ya wena leyi nga hakeriwangiki yi ta tshama yi hlayisiwile ku kondza u hakela, u yi khansela, kutani fasitere ro xava ri hela."
+        "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti."
       },
       "addToWaitlist": {
         "enterName": "Enter your vito",

@@ -14,7 +14,7 @@ import { useLocation } from "@/hooks/useLocation";
 import { useAddresses, type SavedAddress } from "@/hooks/useAddresses";
 import { useAtHomeAddressPrefill } from "@/hooks/useAtHomeAddressPrefill";
 import { AddressPicker } from "@/components/AddressPicker";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { saveCheckoutExtras } from "@/lib/checkout-extras-storage";
 import { useScreenTracking } from "@/hooks/useScreenTracking";
 import { useResponsive } from "@/hooks/useResponsive";
 import { translatePublicCategoryLabel, useTranslation } from "@beautonomi/i18n";
@@ -2568,6 +2568,23 @@ export default function BookScreen() {
               return v.toString(16);
             });
 
+      const fromUrl = parseExpressProductCartParam(productsParam);
+      const fromPackage = selectedPackageProducts.map((p) => {
+        const colon = p.id.indexOf(":");
+        const product_id = colon !== -1 ? p.id.slice(0, colon) : p.id;
+        const vid = colon !== -1 ? p.id.slice(colon + 1) : undefined;
+        return {
+          product_id,
+          quantity: p.quantity,
+          ...(vid ? { product_variant_id: vid } : {}),
+        };
+      });
+      const mergedLinesForHold = mergeExpressProductCartLines(fromUrl, fromPackage).map((line) => ({
+        product_id: line.product_id,
+        product_variant_id: line.product_variant_id ?? null,
+        quantity: line.quantity,
+      }));
+
       const res = await api.post<{ hold_id?: string; id?: string }>(
         "/api/public/booking-holds",
         {
@@ -2595,6 +2612,8 @@ export default function BookScreen() {
             ? { package_id: packageIdForCheckout, primary_package_id: packageIdForCheckout }
             : {}),
           ...(resourceGate.resourceIds.length > 0 ? { resource_ids: resourceGate.resourceIds } : {}),
+          ...(selectedAddonIds.length > 0 ? { addon_ids: selectedAddonIds } : {}),
+          ...(mergedLinesForHold.length > 0 ? { product_lines: mergedLinesForHold } : {}),
         },
         {
           timeout: 120_000,
@@ -2663,38 +2682,19 @@ export default function BookScreen() {
         params.package_id = packageIdForCheckout;
         params.primary_package_id = packageIdForCheckout;
       }
-      await AsyncStorage.setItem("beautonomi_booking_addons", JSON.stringify(selectedAddonIds));
-      if (effectivePromoFromRoute) {
-        await AsyncStorage.setItem("beautonomi_booking_promotion_code", effectivePromoFromRoute);
-        await AsyncStorage.setItem("beautonomi_booking_promotion_prefill", "1");
-      }
-      if (effectiveGiftCardFromRoute) {
-        await AsyncStorage.setItem("beautonomi_booking_gift_card_code", effectiveGiftCardFromRoute);
-      }
-      const fromUrl = parseExpressProductCartParam(productsParam);
-      const fromPackage = selectedPackageProducts.map((p) => {
-        const colon = p.id.indexOf(":");
-        const product_id = colon !== -1 ? p.id.slice(0, colon) : p.id;
-        const vid = colon !== -1 ? p.id.slice(colon + 1) : undefined;
-        return {
-          product_id,
-          quantity: p.quantity,
-          ...(vid ? { product_variant_id: vid } : {}),
-        };
+      await saveCheckoutExtras(holdId, {
+        addonIds: selectedAddonIds,
+        productLines: mergedLinesForHold.map((line) => ({
+          product_id: line.product_id,
+          quantity: line.quantity,
+          ...(line.product_variant_id ? { product_variant_id: line.product_variant_id } : {}),
+        })),
+        ...(effectivePromoFromRoute ? { promoCode: effectivePromoFromRoute, promoPrefill: true } : {}),
+        ...(effectiveGiftCardFromRoute ? { giftCardCode: effectiveGiftCardFromRoute } : {}),
+        ...(atHomeAddress.house_call_instructions.trim()
+          ? { houseCallInstructions: atHomeAddress.house_call_instructions.trim() }
+          : {}),
       });
-      const mergedLines = mergeExpressProductCartLines(fromUrl, fromPackage);
-      if (mergedLines.length > 0) {
-        await AsyncStorage.setItem("beautonomi_booking_product_cart", JSON.stringify(mergedLines));
-      } else {
-        await AsyncStorage.removeItem("beautonomi_booking_product_cart");
-      }
-      try {
-        const hci = atHomeAddress.house_call_instructions.trim();
-        if (hci) await AsyncStorage.setItem("beautonomi_booking_house_call_instructions", hci);
-        else await AsyncStorage.removeItem("beautonomi_booking_house_call_instructions");
-      } catch {
-        // ignore
-      }
       if (!user?.id) {
         saveBookDraft(buildBookDraft());
         const q = new URLSearchParams({ hold_id: holdId });

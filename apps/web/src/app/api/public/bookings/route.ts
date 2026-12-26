@@ -172,6 +172,17 @@ export async function POST(request: NextRequest) {
             return cached.toResponse();
           }
         }
+        const resumeHoldId =
+          typeof (body as { hold_id?: unknown })?.hold_id === "string"
+            ? (body as { hold_id: string }).hold_id.trim()
+            : "";
+        if (captchaSkipUserId && /^[0-9a-f-]{36}$/i.test(resumeHoldId)) {
+          stage = "consumed_hold_resume";
+          const { resumeConsumedHold } = await import("./_helpers/resume-consumed-hold");
+          const resumed = await resumeConsumedHold(getSupabaseAdmin(), resumeHoldId, captchaSkipUserId);
+          if (resumed) return resumed;
+        }
+
         const captchaResult = await verifyPublicBookingCaptcha(request, body, {
           skipForUserId: captchaSkipUserId,
         });
@@ -217,53 +228,6 @@ export async function POST(request: NextRequest) {
         }
 
         const supabaseAdmin = await getSupabaseAdmin();
-
-        if (validatedDraft.hold_id) {
-          stage = "consumed_hold_resume";
-          const { data: priorHold } = await supabaseAdmin
-            .from("booking_holds")
-            .select("hold_status, metadata")
-            .eq("id", validatedDraft.hold_id)
-            .maybeSingle();
-          const priorMeta = (priorHold as { metadata?: Record<string, unknown> | null } | null)?.metadata ?? {};
-          const priorBookingId =
-            (priorHold as { hold_status?: string } | null)?.hold_status === "consumed" &&
-            typeof priorMeta.booking_id === "string"
-              ? priorMeta.booking_id.trim()
-              : "";
-          if (priorBookingId) {
-            const { resolveCachedBookingCheckout } = await import(
-              "./_helpers/resolve-cached-booking-checkout"
-            );
-            // Scoped to user.id: another account replaying the hold id gets "dead", never the booking.
-            const resolved = await resolveCachedBookingCheckout(
-              supabaseAdmin,
-              priorBookingId,
-              user.id,
-              typeof priorMeta.payment_url === "string" ? priorMeta.payment_url : null,
-            );
-            if (resolved.kind === "already_paid") {
-              return successResponse({
-                booking_id: resolved.bookingId,
-                payment_url: null,
-                payment_reference: resolved.paymentReference,
-                already_paid: true,
-              });
-            }
-            if (resolved.kind === "payable") {
-              return successResponse({
-                booking_id: resolved.bookingId,
-                payment_url: resolved.paymentUrl,
-                payment_reference: resolved.paymentReference,
-              });
-            }
-            return errorResponse(
-              "This checkout is no longer available. Please start a new booking.",
-              "CHECKOUT_NO_LONGER_PAYABLE",
-              409,
-            );
-          }
-        }
 
         stage = "tenant_resolve";
         const tenantRes = await requirePublicTenant(request);

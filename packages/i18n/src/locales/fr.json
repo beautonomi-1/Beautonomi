@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Réglé sur la réservation d'origine",
     "rescheduleCreditSurplus": "Le reste de {{amount}} reste dans votre portefeuille comme avoir.",
     "stylistReceives": "{{name}} reçoit",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "Votre réservation est enregistrée. Terminez le paiement pour la finaliser.",
+      "pay": "Payer {{amount}}",
+      "changeOrCancel": "Modifier ou annuler",
+      "leaveTitle": "Quitter sans payer ?",
+      "leaveBody": "Vous pouvez conserver cette réservation et la payer depuis Réservations tant qu'elle est ouverte, ou l'annuler et choisir autre chose.",
+      "stay": "Rester ici",
+      "leaveKeep": "Quitter et conserver la réservation",
+      "cancelAndChange": "Annuler la réservation et la modifier",
+      "released": "Réservation annulée. Choisissez un nouvel horaire. Les codes promo et cadeau devront être saisis à nouveau.",
+      "inProgress": "Votre paiement est encore en cours de traitement, cette réservation ne peut donc pas encore être annulée. Revérifiez dans un instant.",
+      "travel": "Déplacement",
+      "serviceFee": "Frais de service",
+      "tax": "Taxe",
+      "taxIncluded": "Taxe (incluse)",
+      "tip": "Pourboire",
+      "discount": "Réduction",
+      "wallet": "Portefeuille",
+      "giftCard": "Carte cadeau",
+      "credit": "Crédit de report",
+      "othersPay": "Payé par les autres invités",
+      "payLater": "Payer plus tard"
+    }
   },
   "payments": {
     "pay": "Payer",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Votre paiement d'origine couvre cette réservation.",
         "rescheduleCreditIntro": "Toute somme déjà réglée en ligne pour la réservation d'origine est utilisée ici. Vous ne payez que l'écart.",
         "rescheduleCreditApplied": "Réglé sur la réservation d'origine",
-        "rescheduleCreditSurplus": "Le reste de {{amount}} reste dans votre portefeuille comme avoir.",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "Le reste de {{amount}} reste dans votre portefeuille comme avoir."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

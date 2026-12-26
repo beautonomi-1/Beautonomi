@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Betaal op jou oorspronklike bespreking",
     "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet.",
     "stylistReceives": "{{name}} ontvang",
-    "leaveCheckoutMessageUnpaidBooking": "Jou bespreking bly gestoor totdat jy betaal, dit kanselleer, of die onbetaalde betaalvenster eindig."
+    "unpaid": {
+      "body": "Jou bespreking is gestoor. Betaal om dit te voltooi.",
+      "pay": "Betaal {{amount}}",
+      "changeOrCancel": "Verander of kanselleer",
+      "leaveTitle": "Verlaat sonder om te betaal?",
+      "leaveBody": "Jy kan hierdie bespreking behou en vanaf Besprekings betaal terwyl dit nog oop is, of dit kanselleer en iets anders kies.",
+      "stay": "Bly hier",
+      "leaveKeep": "Verlaat en behou bespreking",
+      "cancelAndChange": "Kanselleer bespreking en verander dit",
+      "released": "Bespreking gekanselleer. Kies 'n nuwe tyd. Promosie- en geskenkkodes moet weer ingevoer word.",
+      "inProgress": "Jou betaling word nog verwerk, so hierdie bespreking kan nog nie gekanselleer word nie. Kyk binnekort weer.",
+      "travel": "Reiskoste",
+      "serviceFee": "Diensfooi",
+      "tax": "Belasting",
+      "taxIncluded": "Belasting (ingesluit)",
+      "tip": "Fooitjie",
+      "discount": "Afslag",
+      "wallet": "Beursie",
+      "giftCard": "Geskenkkaart",
+      "credit": "Herskeduleringskrediet",
+      "othersPay": "Deur ander gaste betaal",
+      "payLater": "Betaal later"
+    }
   },
   "payments": {
     "pay": "Betaal",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Jou oorspronklike betaling dek hierdie bespreking.",
         "rescheduleCreditIntro": "Enige bedrag wat jy reeds aanlyn vir die oorspronklike bespreking betaal het word hier toegepas. Jy betaal net die verskil.",
         "rescheduleCreditApplied": "Betaal op jou oorspronklike bespreking",
-        "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet.",
-        "leaveUnpaidConfirm": "Verlaat betaalpunt? Jou onbetaalde bespreking sal gereserveer bly totdat jy betaal, dit kanselleer of die betaalvenster eindig."
+        "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet."
       },
       "addToWaitlist": {
         "enterName": "Enter your naam asseblief",

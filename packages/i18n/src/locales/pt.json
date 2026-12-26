@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Pago na reserva original",
     "rescheduleCreditSurplus": "O restante {{amount}} fica na carteira como crédito.",
     "stylistReceives": "{{name}} recebe",
-    "leaveCheckoutMessageUnpaidBooking": "O seu marcação stays guardard until you pagar, cancelar it, or the por pagar finalizar compra window ends."
+    "unpaid": {
+      "body": "A sua marcação está guardada. Conclua o pagamento para a finalizar.",
+      "pay": "Pagar {{amount}}",
+      "changeOrCancel": "Alterar ou cancelar",
+      "leaveTitle": "Sair sem pagar?",
+      "leaveBody": "Pode manter esta marcação e pagar em Marcações enquanto estiver aberta, ou cancelá-la e escolher outra coisa.",
+      "stay": "Ficar aqui",
+      "leaveKeep": "Sair e manter a marcação",
+      "cancelAndChange": "Cancelar a marcação e alterá-la",
+      "released": "Marcação cancelada. Escolha um novo horário. Os códigos promocionais e de oferta têm de ser aplicados novamente.",
+      "inProgress": "O seu pagamento ainda está a ser processado, por isso esta marcação ainda não pode ser cancelada. Volte a verificar em breve.",
+      "travel": "Deslocação",
+      "serviceFee": "Taxa de serviço",
+      "tax": "Imposto",
+      "taxIncluded": "Imposto (incluído)",
+      "tip": "Gorjeta",
+      "discount": "Desconto",
+      "wallet": "Carteira",
+      "giftCard": "Cartão-oferta",
+      "credit": "Crédito de reagendamento",
+      "othersPay": "Pago por outros convidados",
+      "payLater": "Pagar mais tarde"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "O seu pagamento original cobre esta reserva.",
         "rescheduleCreditIntro": "Qualquer valor já pago online pela reserva original é usado aqui. Só paga a diferença.",
         "rescheduleCreditApplied": "Pago na reserva original",
-        "rescheduleCreditSurplus": "O restante {{amount}} fica na carteira como crédito.",
-        "leaveUnpaidConfirm": "Leave finalizar compra? Your por pagar marcação will stay reserved until you pagar, cancelar it, or the finalizar compra window ends."
+        "rescheduleCreditSurplus": "O restante {{amount}} fica na carteira como crédito."
       },
       "addToWaitlist": {
         "enterName": "Por favor, enter your nome",

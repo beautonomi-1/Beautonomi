@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Betaald op je oorspronkelijke boeking",
     "rescheduleCreditSurplus": "De resterende {{amount}} blijft als tegoed in je portemonnee.",
     "stylistReceives": "{{name}} ontvangt",
-    "leaveCheckoutMessageUnpaidBooking": "O seu marcação stays guardard until you pagar, cancelar it, or the por pagar finalizar compra window ends."
+    "unpaid": {
+      "body": "Je boeking is opgeslagen. Rond de betaling af om deze te voltooien.",
+      "pay": "{{amount}} betalen",
+      "changeOrCancel": "Wijzigen of annuleren",
+      "leaveTitle": "Weggaan zonder te betalen?",
+      "leaveBody": "Je kunt deze boeking bewaren en via Boekingen betalen zolang die nog openstaat, of annuleren en iets anders kiezen.",
+      "stay": "Hier blijven",
+      "leaveKeep": "Weggaan en boeking bewaren",
+      "cancelAndChange": "Boeking annuleren en wijzigen",
+      "released": "Boeking geannuleerd. Kies een nieuwe tijd. Promo- en cadeaucodes moeten opnieuw worden ingevoerd.",
+      "inProgress": "Je betaling wordt nog verwerkt, dus deze boeking kan nog niet worden geannuleerd. Kijk straks nog eens.",
+      "travel": "Reiskosten",
+      "serviceFee": "Servicekosten",
+      "tax": "Belasting",
+      "taxIncluded": "Belasting (inbegrepen)",
+      "tip": "Fooi",
+      "discount": "Korting",
+      "wallet": "Portemonnee",
+      "giftCard": "Cadeaukaart",
+      "credit": "Verzettegoed",
+      "othersPay": "Betaald door andere gasten",
+      "payLater": "Later betalen"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Je oorspronkelijke betaling dekt deze boeking.",
         "rescheduleCreditIntro": "Elk bedrag dat je al online voor de oorspronkelijke boeking betaalde, wordt hier verrekend. Je betaalt alleen het verschil.",
         "rescheduleCreditApplied": "Betaald op je oorspronkelijke boeking",
-        "rescheduleCreditSurplus": "De resterende {{amount}} blijft als tegoed in je portemonnee.",
-        "leaveUnpaidConfirm": "Leave finalizar compra? Your por pagar marcação will stay reserved until you pagar, cancelar it, or the finalizar compra window ends."
+        "rescheduleCreditSurplus": "De resterende {{amount}} blijft als tegoed in je portemonnee."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

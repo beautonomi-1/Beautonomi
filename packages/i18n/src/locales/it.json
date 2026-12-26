@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Versato sulla prenotazione originale",
     "rescheduleCreditSurplus": "Il resto {{amount}} resta nel portafoglio come credito.",
     "stylistReceives": "{{name}} riceve",
-    "leaveCheckoutMessageUnpaidBooking": "O seu marcação stays guardard until you pagar, cancelar it, or the por pagar finalizar compra window ends."
+    "unpaid": {
+      "body": "La tua prenotazione è salvata. Completa il pagamento per finalizzarla.",
+      "pay": "Paga {{amount}}",
+      "changeOrCancel": "Modifica o annulla",
+      "leaveTitle": "Uscire senza pagare?",
+      "leaveBody": "Puoi conservare questa prenotazione e pagarla da Prenotazioni finché è aperta, oppure annullarla e scegliere altro.",
+      "stay": "Resta qui",
+      "leaveKeep": "Esci e conserva la prenotazione",
+      "cancelAndChange": "Annulla la prenotazione e modificala",
+      "released": "Prenotazione annullata. Scegli un nuovo orario. I codici promo e regalo vanno inseriti di nuovo.",
+      "inProgress": "Il pagamento è ancora in elaborazione, quindi questa prenotazione non può ancora essere annullata. Ricontrolla tra poco.",
+      "travel": "Trasferta",
+      "serviceFee": "Costo del servizio",
+      "tax": "Imposte",
+      "taxIncluded": "Imposte (incluse)",
+      "tip": "Mancia",
+      "discount": "Sconto",
+      "wallet": "Portafoglio",
+      "giftCard": "Carta regalo",
+      "credit": "Credito di riprogrammazione",
+      "othersPay": "Pagato dagli altri ospiti",
+      "payLater": "Paga più tardi"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Il pagamento originale copre questa prenotazione.",
         "rescheduleCreditIntro": "Qualsiasi somma già versata online per la prenotazione originale si applica qui. Paghi solo la differenza.",
         "rescheduleCreditApplied": "Versato sulla prenotazione originale",
-        "rescheduleCreditSurplus": "Il resto {{amount}} resta nel portafoglio come credito.",
-        "leaveUnpaidConfirm": "Leave finalizar compra? Your por pagar marcação will stay reserved until you pagar, cancelar it, or the finalizar compra window ends."
+        "rescheduleCreditSurplus": "Il resto {{amount}} resta nel portafoglio come credito."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

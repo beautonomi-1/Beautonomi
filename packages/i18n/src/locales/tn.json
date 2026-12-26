@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "E dueditswe mo thulaganyong ya gago ya ntlha",
     "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane.",
     "stylistReceives": "{{name}} o amogela",
-    "leaveCheckoutMessageUnpaidBooking": "Peeletso ya gago e nna e bolokilwe go fitlha o duela, o e khansela, kgotsa fensetere ya go reka e e sa duelwang e fela."
+    "unpaid": {
+      "body": "Peeletso ya gago e bolokilwe. Fetsa go duela go e konosetsa.",
+      "pay": "Duela {{amount}}",
+      "changeOrCancel": "Fetola kgotsa khansela",
+      "leaveTitle": "A o tsamaya o sa duela?",
+      "leaveBody": "O ka boloka peeletso e mme wa duela go tswa mo Dipeeletsong fa e sa ntse e butswe, kgotsa wa e khansela mme wa tlhopha se sengwe.",
+      "stay": "Nna fano",
+      "leaveKeep": "Tsamaya o boloke peeletso",
+      "cancelAndChange": "Khansela peeletso o e fetole",
+      "released": "Peeletso e khansetswe. Tlhopha nako e ntšhwa. Dikhoutu tsa promo le tsa mpho di tshwanetse go tsenngwa gape.",
+      "inProgress": "Tuelo ya gago e sa ntse e dirwa, ka jalo peeletso e ga e ka ke ya khanselwa ga jaana. Leba gape mo nakong e khutshwane.",
+      "travel": "Loeto",
+      "serviceFee": "Tuelo ya tirelo",
+      "tax": "Lekgetho",
+      "taxIncluded": "Lekgetho (le akareditswe)",
+      "tip": "Thipi",
+      "discount": "Phokotso",
+      "wallet": "Sepatšhe",
+      "giftCard": "Karata ya mpho",
+      "credit": "Khrediti ya go rulaganya sešwa",
+      "othersPay": "E duelwa ke baeng ba bangwe",
+      "payLater": "Duela moragonyana"
+    }
   },
   "payments": {
     "pay": "Duela",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Tuelo ya gago ya ntlha e akaretsa thulaganyo e.",
         "rescheduleCreditIntro": "Madi ape fela a o a duetseng mo inthaneteng ka thulaganyo ya ntlha a dirisiwa fano. O duela pharologanyo fela.",
         "rescheduleCreditApplied": "E dueditswe mo thulaganyong ya gago ya ntlha",
-        "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane.",
-        "leaveUnpaidConfirm": "Tlogela go reka? Peeletso ya gago e e sa duelwang e tla nna e beetswe go fitlha o duela, o e khansela, kgotsa fensetere ya go reka e fela."
+        "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane."
       },
       "addToWaitlist": {
         "enterName": "Tsweetswee enter your leina",

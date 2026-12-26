@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "E lefuwe tlhophisong ya hao ya pele",
     "rescheduleCreditSurplus": "Se setseng sa {{amount}} se sala sepacheng sa hao e le mokitlane.",
     "stylistReceives": "{{name}} o fumana",
-    "leaveCheckoutMessageUnpaidBooking": "Peheletso ea hau e tla lula e bolokiloe ho fihlela u lefa, u e hlakola, kapa fensetere ea ho tsoa e sa lefelloeng e fela."
+    "unpaid": {
+      "body": "Peheletso ea hau e bolokiloe. Qeta ho lefa ho e phethela.",
+      "pay": "Lefa {{amount}}",
+      "changeOrCancel": "Fetola kapa hlakola",
+      "leaveTitle": "U tsamaea u sa lefa?",
+      "leaveBody": "U ka boloka peheletso ena 'me u lefe ho Lipeheletso ha e ntse e bulehile, kapa u e hlakole 'me u khethe ntho e 'ngoe.",
+      "stay": "Lula mona",
+      "leaveKeep": "Tsamaea u boloke peheletso",
+      "cancelAndChange": "Hlakola peheletso u e fetole",
+      "released": "Peheletso e hlakotsoe. Khetha nako e ncha. Likhoutu tsa promo le tsa mpho li lokela ho kenngoa hape.",
+      "inProgress": "Tefo ea hau e ntse e sebetsoa, kahoo peheletso ena e ke ke ea hlakoloa hajoale. Sheba hape haufinyane.",
+      "travel": "Leeto",
+      "serviceFee": "Tefiso ea tšebeletso",
+      "tax": "Lekhetho",
+      "taxIncluded": "Lekhetho (le kenyelelitsoe)",
+      "tip": "Thipi",
+      "discount": "Theolelo",
+      "wallet": "Sepache",
+      "giftCard": "Karete ea mpho",
+      "credit": "Khrediti ea ho hlophisa bocha",
+      "othersPay": "E lefuoa ke baeti ba bang",
+      "payLater": "Lefa hamorao"
+    }
   },
   "payments": {
     "pay": "Lefa",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Tefo ya hao ya pele e koahela tlhophiso ena.",
         "rescheduleCreditIntro": "Chelete efe kapa efe eo o e lefileng ka inthanete bakeng sa tlhophiso ya pele e sebediswa mona. O lefa phapang feela.",
         "rescheduleCreditApplied": "E lefuwe tlhophisong ya hao ya pele",
-        "rescheduleCreditSurplus": "Se setseng sa {{amount}} se sala sepacheng sa hao e le mokitlane.",
-        "leaveUnpaidConfirm": "Na o tlohela ho lefa? Peheletso ea hau e sa lefelloeng e tla lula e bolokiloe ho fihlela u lefa, u e hlakola, kapa fensetere ea ho tsoa e fela."
+        "rescheduleCreditSurplus": "Se setseng sa {{amount}} se sala sepacheng sa hao e le mokitlane."
       },
       "addToWaitlist": {
         "enterName": "Ka kopo enter your lebitso",

@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Pagado en la reserva original",
     "rescheduleCreditSurplus": "El resto {{amount}} queda en tu monedero como saldo.",
     "stylistReceives": "{{name}} recibe",
-    "leaveCheckoutMessageUnpaidBooking": "Su reserva permanece guardada hasta que la pague, la cancele o finalice la ventana de pago sin pagar."
+    "unpaid": {
+      "body": "Tu reserva está guardada. Termina de pagar para completarla.",
+      "pay": "Pagar {{amount}}",
+      "changeOrCancel": "Cambiar o cancelar",
+      "leaveTitle": "¿Salir sin pagar?",
+      "leaveBody": "Puedes conservar esta reserva y pagarla desde Reservas mientras siga abierta, o cancelarla y elegir otra cosa.",
+      "stay": "Quedarme aquí",
+      "leaveKeep": "Salir y conservar la reserva",
+      "cancelAndChange": "Cancelar la reserva y cambiarla",
+      "released": "Reserva cancelada. Elige una nueva hora. Tendrás que volver a aplicar los códigos promocionales y de regalo.",
+      "inProgress": "Tu pago todavía se está procesando, así que esta reserva aún no se puede cancelar. Vuelve a comprobarlo en breve.",
+      "travel": "Desplazamiento",
+      "serviceFee": "Tarifa de servicio",
+      "tax": "Impuestos",
+      "taxIncluded": "Impuestos (incluidos)",
+      "tip": "Propina",
+      "discount": "Descuento",
+      "wallet": "Monedero",
+      "giftCard": "Tarjeta regalo",
+      "credit": "Crédito por cambio de fecha",
+      "othersPay": "Lo pagan otros invitados",
+      "payLater": "Pagar más tarde"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Tu pago original cubre esta reserva.",
         "rescheduleCreditIntro": "Cualquier importe ya pagado en línea por la reserva original se aplica aquí. Solo pagas la diferencia.",
         "rescheduleCreditApplied": "Pagado en la reserva original",
-        "rescheduleCreditSurplus": "El resto {{amount}} queda en tu monedero como saldo.",
-        "leaveUnpaidConfirm": "¿Dejar de pagar? Su reserva impaga permanecerá reservada hasta que la pague, la cancele o finalice la ventana de pago."
+        "rescheduleCreditSurplus": "El resto {{amount}} queda en tu monedero como saldo."
       },
       "addToWaitlist": {
         "enterName": "Enter your nombre",

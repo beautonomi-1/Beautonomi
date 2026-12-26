@@ -84,14 +84,14 @@ export async function GET(
             id,
             name
           )
-        ).order(scheduled_start_at, { ascending: true }),
+        ),
         booking_addons:booking_addons(
           id,
           addon_id,
           addon_name,
           quantity,
           price
-        ).order(id, { ascending: true }),
+        ),
         booking_products:booking_products(
           id,
           product_id,
@@ -105,7 +105,7 @@ export async function GET(
             retail_price
           ),
           product_variant:product_variants(id, option_values)
-        ).order(id, { ascending: true }),
+        ),
         additional_charges:additional_charges(
           id,
           description,
@@ -127,6 +127,9 @@ export async function GET(
         )
       `)
       .eq("id", id)
+      .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+      .order("id", { referencedTable: "booking_addons", ascending: true })
+      .order("id", { referencedTable: "booking_products", ascending: true })
       .single();
     let booking = bookingQuery.data;
     const error = bookingQuery.error;
@@ -211,14 +214,14 @@ export async function GET(
             id,
             name
           )
-        ).order(scheduled_start_at, { ascending: true }),
+        ),
         booking_addons:booking_addons(
           id,
           addon_id,
           addon_name,
           quantity,
           price
-        ).order(id, { ascending: true }),
+        ),
         booking_products:booking_products(
           id,
           product_id,
@@ -232,7 +235,7 @@ export async function GET(
             retail_price
           ),
           product_variant:product_variants(id, option_values)
-        ).order(id, { ascending: true }),
+        ),
         additional_charges:additional_charges(
           id,
           description,
@@ -254,6 +257,9 @@ export async function GET(
         )
       `)
         .eq("id", id)
+        .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+        .order("id", { referencedTable: "booking_addons", ascending: true })
+        .order("id", { referencedTable: "booking_products", ascending: true })
         .maybeSingle();
       if (refreshed.data) {
         booking = refreshed.data;

@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Auf der ursprünglichen Buchung gezahlt",
     "rescheduleCreditSurplus": "Die übrigen {{amount}} bleiben als Guthaben in deiner Geldbörse.",
     "stylistReceives": "{{name}} erhält",
-    "leaveCheckoutMessageUnpaidBooking": "O seu marcação stays guardard until you pagar, cancelar it, or the por pagar finalizar compra window ends."
+    "unpaid": {
+      "body": "Deine Buchung ist gespeichert. Schließe die Zahlung ab, um sie fertigzustellen.",
+      "pay": "{{amount}} bezahlen",
+      "changeOrCancel": "Ändern oder stornieren",
+      "leaveTitle": "Ohne Bezahlung verlassen?",
+      "leaveBody": "Du kannst diese Buchung behalten und unter „Buchungen“ bezahlen, solange sie noch offen ist, oder sie stornieren und etwas anderes wählen.",
+      "stay": "Hier bleiben",
+      "leaveKeep": "Verlassen und Buchung behalten",
+      "cancelAndChange": "Buchung stornieren und ändern",
+      "released": "Buchung storniert. Wähle eine neue Zeit. Aktions- und Geschenkcodes müssen erneut eingegeben werden.",
+      "inProgress": "Deine Zahlung wird noch verarbeitet, daher kann diese Buchung noch nicht storniert werden. Schau in Kürze noch einmal nach.",
+      "travel": "Anfahrt",
+      "serviceFee": "Servicegebühr",
+      "tax": "Steuer",
+      "taxIncluded": "Steuer (inklusive)",
+      "tip": "Trinkgeld",
+      "discount": "Rabatt",
+      "wallet": "Guthaben",
+      "giftCard": "Geschenkkarte",
+      "credit": "Umbuchungsguthaben",
+      "othersPay": "Von anderen Gästen bezahlt",
+      "payLater": "Später bezahlen"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Deine ursprüngliche Zahlung deckt diese Buchung.",
         "rescheduleCreditIntro": "Jeder Betrag, den du schon online für die ursprüngliche Buchung gezahlt hast, wird hier verrechnet. Du zahlst nur den Unterschied.",
         "rescheduleCreditApplied": "Auf der ursprünglichen Buchung gezahlt",
-        "rescheduleCreditSurplus": "Die übrigen {{amount}} bleiben als Guthaben in deiner Geldbörse.",
-        "leaveUnpaidConfirm": "Leave finalizar compra? Your por pagar marcação will stay reserved until you pagar, cancelar it, or the finalizar compra window ends."
+        "rescheduleCreditSurplus": "Die übrigen {{amount}} bleiben als Guthaben in deiner Geldbörse."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

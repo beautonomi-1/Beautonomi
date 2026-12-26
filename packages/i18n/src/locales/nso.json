@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "E lefilwe peakanyong ya gago ya mathomo",
     "rescheduleCreditSurplus": "Se se šetšego sa {{amount}} se dula sepacheng sa gago bjalo ka sekoloto sa go amogelwa.",
     "stylistReceives": "{{name}} o amogela",
-    "leaveCheckoutMessageUnpaidBooking": "Peeletšo ya gago e dula e bolokilwe go fihlela o lefa, o e phumola goba lefasetere la go tšhela leo le sa lefelwego le fela."
+    "unpaid": {
+      "body": "Peeletšo ya gago e bolokilwe. Fetša go lefa go e phethagatša.",
+      "pay": "Lefa {{amount}}",
+      "changeOrCancel": "Fetola goba khansela",
+      "leaveTitle": "O tloga ntle le go lefa?",
+      "leaveBody": "O ka boloka peeletšo ye gomme wa lefa go tšwa go Dipeeletšo ge e sa bulegile, goba wa e khansela gomme wa kgetha se sengwe.",
+      "stay": "Dula mo",
+      "leaveKeep": "Tloga o boloke peeletšo",
+      "cancelAndChange": "Khansela peeletšo o e fetole",
+      "released": "Peeletšo e khansetšwe. Kgetha nako ye mpsha. Dikhoutu tša promo le tša mpho di swanetše go tsenywa gape.",
+      "inProgress": "Tefo ya gago e sa šongwa, ka fao peeletšo ye e ka se khanselwe ga bjale. Lekola gape ka morago ga nakwana.",
+      "travel": "Leeto",
+      "serviceFee": "Tefo ya tirelo",
+      "tax": "Motšhelo",
+      "taxIncluded": "Motšhelo (o akareditšwe)",
+      "tip": "Thipi",
+      "discount": "Theolelo",
+      "wallet": "Sepatšhe",
+      "giftCard": "Karata ya mpho",
+      "credit": "Khrediti ya go beakanya leswa",
+      "othersPay": "E lefiwa ke baeng ba bangwe",
+      "payLater": "Lefa ka morago"
+    }
   },
   "payments": {
     "pay": "Lefa",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Tefo ya gago ya mathomo e akaretša peakanyo ye.",
         "rescheduleCreditIntro": "Tšhelete efe goba efe ye o e lefilego ka inthanete bakeng sa peakanyo ya mathomo e dirišwa mo. O lefa phapano fela.",
         "rescheduleCreditApplied": "E lefilwe peakanyong ya gago ya mathomo",
-        "rescheduleCreditSurplus": "Se se šetšego sa {{amount}} se dula sepacheng sa gago bjalo ka sekoloto sa go amogelwa.",
-        "leaveUnpaidConfirm": "Tlogela checkout? Peeletšo ya gago yeo e sa lefelwego e tla dula e bolokilwe go fihlela o lefa, o e phumola goba lefasetere la go reka le fela."
+        "rescheduleCreditSurplus": "Se se šetšego sa {{amount}} se dula sepacheng sa gago bjalo ka sekoloto sa go amogelwa."
       },
       "addToWaitlist": {
         "enterName": "Hle enter your leina",

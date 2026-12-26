@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Dibayar pada pemesanan asli",
     "rescheduleCreditSurplus": "Sisa {{amount}} tetap di dompet Anda sebagai saldo.",
     "stylistReceives": "{{name}} menerima",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "Pemesanan Anda tersimpan. Selesaikan pembayaran untuk menuntaskannya.",
+      "pay": "Bayar {{amount}}",
+      "changeOrCancel": "Ubah atau batalkan",
+      "leaveTitle": "Keluar tanpa membayar?",
+      "leaveBody": "Anda dapat menyimpan pemesanan ini dan membayar dari Pemesanan selama masih terbuka, atau membatalkannya dan memilih yang lain.",
+      "stay": "Tetap di sini",
+      "leaveKeep": "Keluar dan simpan pemesanan",
+      "cancelAndChange": "Batalkan pemesanan dan ubah",
+      "released": "Pemesanan dibatalkan. Pilih waktu baru. Kode promo dan hadiah perlu dimasukkan lagi.",
+      "inProgress": "Pembayaran Anda masih diproses, jadi pemesanan ini belum dapat dibatalkan. Periksa lagi sebentar lagi.",
+      "travel": "Perjalanan",
+      "serviceFee": "Biaya layanan",
+      "tax": "Pajak",
+      "taxIncluded": "Pajak (termasuk)",
+      "tip": "Tip",
+      "discount": "Diskon",
+      "wallet": "Dompet",
+      "giftCard": "Kartu hadiah",
+      "credit": "Kredit penjadwalan ulang",
+      "othersPay": "Dibayar oleh tamu lain",
+      "payLater": "Bayar nanti"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Pembayaran asli Anda menutup pemesanan ini.",
         "rescheduleCreditIntro": "Jumlah apa pun yang sudah Anda bayar daring untuk pemesanan asli dipakai di sini. Anda hanya membayar selisihnya.",
         "rescheduleCreditApplied": "Dibayar pada pemesanan asli",
-        "rescheduleCreditSurplus": "Sisa {{amount}} tetap di dompet Anda sebagai saldo.",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "Sisa {{amount}} tetap di dompet Anda sebagai saldo."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

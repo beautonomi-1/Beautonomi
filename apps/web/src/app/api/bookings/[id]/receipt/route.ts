@@ -229,14 +229,14 @@ export async function GET(
             duration_minutes
           ),
           staff:provider_staff(id, name)
-        ).order(scheduled_start_at, { ascending: true }),
+        ),
         booking_addons:booking_addons(
           id,
           addon_id,
           addon_name,
           quantity,
           price
-        ).order(id, { ascending: true }),
+        ),
         booking_products:booking_products(
           id,
           product_id,
@@ -250,7 +250,7 @@ export async function GET(
             retail_price
           ),
           product_variant:product_variants(id, option_values)
-        ).order(id, { ascending: true }),
+        ),
         booking_payments:booking_payments(
           id,
           amount,
@@ -283,6 +283,9 @@ export async function GET(
         group_bookings!bookings_group_booking_id_fkey(ref_number)
       `)
       .eq("id", bookingId)
+      .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+      .order("id", { referencedTable: "booking_addons", ascending: true })
+      .order("id", { referencedTable: "booking_products", ascending: true })
       .single();
 
     if (bookingError) {
@@ -382,14 +385,14 @@ export async function GET(
             duration_minutes
           ),
           staff:provider_staff(id, name)
-        ).order(scheduled_start_at, { ascending: true }),
+        ),
         booking_addons:booking_addons(
           id,
           addon_id,
           addon_name,
           quantity,
           price
-        ).order(id, { ascending: true }),
+        ),
         booking_products:booking_products(
           id,
           product_id,
@@ -403,7 +406,7 @@ export async function GET(
             retail_price
           ),
           product_variant:product_variants(id, option_values)
-        ).order(id, { ascending: true }),
+        ),
         booking_payments:booking_payments(
           id,
           amount,
@@ -436,6 +439,9 @@ export async function GET(
         group_bookings!bookings_group_booking_id_fkey(ref_number)
       `)
         .eq("id", bookingId)
+        .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+        .order("id", { referencedTable: "booking_addons", ascending: true })
+        .order("id", { referencedTable: "booking_products", ascending: true })
         .maybeSingle();
       if (reloaded.data) {
         Object.assign(booking, reloaded.data);

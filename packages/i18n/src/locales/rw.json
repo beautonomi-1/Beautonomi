@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Byishyuwe ku gahunda ya mbere",
     "rescheduleCreditSurplus": "Ibisigaye {{amount}} biguma mu gisabo cyawe nk'inguzanyo.",
     "stylistReceives": "{{name}} arakira",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "Gahunda yawe yabitswe. Rangiza kwishyura kugira ngo yuzure.",
+      "pay": "Ishyura {{amount}}",
+      "changeOrCancel": "Hindura cyangwa uhagarike",
+      "leaveTitle": "Urashaka kugenda utishyuye?",
+      "leaveBody": "Ushobora kugumana iyi gahunda ukishyurira muri Gahunda igihe igifunguye, cyangwa ukayihagarika ugahitamo ikindi.",
+      "stay": "Guma hano",
+      "leaveKeep": "Genda ugumane gahunda",
+      "cancelAndChange": "Hagarika gahunda uyihindure",
+      "released": "Gahunda yahagaritswe. Hitamo igihe gishya. Kode za promosiyo n'iz'impano zigomba kongera gushyirwamo.",
+      "inProgress": "Ubwishyu bwawe buracyatunganywa, bityo iyi gahunda ntirashobora guhagarikwa. Ongera urebe mu kanya.",
+      "travel": "Urugendo",
+      "serviceFee": "Amafaranga ya serivisi",
+      "tax": "Umusoro",
+      "taxIncluded": "Umusoro (urimo)",
+      "tip": "Agashimwe",
+      "discount": "Igabanywa",
+      "wallet": "Ikofi",
+      "giftCard": "Ikarita y'impano",
+      "credit": "Inguzanyo yo guhindura igihe",
+      "othersPay": "Byishyurwa n'abandi bashyitsi",
+      "payLater": "Ishyura nyuma"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Kwishyura kwawe kwa mbere gukwira iyi gahunda.",
         "rescheduleCreditIntro": "Umubare wose washyuye kuri interineti ku gahunda ya mbere ukoreshwa hano. Wishyura itandukaniro gusa.",
         "rescheduleCreditApplied": "Byishyuwe ku gahunda ya mbere",
-        "rescheduleCreditSurplus": "Ibisigaye {{amount}} biguma mu gisabo cyawe nk'inguzanyo.",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "Ibisigaye {{amount}} biguma mu gisabo cyawe nk'inguzanyo."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

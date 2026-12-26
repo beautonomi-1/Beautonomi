@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Ikhokhwe ebhukwini lakho lekucala",
     "rescheduleCreditSurplus": "Lokusele lokungu-{{amount}} kuhlala esikhwameni sakho njengesikweleti.",
     "stylistReceives": "{{name}} utfola",
-    "leaveCheckoutMessageUnpaidBooking": "Kubhuka kwakho kuhlala kugcinwe uze ubhadale, ukukhansele, noma lifasitelo lekukhipha imali lengakakhokhwa liphele."
+    "unpaid": {
+      "body": "Kubhuka kwakho kugciniwe. Cedzela kubhadala kute kuphelele.",
+      "pay": "Bhadala {{amount}}",
+      "changeOrCancel": "Shintja noma khansela",
+      "leaveTitle": "Uyahamba ungakabhadali?",
+      "leaveBody": "Ungakugcina loku kubhuka ubhadale ku-Kubhuka nakusavulekile, noma ukukhansele ukhetse lokunye.",
+      "stay": "Hlala lapha",
+      "leaveKeep": "Hamba ugcine kubhuka",
+      "cancelAndChange": "Khansela kubhuka ukushintje",
+      "released": "Kubhuka kukhanseliwe. Khetsa sikhatsi lesisha. Emakhodi ephromo newesipho kufanele afakwe futsi.",
+      "inProgress": "Inkhokhelo yakho isacutjungulwa, ngako loku kubhuka kungeke kukhanselwe okwamanje. Hlola futsi masinyane.",
+      "travel": "Luhambo",
+      "serviceFee": "Imali yemsebenti",
+      "tax": "Umtselo",
+      "taxIncluded": "Umtselo (ufakiwe)",
+      "tip": "Ithiphu",
+      "discount": "Sephulelo",
+      "wallet": "Sikhwama semali",
+      "giftCard": "Likhadi lesipho",
+      "credit": "Ikhredithi yekuhlela kabusha",
+      "othersPay": "Kubhadalwa ngulabanye bavakashi",
+      "payLater": "Bhadala kamuva"
+    }
   },
   "payments": {
     "pay": "Khokha",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Inkokhelo yakho yekucala ihlanganisa lebhuku.",
         "rescheduleCreditIntro": "Imali lenkhulu losewuyikhokhe nge-inthanethi ngebhuku lekucala isetjentiswa lapha. Ukhokha umehluko kuphela.",
         "rescheduleCreditApplied": "Ikhokhwe ebhukwini lakho lekucala",
-        "rescheduleCreditSurplus": "Lokusele lokungu-{{amount}} kuhlala esikhwameni sakho njengesikweleti.",
-        "leaveUnpaidConfirm": "Shiya kukhipha imali? Kubhuka kwakho lokungakakhokhwa kutawuhlala kugodliwe kuze kube ngulapho ubhadala, ukukhansela, nobe lifasitelo lekukhipha imali liphele."
+        "rescheduleCreditSurplus": "Lokusele lokungu-{{amount}} kuhlala esikhwameni sakho njengesikweleti."
       },
       "addToWaitlist": {
         "enterName": "Sicela enter your ligama",

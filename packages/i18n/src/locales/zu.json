@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Kukhokhwe ebhukweni lakho lokuqala",
     "rescheduleCreditSurplus": "Okusele okungu-{{amount}} kuhlala esikhwameni sakho njengesikweletu.",
     "stylistReceives": "{{name}} uyathola",
-    "leaveCheckoutMessageUnpaidBooking": "Ukubhukha kwakho kuhlala kulondoloziwe uze ukhokhe, ukukhansele, noma ukuphela kwewindi lokuphuma elingakhokhelwa."
+    "unpaid": {
+      "body": "Ukubhukha kwakho kulondoloziwe. Qeda ukukhokha ukuze ukuqedele.",
+      "pay": "Khokha {{amount}}",
+      "changeOrCancel": "Shintsha noma khansela",
+      "leaveTitle": "Uyahamba ungakhokhile?",
+      "leaveBody": "Ungakugcina lokhu kubhukha ukhokhe kokuthi Ukubhukha ngenkathi kusavuliwe, noma ukukhansele ukhethe okunye.",
+      "stay": "Hlala lapha",
+      "leaveKeep": "Hamba ugcine ukubhukha",
+      "cancelAndChange": "Khansela ukubhukha ukushintshe",
+      "released": "Ukubhukha kukhanseliwe. Khetha isikhathi esisha. Amakhodi ephromo nawesipho kudingeka afakwe futhi.",
+      "inProgress": "Inkokhelo yakho isacutshungulwa, ngakho lokhu kubhukha ngeke kukhanselwe okwamanje. Hlola futhi maduze.",
+      "travel": "Uhambo",
+      "serviceFee": "Imali yesevisi",
+      "tax": "Intela",
+      "taxIncluded": "Intela (ifakiwe)",
+      "tip": "Ithiphu",
+      "discount": "Isaphulelo",
+      "wallet": "Isikhwama semali",
+      "giftCard": "Ikhadi lesipho",
+      "credit": "Ikhredithi yokuhlela kabusha",
+      "othersPay": "Kukhokhwa ezinye izivakashi",
+      "payLater": "Khokha kamuva"
+    }
   },
   "payments": {
     "pay": "Khokha",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Inkokhelo yakho yokuqala ihlanganisa le bhukisho.",
         "rescheduleCreditIntro": "Noma yiliphi inani oselikhokhe ku-inthanethi ngebhuko lokuqala lisetshenziswa lapha. Ukhokha umehluko kuphela.",
         "rescheduleCreditApplied": "Kukhokhwe ebhukweni lakho lokuqala",
-        "rescheduleCreditSurplus": "Okusele okungu-{{amount}} kuhlala esikhwameni sakho njengesikweletu.",
-        "leaveUnpaidConfirm": "Shiya ukuphuma? Ukubhukha kwakho okungakhokhelwa kuzohlala kugodliwe uze ukhokhe, ukukhansele, noma ukuphela kwewindi lokuphuma."
+        "rescheduleCreditSurplus": "Okusele okungu-{{amount}} kuhlala esikhwameni sakho njengesikweletu."
       },
       "addToWaitlist": {
         "enterName": "Sicela enter your igama",

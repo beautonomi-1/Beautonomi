@@ -19075,7 +19075,29 @@
     "rescheduleCreditApplied": "Özgün rezervasyonda ödendi",
     "rescheduleCreditSurplus": "Kalan {{amount}} cüzdanınızda bakiye olarak durur.",
     "stylistReceives": "{{name}} alır",
-    "leaveCheckoutMessageUnpaidBooking": "Votre réservation reste enregistrée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement impayé."
+    "unpaid": {
+      "body": "Rezervasyonunuz kaydedildi. Tamamlamak için ödemeyi bitirin.",
+      "pay": "{{amount}} öde",
+      "changeOrCancel": "Değiştir veya iptal et",
+      "leaveTitle": "Ödemeden çıkılsın mı?",
+      "leaveBody": "Bu rezervasyonu saklayıp açık olduğu sürece Rezervasyonlar bölümünden ödeyebilir ya da iptal edip başka bir şey seçebilirsiniz.",
+      "stay": "Burada kal",
+      "leaveKeep": "Çık ve rezervasyonu sakla",
+      "cancelAndChange": "Rezervasyonu iptal et ve değiştir",
+      "released": "Rezervasyon iptal edildi. Yeni bir saat seçin. Promosyon ve hediye kodlarının yeniden girilmesi gerekir.",
+      "inProgress": "Ödemeniz hâlâ işleniyor, bu nedenle rezervasyon henüz iptal edilemez. Kısa süre sonra tekrar kontrol edin.",
+      "travel": "Ulaşım",
+      "serviceFee": "Hizmet bedeli",
+      "tax": "Vergi",
+      "taxIncluded": "Vergi (dahil)",
+      "tip": "Bahşiş",
+      "discount": "İndirim",
+      "wallet": "Cüzdan",
+      "giftCard": "Hediye kartı",
+      "credit": "Yeniden planlama kredisi",
+      "othersPay": "Diğer misafirler ödüyor",
+      "payLater": "Sonra öde"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -20135,8 +20157,7 @@
         "rescheduleCreditPaid": "Özgün ödemeniz bu rezervasyonu karşılar.",
         "rescheduleCreditIntro": "Özgün rezervasyon için çevrimiçi ödediğiniz tutar burada kullanılır. Yalnızca farkı ödersiniz.",
         "rescheduleCreditApplied": "Özgün rezervasyonda ödendi",
-        "rescheduleCreditSurplus": "Kalan {{amount}} cüzdanınızda bakiye olarak durur.",
-        "leaveUnpaidConfirm": "Quitter la caisse ? Votre réservation impayée restera réservée jusqu'à ce que vous la payiez, l'annuliez ou jusqu'à la fin de la fenêtre de paiement."
+        "rescheduleCreditSurplus": "Kalan {{amount}} cüzdanınızda bakiye olarak durur."
       },
       "addToWaitlist": {
         "enterName": "Veuillez saisir your nom",

@@ -4,7 +4,7 @@ import { initializeOnlinePayment } from "@/lib/payments/online-payment";
 import { convertToSmallestUnit, generateTransactionReference } from "@/lib/payments/paystack";
 import { getAppBaseUrl } from "@/lib/env/app-url";
 import { getOnlinePaymentCheckoutByReference } from "@/lib/payments/online-payment-checkouts";
-import { expectedHostedCardAmountMajor } from "@/lib/bookings/verify-paystack-booking-charge";
+import { issuedCheckoutAmountMajor } from "@/lib/bookings/issued-checkout-amount";
 
 export type CachedCheckoutResolution =
   | {
@@ -223,6 +223,7 @@ async function refreshHostedCheckoutUrl(
     wallet_amount?: number | null;
     gift_card_amount?: number | null;
     payment_reference?: string | null;
+    provider_id?: string | null;
   },
   userId: string,
 ): Promise<{ paymentUrl: string; reference: string } | null> {
@@ -235,8 +236,7 @@ async function refreshHostedCheckoutUrl(
     const email = String((userRow as { email?: string } | null)?.email ?? "").trim();
     if (!email) return null;
 
-    // Card amount after wallet, gift card and reschedule credit; honours deposits.
-    const amountToCollect = expectedHostedCardAmountMajor(row);
+    const amountToCollect = await issuedCheckoutAmountMajor(admin, row);
     if (!(amountToCollect > 0)) return null;
 
     const currency = String(row.currency ?? "ZAR").toUpperCase();
@@ -251,7 +251,6 @@ async function refreshHostedCheckoutUrl(
 
     const reference = generateTransactionReference("booking", row.id);
     const base = getAppBaseUrl();
-    const callbackUrl = `${base}/checkout/success?booking_id=${encodeURIComponent(row.id)}&booking_number=${encodeURIComponent(row.booking_number || "")}`;
     const holdIdFromMeta =
       typeof previousMetadata.hold_id === "string" ? previousMetadata.hold_id.trim() : "";
     const holdIdForCancel =
@@ -259,6 +258,15 @@ async function refreshHostedCheckoutUrl(
     const defaultCancelAction = `${base}/checkout/cancelled?booking_id=${encodeURIComponent(row.id)}${
       holdIdForCancel ? `&hold_id=${encodeURIComponent(holdIdForCancel)}` : ""
     }`;
+    const cancelAction =
+      typeof previousMetadata.cancel_action === "string"
+        ? previousMetadata.cancel_action
+        : defaultCancelAction;
+    const cameFromApp = /[?&]context=app(&|$)/.test(cancelAction);
+    const callbackUrl =
+      typeof previousMetadata.success_action === "string"
+        ? previousMetadata.success_action
+        : `${base}/checkout/success?booking_id=${encodeURIComponent(row.id)}&booking_number=${encodeURIComponent(row.booking_number || "")}${cameFromApp ? "&context=app" : ""}`;
 
     const onlineInit = await initializeOnlinePayment({
       tenantId: row.tenant_id ?? null,
@@ -302,17 +310,27 @@ async function refreshHostedCheckoutUrl(
       .limit(1)
       .maybeSingle();
 
+    const pendingValues = {
+      payment_provider: onlineInit.provider,
+      payment_provider_transaction_id: reference,
+      payment_provider_response: onlineInit,
+      amount: amountToCollect,
+      currency,
+    };
     if (pendingPay?.id) {
-      await admin
-        .from("payments")
-        .update({
-          payment_provider: onlineInit.provider,
-          payment_provider_transaction_id: reference,
-          payment_provider_response: onlineInit,
-          amount: amountToCollect,
-          currency,
-        })
-        .eq("id", pendingPay.id);
+      const { error: payError } = await admin.from("payments").update(pendingValues).eq("id", pendingPay.id);
+      if (payError) throw payError;
+    } else {
+      const { error: payError } = await admin.from("payments").insert({
+        ...pendingValues,
+        booking_id: row.id,
+        user_id: userId,
+        provider_id: row.provider_id ?? null,
+        payment_number: "",
+        status: "pending",
+        description: `Payment for booking ${row.booking_number ?? row.id}`,
+      });
+      if (payError) throw payError;
     }
 
     const url = onlineInit.authorizationUrl ?? null;
