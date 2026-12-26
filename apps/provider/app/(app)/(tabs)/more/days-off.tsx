@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
   Modal,
-  Alert,
   RefreshControl,
-  Platform,
   Pressable,
   TextInput,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { format, parse, startOfDay, isBefore } from "date-fns";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { api } from "@/lib/api-client";
@@ -26,6 +25,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { twStyle } from "@/lib/twStyle";
 import { useCalendarScopeLock } from "@/hooks/useCalendarScopeLock";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface StaffMember {
   id: string;
@@ -65,6 +65,12 @@ export function DaysOffContent() {
   const [loadingDaysOff, setLoadingDaysOff] = useState(false);
   const [daysOffError, setDaysOffError] = useState<string | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
+  useRestorableScreenOverlay(
+    "days-off-overlay",
+    addModalOpen,
+    () => setAddModalOpen(false),
+    () => setAddModalOpen(true),
+  );
   const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const { calendarScopeOwn, selfStaffId } = useCalendarScopeLock();
   const [selectedDate, setSelectedDate] = useState(() => new Date());
@@ -167,7 +173,7 @@ export function DaysOffContent() {
 
   const handleSaveDayOff = async () => {
     if (selectedStaffIds.length === 0) {
-      Alert.alert(dof("selectStaffTitle"), dof("selectStaffBody"));
+      alertAfterSheetsHidden(dof("selectStaffTitle"), dof("selectStaffBody"));
       return;
     }
     if (saving) return;
@@ -216,7 +222,7 @@ export function DaysOffContent() {
       const failures = results.filter((r) => !r.ok);
       const overlapCount = results.reduce((sum, r) => sum + (r.ok ? r.overlap : 0), 0);
       if (failures.length === results.length && results.length > 0) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           dof("failedTitle"),
           dof("failedBody"),
         );
@@ -228,12 +234,12 @@ export function DaysOffContent() {
       setReason("");
       await loadDaysOff();
       if (failures.length > 0) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           dof("partialTitle"),
           dof("partialBody", { created: results.length - failures.length, failed: failures.length }),
         );
       } else if (overlapCount > 0) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           dof("upcomingTitle"),
           dof("upcomingBody", { count: overlapCount }),
         );
@@ -245,10 +251,10 @@ export function DaysOffContent() {
 
   const handleReviewTimeOff = (dayOff: DayOff, status: "approved" | "denied") => {
     if (!dayOff.time_off_id) {
-      Alert.alert(dof("notReadyTitle"), dof("notReadyBody"));
+      alertAfterSheetsHidden(dof("notReadyTitle"), dof("notReadyBody"));
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       status === "approved" ? dof("approveTitle") : dof("denyTitle"),
       dof("reviewConfirm", {
         action: status === "approved" ? dof("approve") : dof("deny"),
@@ -265,7 +271,7 @@ export function DaysOffContent() {
               `/api/provider/staff/${dayOff.team_member_id}/time-off/${dayOff.time_off_id}`,
               { status },
             );
-            if (error) Alert.alert(dof("errorTitle"), error);
+            if (error) alertAfterSheetsHidden(dof("errorTitle"), error);
             else void loadDaysOff();
           },
         },
@@ -274,7 +280,7 @@ export function DaysOffContent() {
   };
 
   const handleRemoveDayOff = (dayOff: DayOff) => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       dof("removeTitle"),
       dof("removeBody", { name: dayOff.team_member_name }),
       [
@@ -286,7 +292,7 @@ export function DaysOffContent() {
             const { error } = await deleteDayOff(
               `/api/provider/staff/${dayOff.team_member_id}/days-off/${dayOff.id}`
             );
-            if (error) Alert.alert(dof("errorTitle"), error);
+            if (error) alertAfterSheetsHidden(dof("errorTitle"), error);
             else loadDaysOff();
           },
         },
@@ -469,20 +475,19 @@ export function DaysOffContent() {
               {selectedEndDate ? dof("startDate") : dof("date")}
             </Text>
             <TouchableOpacity
-              onPress={() => setShowDatePicker(true)}
+              onPress={() => setShowDatePicker((v) => !v)}
               style={twStyle("mb-3 flex-row items-center rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
             >
               <Ionicons name="calendar-outline" size={20} color="#6366f1" />
               <Text style={twStyle("ms-2 text-base text-gray-900")}>{format(selectedDate, "PPP")}</Text>
             </TouchableOpacity>
             {showDatePicker && (
-              <DateTimePicker
+              <AppDateTimePicker
                 value={selectedDate}
                 mode="date"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
+                onClose={() => setShowDatePicker(false)}
                 minimumDate={new Date()}
                 onChange={(_: any, d?: Date) => {
-                  setShowDatePicker(Platform.OS === "ios");
                   if (d) {
                     setSelectedDate(d);
                     if (selectedEndDate && d > selectedEndDate) {
@@ -498,7 +503,7 @@ export function DaysOffContent() {
                 <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{dof("endDate")}</Text>
                 <View style={twStyle("mb-4 flex-row items-center")}>
                   <TouchableOpacity
-                    onPress={() => setShowEndDatePicker(true)}
+                    onPress={() => setShowEndDatePicker((v) => !v)}
                     style={twStyle("flex-1 flex-row items-center rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
                   >
                     <Ionicons name="calendar-outline" size={20} color="#6366f1" />
@@ -513,13 +518,12 @@ export function DaysOffContent() {
                   </TouchableOpacity>
                 </View>
                 {showEndDatePicker && (
-                  <DateTimePicker
+                  <AppDateTimePicker
                     value={selectedEndDate}
                     mode="date"
-                    display={Platform.OS === "ios" ? "spinner" : "default"}
+                    onClose={() => setShowEndDatePicker(false)}
                     minimumDate={selectedDate}
                     onChange={(_: any, d?: Date) => {
-                      setShowEndDatePicker(Platform.OS === "ios");
                       if (d) setSelectedEndDate(d);
                     }}
                   />

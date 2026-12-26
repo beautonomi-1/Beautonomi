@@ -9,7 +9,13 @@ import { getApiErrorCode, getHttpErrorStatus, isTransientApiFailure } from "@/li
 import { WrongAppScreen } from "@/components/WrongAppScreen";
 import { Colors } from "@/constants/colors";
 import { APP_URL, getBackendUrl, isScreenshotMode } from "@/config/public-env";
-import { getCachedPortal, getPersistedPortal, setCachedPortal, clearPortalCache } from "@/lib/portal-cache";
+import {
+  getCachedPortal,
+  getCachedPortalProviderId,
+  getPersistedPortal,
+  setCachedPortal,
+  clearPortalCache,
+} from "@/lib/portal-cache";
 import { persistActiveProviderOrgHint } from "@/lib/active-provider-api-hint";
 import {
   authFlowBreadcrumb,
@@ -102,6 +108,11 @@ export default function Index() {
   const retryCountRef = useRef(0);
   const profileRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const profileDeadlineRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * Portal `provider_id` for the current user. Draft/suspended owners already have
+   * a provider row. `null` = the portal said there is none, `undefined` = not known yet.
+   */
+  const portalProviderIdRef = useRef<string | null | undefined>(undefined);
   /** Mirrors `hasProfile` so the background/resume handler can tell "still checking" (null) from a resolved answer. */
   const hasProfileRef = useRef<boolean | null>(null);
   useEffect(() => {
@@ -134,6 +145,8 @@ export default function Index() {
 
     const uid = session.user.id;
     const cached = getCachedPortal(uid);
+    // Reset per user so a previous account's provider id is never reused.
+    portalProviderIdRef.current = getCachedPortalProviderId(uid);
     // §Graceful cross-role entry (2026-04-17): previously a customer-role
     // user who opened the Partner app was hard-blocked by WrongAppScreen.
     // The policy changed – we trust a verified user who opened the Partner
@@ -224,10 +237,17 @@ export default function Index() {
     };
     portalDeadlineId = setTimeout(onPortalDeadline, PORTAL_TIMEOUT_MS);
 
-    const applyPortalResult = (portal: string) => {
+    const applyPortalResult = (portal: string, providerId?: string | null) => {
       clearPortalDeadline();
       resolved = true;
-      setCachedPortal(uid, portal);
+      if (providerId !== undefined) {
+        portalProviderIdRef.current = providerId?.trim() ? providerId.trim() : null;
+      }
+      setCachedPortal(
+        uid,
+        portal,
+        providerId === undefined ? undefined : portalProviderIdRef.current,
+      );
       // §Graceful cross-role entry (2026-04-17): customer-role users are
       // no longer hard-blocked. They're treated like provider_onboarding
       // so they land on the onboarding hub, where they can either start
@@ -328,7 +348,7 @@ export default function Index() {
 
     const fetchPortal = (authAttempt: number, transientAttempt = 0) => {
       api
-        .get<{ portal?: string; role?: string }>("/api/me/portal")
+        .get<{ portal?: string; role?: string; provider_id?: string | null }>("/api/me/portal")
         .then((res) => {
           if (cancelled || portalTimedOut) return;
           // Critical: on 401/empty data, do NOT default to "customer" — iOS often fires this
@@ -395,7 +415,7 @@ export default function Index() {
             fetchRoleFallback("no_portal");
             return;
           }
-          applyPortalResult(portal);
+          applyPortalResult(portal, res.data?.provider_id ?? null);
         })
         .catch(() => {
           if (
@@ -420,7 +440,7 @@ export default function Index() {
      * in the background without ever surfacing the timeout/error screen.
      */
     const startPortalResolution = async () => {
-      let fallback: { portal: string; fresh: boolean } | null = null;
+      let fallback: Awaited<ReturnType<typeof getPersistedPortal>> = null;
       try {
         fallback = await getPersistedPortal(uid);
       } catch {
@@ -429,7 +449,7 @@ export default function Index() {
       if (cancelled || portalTimedOut) return;
       if (fallback) {
         hasPersistedFallback = true;
-        applyPortalResult(fallback.portal);
+        applyPortalResult(fallback.portal, fallback.providerId);
         if (fallback.fresh) return; // trusted recent value — no network needed
         // Stale: re-verify quietly. applyPortalResult already cleared the
         // watchdog, and enterError is now a no-op while hasPersistedFallback.
@@ -510,18 +530,31 @@ export default function Index() {
       const isAuthError = status === 401 || status === 403;
 
       if (isNotFound) {
-        setHasProfile(false);
+        // Portal already knows this owner has a provider row (draft/suspended).
+        // Do not restart the wizard if profile lookup 404s. Joined staff also have
+        // a provider_id, but they must still get the membership recovery screen.
+        setHasProfile(needsOnboarding && Boolean(portalProviderIdRef.current));
         setCheckingProfile(false);
         setProfileLoadError(false);
         clearProfileDeadline();
         return;
       }
 
-      // New signups (customer/provider_onboarding portal) are expected to miss
-      // provider-gated profile access until onboarding creates/upgrades provider role.
-      // Route them to onboarding instead of trapping them behind profile errors.
+      // New signups 403 until a provider row exists. When the portal already said
+      // there is none, that is the expected answer, so go straight to the wizard.
+      // Otherwise retry first, then only send users with no provider_id there.
+      if (
+        isAuthError &&
+        needsOnboarding &&
+        portalProviderIdRef.current !== null &&
+        attempt < PROFILE_AUTH_RETRY_MAX - 1
+      ) {
+        retryCountRef.current = attempt + 1;
+        scheduleProfileRetry(attempt);
+        return;
+      }
       if (isAuthError && needsOnboarding) {
-        setHasProfile(false);
+        setHasProfile(Boolean(portalProviderIdRef.current));
         setCheckingProfile(false);
         setProfileLoadError(false);
         clearProfileDeadline();
@@ -564,18 +597,9 @@ export default function Index() {
 
   useEffect(() => {
     if (portalState !== "ok" || !session) return;
-    if (needsOnboarding) {
-      setCheckingProfile(false);
-      setProfileLoadError(false);
-      setHasProfile(false);
-      clearProfileDeadline();
-      if (profileRetryTimeoutRef.current) {
-        clearTimeout(profileRetryTimeoutRef.current);
-        profileRetryTimeoutRef.current = null;
-      }
-      return;
-    }
-
+    // Always probe the provider profile. Draft/suspended owners still resolve to
+    // `provider_onboarding`, but an existing provider row must land on the hub
+    // rather than restarting the wizard. Missing profile still routes to wizard.
     let cancelled = false;
     setCheckingProfile(true);
     setProfileLoadError(false);
@@ -933,6 +957,8 @@ export default function Index() {
             onPress={() => {
               clearPortalCache();
               void persistActiveProviderOrgHint(session?.user?.id, null);
+              // Drop the workplace's id so the re-check opens the owner wizard.
+              portalProviderIdRef.current = null;
               setNeedsOnboarding(true);
               setHasProfile(false);
             }}

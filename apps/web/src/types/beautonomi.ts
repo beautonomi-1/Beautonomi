@@ -440,6 +440,14 @@ export interface Booking {
   subtotal: number;
   tip_amount: number;
   travel_fee: number;
+  travel_fee_quoted?: number | null;
+  travel_fee_override_reason?: string | null;
+  service_area_override?: boolean | null;
+  service_area_override_reason?: string | null;
+  deposit_due_at?: string | null;
+  deposit_amount?: number | null;
+  deposit_required?: boolean | null;
+  payment_option?: "deposit" | "full" | string | null;
   discount_amount: number;
   discount_code?: string | null;
   discount_reason?: string | null;

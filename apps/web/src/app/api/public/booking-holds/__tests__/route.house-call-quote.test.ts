@@ -43,7 +43,7 @@ vi.mock("@/lib/bookings/resolve-default-salon-location", () => ({
 const PROVIDER_ID = "11111111-1111-4111-8111-111111111111";
 const OFFERING_ID = "22222222-2222-4222-8222-222222222222";
 
-function holdRequest(address: Record<string, unknown>) {
+function holdRequest(address: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return new NextRequest("http://localhost/api/public/booking-holds", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -54,6 +54,7 @@ function holdRequest(address: Record<string, unknown>) {
       end_at: "2026-12-20T10:00:00.000Z",
       location_type: "at_home",
       address,
+      ...extra,
     }),
   });
 }
@@ -101,6 +102,20 @@ describe("POST /api/public/booking-holds house-call quote", () => {
       holdRequest({ line1: "1 Oak Street", city: "Johannesburg", country: "South Africa", latitude: -26.2, longitude: 28.04 }),
     );
     expect(res.status).toBe(503);
+  });
+
+  it.each([
+    { addon_ids: ["not-an-id"] },
+    { product_lines: [{ product_id: "not-an-id", quantity: 1 }] },
+    { product_lines: [{ product_id: OFFERING_ID, quantity: 0 }] },
+  ])("rejects invalid checkout extras: %j", async (extra) => {
+    const { POST } = await import("../route");
+    const res = await POST(
+      holdRequest({ line1: "1 Oak Street", city: "Johannesburg", country: "South Africa", latitude: -26.2, longitude: 28.04 }, extra),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error?.code).toBe("VALIDATION_ERROR");
+    expect(mockCalculateTravelFeeForHold).not.toHaveBeenCalled();
   });
 
   it("requires address coordinates for a house call", async () => {

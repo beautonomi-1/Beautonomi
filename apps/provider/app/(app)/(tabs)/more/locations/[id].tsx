@@ -1,8 +1,8 @@
 /**
  * Edit location – GET/PATCH/DELETE /api/provider/locations/[id].
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, TextInput, ScrollView, Alert, Platform, TouchableOpacity, Switch, ActivityIndicator, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { View, Text, TextInput, ScrollView, Platform, TouchableOpacity, Switch, ActivityIndicator, useWindowDimensions } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -21,12 +21,14 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import { AddressMapPinModal } from "@/components/AddressMapPinModal";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import { StaticMapImage } from "@/components/ui/StaticMapImage";
 import { reverseGeocodeCoordinates } from "@/lib/reverse-geocode-address";
 import { getCachedConfigBundle } from "@/lib/config-bundle";
 import { twStyle } from "@/lib/twStyle";
 import { ensureForegroundLocationPermission, PERMISSION_COPY } from "@/lib/native-permissions";
 import { countryFilterIso2FromStorage } from "@beautonomi/utils";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function tenantCountryFallback(): string {
   return getCachedConfigBundle()?.meta?.tenant_region?.name?.trim() || "";
@@ -80,6 +82,13 @@ export default function EditLocationScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [locating, setLocating] = useState(false);
   const [mapPinVisible, setMapPinVisible] = useState(false);
+  const locationDetailOverlayId = `location-detail-map-pin:${useId()}`;
+  useRestorableScreenOverlay(
+    locationDetailOverlayId,
+    mapPinVisible,
+    () => setMapPinVisible(false),
+    () => setMapPinVisible(true),
+  );
 
   const pinInitialCoordinate = useMemo(() => {
     if (latitude != null && longitude != null) {
@@ -141,13 +150,13 @@ export default function EditLocationScreen() {
       const message = firstMsg === "validation.required"
         ? t(firstMsg, { field: FIELD_LABELS[firstKey] ?? firstKey })
         : t(firstMsg);
-      Alert.alert(t("validation.fixForm"), message);
+      alertAfterSheetsHidden(t("validation.fixForm"), message);
       return;
     }
     if (phoneE164.trim()) {
       const pe = validateE164Phone(phoneE164);
       if (pe) {
-        Alert.alert(t("validation.fixForm"), pe);
+        alertAfterSheetsHidden(t("validation.fixForm"), pe);
         return;
       }
     }
@@ -175,7 +184,7 @@ export default function EditLocationScreen() {
     });
     setSaving(false);
     if (res.error) {
-      Alert.alert(ld("errorTitle"), res.error.message);
+      alertAfterSheetsHidden(ld("errorTitle"), res.error.message);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -183,12 +192,12 @@ export default function EditLocationScreen() {
       (res.data as { coordinates_missing?: boolean } | undefined)?.coordinates_missing === true
         ? `\n\n${t("provider.mobile.screens.addLocation.coordinatesMissingWarning")}`
         : "";
-    Alert.alert(ld("savedTitle"), `${ld("savedBody")}${coordsWarn}`);
+    alertAfterSheetsHidden(ld("savedTitle"), `${ld("savedBody")}${coordsWarn}`);
     refresh();
   }, [locationId, name, address_line1, address_line2, neighborhood, metro, city, state, postal_code, country, phoneE164, latitude, longitude, is_primary, is_active, refresh, t, ld, FIELD_LABELS]);
 
   const handleDelete = useCallback(() => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       ld("deleteTitle"),
       ld("deleteBody"),
       [
@@ -202,7 +211,7 @@ export default function EditLocationScreen() {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               router.back();
             } else {
-              Alert.alert(ld("errorTitle"), res.error);
+              alertAfterSheetsHidden(ld("errorTitle"), res.error);
             }
           },
         },
@@ -242,7 +251,7 @@ export default function EditLocationScreen() {
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      Alert.alert(ld("locationErrorTitle"), e instanceof Error ? e.message : ld("locationErrorBody"));
+      alertAfterSheetsHidden(ld("locationErrorTitle"), e instanceof Error ? e.message : ld("locationErrorBody"));
     } finally {
       setLocating(false);
     }

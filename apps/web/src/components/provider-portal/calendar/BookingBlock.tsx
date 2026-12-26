@@ -86,7 +86,7 @@ function BookingBlockComponent({
             const sc = getStatusColors(mapStatus(apt));
             return (
               <span className={cn("absolute top-0.5 end-0.5 text-[8px] font-semibold px-1 py-0 rounded", sc.badgeClasses)}>
-                {getCalendarStatusLabel(t, mapStatus(apt))}
+                {getCalendarStatusLabel(t, mapStatus(apt), apt)}
               </span>
             );
           })()}
@@ -147,7 +147,7 @@ function BookingBlockComponent({
               const sc = getStatusColors(mapStatus(apt));
               return (
                 <span className={cn("text-[9px] font-semibold px-1.5 py-0.5 rounded shrink-0", sc.badgeClasses)}>
-                  {getCalendarStatusLabel(t, mapStatus(apt)).toUpperCase()}
+                  {getCalendarStatusLabel(t, mapStatus(apt), apt).toUpperCase()}
                 </span>
               );
             })()}

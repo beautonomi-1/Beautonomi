@@ -1,10 +1,11 @@
 import { View, Text, TouchableOpacity, Modal, Pressable, ScrollView, useWindowDimensions } from "react-native";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useProvider } from "@/providers/ProviderContext";
 import { useTranslation } from "@beautonomi/i18n";
 import { twStyle } from "@/lib/twStyle";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type MoneyBranchFilterProps = {
   value: string | null;
@@ -21,6 +22,8 @@ export function MoneyBranchFilter({ value, onChange }: MoneyBranchFilterProps) {
     t(`provider.mobile.components.moneyBranchFilter.${key}`, opts) as string;
   const { provider } = useProvider();
   const [visible, setVisible] = useState(false);
+  const overlayId = `money-branch-filter:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, () => setVisible(false), () => setVisible(true));
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const sheetWidth = Math.min(420, windowWidth * 0.92);
   const listMaxHeight = Math.min(windowHeight * 0.55, 420);

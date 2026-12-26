@@ -13,6 +13,7 @@ import { useApi, MONEY_SURFACE_TIMEOUT_MS } from "@/hooks/useApi";
 import { useProvider } from "@/providers/ProviderContext";
 import { useResponsive } from "@/hooks/useResponsive";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -257,7 +258,9 @@ export default function ActivityScreen() {
             activeOpacity={0.75}
             onPress={() => {
               void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/rewards-hub" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/rewards-hub" as never);
+              });
             }}
             style={twStyle("mb-4 rounded-2xl border border-gray-100 bg-white p-4")}
             accessibilityRole="button"
@@ -330,16 +333,22 @@ export default function ActivityScreen() {
                   key={item.id}
                   activeOpacity={0.75}
                   onPress={() => {
-                    if (item.data?.booking_id) {
+                    const bookingId = item.data?.booking_id;
+                    if (bookingId) {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      router.push(`/(app)/(tabs)/bookings/${item.data.booking_id}` as never);
+                      navigateAfterSheetHidden(() => {
+                        router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+                      });
                       return;
                     }
-                    if (item.data?.product_order_id) {
+                    const productOrderId = item.data?.product_order_id;
+                    if (productOrderId) {
                       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      router.push(
-                        `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(item.data.product_order_id)}` as never,
-                      );
+                      navigateAfterSheetHidden(() => {
+                        router.push(
+                          `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(productOrderId)}` as never,
+                        );
+                      });
                     }
                   }}
                   style={twStyle(

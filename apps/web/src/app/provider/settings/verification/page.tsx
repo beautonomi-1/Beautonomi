@@ -62,18 +62,28 @@ function VerificationPage() {
 
   const env = bundle?.meta?.env ?? "production";
 
-  const loadStatus = useCallback(async () => {
+  const loadStatus = useCallback(async (reconcileNow = true) => {
     try {
+      const reconcile = reconcileNow ? "&reconcile=1" : "";
       const res = await fetcher.get<{ data: StatusResponse }>(
-        `/api/provider/verification/status?environment=${encodeURIComponent(env)}`,
+        `/api/provider/verification/status?environment=${encodeURIComponent(env)}${reconcile}`,
+        // The fetcher caches GETs for 15s, which would hide a fresh decision.
+        { staleTimeMs: 0 },
       );
-      setStatusData(res.data ?? null);
+      const next = res.data ?? null;
+      setStatusData(next);
+      return next;
     } catch {
-      setStatusData(null);
+      // Keep what is on screen; one failed poll must not reset the page.
+      return null;
     } finally {
       setLoading(false);
     }
   }, [env]);
+
+  const refreshStatus = useCallback(async () => {
+    await loadStatus();
+  }, [loadStatus]);
 
   useEffect(() => {
     loadStatus();
@@ -83,11 +93,30 @@ function VerificationPage() {
   // Didit hosted flow or an admin review) so status reflects without a refresh.
   useEffect(() => {
     const onFocus = () => {
-      void loadStatus();
+      void loadStatus(true);
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [loadStatus]);
+
+  // After Didit hosted KYC/KYB return, reconcile immediately and keep polling
+  // until the webhook or Didit decision lands. The return is remembered from the
+  // first render because the identity panel strips these params from the URL.
+  const [returnedFromDidit] = useState(
+    () => searchParams.has("verificationSessionId") || searchParams.has("status"),
+  );
+  useEffect(() => {
+    if (!returnedFromDidit) return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (attempts >= 30) window.clearInterval(timer);
+      void loadStatus(true).then((next) => {
+        if (next?.verification_plan?.is_complete) window.clearInterval(timer);
+      });
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [loadStatus, returnedFromDidit]);
 
   const status = statusData?.status ?? "pending";
   const diditAvailable = statusData?.didit_available ?? false;
@@ -178,7 +207,7 @@ toast.error((res as { error?: { message?: string } }).error?.message ?? t("web.p
         <SectionCard title={t("web.provider.settings.pages.verification.verification")}>
           <ProviderVerificationHub
             statusData={statusData}
-            onRefresh={loadStatus}
+            onRefresh={refreshStatus}
             manualUploadSection={
               !isApproved && !isUnderReview && manualAvailable ? (
                 <div className="space-y-4 pt-2">

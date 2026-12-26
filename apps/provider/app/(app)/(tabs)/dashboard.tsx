@@ -34,6 +34,7 @@ import {
 } from "@/lib/format";
 import { trackDashboardView } from "@/lib/analytics";
 import { navigateToMoreScreen } from "@/lib/provider-tab-navigation";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { PROVIDER_DASHBOARD_REFRESH_EVENT } from "@/lib/provider-dashboard-events";
 import { normalizeTopServicesPayload } from "@/lib/normalize-top-services";
 import { getReportDateRange } from "@/lib/reportDateRanges";
@@ -436,14 +437,19 @@ export default function DashboardScreen() {
   const router = useRouter();
   const openBookingSurface = useCallback(
     (booking: Booking) => {
-      if (booking.is_group_booking && booking.group_booking_id) {
-        navigateToMoreScreen(router, "/(app)/(tabs)/more/group-bookings", {
-          open_group_id: booking.group_booking_id,
-          from: "dashboard",
+      const groupBookingId = booking.group_booking_id;
+      if (booking.is_group_booking && groupBookingId) {
+        navigateAfterSheetHidden(() => {
+          navigateToMoreScreen(router, "/(app)/(tabs)/more/group-bookings", {
+            open_group_id: groupBookingId,
+            from: "dashboard",
+          });
         });
         return;
       }
-      router.push(`/(app)/(tabs)/bookings/${booking.id}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/bookings/${booking.id}` as never);
+      });
     },
     [router],
   );
@@ -976,7 +982,7 @@ export default function DashboardScreen() {
           </View>
           <TouchableOpacity
             activeOpacity={0.75}
-            onPress={() => router.push("/(app)/(tabs)/more/settings/setup-status" as never)}
+            onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/setup-status" as never))}
             style={{
               alignSelf: "flex-start",
               marginStart: 30,
@@ -1028,7 +1034,9 @@ export default function DashboardScreen() {
             activeOpacity={0.85}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/settings/subscription" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/settings/subscription" as never);
+              });
             }}
             style={{
               marginBottom: 16,
@@ -1080,7 +1088,9 @@ export default function DashboardScreen() {
               activeOpacity={0.8}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push("/(app)/(tabs)/more/reviews" as never);
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/reviews" as never);
+                });
               }}
               accessibilityLabel={db("ratingFromReviewsA11y", { rating: m.average_rating?.toFixed(1) ?? "0.0", reviews: m.total_reviews ?? 0 })}
             >
@@ -1095,7 +1105,7 @@ export default function DashboardScreen() {
             <TouchableOpacity
               style={{ flexDirection: "row", alignItems: "center", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, marginEnd: 12 }}
               activeOpacity={0.8}
-              onPress={() => router.push("/(app)/(tabs)/more/rewards-hub" as never)}
+              onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/rewards-hub" as never))}
               accessibilityLabel={gam?.current_badge?.name ? db("levelA11y", { name: gam.current_badge.name }) : db("viewRewardsA11y")}
             >
               <Ionicons name="trophy" size={16} color="#92400e" style={{ marginEnd: 4 }} />
@@ -1140,7 +1150,9 @@ export default function DashboardScreen() {
                   activeOpacity={0.8}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    router.push("/(app)/(tabs)/more/settings/distance-settings" as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/settings/distance-settings" as never);
+                    });
                   }}
                   accessibilityLabel={db("withinKmA11y", { km: m.provider_profile.max_service_distance_km })}
                 >
@@ -1167,12 +1179,14 @@ export default function DashboardScreen() {
           style={{ minHeight: 48, flex: 1, marginEnd: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: Colors.gray[900] }}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.push(
-              newBookingScreenHref({
-                timeZone: provider?.timezone ?? null,
-                ...(selectedLocationId ? { locationId: selectedLocationId } : {}),
-              }) as never,
-            );
+            navigateAfterSheetHidden(() => {
+              router.push(
+                newBookingScreenHref({
+                  timeZone: provider?.timezone ?? null,
+                  ...(selectedLocationId ? { locationId: selectedLocationId } : {}),
+                }) as never,
+              );
+            });
           }}
           activeOpacity={0.7}
           accessibilityLabel={db("createBookingA11y")}
@@ -1185,13 +1199,15 @@ export default function DashboardScreen() {
           style={{ minHeight: 48, flex: 1, marginEnd: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white }}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.push(
-              newBookingScreenHref({
-                walkIn: true,
-                timeZone: provider?.timezone ?? null,
-                ...(selectedLocationId ? { locationId: selectedLocationId } : {}),
-              }) as never,
-            );
+            navigateAfterSheetHidden(() => {
+              router.push(
+                newBookingScreenHref({
+                  walkIn: true,
+                  timeZone: provider?.timezone ?? null,
+                  ...(selectedLocationId ? { locationId: selectedLocationId } : {}),
+                }) as never,
+              );
+            });
           }}
           activeOpacity={0.7}
           accessibilityLabel={db("walkInApptA11y")}
@@ -1207,7 +1223,9 @@ export default function DashboardScreen() {
           style={{ minHeight: 48, flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white }}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            navigateToMoreScreen(router, "/(app)/(tabs)/more/walk-in-sale", { from: "dashboard" });
+            navigateAfterSheetHidden(() => {
+              navigateToMoreScreen(router, "/(app)/(tabs)/more/walk-in-sale", { from: "dashboard" });
+            });
           }}
           activeOpacity={0.7}
           accessibilityLabel={db("productSaleA11y")}
@@ -1235,7 +1253,9 @@ export default function DashboardScreen() {
         }}
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          router.push("/(app)/(tabs)/sales" as never);
+          navigateAfterSheetHidden(() => {
+            router.push("/(app)/(tabs)/sales" as never);
+          });
         }}
         activeOpacity={0.7}
         accessibilityLabel={db("posA11y")}
@@ -1300,7 +1320,9 @@ export default function DashboardScreen() {
             accessibilityLabel={db("retailSalesA11y", { amount: displayRetailSales })}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              navigateAfterSheetHidden(() => {
               navigateToMoreScreen(router, "/(app)/(tabs)/more/walk-in-sale", { from: "dashboard" });
+            });
             }}
           >
             <StatCard
@@ -1413,7 +1435,9 @@ export default function DashboardScreen() {
         title={db("bookingStatus", { period: periodLabelLower })}
         actionLabel={db("viewAll")}
         onAction={() =>
-          router.push("/(app)/(tabs)/bookings" as never)
+          navigateAfterSheetHidden(() => {
+            router.push("/(app)/(tabs)/bookings" as never);
+          })
         }
       />
       <View style={{ flexDirection: "row" }}>
@@ -1709,7 +1733,9 @@ export default function DashboardScreen() {
             accessibilityLabel={`${payoutBalanceCard.title}, ${payoutBalanceCard.value}`}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/payouts" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/payouts" as never);
+              });
             }}
           >
             <StatCard
@@ -1730,7 +1756,9 @@ export default function DashboardScreen() {
             accessibilityLabel={db("unpaidBookingsA11y", { amount: formatCurrency(m?.pending_payments_amount ?? 0) })}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/bookings?status=pending_payment" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/bookings?status=pending_payment" as never);
+              });
             }}
           >
             <StatCard
@@ -1758,7 +1786,7 @@ export default function DashboardScreen() {
         <TouchableOpacity
           style={{ flex: 1, minWidth: "45%", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[100], backgroundColor: Colors.white, padding: 16 }}
           activeOpacity={0.8}
-          onPress={() => router.push("/(app)/(tabs)/more/reviews" as never)}
+          onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/reviews" as never))}
           accessibilityLabel={db("ratingFromReviewsA11y", { rating: m?.average_rating?.toFixed(1) ?? "0.0", reviews: m?.total_reviews ?? 0 })}
         >
           <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -1783,12 +1811,14 @@ export default function DashboardScreen() {
         actionLabel={db("viewAll")}
         onAction={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push("/(app)/(tabs)/more/rewards-hub" as never);
+          navigateAfterSheetHidden(() => {
+            router.push("/(app)/(tabs)/more/rewards-hub" as never);
+          });
         }}
       />
       <TouchableOpacity
         style={{ borderRadius: 16, borderWidth: 1, borderColor: Colors.primaryRing, backgroundColor: Colors.primaryLight, padding: 16 }}
-        onPress={() => router.push("/(app)/(tabs)/more/rewards-hub" as never)}
+        onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/rewards-hub" as never))}
         activeOpacity={0.7}
         accessibilityLabel={db("rewardsA11y", { points: gam?.total_points ?? 0 })}
       >
@@ -1830,7 +1860,7 @@ export default function DashboardScreen() {
       <SectionHeader
         title={db("upcomingTitle")}
         actionLabel={db("seeAll")}
-        onAction={() => router.push("/(app)/(tabs)/bookings" as never)}
+        onAction={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/bookings" as never))}
       />
       {upcomingLoading ? (
         <View style={{ borderRadius: 16, borderWidth: 1, borderColor: Colors.gray[100], backgroundColor: Colors.white, padding: 12 }}>
@@ -1938,7 +1968,9 @@ export default function DashboardScreen() {
         actionLabel={db("viewAllLower")}
         onAction={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          router.push("/(app)/(tabs)/more/activity" as never);
+          navigateAfterSheetHidden(() => {
+            router.push("/(app)/(tabs)/more/activity" as never);
+          });
         }}
       />
       <Text style={{ fontSize: 12, color: Colors.gray[500], marginBottom: 12, marginTop: -4 }}>
@@ -1977,14 +2009,20 @@ export default function DashboardScreen() {
                   ...(idx < recentActivity.length - 1 ? { borderBottomWidth: 1, borderBottomColor: Colors.gray[50] } : {}),
                 }}
                 onPress={() => {
-                  if (item.data?.booking_id) {
-                    router.push(
-                      `/(app)/(tabs)/bookings/${item.data.booking_id}` as never,
-                    );
-                  } else if (item.data?.product_order_id) {
-                    router.push(
-                      `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(item.data.product_order_id)}` as never,
-                    );
+                  const bookingId = item.data?.booking_id;
+                  const productOrderId = item.data?.product_order_id;
+                  if (bookingId) {
+                    navigateAfterSheetHidden(() => {
+                      router.push(
+                        `/(app)/(tabs)/bookings/${bookingId}` as never,
+                      );
+                    });
+                  } else if (productOrderId) {
+                    navigateAfterSheetHidden(() => {
+                      router.push(
+                        `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(productOrderId)}` as never,
+                      );
+                    });
                   }
                 }}
                 accessibilityLabel={`${item.description}, ${formatTimeAgo(item.created_at)}`}

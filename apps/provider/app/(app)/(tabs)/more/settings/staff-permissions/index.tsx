@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
 import { twStyle } from "@/lib/twStyle";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 
@@ -105,9 +106,11 @@ export default function StaffPermissionsListScreen() {
               style={twStyle("mb-2 flex-row items-center rounded-xl border border-gray-100 bg-white p-4")}
               onPress={() => {
                 if (!canManageTeam && ownStaffId !== item.id) return;
-                router.push(
-                  `/(app)/(tabs)/more/settings/staff-permissions/${item.id}` as never
-                );
+                navigateAfterSheetHidden(() => {
+                  router.push(
+                    `/(app)/(tabs)/more/settings/staff-permissions/${item.id}` as never
+                  );
+                });
               }}
               disabled={!canManageTeam && ownStaffId !== item.id}
             >

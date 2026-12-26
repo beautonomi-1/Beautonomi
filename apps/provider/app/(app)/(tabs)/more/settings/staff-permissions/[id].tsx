@@ -4,7 +4,7 @@
  * PATCH /api/provider/staff/[id]/permissions
  */
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { View, Text, Switch, ScrollView, Alert, TouchableOpacity } from "react-native";
+import { View, Text, Switch, ScrollView, TouchableOpacity } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
@@ -17,6 +17,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { setStaffPermission } from "@/lib/staff-permission-editor";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PermissionsResponse {
   permissions: Record<string, boolean | string>;
@@ -192,7 +193,7 @@ export default function StaffPermissionEditScreen() {
   const handleSave = useCallback(async () => {
     if (!id) return;
     if (!canEdit) {
-      Alert.alert(pe("readOnlyTitle"), readOnlyReason ?? pe("readOnlyFallback"));
+      alertAfterSheetsHidden(pe("readOnlyTitle"), readOnlyReason ?? pe("readOnlyFallback"));
       return;
     }
     const saveNow = async () => {
@@ -202,15 +203,15 @@ export default function StaffPermissionEditScreen() {
       );
       if (error) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(pe("couldNotSave"), error);
+        alertAfterSheetsHidden(pe("couldNotSave"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await refresh();
-      Alert.alert(pe("updatedTitle"), pe("updatedBody"));
+      alertAfterSheetsHidden(pe("updatedTitle"), pe("updatedBody"));
     };
     if (attachedRoleId && attachedRoleName) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pe("detachRoleTitle"),
         pe("detachRoleBody", { role: attachedRoleName }),
         [

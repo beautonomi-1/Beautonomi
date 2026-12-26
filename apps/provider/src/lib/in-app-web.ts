@@ -1,7 +1,7 @@
 import type { Href } from "expo-router";
 import type { ExpoRouter } from "@/types/expo-router";
-import * as Linking from "expo-linking";
 import { isAllowedInAppWebViewUrl } from "@/lib/webview-allowlist";
+import { navigateAfterSheetHidden, openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Route registered in `app/(app)/(tabs)/more/in-app-browser.tsx`. */
 export const IN_APP_BROWSER_PATH = "/(app)/(tabs)/more/in-app-browser" as const;
@@ -23,16 +23,20 @@ export function hrefInAppBrowser(url: string, title: string): Href {
 
 export function pushInAppBrowser(router: ExpoRouter, url: string, title: string): void {
   if (!isAllowedInAppWebViewUrl(url)) {
-    Linking.openURL(url).catch(() => {});
+    openUrlAfterSheetsHidden(url).catch(() => {});
     return;
   }
-  router.push(hrefInAppBrowser(url, title) as never);
+  navigateAfterSheetHidden(() => {
+    router.push(hrefInAppBrowser(url, title) as never);
+  });
 }
 
 export function replaceInAppBrowser(router: ExpoRouter, url: string, title: string): void {
   if (!isAllowedInAppWebViewUrl(url)) {
-    Linking.openURL(url).catch(() => {});
+    openUrlAfterSheetsHidden(url).catch(() => {});
     return;
   }
-  router.replace(hrefInAppBrowser(url, title) as never);
+  navigateAfterSheetHidden(() => {
+    router.replace(hrefInAppBrowser(url, title) as never);
+  });
 }

@@ -724,7 +724,13 @@ export default function ProductCheckoutPage() {
       }
 
       if (!order || !user?.email) {
-        router.push("/account-settings/orders");
+        setPageError(
+          order
+            ? `Order #${order.order_number} was created. Add an email to your account, then complete payment from My Orders.`
+            : "Could not start payment. Check My Orders before trying again.",
+        );
+        setResumeOrderHref(order ? `/account-settings/orders/${encodeURIComponent(order.id)}` : "/account-settings/orders");
+        setPlacing(false);
         return;
       }
 

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { Modal, Pressable, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatLanguageOptionLabel, reviewedUiLanguageOptions, useTranslation } from "@beautonomi/i18n";
@@ -14,6 +15,8 @@ export function ReviewedLanguageField({ value, onChange, marginBottom = 16 }: Pr
   const { t } = useTranslation();
   const options = useMemo(() => reviewedUiLanguageOptions(), []);
   const [open, setOpen] = useState(false);
+  const overlayId = `reviewed-language-picker:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, open, () => setOpen(false), () => setOpen(true));
   const currentOption = options.find((l) => l.code === value) ?? options[0];
   const label = currentOption ? formatLanguageOptionLabel(currentOption) : "English";
 

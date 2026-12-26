@@ -1,7 +1,9 @@
-import { Alert, InteractionManager, Linking, Platform, type AlertButton } from "react-native";
+import { Linking, Platform, type AlertButton } from "react-native";
 import Constants from "expo-constants";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
+import { alertAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
+import { waitForAllCoordinatorSheetsHidden } from "@/lib/sheet-coordinator";
 
 type PermissionLike = {
   granted?: boolean;
@@ -108,9 +110,9 @@ function isMediaLibraryUsable(permission: PermissionLike): boolean {
 
 export async function openAppSettings(): Promise<void> {
   try {
-    await Linking.openSettings();
+    await runNativeUiAfterSheetsHidden(() => Linking.openSettings());
   } catch {
-    Alert.alert("Settings unavailable", "Open your device settings to manage Beautonomi Provider permissions.");
+    alertAfterSheetsHidden("Settings unavailable", "Open your device settings to manage Beautonomi Provider permissions.");
   }
 }
 
@@ -133,9 +135,11 @@ export async function openAppNotificationSettings(): Promise<void> {
         ?.package;
     if (pkg) {
       try {
-        await Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
-          { key: "android.provider.extra.APP_PACKAGE", value: pkg },
-        ]);
+        await runNativeUiAfterSheetsHidden(() =>
+          Linking.sendIntent("android.settings.APP_NOTIFICATION_SETTINGS", [
+            { key: "android.provider.extra.APP_PACKAGE", value: pkg },
+          ]),
+        );
         return;
       } catch {
         // Intent unavailable on this OEM/OS version — fall back below.
@@ -148,20 +152,21 @@ export async function openAppNotificationSettings(): Promise<void> {
 }
 
 export function runAfterNativeUiSettles<T>(fn: () => T | Promise<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    InteractionManager.runAfterInteractions(() => {
-      requestAnimationFrame(() => {
-        const run = () => {
-          Promise.resolve(fn()).then(resolve, reject);
-        };
-        if (Platform.OS === "android") {
-          setTimeout(run, 320);
-        } else {
-          run();
-        }
-      });
-    });
-  });
+  return waitForAllCoordinatorSheetsHidden().then(
+    () =>
+      new Promise((resolve, reject) => {
+        requestAnimationFrame(() => {
+          const run = () => {
+            Promise.resolve(fn()).then(resolve, reject);
+          };
+          if (Platform.OS === "android") {
+            setTimeout(run, 320);
+          } else {
+            run();
+          }
+        });
+      }),
+  );
 }
 
 export function showPermissionRecoveryAlert(
@@ -199,7 +204,7 @@ export function showPermissionRecoveryAlert(
       },
     });
 
-    Alert.alert(copy.title, copy.message, buttons);
+    alertAfterSheetsHidden(copy.title, copy.message, buttons);
   });
 }
 
@@ -259,7 +264,9 @@ export async function launchImageLibraryWithPermission(
   const allowed = await ensureMediaLibraryPermission(copy);
   if (!allowed) return null;
   const launch = () => ImagePicker.launchImageLibraryAsync(options);
-  return launchOptions.defer ? runAfterNativeUiSettles(launch) : launch();
+  return runNativeUiAfterSheetsHidden(() =>
+    launchOptions.defer ? runAfterNativeUiSettles(launch) : launch(),
+  );
 }
 
 export async function launchCameraWithPermission(
@@ -270,5 +277,7 @@ export async function launchCameraWithPermission(
   const allowed = await ensureCameraPermission(copy);
   if (!allowed) return null;
   const launch = () => ImagePicker.launchCameraAsync(options);
-  return launchOptions.defer ? runAfterNativeUiSettles(launch) : launch();
+  return runNativeUiAfterSheetsHidden(() =>
+    launchOptions.defer ? runAfterNativeUiSettles(launch) : launch(),
+  );
 }

@@ -18,6 +18,10 @@ import {
   tryRecalculateGroupBookingTotal,
 } from "@/lib/bookings/recalculate-group-total";
 import { evaluateGroupCapacity } from "@/lib/bookings/group-capacity";
+import { autoInvoiceInlineGroupParticipants } from "@/lib/bookings/create-group-participant-booking";
+import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
+import { getTenantRegionConfig } from "@/lib/regions/config";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 function normalizeGroupBookingId(rawId: string): string {
   return rawId.startsWith("group:") ? rawId.slice("group:".length) : rawId;
@@ -291,6 +295,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     if (insErr) {
       throw insErr;
+    }
+
+    const { data: childSources } = await admin
+      .from("bookings")
+      .select("booking_source")
+      .eq("group_booking_id", groupId)
+      .eq("provider_id", providerId)
+      .not("status", "in", "(cancelled,no_show)");
+    const hasOnlineChild = (childSources ?? []).some(
+      (child) => String((child as { booking_source?: string | null }).booking_source ?? "") === "online",
+    );
+    if (!hasOnlineChild) {
+      const tenantId = await resolveTenantIdWithZaFallback(request);
+      const tenantRegion = await getTenantRegionConfig(tenantId);
+      await autoInvoiceInlineGroupParticipants(admin, {
+        groupId,
+        providerId,
+        staffUserId: user.id,
+        tenantId,
+        currency: tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY,
+      });
     }
 
     await tryRecalculateGroupBookingTotal(admin, groupId);

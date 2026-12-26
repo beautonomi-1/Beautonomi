@@ -3,8 +3,9 @@
  * Aligned with API: service_name, service_category_id, location_type (at_salon/at_home),
  * address for at_home, description, price, duration, expiration, location_id, staff_id, preferred_start_at.
  */
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert, ScrollView, ActivityIndicator } from "react-native";
+import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import * as Haptics from "expo-haptics";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -76,6 +77,7 @@ export function CustomOfferSheet({
   initialDuration,
 }: CustomOfferSheetProps) {
   const { t } = useTranslation();
+  const overlayId = `custom-offer-sheet:${useId()}`;
   const co = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.screens.customOfferSheet.${key}`, opts) as string,
@@ -250,7 +252,7 @@ export function CustomOfferSheet({
         body: formData,
       });
       if (res.error) {
-        Alert.alert(co("errorTitle"), res.error.message ?? co("sendFailed"));
+        alertAfterSheetsHidden(co("errorTitle"), res.error.message ?? co("sendFailed"));
         return;
       }
       const urls = res.data?.urls ?? [];
@@ -440,7 +442,7 @@ export function CustomOfferSheet({
           err.code === "CUSTOM_OFFERS_DISABLED"
             ? co("disabledBody", { message: msg })
             : msg;
-        Alert.alert(title, body);
+        alertAfterSheetsHidden(title, body);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -448,7 +450,7 @@ export function CustomOfferSheet({
       resetForm();
       onClose();
     } catch (e: any) {
-      Alert.alert(co("errorTitle"), e?.message ?? co("sendFailed"));
+      alertAfterSheetsHidden(co("errorTitle"), e?.message ?? co("sendFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -459,6 +461,7 @@ export function CustomOfferSheet({
       key={visible ? "open" : "closed"}
       visible={visible}
       onClose={handleClose}
+      coordinatorId={overlayId}
       title={co("title")}
       subtitle={customerName ? co("subtitleToName", { name: customerName }) : co("subtitleToCustomer")}
       snapHeight={isTablet ? "full" : "auto"}

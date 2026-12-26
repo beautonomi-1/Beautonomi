@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Redirect, useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
-import { View, Text, TouchableOpacity, FlatList, Alert, Share } from "react-native";
+import { View, Text, TouchableOpacity, FlatList } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useApi, useApiPost, MONEY_SURFACE_STALE_TIME_MS, MONEY_SURFACE_TIMEOUT_MS } from "@/hooks/useApi";
@@ -25,6 +25,7 @@ import { MoneyRangeChips, moneyRangeCaption, type MoneyRangeKey } from "@/compon
 import { ReportResponsiveStatRow } from "@/components/reports/ReportResponsiveStatRow";
 import { ReportBasisFootnote } from "@/components/reports/ReportBasisFootnote";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 type SalesHistorySource = "booking" | "product_order" | "pos";
 
@@ -66,7 +67,6 @@ interface SalesHistoryApiResponse {
   default_range_months?: number | null;
   basis?: string;
 }
-
 
 const SOURCE_FILTER_KEYS: { labelKey: string; value: SalesHistorySource | "all" }[] = [
   { labelKey: "filterAll", value: "all" },
@@ -195,18 +195,18 @@ export function SalesHistoryContent({
     if (dateRange.to) body.date_to = dateRange.to;
     const { data, error } = await exportSales(body);
     if (error) {
-      Alert.alert(sh("exportFailed"), error);
+      alertAfterSheetsHidden(sh("exportFailed"), error);
       return;
     }
     if (data?.csv) {
-      await Share.share({
+      await shareAfterSheetsHidden({
         title: data.filename ?? sh("exportTitle"),
         message: data.truncated_ledger
           ? `${data.filename ?? sh("exportTitle")}\n\n${data.csv}\n\n${sh("exportTruncatedNote")}`
           : `${data.filename ?? sh("exportTitle")}\n\n${data.csv}`,
       });
     } else {
-      Alert.alert(sh("exportAlertTitle"), sh("exportNoCsv"));
+      alertAfterSheetsHidden(sh("exportAlertTitle"), sh("exportNoCsv"));
     }
   }
 

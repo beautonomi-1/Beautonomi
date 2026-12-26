@@ -2,7 +2,8 @@
  * Business details – name, description, contact, logo. Uses GET/PATCH /api/provider/settings/business.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Alert, TouchableOpacity, ActivityIndicator, Platform, Modal, Pressable, FlatList } from "react-native";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, ActivityIndicator, Platform, Modal, Pressable, FlatList } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
 import { Image } from "expo-image";
@@ -34,6 +35,7 @@ import { twStyle } from "@/lib/twStyle";
 import { invalidateSetupStatusCache } from "@/lib/setup-status-cache";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { countryFilterIso2FromStorage } from "@beautonomi/utils";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type BusinessData = {
   id: string;
@@ -120,6 +122,12 @@ export default function BusinessDetailsScreen() {
   const [phoneCountryCode, setPhoneCountryCode] = useState(() => deviceDefaultDialRef.current);
   const [phoneNational, setPhoneNational] = useState("");
   const [showCountryPicker, setShowCountryPicker] = useState(false);
+  useRestorableScreenOverlay(
+    "business-country-picker",
+    showCountryPicker,
+    () => setShowCountryPicker(false),
+    () => setShowCountryPicker(true),
+  );
   const [countrySearch, setCountrySearch] = useState("");
   const [phoneFieldError, setPhoneFieldError] = useState<string | null>(null);
   const { pickWithOptions } = useImagePicker();
@@ -188,7 +196,7 @@ export default function BusinessDetailsScreen() {
     const base64 = picked.base64;
     const mime = picked.mimeType ?? "image/jpeg";
     if (!base64) {
-      Alert.alert(bs("uploadFailedTitle"), bs("uploadReadFailed"));
+      alertAfterSheetsHidden(bs("uploadFailedTitle"), bs("uploadReadFailed"));
       return;
     }
     setUploadingLogo(true);
@@ -198,12 +206,12 @@ export default function BusinessDetailsScreen() {
         logo_base64: dataUrl,
       });
       if (res.error) {
-        Alert.alert(bs("uploadFailedTitle"), res.error.message);
+        alertAfterSheetsHidden(bs("uploadFailedTitle"), res.error.message);
         return;
       }
       await refresh();
     } catch (e) {
-      Alert.alert(bs("uploadFailedTitle"), e instanceof Error ? e.message : bs("uploadGenericFailed"));
+      alertAfterSheetsHidden(bs("uploadFailedTitle"), e instanceof Error ? e.message : bs("uploadGenericFailed"));
     } finally {
       setUploadingLogo(false);
     }
@@ -225,11 +233,11 @@ export default function BusinessDetailsScreen() {
       const message = firstMsg === "validation.required"
         ? t(firstMsg, { field: bs(FIELD_LABEL_KEYS[firstKey] ?? "fieldBusinessName") })
         : t(firstMsg);
-      Alert.alert(t("validation.fixForm"), message);
+      alertAfterSheetsHidden(t("validation.fixForm"), message);
       return;
     }
     if (nationalPhoneErr) {
-      Alert.alert(t("validation.fixForm"), nationalPhoneErr);
+      alertAfterSheetsHidden(t("validation.fixForm"), nationalPhoneErr);
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -258,15 +266,15 @@ export default function BusinessDetailsScreen() {
         twitter_url: form.twitter_url?.trim() || null,
       });
       if (res.error) {
-        Alert.alert(bs("errorTitle"), res.error.message);
+        alertAfterSheetsHidden(bs("errorTitle"), res.error.message);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       invalidateSetupStatusCache();
-      Alert.alert(bs("savedTitle"), bs("savedBody"));
+      alertAfterSheetsHidden(bs("savedTitle"), bs("savedBody"));
       refresh();
     } catch {
-      Alert.alert(bs("errorTitle"), bs("saveFailedBody"));
+      alertAfterSheetsHidden(bs("errorTitle"), bs("saveFailedBody"));
     } finally {
       setSaving(false);
     }

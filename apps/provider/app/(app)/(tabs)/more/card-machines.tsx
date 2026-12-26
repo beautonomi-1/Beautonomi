@@ -7,9 +7,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
   Switch,
-  Linking,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -39,6 +37,7 @@ import {
   canLaunchPaycloudSameTerminal,
   getPaycloudDeviceInfo,
 } from "@/lib/paycloud-same-terminal";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 interface Location {
   id: string;
@@ -202,11 +201,11 @@ export default function CardMachinesScreen() {
 
   async function handleSaveTerminal() {
     if (!formName.trim()) {
-      Alert.alert(cm("requiredTitle"), cm("nameRequiredBody"));
+      alertAfterSheetsHidden(cm("requiredTitle"), cm("nameRequiredBody"));
       return;
     }
     if (!editTerminal && !formSerial.trim()) {
-      Alert.alert(cm("requiredTitle"), cm("serialRequiredBody"));
+      alertAfterSheetsHidden(cm("requiredTitle"), cm("serialRequiredBody"));
       return;
     }
 
@@ -239,7 +238,7 @@ export default function CardMachinesScreen() {
   }
 
   async function handleDelete(terminal: PayCloudTerminal) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       cm("removeTitle"),
       cm("removeBody", { name: terminal.name }),
       [
@@ -314,7 +313,7 @@ export default function CardMachinesScreen() {
 
   async function handlePairDevice(terminal: PayCloudTerminal) {
     if (!deviceInfo?.serial) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         cm("readDeviceIdTitle"),
         cm("readDeviceIdBody"),
       );
@@ -326,7 +325,7 @@ export default function CardMachinesScreen() {
         paired_device_id: deviceInfo.serial,
       });
       if (ok) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           cm("deviceLinkedTitle"),
           cm("deviceLinkedBody", { name: terminal.name }),
         );
@@ -405,7 +404,7 @@ export default function CardMachinesScreen() {
 
   async function handleActivateOrder() {
     if (!activationSerial.trim()) {
-      Alert.alert(cm("requiredTitle"), cm("activateSerialRequiredBody"));
+      alertAfterSheetsHidden(cm("requiredTitle"), cm("activateSerialRequiredBody"));
       return;
     }
     setActivating(true);
@@ -423,7 +422,7 @@ export default function CardMachinesScreen() {
         void reloadTerminals();
         void reloadSettings();
         if (!settings?.accept_paycloud) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             cm("machineAddedTitle"),
             cm("machineAddedBody"),
           );
@@ -443,7 +442,7 @@ export default function CardMachinesScreen() {
         processing?: number;
       }>("/api/provider/paycloud/payments/reconcile", {});
       if (res.error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           cm("checkStatusFailedTitle"),
           res.error.message || cm("checkStatusFailedFallback"),
         );
@@ -452,7 +451,7 @@ export default function CardMachinesScreen() {
         const settled = res.data?.settled ?? 0;
         const suffix =
           checked === 1 ? cm("checkStatusOkSuffixOne") : cm("checkStatusOkSuffixOther");
-        Alert.alert(
+        alertAfterSheetsHidden(
           cm("checkStatusOkTitle"),
           settled > 0
             ? cm("checkStatusOkSettled", { count: checked, suffix, settled })
@@ -462,7 +461,7 @@ export default function CardMachinesScreen() {
         void reloadSettings();
       }
     } catch {
-      Alert.alert(cm("checkStatusFailedTitle"), cm("checkStatusErrorBody"));
+      alertAfterSheetsHidden(cm("checkStatusFailedTitle"), cm("checkStatusErrorBody"));
     } finally {
       setReconcileLoading(false);
     }
@@ -735,7 +734,7 @@ export default function CardMachinesScreen() {
             <TouchableOpacity
               style={twStyle("mt-3 self-start rounded-full border border-amber-900 px-3 py-2")}
               onPress={() => {
-                void Linking.openURL(
+                void openUrlAfterSheetsHidden(
                   "mailto:support@beautonomi.com?subject=Card%20machines%20not%20enabled",
                 );
               }}
@@ -755,7 +754,7 @@ export default function CardMachinesScreen() {
             <TouchableOpacity
               style={twStyle("mt-3 self-start rounded-full border border-amber-900 px-3 py-2")}
               onPress={() => {
-                void Linking.openURL(
+                void openUrlAfterSheetsHidden(
                   "mailto:support@beautonomi.com?subject=Card%20machine%20setup%20help",
                 );
               }}

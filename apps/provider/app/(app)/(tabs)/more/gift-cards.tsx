@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, ScrollView, RefreshControl, Switch, Alert } from "react-native";
+import { View, Text, ScrollView, RefreshControl, Switch } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface GiftCardSettings {
   enabled: boolean;
@@ -48,7 +49,7 @@ export default function GiftCardsScreen() {
         { gift_cards_enabled: value }
       );
       if (err) {
-        Alert.alert(gc("errorTitle"), err);
+        alertAfterSheetsHidden(gc("errorTitle"), err);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

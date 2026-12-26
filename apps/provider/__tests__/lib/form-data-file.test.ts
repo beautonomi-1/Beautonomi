@@ -19,6 +19,14 @@ jest.mock("expo-file-system/legacy", () => ({
   readAsStringAsync: jest.fn(),
 }));
 
+jest.mock("@/lib/prepare-image-upload", () => ({
+  ensureJpegIfHeic: async (params: { uri: string; mimeType?: string | null; fileName?: string | null }) => ({
+    uri: params.uri,
+    mimeType: params.mimeType || "image/jpeg",
+    fileName: params.fileName || "photo.jpg",
+  }),
+}));
+
 describe("appendUploadFile", () => {
   const originalOS = Platform.OS;
 

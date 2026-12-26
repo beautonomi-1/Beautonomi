@@ -4,10 +4,10 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  Linking,
   ScrollView,
   TextInput,
 } from "react-native";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -301,12 +301,12 @@ export default function StaffJoinScreen() {
                 {sj("getApp")}
               </Text>
               {appLinks.ios ? (
-                <TouchableOpacity onPress={() => Linking.openURL(appLinks.ios!)}>
+                <TouchableOpacity onPress={() => openUrlAfterSheetsHidden(appLinks.ios!)}>
                   <Text style={{ color: Colors.primary, marginBottom: 4 }}>{sj("downloadIos")}</Text>
                 </TouchableOpacity>
               ) : null}
               {appLinks.android ? (
-                <TouchableOpacity onPress={() => Linking.openURL(appLinks.android!)}>
+                <TouchableOpacity onPress={() => openUrlAfterSheetsHidden(appLinks.android!)}>
                   <Text style={{ color: Colors.primary }}>{sj("downloadAndroid")}</Text>
                 </TouchableOpacity>
               ) : null}

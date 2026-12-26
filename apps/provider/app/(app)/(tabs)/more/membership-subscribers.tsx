@@ -25,6 +25,7 @@ import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type SubStatus = "all" | "active" | "cancelled" | "expired" | "past_due";
 
@@ -158,7 +159,7 @@ export default function MembershipSubscribersScreen() {
 
   const onCancel = useCallback(
     async (row: SubscriberRow) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ms("cancelMembershipTitle"),
         ms("cancelMembershipBody", { name: row.user.full_name ?? ms("thisClient") }),
         [
@@ -172,7 +173,7 @@ export default function MembershipSubscribersScreen() {
                 { status: "cancelled" },
               );
               if (error) {
-                Alert.alert(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotUpdate")));
+                alertAfterSheetsHidden(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotUpdate")));
                 return;
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -193,7 +194,7 @@ export default function MembershipSubscribersScreen() {
         { status: "active" },
       );
       if (error) {
-        Alert.alert(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotUpdate")));
+        alertAfterSheetsHidden(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotUpdate")));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -210,22 +211,22 @@ export default function MembershipSubscribersScreen() {
       {},
     );
     if (error) {
-      Alert.alert(ms("couldNotSendTitle"), getApiErrorMessage(error, ms("pleaseTryAgain")));
+      alertAfterSheetsHidden(ms("couldNotSendTitle"), getApiErrorMessage(error, ms("pleaseTryAgain")));
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(ms("sentTitle"), ms("winBackSent"));
+    alertAfterSheetsHidden(ms("sentTitle"), ms("winBackSent"));
   }, [manageRow, postWinBack, t]);
 
   const onSaveExpiry = useCallback(async () => {
     if (!manageRow) return;
     if (!extendIso.trim()) {
-      Alert.alert(ms("invalidDateTitle"), ms("pickEndDate"));
+      alertAfterSheetsHidden(ms("invalidDateTitle"), ms("pickEndDate"));
       return;
     }
     const parsed = new Date(extendIso.trim());
     if (!Number.isFinite(parsed.getTime())) {
-      Alert.alert(ms("invalidDateTitle"), ms("enterValidDate"));
+      alertAfterSheetsHidden(ms("invalidDateTitle"), ms("enterValidDate"));
       return;
     }
     const current = manageRow.subscription.expires_at
@@ -233,7 +234,7 @@ export default function MembershipSubscribersScreen() {
       : new Date();
     const days = Math.max(1, Math.round((parsed.getTime() - current.getTime()) / (24 * 60 * 60 * 1000)));
     if (days > 365) {
-      Alert.alert(ms("tooFarTitle"), ms("tooFarBody"));
+      alertAfterSheetsHidden(ms("tooFarTitle"), ms("tooFarBody"));
       return;
     }
     const { error } = await postExtend(
@@ -241,7 +242,7 @@ export default function MembershipSubscribersScreen() {
       { days, note: "Manual extend from members list" },
     );
     if (error) {
-      Alert.alert(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotExtend")));
+      alertAfterSheetsHidden(ms("errorTitle"), getApiErrorMessage(error, ms("couldNotExtend")));
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

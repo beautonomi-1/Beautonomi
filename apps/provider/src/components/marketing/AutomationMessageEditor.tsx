@@ -1,8 +1,9 @@
 /**
  * Edit automation message template — parity with web MessagePreviewDialog.
  */
-import React, { useEffect, useState } from "react";
-import { View, Text, Modal, TextInput, TouchableOpacity, ScrollView, Platform, ActivityIndicator, Alert } from "react-native";
+import React, { useEffect, useId, useState } from "react";
+import { View, Text, Modal, TextInput, TouchableOpacity, ScrollView, Platform, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApiMutation } from "@/hooks/useApi";
 import { twStyle } from "@/lib/twStyle";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 export interface AutomationMessageEditorProps {
   visible: boolean;
@@ -42,6 +44,8 @@ export function AutomationMessageEditor({
   automation,
   onSaved,
 }: AutomationMessageEditorProps) {
+  const overlayId = `automation-message-editor:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
   const { t } = useTranslation();
   const am = (key: string, opts?: Record<string, unknown>) =>
     t(`provider.mobile.components.automationMessageEditor.${key}`, opts) as string;
@@ -69,7 +73,7 @@ export function AutomationMessageEditor({
 
   async function handleSave() {
     if (!messageTemplate.trim()) {
-      Alert.alert(am("requiredTitle"), am("enterTemplate"));
+      alertAfterSheetsHidden(am("requiredTitle"), am("enterTemplate"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -80,7 +84,7 @@ export function AutomationMessageEditor({
       },
     });
     if (error) {
-      Alert.alert(am("errorTitle"), error);
+      alertAfterSheetsHidden(am("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

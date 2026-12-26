@@ -7,7 +7,7 @@
  * Also opened from Settings while signed in (`(auth)/_layout` allows this screen); the email is then locked.
  */
 import { useState, useCallback, useRef } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
@@ -28,6 +28,7 @@ import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useAuth } from "@/providers/AuthProvider";
 import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { SUPABASE_CAPTCHA_CHALLENGE_MESSAGE, captchaAuthOption, isSupabaseCaptchaRejection } from "@/lib/auth/supabase-captcha";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const RESET_NS = "provider.mobile.screens.resetPassword";
 
@@ -70,7 +71,7 @@ export default function ForgotPasswordScreen() {
   const sendResetEmail = useCallback(async (trimmed: string): Promise<boolean> => {
     const redirectTo = getRedirectUrl();
     if (!redirectTo) {
-      Alert.alert(fp("notAvailableTitle"), fp("notAvailableBody"));
+      alertAfterSheetsHidden(fp("notAvailableTitle"), fp("notAvailableBody"));
       return false;
     }
     const address = trimmed.trim().toLowerCase();
@@ -83,14 +84,14 @@ export default function ForgotPasswordScreen() {
       const captchaRejected = Boolean(error && isSupabaseCaptchaRejection(error.message));
       captcha.note(captchaRejected);
       if (error) {
-        Alert.alert(fp("errorTitle"), captchaRejected ? SUPABASE_CAPTCHA_CHALLENGE_MESSAGE : error.message);
+        alertAfterSheetsHidden(fp("errorTitle"), captchaRejected ? SUPABASE_CAPTCHA_CHALLENGE_MESSAGE : error.message);
         return false;
       }
       return true;
     } catch (err: unknown) {
       captcha.note();
       const msg = err instanceof Error ? err.message : fp("genericError");
-      Alert.alert(fp("errorTitle"), msg);
+      alertAfterSheetsHidden(fp("errorTitle"), msg);
       return false;
     }
   }, [fp, captcha]);
@@ -98,11 +99,11 @@ export default function ForgotPasswordScreen() {
   const handleSendEmail = useCallback(async () => {
     const trimmed = email.trim();
     if (!trimmed) {
-      Alert.alert(fp("requiredTitle"), fp("enterEmail"));
+      alertAfterSheetsHidden(fp("requiredTitle"), fp("enterEmail"));
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      Alert.alert(fp("invalidTitle"), fp("invalidBody"));
+      alertAfterSheetsHidden(fp("invalidTitle"), fp("invalidBody"));
       return;
     }
     setLoading(true);
@@ -135,12 +136,12 @@ export default function ForgotPasswordScreen() {
   const handleSubmit = useCallback(async () => {
     if (submitting) return;
     if (!codeVerified && !isCompleteOtpForLength(code, codeLength)) {
-      Alert.alert(fp("invalidCodeTitle"), fp("invalidCodeBody", { digits: codeLength }));
+      alertAfterSheetsHidden(fp("invalidCodeTitle"), fp("invalidCodeBody", { digits: codeLength }));
       return;
     }
     const issue = getNewPasswordIssue(newPassword, confirmPassword, policy);
     if (issue) {
-      Alert.alert(rp("validationTitle"), issueMessage(issue));
+      alertAfterSheetsHidden(rp("validationTitle"), issueMessage(issue));
       return;
     }
     setSubmitting(true);
@@ -153,18 +154,18 @@ export default function ForgotPasswordScreen() {
         });
         if (error) {
           setCode("");
-          Alert.alert(fp("invalidCodeTitle"), error.message);
+          alertAfterSheetsHidden(fp("invalidCodeTitle"), error.message);
           return;
         }
         setCodeVerified(true);
       }
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) {
-        Alert.alert(rp("errorTitle"), updateError.message);
+        alertAfterSheetsHidden(rp("errorTitle"), updateError.message);
         return;
       }
       await api.post("/api/me/password/changed", {}).catch(() => {});
-      Alert.alert(rp("successTitle"), rp("successBody"), [{ text: rp("ok") }]);
+      alertAfterSheetsHidden(rp("successTitle"), rp("successBody"), [{ text: rp("ok") }]);
       if (fromSettings) {
         if (router.canGoBack()) router.back();
         else router.replace("/(app)/(tabs)/more/settings-login-and-security" as never);
@@ -173,7 +174,7 @@ export default function ForgotPasswordScreen() {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : fp("genericError");
-      Alert.alert(fp("errorTitle"), msg);
+      alertAfterSheetsHidden(fp("errorTitle"), msg);
     } finally {
       setSubmitting(false);
     }

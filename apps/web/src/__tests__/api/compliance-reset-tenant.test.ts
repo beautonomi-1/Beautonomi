@@ -363,6 +363,39 @@ describe("POST /api/admin/compliance/reset-tenant", () => {
     expect(mockPurgeCollectedTenantResetStorage).not.toHaveBeenCalled();
   });
 
+  it("dry-run: passes kept notices through without counting them as deletions", async () => {
+    const admin = buildAdminClient({
+      tenantRow: { id: VALID_TENANT_ID, slug: VALID_SLUG, name: "Acme" },
+      rpcResult: {
+        tenant_id: VALID_TENANT_ID,
+        tenant_slug: VALID_SLUG,
+        dry_run: true,
+        started_at: "2026-12-26T10:00:00.000Z",
+        completed_at: "2026-12-26T10:00:01.000Z",
+        counts: {
+          bookings: { rows: 2 },
+          _unresolved_refunds: { rows_kept: 3, via: "kept" },
+        },
+      },
+    });
+    mockGetSupabaseAdmin.mockReturnValue(admin);
+
+    const { POST } = await import(
+      "@/app/api/admin/compliance/reset-tenant/route"
+    );
+    const res = await POST(
+      createMockNextRequest({
+        method: "POST",
+        url: ROUTE_URL,
+        body: validBody({ dry_run: true }),
+      }) as NextRequest,
+    );
+    const body = await res.json();
+
+    expect(body.data?.counts?._unresolved_refunds?.rows_kept).toBe(3);
+    expect(body.data?.totals?.rows).toBe(2);
+  });
+
   it("maps other rpc errors to 500 RPC_ERROR", async () => {
     const admin = buildAdminClient({
       tenantRow: { id: VALID_TENANT_ID, slug: VALID_SLUG, name: "Acme" },

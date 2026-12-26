@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -17,6 +17,7 @@ import { Colors } from "@/constants/colors";
 import { cropImageFromTransform, computeCropFrameSize, rotateImageUri } from "./cropImage";
 import { useReduceMotion } from "./useReduceMotion";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import {
   ASPECT_PRESETS,
   DEFAULT_ASPECT,
@@ -52,6 +53,8 @@ function aspectsEqual(a: CropAspect, b: CropAspect): boolean {
 }
 
 export function ImageCropperOverlay({ request, onClose }: Props) {
+  const overlayId = `image-cropper:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, true, () => onClose(null), () => {});
   const { t } = useTranslation();
   const ic = (key: string, opts?: Record<string, unknown>) => t(`provider.mobile.components.imageCropper.${key}`, opts) as string;
   const insets = useSafeAreaInsets();

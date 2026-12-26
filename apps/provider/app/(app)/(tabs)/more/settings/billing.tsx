@@ -26,6 +26,7 @@ import { twStyle } from "@/lib/twStyle";
 import { E164PhoneField } from "@/components/E164PhoneField";
 import { validateE164Phone } from "@/lib/phone-country-codes";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -171,7 +172,7 @@ export default function BillingScreen() {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : bs("downloadFailed");
-      Alert.alert(bs("downloadFailed"), msg);
+      alertAfterSheetsHidden(bs("downloadFailed"), msg);
     }
   }, [router]);
 
@@ -186,7 +187,7 @@ export default function BillingScreen() {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : bs("shareFailed");
-      Alert.alert(bs("shareFailed"), msg);
+      alertAfterSheetsHidden(bs("shareFailed"), msg);
     }
   }, []);
 
@@ -199,7 +200,7 @@ export default function BillingScreen() {
       );
       setBusyPaymentMethodId(null);
       if (err) {
-        Alert.alert(bs("errorTitle"), err);
+        alertAfterSheetsHidden(bs("errorTitle"), err);
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         refresh();
@@ -211,7 +212,7 @@ export default function BillingScreen() {
   const handleRemovePaymentMethod = useCallback(
     async (pm: PaymentMethod) => {
       const label = pm.last4 ? `${pm.name} ending in ${pm.last4}` : pm.name;
-      Alert.alert(
+      alertAfterSheetsHidden(
         bs("removePaymentMethodTitle"),
         bs("removePaymentMethodBody", { label }),
         [
@@ -226,7 +227,7 @@ export default function BillingScreen() {
               );
               setBusyPaymentMethodId(null);
               if (err) {
-                Alert.alert(bs("errorTitle"), err);
+                alertAfterSheetsHidden(bs("errorTitle"), err);
               } else {
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 refresh();
@@ -243,7 +244,7 @@ export default function BillingScreen() {
     if (form.billingPhone.trim()) {
       const pe = validateE164Phone(form.billingPhone);
       if (pe) {
-        Alert.alert(bs("invalidPhone"), pe);
+        alertAfterSheetsHidden(bs("invalidPhone"), pe);
         return;
       }
     }
@@ -253,7 +254,7 @@ export default function BillingScreen() {
       billingPhone: form.billingPhone.trim() || null,
     });
     if (err) {
-      Alert.alert(bs("errorTitle"), err);
+      alertAfterSheetsHidden(bs("errorTitle"), err);
     } else {
       setEditing(false);
       refresh();

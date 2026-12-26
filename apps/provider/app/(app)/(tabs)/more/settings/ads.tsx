@@ -16,6 +16,8 @@ import {
   Platform,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import { useInAppPaystackCheckout } from "@/hooks/useInAppPaystackCheckout";
 import { verifyPaystackWithRetry } from "@/lib/payments/verifyPaystackWithRetry";
 import { parseOnlineCheckoutReturnUrl } from "@/lib/payments/onlineCheckoutReturn";
@@ -591,6 +593,27 @@ export default function AdsSettingsScreen() {
   const [processingMessage, setProcessingMessage] = useState(() => t("provider.mobile.screens.ads.confirmingPayment") as string);
   const [processingHint, setProcessingHint] = useState<string | null>(null);
   const [reviewState, setReviewState] = useState<AdsCheckoutReview | null>(null);
+  const adsOverlayRestoreRef = useRef({
+    createOpen: false,
+    editCampaign: null as Campaign | null,
+    reviewState: null as AdsCheckoutReview | null,
+  });
+  useRestorableScreenOverlay(
+    "ads-overlay",
+    createOpen || !!editCampaign || !!reviewState,
+    () => {
+      adsOverlayRestoreRef.current = { createOpen, editCampaign, reviewState };
+      setCreateOpen(false);
+      setEditCampaign(null);
+      setReviewState(null);
+    },
+    () => {
+      const snap = adsOverlayRestoreRef.current;
+      setCreateOpen(snap.createOpen);
+      setEditCampaign(snap.editCampaign);
+      setReviewState(snap.reviewState);
+    },
+  );
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const reviewResolverRef = useRef<((ok: boolean) => void) | null>(null);
 
@@ -660,7 +683,7 @@ export default function AdsSettingsScreen() {
           getApiErrorCode(campRes.error) === "FORBIDDEN" ||
           getApiErrorCode(perfRes.error) === "FORBIDDEN" ||
           getApiErrorCode(packsRes.error) === "FORBIDDEN";
-        Alert.alert(
+        alertAfterSheetsHidden(
           ads("errorTitle"),
           forbidden
             ? getApiErrorMessage(anyError, ads("loadPartialError"))
@@ -686,7 +709,7 @@ export default function AdsSettingsScreen() {
       setCampaignPerformance({});
       setPacks([]);
       setGlobalCategories([]);
-      Alert.alert(ads("errorTitle"), ads("loadFailed"));
+      alertAfterSheetsHidden(ads("errorTitle"), ads("loadFailed"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -741,7 +764,7 @@ export default function AdsSettingsScreen() {
       const productLabel = opts?.productLabel;
 
       if (result?.outcome === "start_failed") {
-        Alert.alert(ads("adPaymentTitle"), ads("paymentNotCompleted"));
+        alertAfterSheetsHidden(ads("adPaymentTitle"), ads("paymentNotCompleted"));
         await loadAll();
         return;
       }
@@ -844,9 +867,11 @@ export default function AdsSettingsScreen() {
             }
             if (payCurrency) successParams.currency = payCurrency;
             if (productLabel) successParams.product_label = productLabel;
-            router.replace({
-              pathname: "/(app)/(tabs)/more/settings/ads-payment-success",
-              params: successParams,
+            navigateAfterSheetHidden(() => {
+              router.replace({
+                pathname: "/(app)/(tabs)/more/settings/ads-payment-success",
+                params: successParams,
+              });
             });
           } else {
             const copy = adsPendingCopy();
@@ -980,7 +1005,7 @@ export default function AdsSettingsScreen() {
   const handleCreateCampaign = useCallback(async () => {
     const budgetNum = parseFloat(createForm.budget.replace(/,/g, "."));
     if (!Number.isFinite(budgetNum) || budgetNum < 0) {
-      Alert.alert(ads("invalidTitle"), ads("invalidBudget", { currency: tenantCurrency }));
+      alertAfterSheetsHidden(ads("invalidTitle"), ads("invalidBudget", { currency: tenantCurrency }));
       return;
     }
     if (budgetNum > 0) {
@@ -1024,7 +1049,7 @@ export default function AdsSettingsScreen() {
         }
       );
       if (res.error) {
-        Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailed")));
+        alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailed")));
         return;
       }
       const data = res.data as AdsCampaignCreateData | undefined;
@@ -1047,14 +1072,14 @@ export default function AdsSettingsScreen() {
       }
       if (adsCheckoutDidNotOpen(data)) {
         loadAll();
-        Alert.alert(ads("errorTitle"), ads("checkoutDidNotOpen"));
+        alertAfterSheetsHidden(ads("errorTitle"), ads("checkoutDidNotOpen"));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       loadAll();
-      Alert.alert(t("common.done"), ads("createdDraft"));
+      alertAfterSheetsHidden(t("common.done"), ads("createdDraft"));
     } catch (e: unknown) {
-      Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("createFailed")));
+      alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("createFailed")));
     } finally {
       setCreating(false);
     }
@@ -1097,13 +1122,13 @@ export default function AdsSettingsScreen() {
           setProcessing(false);
           if (!appleResult.ok) {
             if (!appleResult.cancelled) {
-              Alert.alert(ads("errorTitle"), appleResult.error);
+              alertAfterSheetsHidden(ads("errorTitle"), appleResult.error);
             }
             return;
           }
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           loadAll();
-          Alert.alert(t("common.done"), ads("packPurchased"));
+          alertAfterSheetsHidden(t("common.done"), ads("packPurchased"));
           return;
         }
 
@@ -1118,7 +1143,7 @@ export default function AdsSettingsScreen() {
           }
         );
         if (res.error) {
-          Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailed")));
+          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailed")));
           return;
         }
         const data = res.data as AdsCampaignCreateData | undefined;
@@ -1142,14 +1167,14 @@ export default function AdsSettingsScreen() {
         }
         if (adsCheckoutDidNotOpen(data)) {
           loadAll();
-          Alert.alert(ads("errorTitle"), ads("checkoutDidNotOpen"));
+          alertAfterSheetsHidden(ads("errorTitle"), ads("checkoutDidNotOpen"));
           return;
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         loadAll();
-        Alert.alert(t("common.done"), ads("created"));
+        alertAfterSheetsHidden(t("common.done"), ads("created"));
       } catch (e: unknown) {
-        Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("createFailed")));
+        alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("createFailed")));
       } finally {
         setCreatingPackId(null);
       }
@@ -1163,7 +1188,7 @@ export default function AdsSettingsScreen() {
     if (canEditBudget && editForm.budget) {
       const nextBudget = parseFloat(editForm.budget.replace(/,/g, "."));
       if (Number.isFinite(nextBudget) && nextBudget > Number(editCampaign.budget ?? 0)) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           ads("budgetTopUpTitle"),
           ads("budgetTopUpBody")
         );
@@ -1183,15 +1208,15 @@ export default function AdsSettingsScreen() {
       }
       const res = await api.patch(`/api/provider/ads/campaigns/${editCampaign.id}`, payload);
       if (res.error) {
-        Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("updateFailed")));
+        alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("updateFailed")));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setEditCampaign(null);
       loadAll();
-      Alert.alert(t("common.done"), ads("updated"));
+      alertAfterSheetsHidden(t("common.done"), ads("updated"));
     } catch (e: unknown) {
-      Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("updateFailed")));
+      alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("updateFailed")));
     } finally {
       setUpdating(null);
     }
@@ -1204,19 +1229,19 @@ export default function AdsSettingsScreen() {
         try {
           const res = await api.patch(`/api/provider/ads/campaigns/${campaignId}`, { status });
           if (res.error) {
-            Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("statusUpdateFailed")));
+            alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("statusUpdateFailed")));
             return;
           }
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           loadAll();
         } catch (e: unknown) {
-          Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("statusUpdateFailed")));
+          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("statusUpdateFailed")));
         } finally {
           setUpdating(null);
         }
       };
       if (status === "ended") {
-        Alert.alert(ads("endCampaignTitle"), ads("endCampaignBody"), [
+        alertAfterSheetsHidden(ads("endCampaignTitle"), ads("endCampaignBody"), [
           { text: t("common.cancel"), style: "cancel" },
           { text: ads("endAction"), style: "destructive", onPress: () => void run() },
         ]);
@@ -1249,12 +1274,12 @@ export default function AdsSettingsScreen() {
           setProcessing(false);
           if (!appleResult.ok) {
             if (!appleResult.cancelled) {
-              Alert.alert(ads("errorTitle"), appleResult.error);
+              alertAfterSheetsHidden(ads("errorTitle"), appleResult.error);
             }
             return;
           }
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert(ads("successTitle"), ads("applePurchaseSuccess"));
+          alertAfterSheetsHidden(ads("successTitle"), ads("applePurchaseSuccess"));
           await loadAll();
           return;
         }
@@ -1269,12 +1294,12 @@ export default function AdsSettingsScreen() {
           ADS_NATIVE_PAYMENT,
         );
         if (res.error) {
-          Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("reopenPaystackFailed")));
+          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("reopenPaystackFailed")));
           return;
         }
         const payUrl = (res.data?.payment_url ?? "").trim();
         if (!payUrl) {
-          Alert.alert(ads("errorTitle"), ads("noPaymentUrl"));
+          alertAfterSheetsHidden(ads("errorTitle"), ads("noPaymentUrl"));
           return;
         }
         const orderId = res.data?.order_id ?? campaign.latest_budget_order?.id;
@@ -1290,7 +1315,7 @@ export default function AdsSettingsScreen() {
           productLabel: campaignModelLabel(campaign, ads),
         });
       } catch (e: unknown) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           "Error",
           getApiErrorMessage(
             e,
@@ -1313,7 +1338,7 @@ export default function AdsSettingsScreen() {
    */
   const handleCancelDraft = useCallback(
     (campaign: Campaign) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ads("removeCampaignTitle"),
         ads("removeCampaignBody"),
         [
@@ -1348,13 +1373,15 @@ export default function AdsSettingsScreen() {
   const clearableDrafts = useMemo(() => listClearableDraftCampaigns(campaigns), [campaigns]);
 
   const openBilling = useCallback(() => {
-    router.push("/(app)/(tabs)/more/settings/billing" as never);
+    navigateAfterSheetHidden(() => {
+      router.push("/(app)/(tabs)/more/settings/billing" as never);
+    });
   }, [router]);
 
   const handleClearDrafts = useCallback(() => {
     const drafts = clearableDrafts;
     if (drafts.length < 2) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       af("clearDraftsConfirmTitle"),
       af("clearDraftsConfirmBody", { count: drafts.length }),
       [
@@ -1384,13 +1411,13 @@ export default function AdsSettingsScreen() {
       try {
         const res = await api.post(`/api/provider/ads/budget-orders/${orderId}/abandon`, {});
         if (res.error) {
-          Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("cancelPaymentFailed")));
+          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("cancelPaymentFailed")));
           return;
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         loadAll();
       } catch (e: unknown) {
-        Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("cancelPaymentFailed")));
+        alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("cancelPaymentFailed")));
       } finally {
         setUpdating(null);
       }
@@ -1402,7 +1429,7 @@ export default function AdsSettingsScreen() {
     async (campaign: Campaign) => {
       const orderId = campaign.latest_budget_order?.id;
       if (!orderId) {
-        Alert.alert(ads("receiptUnavailable"), ads("noPaidOrder"));
+        alertAfterSheetsHidden(ads("receiptUnavailable"), ads("noPaidOrder"));
         return;
       }
       setUpdating(campaign.id);
@@ -1412,17 +1439,17 @@ export default function AdsSettingsScreen() {
           {},
         );
         if (res.error) {
-          Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("openReceiptFailed")));
+          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("openReceiptFailed")));
           return;
         }
         const signed = res.data?.url?.trim();
         if (!signed) {
-          Alert.alert(ads("errorTitle"), ads("openReceiptFailedPeriod"));
+          alertAfterSheetsHidden(ads("errorTitle"), ads("openReceiptFailedPeriod"));
           return;
         }
         pushInAppBrowser(router, signed, ads("receipt"));
       } catch (e: unknown) {
-        Alert.alert(ads("errorTitle"), getApiErrorMessage(e, ads("openReceiptFailed")));
+        alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(e, ads("openReceiptFailed")));
       } finally {
         setUpdating(null);
       }
@@ -1438,7 +1465,7 @@ export default function AdsSettingsScreen() {
       global_category_ids: campaign.targeting?.global_category_ids ?? [],
     });
     if (isTimeBasedCampaign(campaign) || isImpressionPackCampaign(campaign)) {
-      Alert.alert(ads("buyAgainTitle"), ads("buyAgainBody"));
+      alertAfterSheetsHidden(ads("buyAgainTitle"), ads("buyAgainBody"));
       return;
     }
     setCreateOpen(true);
@@ -1747,11 +1774,11 @@ export default function AdsSettingsScreen() {
                           setProcessing(false);
                           if (!appleResult.ok) {
                             if (!appleResult.cancelled) {
-                              Alert.alert(ads("errorTitle"), appleResult.error);
+                              alertAfterSheetsHidden(ads("errorTitle"), appleResult.error);
                             }
                             return;
                           }
-                          Alert.alert(ads("successTitle"), ads("timeBoostPurchased"));
+                          alertAfterSheetsHidden(ads("successTitle"), ads("timeBoostPurchased"));
                           loadAll();
                           return;
                         }
@@ -1764,7 +1791,7 @@ export default function AdsSettingsScreen() {
                           targeting,
                         });
                         if (res.error) {
-                          Alert.alert(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailedPeriod")));
+                          alertAfterSheetsHidden(ads("errorTitle"), getApiErrorMessage(res.error, ads("createFailedPeriod")));
                           return;
                         }
                         const data = res.data as AdsCampaignCreateData | undefined;
@@ -1787,13 +1814,13 @@ export default function AdsSettingsScreen() {
                         }
                         if (adsCheckoutDidNotOpen(data)) {
                           loadAll();
-                          Alert.alert(ads("errorTitle"), ads("checkoutDidNotOpen"));
+                          alertAfterSheetsHidden(ads("errorTitle"), ads("checkoutDidNotOpen"));
                           return;
                         }
-                        Alert.alert(ads("successTitle"), ads("created"));
+                        alertAfterSheetsHidden(ads("successTitle"), ads("created"));
                         loadAll();
                       } catch {
-                        Alert.alert(ads("errorTitle"), ads("createFailedPeriod"));
+                        alertAfterSheetsHidden(ads("errorTitle"), ads("createFailedPeriod"));
                       } finally {
                         setCreatingPackId(null);
                       }

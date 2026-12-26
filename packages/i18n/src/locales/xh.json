@@ -303,7 +303,9 @@
     "packageNoLineItems": "ipakethi iinkcukacha will appear apha when iyafumaneka.",
     "contextualHints": {
       "waitlistJoin": "Ukujoyina akubekeli xesha. Siza kukwazisa xa kuvuleka."
-    }
+    },
+    "locationPermissionDenied": "Ufikelelo lwendawo luyafuneka ukuze usebenzise idilesi yakho yangoku. Unokukhangela okanye uqhoboshele idilesi endaweni yoko.",
+    "selectTimeTitle": "Khetha a ixesha"
   },
   "provider": {
     "dashboard": "Dashboard",
@@ -960,7 +962,8 @@
           "businessVerified": "Ishishini kuqinisekisiwe",
           "manualReviewBody": "Ukuqinisekisa kwebhizinisi okuzenzakalelayo akutholakali ezweni lakho lokubhalisa. Xhumana nokusekelwa nemibhalo yakho yokubhaliswa kwenkampani ukuze ihlolwe ngesandla.",
           "reviewApproved": "Ishishini uluvo kuvunyiwe",
-          "statusAfterReview": "Isimo: {{status}} — sizokubuyekeza lokhu ngemva kokuhlola."
+          "statusAfterReview": "Isimo: {{status}} — sizokubuyekeza lokhu ngemva kokuhlola.",
+          "underMinAge": "Ukuqinisekiswa kobuni nokuya bukhoma kufuna ube neminyaka eyi-18 ubuncinane. Ungaqhubeka ukuseta ishishini lakho, uze uqinisekise xa uneminyaka eyi-18."
         },
         "serviceIdsPicker": {
           "empty": "No iinkonzo iyafumaneka to include — yongeza a basic inkonzo first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Thumela the irisithi",
           "stepReceiptDetail": "Vula the Iqela irisithi to yabelana or Shicilela it.",
           "stepReceiptAction": "Vula irisithi",
-          "createdCollectOnMachine": "Thatha imali kwimatshini yamakhadi xa kufika iindwendwe."
+          "createdCollectOnMachine": "Thatha imali kwimatshini yamakhadi xa kufika iindwendwe.",
+          "bookAnyway": "bhukisha anyway",
+          "overrideReasonPlaceholder": "Isizathu sokubhuka ngaphandle kwendawo yakho",
+          "timeAdjustedToAvailable": "Ixesha lilungiswe laba {{time}} — indawo yangaphambili ibingafumaneki.",
+          "openCreateBlocked": "Ayikwazanga ukuvula iphepha lokubhukisha kweqela elitsha. Cofa Ukubhukisha kweqela okutsha ukuze uzame kwakhona.",
+          "overrideReasonRequiredReview": "Faka isizathu sokubhukisha ngaphandle kwendawo yakho yenkonzo ngaphambi kokuqhubeka.",
+          "draftResumeTitle": "Qhubeka nokubhukisha kweqela?",
+          "draftResumeBody": "Unokubhukisha kweqela okungagqitywanga kwangaphambili.",
+          "draftResume": "Qhubeka",
+          "draftDiscard": "Lahla",
+          "createInProgressTitle": "Kusaqhubeka ukudala",
+          "createInProgressBody": "Umzamo wakho wangaphambili usaqhubeka. Linda kancinci, uze ucofe Qinisekisa kwakhona.",
+          "createIncompleteTitle": "Ukubhukisha kweqela akugqitywanga",
+          "createIncompleteBody": "Umzamo wangaphambili ushiye eli qela lingagqitywanga. Livule kuluhlu ngaphambi kokudala elinye."
         },
         "settingsIndex": {
           "title": "Iisetingi",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Gcina intlawulo iisetingi",
           "saving": "Ivagcina…",
           "unsavedChanges": "You have ungcinad tshintshas",
-          "noShowFeeAmountHint": "Kuthathwa kuphela koko umthengi sele ehlawule kwi-intanethi, ukuya kule nani."
+          "noShowFeeAmountHint": "Kuthathwa kuphela koko umthengi sele ehlawule kwi-intanethi, ukuya kule nani.",
+          "depositHoldSection": "Idiphozithi holds",
+          "depositHoldHours": "Hold akuhlawulwa iibhukisho for (iiyure)",
+          "depositHoldHoursA11y": "Idiphozithi hold iiyure"
         },
         "bookingsList": {
           "title": "Iibhukisho",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Buyisela imali",
           "statementGrossPaid": "Gross kuhlawulwe",
           "statementNetPaid": "Net kuhlawulwe",
-          "statementBalanceDue": "ibhalansi okufunekayo"
+          "statementBalanceDue": "ibhalansi okufunekayo",
+          "depositHoldTitle": "Awaiting Idiphozithi: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is okufunekayo at the visit.",
+          "depositHoldDeadlineFallback": "umhla wokugqibela",
+          "depositHoldConfirmAnywayNote": "Ukuqinisekisa ngaphandle kwentlawulo kugcina idipozithi ityalwa kule bhukisho.",
+          "depositHoldResendLink": "Rethumela ikhonkco",
+          "depositHoldTakePayment": "Take intlawulo",
+          "depositHoldConfirmAnyway": "Qinisekisa anyway"
         },
         "operatingHoursSettings": {
           "title": "Opeinqanaba iiyure",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Umhla wokuzalwa",
-            "hint": "Kuyadingeka ukuqinisekisa iminyaka. Kufanele ube okungenani uneminyaka engu-13 ukuze usebenzise i-Beautonomi.",
+            "hint": "Kuyadingeka ukuqinisekisa iminyaka. Kufanele ube okungenani uneminyaka engu-18 ukuze usebenzise i-Beautonomi.",
             "day": "Usuku",
             "month": "inyanga",
             "year": "unyaka",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Yoco itheminali",
             "paycloud_terminal": "Umatshini wekhadi",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "intlawulo ikhonkco"
+            "payment_link": "intlawulo ikhonkco",
+            "cardMachine": "Umatshini wekhadi"
           },
           "otherCategory": "Okunye",
           "uncategorized": "Engahlelwanga",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Iqela liyalayisha…",
           "staffRetryInline": "Iqela alilayishwanga. Cofa ukuze uzame kwakhona",
           "staffRosterLoading": "Iqela lakho liyalayisha phambi kokuba abasebenzi babelwe",
-          "resourcesHintAtHome": "Olu tyelelo lusenziwa kwindawo yeklayenti, ngoko akukho gumbi le-salon libhukishiweyo. Usenokufaka izixhobo, okanye igumbi ukuba uyafuna."
+          "resourcesHintAtHome": "Olu tyelelo lusenziwa kwindawo yeklayenti, ngoko akukho gumbi le-salon libhukishiweyo. Usenokufaka izixhobo, okanye igumbi ukuba uyafuna.",
+          "dueBeforeVisit": "Yimalini emayihlawulwe phambi kotyelelo?",
+          "dueNothing": "Akukho nto",
+          "howWillTheyPay": "How will they hlawula it?",
+          "customDepositPlaceholder": "Okwezifiso Idiphozithi isixa",
+          "recurringNoDeposit": "Iindwendwe eziphindaphindwayo azikwazi ukusebenzisa ukubanjwa kwedipozithi.",
+          "bookAnyway": "bhukisha anyway",
+          "updateMyArea": "Hlaziya my area",
+          "overrideReasonPlaceholder": "Isizathu sokubhuka ngaphandle kwendawo yakho",
+          "retryValidate": "Zama kwakhona",
+          "feeChanged": "{{current}} (kubalwe {{calculated}})",
+          "resetTravelFee": "Seta kwakhona",
+          "dueNowAtVisit": "{{now}} ngoku · {{later}} at the visit",
+          "overrideReasonRequired": "Yongeza a Isizathu to bhukisha outside your inkonzo area.",
+          "feeOverrideReasonRequired": "Yongeza a Isizathu for changing the intlawulo yokuhamba.",
+          "feeOverrideReasonPlaceholder": "Isizathu for changing the intlawulo yokuhamba"
         },
         "expressBooking": {
           "invalidJson": "JSON. engasebenziyo.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "Sihlola amadokhumenti akho — lokhu kungathatha imizuzu embalwa uma kunezinye izihlolo. Ungaqhubeka nokusetha; sizokwazisa uma ukuqinisekisa kuqediwe.",
           "inProgressReviewBody": "Uqinisekiso lwakho luyahlolwa. Siza kukwazisa xa luqinisekisiwe — akukho msebenzi ooyifunayo.",
           "whyWeVerify": "Why we Qinisekisa",
-          "whyWeVerifyBody": "Ukuqinisekiswa kwesazisi kusinceda sithintele ubuqhophololo kwaye sihlangabezane neemfuno zolawulo. Ulwazi lwakho lusetyenzwa ngokukhuselekileyo."
+          "whyWeVerifyBody": "Ukuqinisekiswa kwesazisi kusinceda sithintele ubuqhophololo kwaye sihlangabezane neemfuno zolawulo. Ulwazi lwakho lusetyenzwa ngokukhuselekileyo.",
+          "underMinAge": "Ukuqinisekiswa kobuni nokuya bukhoma kufuna ube neminyaka eyi-18 ubuncinane. Ungaqhubeka ukuseta ishishini lakho, uze uqinisekise xa uneminyaka eyi-18."
         },
         "cancellationsReport": {
           "factsDefinitions": "Iqinisekiso nezichasiselo",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} imveliso iiodolo still need Ukuthatha or Ukuhanjiswa.",
             "body_one": "One imveliso iodolo still needs Ukuthatha or Ukuhanjiswa."
           }
+        },
+        "depositHold": {
+          "title": "Collect Idiphozithi",
+          "body": "Umxhasi kufuneka ahlawule idipozithi ngaphambi kokuba le bhukisho iqinisekiswe.",
+          "beforeJourneyTitle": "Idiphozithi still okufunekayo",
+          "beforeJourneyBody": "Qokelela idipozithi eseleyo ngaphambi kokuba uqalise uhambo."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not kugqityiwe. Tap gqiba kwakhona."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Add Time Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "Telefoon moet {{digits}} syfers wees vir {{country}} (voorste 0 is opsioneel)",
           "accountSuspended": "Iakhawunti yakho imisiwe. Qhagamshelana nenkxaso ukuba ukholelwa ukuba le yimpazamo.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You cimad your iakhawunti. ngena kwakhona to revula."
+          "accountDeactivated": "You cimad your iakhawunti. ngena kwakhona to revula.",
+          "bookingLoginSubtitle": "ngena or yila an iakhawunti to gqiba your ukubhukisha",
+          "backToBooking": "emva to my ukubhukisha",
+          "holdCountdown": "slot is held for Malunga {{minutes}} min yakho",
+          "holdExpired": "Ukubamba kwakho kuphelelwe lixesha — usengangena kwaye ukhethe ixesha elitsha"
         },
         "cart": {
           "clearCartTitle": "cima Inqwelo",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "Kulindela intlawulo",
           "additionalChargeDeclined": "Kwaliwe",
           "calendarUpdatedTitle": "Upumhlad",
-          "calendarUpdatedBody": "This ukubhukisha was hlaziyad on your ikhalenda."
+          "calendarUpdatedBody": "This ukubhukisha was hlaziyad on your ikhalenda.",
+          "statusAwaitingDeposit": "Awaiting Idiphozithi",
+          "payDepositCta": "Pay Idiphozithi",
+          "payInFullCta": "Pay in kugcwele"
         },
         "groupBookingDetail": {
           "back": "Emva",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "Thumela kwakhona ikhonkco yokuhlawula",
           "cancelGroupSession": "Rhoxisa iseshoni yeqela",
           "cancelGroupSessionHint": "Ivula ibhukisho yakho, apho ubona khona imbuyekezo yeqela lonke phambi kokuba uqinisekise.",
-          "askOrganizerToReschedule": "Cela umququzeleli ukuba le seshoni ifuna na ixesha elitsha."
+          "askOrganizerToReschedule": "Cela umququzeleli ukuba le seshoni ifuna na ixesha elitsha.",
+          "payNow": "Hlawula ngoku"
         },
         "announcements": {
           "retry": "Zama kwakhona",
@@ -16799,7 +16860,10 @@
           "continueWithName": "qhubeka with {{name}}",
           "continueWithCount": "qhubeka with {{count}} iinkonzo",
           "changeServiceA11y": "Tshintsha inkonzo",
-          "stickySelectionMore": " +{{count}}"
+          "stickySelectionMore": " +{{count}}",
+          "signInSavedAddresses": "Unayo iakhawunti? Sayina ungene ukuze usebenzise iidilesi ozigcinileyo.",
+          "signInForCurrentLocation": "ngena to use your okwangoku indawo",
+          "slotGoneAfterSignIn": "Elo xesha alisafumaneki. Nceda ukhethe esinye isithuba."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Qinisekisa your Ubuntu to bhukisha",
@@ -19010,7 +19074,30 @@
     "rescheduleCreditNote": "Nayiphi na imali oyihlawule ngedijithali ngebhuko yokuqala isetyenziswa apha. Uhlawula umahluko kuphela.",
     "rescheduleCreditApplied": "Ihlawulwe kwibhuko yakho yokuqala",
     "rescheduleCreditSurplus": "Intsalela engu-{{amount}} ihlala esipajini sakho njengesikweletu.",
-    "stylistReceives": "{{name}} ufumana"
+    "stylistReceives": "{{name}} ufumana",
+    "unpaid": {
+      "body": "Ukubhukisha kwakho kugciniwe. Gqiba ukuhlawula ukuze ukugqibezele.",
+      "pay": "Hlawula {{amount}}",
+      "changeOrCancel": "Tshintsha okanye rhoxisa",
+      "leaveTitle": "Uyahamba ungahlawulanga?",
+      "leaveBody": "Ungakugcina oku kubhukisha uze uhlawule kwiiBhukisho ngelixa kusavuliwe, okanye ukurhoxise ukhethe enye into.",
+      "stay": "Hlala apha",
+      "leaveKeep": "Hamba ugcine ukubhukisha",
+      "cancelAndChange": "Rhoxisa ukubhukisha ukutshintshe",
+      "released": "Ukubhukisha kurhoxisiwe. Khetha ixesha elitsha. Iikhowudi zepromo nezezipho kufuneka zifakwe kwakhona.",
+      "inProgress": "Intlawulo yakho isaqhutywa, ngoko oku kubhukisha akunakurhoxiswa okwangoku. Jonga kwakhona kungekudala.",
+      "travel": "Uhambo",
+      "serviceFee": "Umrhumo wenkonzo",
+      "tax": "Irhafu",
+      "taxIncluded": "Irhafu (iqukiwe)",
+      "tip": "Ithiphu",
+      "discount": "Isaphulelo",
+      "wallet": "Isipaji",
+      "giftCard": "Ikhadi lesipho",
+      "credit": "Ikhredithi yokucwangcisa kwakhona",
+      "othersPay": "Kuhlawulwa zezinye iindwendwe",
+      "payLater": "Hlawula kamva"
+    }
   },
   "payments": {
     "pay": "Hlawula",
@@ -21769,7 +21856,11 @@
         "additionalChargeHighlightTitle": "Intlawulo eyongezelelweyo iyafuneka",
         "additionalChargeHighlightBody": "Umboneleli wakho wongeze intlawulo eyongezelelweyo kule bhukhisho.",
         "chargePaymentRetryTitle": "Intlawulo ayigqitywanga",
-        "chargePaymentRetryBody": "Jonga intlawulo engezantsi uze uzame ukuhlawula kwakhona."
+        "chargePaymentRetryBody": "Jonga intlawulo engezantsi uze uzame ukuhlawula kwakhona.",
+        "payDepositCta": "Pay Idiphozithi",
+        "payInFullCta": "Pay in kugcwele",
+        "payDepositTitle": "Pay {{amount}} Idiphozithi to secure your ukubhukisha",
+        "payDepositBy": "Hlawula nge {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional hlawulisa ayifunyanwa",
@@ -23556,7 +23647,8 @@
           "spotsAvailable": "Spots iyafumaneka",
           "subtotalParticipants": "iyonke yethutyana abathathi-nxaxheba",
           "subtotalProducts": "iyonke yethutyana iimveliso",
-          "reviewAndCreateRemaining": "uluvo & yila ({{count}} left)"
+          "reviewAndCreateRemaining": "uluvo & yila ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Uhlobo",
@@ -24333,8 +24425,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Nceda assign abasebenzi for each inkonzo",
             "selectClientAddress": "Khangela and khetha the umxhasi's idilesi",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked ixesha Uhlobo hlaziyad",
@@ -24984,7 +25081,11 @@
             "giftCardApplied": "ikhadi lesipho applied",
             "paymentsRecorded": "iintlawulo recorded",
             "refunded": "Kubuyiselwe imali",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Iintlawulo ezongezelelweyo",
@@ -25344,6 +25445,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25479,18 @@
           "notifyClient": "Notify umxhasi",
           "notifyHint": "Thumela Ukuqinisekisa ukubhukisha",
           "cardMachine": "Umatshini wekhadi",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Khetha imveliso and ubungakanani",
@@ -25879,7 +26005,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Igama yakho",
           "emailAddress": "Idilesi ye-imeyile",
-          "dateOfBirth": "Umhla wokuzalwa"
+          "dateOfBirth": "Umhla wokuzalwa",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "ifoto yakho",
@@ -27684,7 +27811,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Qhagamshelaing...",
-            "disconnect": "Khipha"
+            "disconnect": "Khipha",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "Kusilele uku-ulayisha rhoxisalation imigaqo-nkqubo",
@@ -28378,7 +28509,9 @@
             "noActiveTerminalSuffix": "so it becomes khethaable at ukuhlawula.",
             "giftCards": "amakhadi ezipho",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Khetha how abathengi can hlawula your Ishishini"
+            "subtitle": "Khetha how abathengi can hlawula your Ishishini",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Iakhawuntis",
@@ -33756,7 +33889,8 @@
         "weekdayFri": "F",
         "weekdaySat": "s",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No amadinga kucwangcisiwe"
@@ -34032,7 +34166,15 @@
         "overrideTitle": "Override intlawulo yokuhamba",
         "overrideHint": "Use a Okwezifiso intlawulo instead of calculated",
         "customFeePlaceholder": "Okwezifiso intlawulo yokuhamba",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Khetha a inqanaba (1–5 stars).",
@@ -34356,7 +34498,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Ishishini uluvo kuvunyiwe",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Ukuqinisekiswa kobuni nokuya bukhoma kufuna ube neminyaka eyi-18 ubuncinane. Ungaqhubeka ukuseta ishishini lakho, uze uqinisekise xa uneminyaka eyi-18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34884,8 @@
         "no_show": "No bonisa",
         "confirmed": "Qinisekisaed",
         "waiting": "Kulindile",
-        "checkedIn": "Ungenile"
+        "checkedIn": "Ungenile",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "Kusilele uku-ulayisha: {{errors}}",
@@ -37371,6 +37515,13 @@
         "viewAll": "Jonga konke",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

@@ -144,6 +144,17 @@ export async function POST(request: NextRequest) {
       successQuery.offer_id = customOfferIdRaw;
     }
 
+    let resumeHoldIdForCancel: string | null = null;
+    if (bookingIdForCallback && !customOfferIdRaw && !isProductOrder) {
+      const { findConsumedHoldIdForBooking } = await import(
+        "@/app/api/public/bookings/_helpers/resolve-cached-booking-checkout"
+      );
+      resumeHoldIdForCancel = await findConsumedHoldIdForBooking(
+        getSupabaseAdmin(),
+        bookingIdForCallback,
+      );
+    }
+
     const hosted = resolveHostedCheckoutCallbacks({
       baseUrl: appBaseUrl,
       clientCallbackUrl: body.callback_url,
@@ -153,7 +164,11 @@ export async function POST(request: NextRequest) {
         : customOfferIdRaw
           ? `/checkout/cancelled?payment_type=custom_offer&offer_id=${encodeURIComponent(customOfferIdRaw)}`
           : bookingIdForCallback
-            ? `/checkout/cancelled?booking_id=${encodeURIComponent(bookingIdForCallback)}`
+            ? `/checkout/cancelled?booking_id=${encodeURIComponent(bookingIdForCallback)}${
+                resumeHoldIdForCancel
+                  ? `&hold_id=${encodeURIComponent(resumeHoldIdForCancel)}`
+                  : ""
+              }`
             : "/checkout/cancelled",
       query: Object.keys(successQuery).length > 0 ? successQuery : undefined,
     });

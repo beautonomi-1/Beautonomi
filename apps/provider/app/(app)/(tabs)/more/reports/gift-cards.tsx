@@ -4,8 +4,8 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
-  Share,
 } from "react-native";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -86,7 +86,7 @@ export default function GiftCardReportScreen() {
     );
     const csv = `${gc("csvHeader")}\n${rows.join("\n")}`;
     try {
-      await Share.share({ message: csv, title: gc("exportTitle") });
+      await shareAfterSheetsHidden({ message: csv, title: gc("exportTitle") });
     } catch {}
   }
 

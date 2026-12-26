@@ -15,6 +15,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Linking, Platform } from "react-native";
 import { api } from "@/lib/api-client";
 import { formatDiditLaunchError } from "@/lib/identity-verification/userFacingDiditErrors";
+import { openUrlAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /**
  * Minimal shape of the native SDK we depend on. Matches
@@ -128,9 +129,11 @@ export async function launchDidit(
     //     Present only in a dev/production build; absent in Expo Go.
     const nativeSdk = getDiditNativeSDK();
     if (nativeSdk && sessionToken) {
-      const result = await nativeSdk.startVerification(sessionToken, {
-        languageCode: languageCode ?? "en",
-      });
+      const result = await runNativeUiAfterSheetsHidden(() =>
+        nativeSdk.startVerification(sessionToken, {
+          languageCode: languageCode ?? "en",
+        }),
+      );
       switch (result.type) {
         case "completed":
           // 'completed' means the flow finished (Approved/Pending/Declined).
@@ -162,14 +165,16 @@ export async function launchDidit(
       if (!canOpen) {
         return { ok: false, error: "Could not open verification in Safari." };
       }
-      await Linking.openURL(urlToOpen);
+      await openUrlAfterSheetsHidden(urlToOpen);
       return { ok: true, sdkResult: "completed" };
     }
 
-    const browserResult = await WebBrowser.openBrowserAsync(urlToOpen, {
-      dismissButtonStyle: "close",
-      presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN,
-    });
+    const browserResult = await runNativeUiAfterSheetsHidden(() =>
+      WebBrowser.openBrowserAsync(urlToOpen, {
+        dismissButtonStyle: "close",
+        presentationStyle: WebBrowser.WebBrowserPresentationStyle.FULL_SCREEN,
+      }),
+    );
 
     const sdkResult: "completed" | "cancelled" =
       browserResult.type === "cancel" ? "cancelled" : "completed";

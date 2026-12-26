@@ -85,6 +85,8 @@ type GroupBookingDetail = {
   is_primary_payer?: boolean;
   lead_booking_id?: string | null;
   package_name?: string | null;
+  travel_fee?: number;
+  products?: { name: string; quantity: number; unit_price: number; total: number }[];
   customer_reschedule?: { allowed?: boolean; code?: string; hours_before?: number };
 };
 
@@ -242,6 +244,14 @@ export default function GroupBookingDetailPageClient() {
     !["cancelled", "no_show"].includes(currentUserBookingStatus);
   const canRescheduleGroup =
     groupSessionOpen && detail.customer_reschedule?.allowed !== false;
+  const minePaymentStatus = String(currentUserParticipant?.payment_status ?? "").toLowerCase();
+  const payBookingId =
+    currentUserParticipant?.booking_id &&
+    !["paid", "refunded"].includes(minePaymentStatus) &&
+    !["cancelled", "no_show"].includes(currentUserBookingStatus) &&
+    ((detail.balance_due ?? 0) > 0 || minePaymentStatus === "pending" || minePaymentStatus === "partially_paid")
+      ? currentUserParticipant.booking_id
+      : null;
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 md:px-6 lg:px-8 py-4 md:py-8">
@@ -409,10 +419,30 @@ export default function GroupBookingDetailPageClient() {
               <span>{gbd("paidOfTotal", { paid: fmt(detail.amount_paid), total: fmt(detail.total_price) })}</span>
             </div>
           ) : null}
+          {(detail.products ?? []).map((product, index) => (
+            <div key={`${product.name}-${index}`} className="flex justify-between text-sm mt-2 text-gray-600">
+              <span>
+                {product.name}
+                {product.quantity > 1 ? ` × ${product.quantity}` : ""}
+              </span>
+              <span>{fmt(product.total)}</span>
+            </div>
+          ))}
+          {(detail.travel_fee ?? 0) > 0 ? (
+            <div className="flex justify-between text-sm mt-2 text-gray-600">
+              <span>{gbd("travelFee")}</span>
+              <span>{fmt(detail.travel_fee ?? 0)}</span>
+            </div>
+          ) : null}
           {typeof detail.balance_due === "number" && detail.balance_due > 0 ? (
             <div className="flex justify-between text-sm mt-2 text-amber-800">
               <span>{gbd("balanceDue", { amount: fmt(detail.balance_due) })}</span>
             </div>
+          ) : null}
+          {payBookingId ? (
+            <Button type="button" className="mt-4 w-full sm:w-auto" asChild>
+              <Link href={`/account-settings/bookings/${payBookingId}`}>{gbd("payNow")}</Link>
+            </Button>
           ) : null}
         </div>
       </div>

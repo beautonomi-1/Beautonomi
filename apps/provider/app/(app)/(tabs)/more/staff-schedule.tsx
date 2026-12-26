@@ -3,17 +3,15 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   ScrollView,
   Platform,
   TextInput,
   RefreshControl,
-  ActionSheetIOS,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useBusinessToday } from "@/hooks/useBusinessToday";
 import { useResponsive } from "@/hooks/useResponsive";
@@ -32,6 +30,7 @@ import { twStyle } from "@/lib/twStyle";
 import { useCalendarScopeLock } from "@/hooks/useCalendarScopeLock";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { actionSheetAfterSheetsHidden, alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -305,7 +304,7 @@ export default function StaffScheduleScreen() {
       const first = await saveShift(url, body);
       if (first.errorCode !== "FUTURE_BOOKINGS_CONFLICT") return first;
       return await new Promise<typeof first>((resolve) => {
-        Alert.alert(
+        alertAfterSheetsHidden(
           ss("upcomingBookingsTitle"),
           ss("upcomingBookingsSaveBody"),
           [
@@ -388,7 +387,7 @@ export default function StaffScheduleScreen() {
         (s) => s.start_time && s.end_time && s.is_working !== false,
       );
       if (working.length === 0) {
-        Alert.alert(ss("noShiftsTitle"), ss("noShiftsCopyBody"));
+        alertAfterSheetsHidden(ss("noShiftsTitle"), ss("noShiftsCopyBody"));
         return;
       }
       let failed = 0;
@@ -401,11 +400,11 @@ export default function StaffScheduleScreen() {
         if (err) failed++;
       }
       if (failed > 0) {
-        Alert.alert(ss("partialFailureTitle"), ss("partialFailureCopy", { count: failed }));
+        alertAfterSheetsHidden(ss("partialFailureTitle"), ss("partialFailureCopy", { count: failed }));
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setSelectedStaffId(targetStaffId);
-        Alert.alert(ss("doneTitle"), ss("copiedTo", { name: targetName }));
+        alertAfterSheetsHidden(ss("doneTitle"), ss("copiedTo", { name: targetName }));
       }
     },
     [shifts, saveWeeklyShift],
@@ -415,7 +414,7 @@ export default function StaffScheduleScreen() {
     const otherStaff = (staff ?? []).filter((s) => s.is_active && s.id !== selectedStaffId);
     if (otherStaff.length === 0) return;
     const run = (target: StaffMember) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ss("copyScheduleTitle"),
         ss("copyScheduleBody", {
           source: selectedStaff?.name ?? ss("thisStaffMember"),
@@ -435,7 +434,7 @@ export default function StaffScheduleScreen() {
       return;
     }
     if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
+      actionSheetAfterSheetsHidden(
         {
           options: [ss("cancel"), ...otherStaff.map((member) => member.name)],
           cancelButtonIndex: 0,
@@ -448,7 +447,7 @@ export default function StaffScheduleScreen() {
         },
       );
     } else {
-      Alert.alert(ss("copyWeeklyToTitle"), ss("chooseTeamMember"), [
+      alertAfterSheetsHidden(ss("copyWeeklyToTitle"), ss("chooseTeamMember"), [
         { text: ss("cancel"), style: "cancel" },
         ...otherStaff.map((s) => ({
           text: s.name,
@@ -481,7 +480,7 @@ export default function StaffScheduleScreen() {
 
   function openEditDateShift(shift: ScheduledShift) {
     if (!shift.id || shift.is_synthetic || shift.source !== "shift") {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ss("weeklyTemplateTitle"),
         ss("weeklyTemplateEditBody"),
       );
@@ -540,7 +539,7 @@ export default function StaffScheduleScreen() {
   async function handleSaveShift() {
     const validationError = validateShift();
     if (validationError) {
-      Alert.alert(ss("validationError"), validationError);
+      alertAfterSheetsHidden(ss("validationError"), validationError);
       return;
     }
 
@@ -563,7 +562,7 @@ export default function StaffScheduleScreen() {
         {},
       );
       if (delErr) {
-        Alert.alert(ss("errorTitle"), delErr);
+        alertAfterSheetsHidden(ss("errorTitle"), delErr);
         return;
       }
     }
@@ -573,7 +572,7 @@ export default function StaffScheduleScreen() {
       payload,
     );
     if (error) {
-      Alert.alert(ss("errorTitle"), error);
+      alertAfterSheetsHidden(ss("errorTitle"), error);
       return;
     }
 
@@ -585,7 +584,7 @@ export default function StaffScheduleScreen() {
   async function handleSaveDateShift() {
     const validationError = validateDateShift();
     if (validationError) {
-      Alert.alert(ss("validationError"), validationError);
+      alertAfterSheetsHidden(ss("validationError"), validationError);
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -600,7 +599,7 @@ export default function StaffScheduleScreen() {
         },
       );
       if (error) {
-        Alert.alert(ss("errorTitle"), error);
+        alertAfterSheetsHidden(ss("errorTitle"), error);
         return;
       }
     } else {
@@ -614,7 +613,7 @@ export default function StaffScheduleScreen() {
         recurring_pattern: null,
       });
       if (error) {
-        Alert.alert(ss("errorTitle"), error);
+        alertAfterSheetsHidden(ss("errorTitle"), error);
         return;
       }
     }
@@ -626,20 +625,20 @@ export default function StaffScheduleScreen() {
 
   function handleDeleteDateShift(shift: ScheduledShift) {
     if (!shift.id || shift.is_synthetic || shift.source !== "shift") {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ss("weeklyTemplateTitle"),
         ss("weeklyTemplateDeleteBody"),
       );
       return;
     }
-    Alert.alert(ss("deleteDateShiftTitle"), ss("deleteDateShiftBody", { date: shift.date }), [
+    alertAfterSheetsHidden(ss("deleteDateShiftTitle"), ss("deleteDateShiftBody", { date: shift.date }), [
       { text: ss("cancel"), style: "cancel" },
       {
         text: ss("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deleteDateShift(`/api/provider/shifts/${shift.id}`, {});
-          if (error) Alert.alert(ss("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(ss("errorTitle"), error);
           else {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             refreshScheduledShifts();
@@ -651,7 +650,7 @@ export default function StaffScheduleScreen() {
 
   function handleDeleteShift(shift: Shift) {
     if (!shift.id) return; // No saved schedule row to delete
-    Alert.alert(
+    alertAfterSheetsHidden(
       ss("deleteShiftTitle"),
       ss("deleteShiftBody", {
         day: dayLabel(shift.day_of_week),
@@ -668,7 +667,7 @@ export default function StaffScheduleScreen() {
             const path = `/api/provider/staff/${shift.staff_id}/shifts/${shift.id}`;
             const first = await deleteShift(path, {});
             if (first.errorCode === "FUTURE_BOOKINGS_CONFLICT") {
-              Alert.alert(
+              alertAfterSheetsHidden(
                 ss("upcomingBookingsTitle"),
                 ss("upcomingBookingsDeleteBody"),
                 [
@@ -678,7 +677,7 @@ export default function StaffScheduleScreen() {
                     style: "destructive",
                     onPress: async () => {
                       const retry = await deleteShift(`${path}?force=true`, {});
-                      if (retry.error) Alert.alert(ss("errorTitle"), retry.error);
+                      if (retry.error) alertAfterSheetsHidden(ss("errorTitle"), retry.error);
                       else {
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                         refreshShifts();
@@ -690,7 +689,7 @@ export default function StaffScheduleScreen() {
               return;
             }
             if (first.error) {
-              Alert.alert(ss("errorTitle"), first.error);
+              alertAfterSheetsHidden(ss("errorTitle"), first.error);
             } else {
               Haptics.notificationAsync(
                 Haptics.NotificationFeedbackType.Success,
@@ -906,7 +905,7 @@ export default function StaffScheduleScreen() {
           <TouchableOpacity
             style={[twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-white py-2.5"), { marginEnd: 8 }]}
             onPress={() => {
-              Alert.alert(
+              alertAfterSheetsHidden(
                 ss("setStandardHoursTitle"),
                 ss("setStandardHoursBody"),
                 [
@@ -925,7 +924,7 @@ export default function StaffScheduleScreen() {
                         if (err) failures.push(day);
                       }
                       if (failures.length > 0) {
-                        Alert.alert(ss("partialFailureTitle"), ss("partialFailureHours", { days: failures.map(dayLabel).join(", ") }));
+                        alertAfterSheetsHidden(ss("partialFailureTitle"), ss("partialFailureHours", { days: failures.map(dayLabel).join(", ") }));
                       } else {
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                       }
@@ -942,7 +941,7 @@ export default function StaffScheduleScreen() {
           <TouchableOpacity
             style={twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-white py-2.5")}
             onPress={() => {
-              Alert.alert(
+              alertAfterSheetsHidden(
                 ss("setExtendedHoursTitle"),
                 ss("setExtendedHoursBody"),
                 [
@@ -961,7 +960,7 @@ export default function StaffScheduleScreen() {
                         if (err) failures.push(day);
                       }
                       if (failures.length > 0) {
-                        Alert.alert(ss("partialFailureTitle"), ss("partialFailureHours", { days: failures.map(dayLabel).join(", ") }));
+                        alertAfterSheetsHidden(ss("partialFailureTitle"), ss("partialFailureHours", { days: failures.map(dayLabel).join(", ") }));
                       } else {
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                       }
@@ -1369,7 +1368,7 @@ export default function StaffScheduleScreen() {
         <View style={twStyle("mb-4 flex-row items-center")}>
           <TouchableOpacity
             style={[twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-gray-50 py-3"), { marginEnd: 12 }]}
-            onPress={() => setPickerField("start_time")}
+            onPress={() => setPickerField((p) => (p === "start_time" ? null : "start_time"))}
             accessibilityLabel={ss("startTimeA11y", { time: fmtTime(form.start_time) })}
             accessibilityRole="button"
           >
@@ -1383,7 +1382,7 @@ export default function StaffScheduleScreen() {
 
           <TouchableOpacity
             style={twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-gray-50 py-3")}
-            onPress={() => setPickerField("end_time")}
+            onPress={() => setPickerField((p) => (p === "end_time" ? null : "end_time"))}
             accessibilityLabel={ss("endTimeA11y", { time: fmtTime(form.end_time) })}
             accessibilityRole="button"
           >
@@ -1395,12 +1394,11 @@ export default function StaffScheduleScreen() {
         </View>
 
         {pickerField === "start_time" && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={new Date(`2000-01-01T${form.start_time}:00`)}
             mode="time"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setPickerField(null)}
             onChange={(_: any, d?: Date) => {
-              if (Platform.OS !== "ios") setPickerField(null);
               if (d) {
                 setForm((prev) => ({
                   ...prev,
@@ -1412,12 +1410,11 @@ export default function StaffScheduleScreen() {
         )}
 
         {pickerField === "end_time" && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={new Date(`2000-01-01T${form.end_time}:00`)}
             mode="time"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setPickerField(null)}
             onChange={(_: any, d?: Date) => {
-              if (Platform.OS !== "ios") setPickerField(null);
               if (d) {
                 setForm((prev) => ({
                   ...prev,
@@ -1551,7 +1548,7 @@ export default function StaffScheduleScreen() {
 
         <Text style={twStyle("mb-1 text-sm font-medium text-gray-700")}>{ss("dateRequired")}</Text>
         <TouchableOpacity
-          onPress={() => setPickerField("date")}
+          onPress={() => setPickerField((p) => (p === "date" ? null : "date"))}
           style={twStyle("mb-4 flex-row items-center rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
           accessibilityLabel={ss("shiftDateA11y")}
         >
@@ -1562,12 +1559,11 @@ export default function StaffScheduleScreen() {
         </TouchableOpacity>
 
         {pickerField === "date" && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={new Date(`${dateForm.date}T12:00:00`)}
             mode="date"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setPickerField(null)}
             onChange={(_: any, d?: Date) => {
-              if (Platform.OS !== "ios") setPickerField(null);
               if (d) {
                 setDateForm((prev) => ({
                   ...prev,
@@ -1582,7 +1578,7 @@ export default function StaffScheduleScreen() {
         <View style={twStyle("mb-4 flex-row items-center")}>
           <TouchableOpacity
             style={[twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-gray-50 py-3"), { marginEnd: 12 }]}
-            onPress={() => setPickerField("date_start_time")}
+            onPress={() => setPickerField((p) => (p === "date_start_time" ? null : "date_start_time"))}
           >
             <Ionicons name="time-outline" size={16} color="#db2777" />
             <Text style={twStyle("ms-2 text-base font-medium text-gray-900")}>
@@ -1592,7 +1588,7 @@ export default function StaffScheduleScreen() {
           <Text style={twStyle("text-sm text-gray-400")}>{ss("to")}</Text>
           <TouchableOpacity
             style={twStyle("flex-1 flex-row items-center justify-center rounded-xl border border-gray-200 bg-gray-50 py-3")}
-            onPress={() => setPickerField("date_end_time")}
+            onPress={() => setPickerField((p) => (p === "date_end_time" ? null : "date_end_time"))}
           >
             <Ionicons name="time-outline" size={16} color="#db2777" />
             <Text style={twStyle("ms-2 text-base font-medium text-gray-900")}>
@@ -1602,12 +1598,11 @@ export default function StaffScheduleScreen() {
         </View>
 
         {pickerField === "date_start_time" && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={new Date(`2000-01-01T${dateForm.start_time}:00`)}
             mode="time"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setPickerField(null)}
             onChange={(_: any, d?: Date) => {
-              if (Platform.OS !== "ios") setPickerField(null);
               if (d) {
                 setDateForm((prev) => ({
                   ...prev,
@@ -1619,12 +1614,11 @@ export default function StaffScheduleScreen() {
         )}
 
         {pickerField === "date_end_time" && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={new Date(`2000-01-01T${dateForm.end_time}:00`)}
             mode="time"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setPickerField(null)}
             onChange={(_: any, d?: Date) => {
-              if (Platform.OS !== "ios") setPickerField(null);
               if (d) {
                 setDateForm((prev) => ({
                   ...prev,

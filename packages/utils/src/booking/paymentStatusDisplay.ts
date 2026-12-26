@@ -55,6 +55,10 @@ export function getBookingLifecycleDisplay(input: {
   outstandingBalance?: number | null;
   /** Derived customer list hint from `/api/me/bookings` (`lifecycle_hint`). */
   lifecycleHint?: "upcoming" | "late_window" | "awaiting_close_out" | "past" | null;
+  /** When set on a pending hold, the customer still needs to pay the deposit. */
+  depositDueAt?: string | null;
+  /** When false, the deposit is already covered even if a deadline is still stored. */
+  depositStillDue?: boolean;
 }): BookingLifecycleDisplay {
   const status = resolveEffectiveBookingLifecycleStatus({
     status: input.status,
@@ -62,6 +66,17 @@ export function getBookingLifecycleDisplay(input: {
     outstandingBalance: input.outstandingBalance,
   });
   const providerName = input.providerName?.trim() || "your provider";
+
+  if (status === "pending" && input.depositDueAt && input.depositStillDue !== false) {
+    return {
+      label: "Awaiting deposit",
+      title: "Pay the deposit to secure this booking",
+      description: `Pay the deposit by the deadline so ${providerName} can confirm your visit.`,
+      tone: "warning",
+      isAwaitingProviderConfirmation: false,
+      isPaymentInProgress: true,
+    };
+  }
 
   if (input.lifecycleHint === "awaiting_close_out") {
     return {

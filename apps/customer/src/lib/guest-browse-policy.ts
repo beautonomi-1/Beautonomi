@@ -9,7 +9,6 @@ export type GuestRouteKind = "browse" | "account_tab" | "account_action";
 
 /** Path segments that require sign-in (checkout, book, settings, etc.). */
 const ACCOUNT_ACTION_SEGMENTS = [
-  "/book",
   "/book-checkout",
   "/product-checkout",
   "/shop/product-checkout",
@@ -19,6 +18,7 @@ const ACCOUNT_ACTION_SEGMENTS = [
   "/onboarding",
   "/chat",
   "/custom-request",
+  "/custom-request-create",
   "/product-orders",
   "/product-order-detail",
   "/request-return",
@@ -56,6 +56,10 @@ function normalizePath(path: string): string {
 export function classifyGuestPath(path: string): GuestRouteKind {
   const p = normalizePath(path);
 
+  if (p === "/book" || (p.startsWith("/book/") && !p.startsWith("/book-checkout"))) {
+    return "browse";
+  }
+
   for (const seg of ACCOUNT_ACTION_SEGMENTS) {
     if (p === seg || p.startsWith(`${seg}/`)) {
       return "account_action";
@@ -83,7 +87,8 @@ export function requiresCustomerLogin(path: string): boolean {
 /** Routes that force onboarding before access (book, checkout, account mutations). */
 export function requiresOnboardingBeforeAccess(path: string): boolean {
   const p = normalizePath(path);
-  if (p.startsWith("/book") || p.includes("checkout")) return true;
+  if (p === "/book" || (p.startsWith("/book/") && !p.startsWith("/book-checkout"))) return false;
+  if (p.startsWith("/book-checkout") || p.includes("checkout")) return true;
   if (p.startsWith("/account-settings")) return true;
   if (p.startsWith("/onboarding")) return true;
   if (p.startsWith("/chat")) return true;

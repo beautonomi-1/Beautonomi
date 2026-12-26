@@ -5,7 +5,9 @@ import {
   bookingProductLineLabel,
   collectBookingAddonLines,
   collectBookingProductLines,
+  computeDepositDue,
   getBookingPaymentDisplay,
+  isAwaitingDeposit,
 } from "@beautonomi/utils";
 import { useTranslation } from "@beautonomi/i18n";
 
@@ -46,6 +48,23 @@ export function BookingPaymentSummarySection({
   const depositAmount = Number(raw.deposit_amount ?? 0);
   const paymentOption = String(raw.payment_option ?? "");
   const paymentStatus = (appointment.payment_status ?? "").toLowerCase();
+  const dbStatus = String(raw.db_status ?? appointment.db_status ?? appointment.status ?? "");
+  const depositDueNow = computeDepositDue({
+    paymentOption,
+    depositRequired,
+    depositAmount,
+    covered: Math.max(
+      Math.max(0, totalPaid - Number(raw.total_refunded ?? 0)),
+      Number(raw.wallet_amount ?? 0) + Number(raw.gift_card_amount ?? 0),
+    ),
+    outstanding,
+    currency: appointment.currency,
+  });
+  const showDepositHoldAside =
+    isAwaitingDeposit({
+      status: dbStatus,
+      deposit_due_at: (raw.deposit_due_at as string | null | undefined) ?? null,
+    }) && depositDueNow > 0.01;
   const paymentDisplay = getBookingPaymentDisplay({
     paymentStatus,
     outstandingBalance: outstanding,
@@ -62,6 +81,14 @@ export function BookingPaymentSummarySection({
       <BookingSectionCard>
         <BookingSectionLabel className="mb-3">{t("web.provider.bookings.detail.paymentSummaryBlock.title")}</BookingSectionLabel>
         <BookingStatementPanel statement={statement} audience="provider" />
+        {showDepositHoldAside ? (
+          <p className="mt-3 text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+            {t("web.provider.bookings.detail.depositHold.statementAside", {
+              amount: formatMoney(depositAmount),
+              deadline: String(raw.deposit_due_at),
+            })}
+          </p>
+        ) : null}
       </BookingSectionCard>
     );
   }

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -9,6 +9,7 @@ import { useImagePicker } from "@/hooks/useImagePicker";
 import { api } from "@/lib/api-client";
 import { useTranslation } from "@beautonomi/i18n";
 import { Avatar } from "@/components/ui/Avatar";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export function useStaffAvatarUpload() {
   const { pickWithOptions } = useImagePicker();
@@ -38,7 +39,7 @@ export function useStaffAvatarUpload() {
       body: formData,
     });
     if (res.error || !res.data?.url) {
-      Alert.alert(pf("uploadFailedTitle"), res.error?.message ?? pf("uploadFailedBody"));
+      alertAfterSheetsHidden(pf("uploadFailedTitle"), res.error?.message ?? pf("uploadFailedBody"));
       return null;
     }
     return res.data.url;

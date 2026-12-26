@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useId, useMemo } from "react";
 import { View, Text, TextInput, TouchableOpacity, Modal, Pressable, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
@@ -15,6 +15,7 @@ import {
   type SupportTicketCategoryAudience,
 } from "@beautonomi/utils";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 const GROUP_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   account_security: "person-circle-outline",
@@ -43,6 +44,8 @@ export function SupportTicketCategoryPicker({
   const insets = useSafeAreaInsets();
   const sc = (key: string) => t(`provider.mobile.components.supportTicketCategory.${key}`) as string;
   const [open, setOpen] = useState(false);
+  const overlayId = `support-ticket-category:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, open, () => setOpen(false), () => setOpen(true));
   const [query, setQuery] = useState("");
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
 

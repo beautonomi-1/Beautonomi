@@ -18,13 +18,17 @@ export function BookingTravelSection({ appointment }: BookingTravelSectionProps)
 
   const raw = appointment as unknown as Record<string, unknown>;
   const travelFee = Number(raw.travel_fee ?? raw.travel_fee_amount ?? 0);
+  const quotedFee = Number(raw.travel_fee_quoted ?? 0);
+  const overrideReason = String(raw.travel_fee_override_reason ?? "").trim();
+  const areaOverride = Boolean(raw.service_area_override);
+  const areaReason = String(raw.service_area_override_reason ?? "").trim();
   const line1 = String(raw.address_line1 ?? "");
   const city = String(raw.address_city ?? "");
   const state = String(raw.address_state ?? "");
   const postal = String(raw.address_postal_code ?? "");
 
   const addressParts = [line1, city, state, postal].filter(Boolean);
-  if (addressParts.length === 0 && travelFee <= 0) return null;
+  if (addressParts.length === 0 && travelFee <= 0 && quotedFee <= 0 && !areaOverride) return null;
 
   return (
     <BookingSectionCard>
@@ -39,6 +43,24 @@ export function BookingTravelSection({ appointment }: BookingTravelSectionProps)
         </p>
       ) : null}
       {travelFee > 0 ? <BookingSummaryRow label={t("web.provider.bookings.detail.paymentDetails.travelFee")} value={formatMoney(travelFee)} /> : null}
+      {quotedFee > 0 && quotedFee !== travelFee ? (
+        <BookingSummaryRow
+          label={t("web.provider.bookings.detail.paymentDetails.travelQuoted")}
+          value={formatMoney(quotedFee)}
+        />
+      ) : null}
+      {overrideReason ? (
+        <BookingSummaryRow
+          label={t("web.provider.bookings.detail.paymentDetails.travelOverrideReason")}
+          value={overrideReason}
+        />
+      ) : null}
+      {areaOverride ? (
+        <BookingSummaryRow
+          label={t("web.provider.bookings.detail.paymentDetails.serviceAreaOverride")}
+          value={areaReason || t("web.provider.bookings.detail.paymentDetails.serviceAreaOverrideYes")}
+        />
+      ) : null}
     </BookingSectionCard>
   );
 }

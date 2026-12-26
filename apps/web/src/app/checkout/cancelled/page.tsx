@@ -83,7 +83,12 @@ function CancelledContent() {
     backHref = "/account-settings/custom-requests";
     backLabel = t("checkout.cancelledBackToOffer");
   } else if (holdId?.trim()) {
-    backHref = `/book/continue?hold_id=${encodeURIComponent(holdId.trim())}`;
+    const next = new URLSearchParams({ hold_id: holdId.trim() });
+    for (const key of ["reschedule_booking_id", "embed"] as const) {
+      const value = params.get(key)?.trim();
+      if (value) next.set(key, value);
+    }
+    backHref = `/book/continue?${next.toString()}`;
     backLabel = t("checkout.cancelledReturnToBooking");
   } else if (bookingId) {
     backHref = `/bookings/${encodeURIComponent(bookingId)}/pay`;

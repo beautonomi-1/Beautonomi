@@ -275,6 +275,32 @@ describe("GET /api/me/bookings/[id]/pay-remaining", () => {
     expect(body?.data?.tip_presets).toEqual([10, 15, 25]);
     expect(body?.data?.tips_enabled).toBe(true);
   });
+
+  it("returns deposit_due and deposit_due_at for an unpaid deposit hold", async () => {
+    mockGetSupabaseServer.mockResolvedValue(
+      makeSupabaseMock(
+        bookingRow({
+          total_paid: 0,
+          payment_status: "pending",
+          status: "pending",
+          payment_option: "deposit",
+          deposit_required: true,
+          deposit_amount: 200,
+          deposit_due_at: "2026-12-25T10:00:00.000Z",
+        }),
+      ),
+    );
+
+    const req = new NextRequest(`http://localhost/api/me/bookings/${BOOKING_ID}/pay-remaining`);
+    const res = await GET(req, { params: Promise.resolve({ id: BOOKING_ID }) });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body?.data?.deposit_due).toBe(200);
+    expect(body?.data?.deposit_due_at).toBe("2026-12-25T10:00:00.000Z");
+    expect(body?.data?.remaining_balance).toBe(1000);
+    expect(body?.data?.balance_after_deposit).toBe(800);
+  });
 });
 
 describe("POST /api/me/bookings/[id]/pay-remaining", () => {
@@ -521,6 +547,113 @@ describe("POST /api/me/bookings/[id]/pay-remaining", () => {
         }),
       }),
     );
+  });
+
+  it("charges only the deposit when amount_type is deposit", async () => {
+    mockGetSupabaseServer.mockResolvedValue(
+      makeSupabaseMock(
+        bookingRow({
+          total_paid: 0,
+          payment_status: "pending",
+          status: "pending",
+          payment_option: "deposit",
+          deposit_required: true,
+          deposit_amount: 200,
+          deposit_due_at: "2026-12-25T10:00:00.000Z",
+        }),
+      ),
+    );
+    mockInitializeOnlinePayment.mockResolvedValue({
+      authorizationUrl: "https://checkout.paystack.com/deposit",
+      accessCode: "access_deposit",
+      provider: "paystack",
+    });
+
+    const req = new NextRequest(`http://localhost/api/me/bookings/${BOOKING_ID}/pay-remaining`, {
+      method: "POST",
+      body: JSON.stringify({ amount_type: "deposit" }),
+    });
+    const res = await POST(req, { params: Promise.resolve({ id: BOOKING_ID }) });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body?.data?.paystack_amount).toBe(200);
+    expect(mockInitializeOnlinePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountInSmallestUnit: 20_000,
+        metadata: expect.objectContaining({
+          amount_type: "deposit",
+        }),
+      }),
+    );
+  });
+
+  it("ignores a tip on a deposit payment so the charge stays deposit-only", async () => {
+    mockGetSupabaseServer.mockResolvedValue(
+      makeSupabaseMock(
+        bookingRow({
+          total_paid: 0,
+          payment_status: "pending",
+          status: "pending",
+          payment_option: "deposit",
+          deposit_required: true,
+          deposit_amount: 200,
+          deposit_due_at: "2026-12-25T10:00:00.000Z",
+        }),
+      ),
+    );
+    mockInitializeOnlinePayment.mockResolvedValue({
+      authorizationUrl: "https://checkout.paystack.com/deposit-tip",
+      accessCode: "access_deposit_tip",
+      provider: "paystack",
+    });
+
+    const res = await POST(
+      payRemainingRequest({ amount_type: "deposit", tip_amount: 50 }),
+      { params: Promise.resolve({ id: BOOKING_ID }) },
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body?.data?.paystack_amount).toBe(200);
+    expect(mockInitializeOnlinePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountInSmallestUnit: 20_000,
+        metadata: expect.objectContaining({
+          amount_type: "deposit",
+          tip_amount: 0,
+        }),
+      }),
+    );
+  });
+
+  it("defaults an unpaid hold with no amount_type to the deposit", async () => {
+    mockGetSupabaseServer.mockResolvedValue(
+      makeSupabaseMock(
+        bookingRow({
+          total_paid: 0,
+          payment_status: "pending",
+          status: "pending",
+          payment_option: "deposit",
+          deposit_required: true,
+          deposit_amount: 200,
+          deposit_due_at: "2026-12-25T10:00:00.000Z",
+        }),
+      ),
+    );
+    mockInitializeOnlinePayment.mockResolvedValue({
+      authorizationUrl: "https://checkout.paystack.com/deposit-default",
+      accessCode: "access_deposit_default",
+      provider: "paystack",
+    });
+
+    const res = await POST(payRemainingRequest({}), {
+      params: Promise.resolve({ id: BOOKING_ID }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body?.data?.paystack_amount).toBe(200);
   });
 
   it("returns NO_REMAINING_BALANCE when outstanding is zero", async () => {

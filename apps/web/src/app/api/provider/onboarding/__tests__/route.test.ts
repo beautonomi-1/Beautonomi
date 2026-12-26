@@ -13,12 +13,59 @@ function withProviderSettingsTable(client: { from?: (table: string) => unknown }
   const marked = client as { from: (table: string) => unknown; __settingsPatched?: boolean };
   if (marked.__settingsPatched) return client;
   const originalFrom = marked.from.bind(marked);
+  const ownerStaff = { id: "staff-owner-1", is_service_provider: true, avatar_url: null, mobile_ready: true };
   marked.from = (table: string) => {
     if (table === "provider_settings") {
       return {
         upsert: vi.fn(async () => ({ data: null, error: null })),
         insert: vi.fn(async () => ({ data: null, error: null })),
       };
+    }
+    if (table === "provider_staff") {
+      const chain: Record<string, unknown> = {};
+      chain.select = vi.fn(() => chain);
+      chain.eq = vi.fn(() => chain);
+      chain.in = vi.fn(() => chain);
+      chain.limit = vi.fn(() => chain);
+      chain.maybeSingle = vi.fn(async () => ({ data: ownerStaff, error: null }));
+      chain.update = vi.fn(() => chain);
+      chain.insert = vi.fn(async () => ({ error: null }));
+      chain.then = (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+        Promise.resolve({ data: [ownerStaff], error: null }).then(resolve);
+      return chain;
+    }
+    if (table === "staff_services") {
+      return { upsert: vi.fn(async () => ({ error: null })) };
+    }
+    if (table === "staff_schedules") {
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(async () => ({ count: 1, error: null })),
+        })),
+      };
+    }
+    if (table === "offerings") {
+      try {
+        const original = originalFrom(table) as { select?: unknown; insert?: unknown };
+        if (typeof original?.select === "function") return original;
+        return {
+          ...original,
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              in: vi.fn(async () => ({ data: [], error: null })),
+            })),
+          })),
+        };
+      } catch {
+        return {
+          insert: vi.fn(() => ({ select: vi.fn(async () => ({ data: [], error: null })) })),
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              in: vi.fn(async () => ({ data: [], error: null })),
+            })),
+          })),
+        };
+      }
     }
     return originalFrom(table);
   };
@@ -81,6 +128,7 @@ const onboardingProfileImages = {
 const minimalOnboardingBody = {
   business_name: "Glow Studio",
   business_type: "salon" as const,
+  date_of_birth: "1990-06-15",
   address: {
     line1: "1 Main Road",
     city: "London",
@@ -286,6 +334,19 @@ function makeHappyPathAdmin(opts: {
           })),
         };
       }
+      if (table === "users") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: { date_of_birth: "1990-06-15" },
+                error: null,
+              })),
+            })),
+          })),
+          update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+        };
+      }
       if (table === "provider_locations") {
         return {
           insert: vi.fn(() => ({
@@ -412,6 +473,14 @@ describe("POST /api/provider/onboarding", () => {
 
         if (table === "users") {
           return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
             update: vi.fn(() => ({
               eq: vi.fn(async () => ({ error: null })),
             })),
@@ -566,6 +635,7 @@ describe("POST /api/provider/onboarding", () => {
     expect(json?.data?.provider?.id).toBe("provider-1");
 
     expect(providersInsertPayloads[0]?.tenant_id).toBe("tenant-uk");
+    expect(providersInsertPayloads[0]?.status).toBe("pending_approval");
     expect(zoneSelectionInsertPayloads[0]?.[0]?.currency).toBe("GBP");
     expect(mockRequireRoleInApi).toHaveBeenCalledWith(
       expect.arrayContaining(["provider_staff", "provider_onboarding", "provider_owner"]),
@@ -636,6 +706,14 @@ describe("POST /api/provider/onboarding", () => {
 
         if (table === "users") {
           return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
             update: vi.fn(() => ({
               eq: vi.fn(async () => ({ error: null })),
             })),
@@ -931,7 +1009,17 @@ describe("POST /api/provider/onboarding", () => {
           };
         }
         if (table === "users") {
-          return { update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })) };
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+          };
         }
         if (table === "provider_locations") {
           return {
@@ -1119,7 +1207,17 @@ describe("POST /api/provider/onboarding", () => {
           };
         }
         if (table === "users") {
-          return { update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })) };
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+          };
         }
         if (table === "provider_locations") {
           return {
@@ -1747,6 +1845,14 @@ describe("POST /api/provider/onboarding", () => {
         }
         if (table === "users") {
           return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
             update: vi.fn(() => ({
               eq: vi.fn(async () => ({ error: null })),
             })),
@@ -1937,6 +2043,14 @@ describe("POST /api/provider/onboarding", () => {
         }
         if (table === "users") {
           return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
             update: vi.fn(() => ({
               eq: vi.fn(async () => ({ error: null })),
             })),
@@ -2182,7 +2296,17 @@ describe("POST /api/provider/onboarding", () => {
           };
         }
         if (table === "users") {
-          return { update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })) };
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+          };
         }
         if (table === "cancellation_policies") {
           return { insert: vi.fn(async () => ({ error: null })) };
@@ -2369,7 +2493,17 @@ describe("POST /api/provider/onboarding", () => {
           };
         }
         if (table === "users") {
-          return { update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })) };
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+          };
         }
         if (table === "provider_locations") {
           return {

@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import type { ProductItem, ProductVariantOptionType, ProductVariantItem } from "@/lib/provider-portal/types";
 import { useReferenceData } from "@/hooks/useReferenceData";
 import { fetcher } from "@/lib/http/fetcher";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
 import {
   Dialog as QuickDialog,
   DialogContent as QuickDialogContent,
@@ -446,8 +447,8 @@ export function ProductCreateEditDialog({
       setUploadingImages(true);
 
       // Validate file type
-      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
-      if (!allowedTypes.includes(file.type)) {
+      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"];
+      if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
         toast.error(t("web.provider.catalogue.productDialog.invalidImageType"));
         return;
       }
@@ -522,8 +523,8 @@ export function ProductCreateEditDialog({
   const handleVariantImageUpload = async (rowIndex: number, file: File) => {
     try {
       setUploadingImages(true);
-      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
-      if (!allowedTypes.includes(file.type)) {
+      const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"];
+      if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
         toast.error(t("web.provider.catalogue.productDialog.invalidImageType"));
         return;
       }

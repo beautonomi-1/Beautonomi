@@ -20,6 +20,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { formatCurrency } from "@/lib/format";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface GroupBookingSettings {
   enableGroupBooking: boolean;
@@ -93,10 +94,10 @@ export default function GroupAppointmentsSettingsScreen() {
       excluded_services: form.excludedServices,
     });
     if (err) {
-      Alert.alert(ga("errorTitle"), err);
+      alertAfterSheetsHidden(ga("errorTitle"), err);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ga("savedTitle"), ga("savedBody"));
+      alertAfterSheetsHidden(ga("savedTitle"), ga("savedBody"));
       void refresh();
     }
   }

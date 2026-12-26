@@ -40,6 +40,7 @@ interface BookingListRow {
   outstanding_balance?: number;
   payment_status?: string;
   currency?: string;
+  deposit_due_at?: string | null;
   services?: { offering_name?: string; name?: string }[];
 }
 
@@ -400,7 +401,7 @@ export function BookingsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium uppercase text-gray-700">
-                        {b.status ?? "—"}
+                        {b.status === "pending" && b.deposit_due_at ? "awaiting deposit" : (b.status ?? "—")}
                       </span>
                       {b.booking_source ? (
                         <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium capitalize text-indigo-800">

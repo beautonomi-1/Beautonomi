@@ -5,13 +5,11 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Alert,
-  Platform,
 } from "react-native";
 import { useRouter, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { format } from "date-fns";
 import {
   boundsForPayPeriodPreset,
@@ -31,6 +29,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { useTranslation } from "@beautonomi/i18n";
 import { twStyle } from "@/lib/twStyle";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PayRun {
   id: string;
@@ -118,7 +117,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
   const handleApprove = useCallback(
     (run: PayRun) => {
       if (run.status !== "draft") return;
-      Alert.alert(
+      alertAfterSheetsHidden(
         pr("approveTitle"),
         pr("approveBody"),
         [
@@ -129,7 +128,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               const { error: err } = await approveRun(`/api/provider/pay-runs/${run.id}/approve`, {});
               if (err) {
-                Alert.alert(pr("errorTitle"), err);
+                alertAfterSheetsHidden(pr("errorTitle"), err);
                 return;
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -145,7 +144,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
   const handleMarkPaid = useCallback(
     (run: PayRun) => {
       if (run.status !== "approved") return;
-      Alert.alert(
+      alertAfterSheetsHidden(
         pr("markPaidTitle"),
         pr("markPaidBody"),
         [
@@ -156,7 +155,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               const { error: err } = await markPaidRun(`/api/provider/pay-runs/${run.id}/mark-paid`, {});
               if (err) {
-                Alert.alert(pr("errorTitle"), err);
+                alertAfterSheetsHidden(pr("errorTitle"), err);
                 return;
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -188,7 +187,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
       period_type: periodType,
     });
     if (err) {
-      Alert.alert(pr("errorTitle"), err);
+      alertAfterSheetsHidden(pr("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -405,14 +404,14 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
           <>
             <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{pr("periodStart")}</Text>
             <TouchableOpacity
-              onPress={() => setShowDatePicker(true)}
+              onPress={() => setShowDatePicker((v) => !v)}
               style={twStyle("mb-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
             >
               <Text style={twStyle("text-base text-gray-900")}>{periodStart || pr("emptyValue")}</Text>
             </TouchableOpacity>
             <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{pr("periodEnd")}</Text>
             <TouchableOpacity
-              onPress={() => setCustomEndPicker(true)}
+              onPress={() => setCustomEndPicker((v) => !v)}
               style={twStyle("mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
             >
               <Text style={twStyle("text-base text-gray-900")}>{periodEnd || pr("emptyValue")}</Text>
@@ -420,7 +419,7 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
           </>
         ) : (
           <TouchableOpacity
-            onPress={() => setShowDatePicker(true)}
+            onPress={() => setShowDatePicker((v) => !v)}
             style={twStyle("mb-4 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3")}
           >
             <Text style={twStyle("text-base text-gray-900")}>
@@ -429,12 +428,11 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
           </TouchableOpacity>
         )}
         {showDatePicker && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={periodDate}
             mode="date"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setShowDatePicker(false)}
             onChange={(_: any, d?: Date) => {
-              setShowDatePicker(Platform.OS === "ios");
               if (!d) return;
               if (periodType === "custom") {
                 setPeriodStart(format(d, "yyyy-MM-dd"));
@@ -445,12 +443,11 @@ export function PayrollContent({ embedded = false }: { embedded?: boolean } = {}
           />
         )}
         {customEndPicker && (
-          <DateTimePicker
+          <AppDateTimePicker
             value={periodEnd ? new Date(periodEnd + "T12:00:00") : periodDate}
             mode="date"
-            display={Platform.OS === "ios" ? "spinner" : "default"}
+            onClose={() => setCustomEndPicker(false)}
             onChange={(_: any, d?: Date) => {
-              setCustomEndPicker(Platform.OS === "ios");
               if (d) setPeriodEnd(format(d, "yyyy-MM-dd"));
             }}
           />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import * as ExpoLinking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type InAppPaystackResult =
   | { outcome: "success"; url: string }
@@ -84,7 +85,9 @@ export function useInAppPaystackCheckout() {
         const returnUrl = options.returnUrl ?? ExpoLinking.createURL("paystack-callback");
         try {
           assertPaystackUrl(url);
-          const result = await WebBrowser.openAuthSessionAsync(url, returnUrl);
+          const result = await runNativeUiAfterSheetsHidden(() =>
+            WebBrowser.openAuthSessionAsync(url, returnUrl),
+          );
           if (!resolverRef.current) return;
           resolverRef.current = null;
 

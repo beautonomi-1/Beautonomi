@@ -1,9 +1,12 @@
-import { useState, useCallback, useRef, useEffect } from "react";
-import { View, Text, TextInput, TouchableOpacity, FlatList, Keyboard, Platform, ActivityIndicator, Alert, ActionSheetIOS, Linking, Modal, Pressable, ScrollView, InteractionManager, type NativeSyntheticEvent, type NativeScrollEvent } from "react-native";
+import { useState, useCallback, useId, useRef, useEffect } from "react";
+import { View, Text, TextInput, TouchableOpacity, FlatList, Keyboard, Platform, ActivityIndicator, Modal, Pressable, ScrollView, InteractionManager, type NativeSyntheticEvent, type NativeScrollEvent } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { openUrlAfterSheetsHidden, actionSheetAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { useApi, useApiPost, useApiMutation } from "@/hooks/useApi";
@@ -168,6 +171,29 @@ export default function ChatScreen() {
   const [offerDetailVisible, setOfferDetailVisible] = useState(false);
   const [offerDetailLoading, setOfferDetailLoading] = useState(false);
   const [offerDetailData, setOfferDetailData] = useState<ProviderOfferDetail | null>(null);
+  const messagingOverlayRestoreRef = useRef({
+    offerDetailVisible: false,
+    offerDetailData: null as ProviderOfferDetail | null,
+  });
+  const messagingOverlaySnapshotRef = useRef(messagingOverlayRestoreRef.current);
+  messagingOverlaySnapshotRef.current = {
+    offerDetailVisible,
+    offerDetailData,
+  };
+  const messagingOverlayId = `messaging-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    messagingOverlayId,
+    offerDetailVisible,
+    () => {
+      messagingOverlayRestoreRef.current = { ...messagingOverlaySnapshotRef.current };
+      setOfferDetailVisible(false);
+    },
+    () => {
+      const snap = messagingOverlayRestoreRef.current;
+      setOfferDetailVisible(snap.offerDetailVisible);
+      setOfferDetailData(snap.offerDetailData);
+    },
+  );
   const flatListRef = useRef<FlatList>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   // Tracks whether the list is pinned near the latest message, so incoming
@@ -208,10 +234,25 @@ export default function ChatScreen() {
   const [optimisticMessage, setOptimisticMessage] = useState<Message | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [reportMessageId, setReportMessageId] = useState<string | null>(null);
+  const reportMessageRestoreRef = useRef<string | null>(null);
+  const reportMessageSnapshotRef = useRef(reportMessageId);
+  reportMessageSnapshotRef.current = reportMessageId;
+  const messagingReportOverlayId = `messaging-report-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    messagingReportOverlayId,
+    reportMessageId != null,
+    () => {
+      reportMessageRestoreRef.current = reportMessageSnapshotRef.current;
+      setReportMessageId(null);
+    },
+    () => {
+      setReportMessageId(reportMessageRestoreRef.current);
+    },
+  );
 
   const openMessageActions = useCallback(
     (msg: Message) => {
-      Alert.alert(t("customer.chatScreen.messageActionsTitle"), undefined, [
+      alertAfterSheetsHidden(t("customer.chatScreen.messageActionsTitle"), undefined, [
         {
           text: t("customer.chatScreen.replyToMessage"),
           onPress: () => setReplyingTo(msg),
@@ -536,7 +577,7 @@ export default function ChatScreen() {
       if (isPlanGateErrorCode(errorCode)) {
         showPlanGateAlert({ message: msg, errorCode, router });
       } else {
-        Alert.alert(mt("sendFailedTitle"), msg);
+        alertAfterSheetsHidden(mt("sendFailedTitle"), msg);
       }
     }
   }, [message, conversationId, sending, sendMessage, refresh, replyingTo, conversation?.customer_name, getMessagePreviewText, router]);
@@ -558,13 +599,13 @@ export default function ChatScreen() {
           body: formData,
         });
         if (res.error) {
-          Alert.alert(mt("uploadFailedTitle"), res.error.message || mt("uploadFailedFallback"));
+          alertAfterSheetsHidden(mt("uploadFailedTitle"), res.error.message || mt("uploadFailedFallback"));
           return;
         }
         const payload = res.data as { attachments?: FileLikeAttachment[] } | null;
         const atts = payload?.attachments ?? [];
         if (!atts.length) {
-          Alert.alert(mt("uploadFailedTitle"), mt("uploadEmpty"));
+          alertAfterSheetsHidden(mt("uploadFailedTitle"), mt("uploadEmpty"));
           return;
         }
         const replyTarget = replyingTo;
@@ -576,7 +617,7 @@ export default function ChatScreen() {
           if (isPlanGateErrorCode(errorCode)) {
             showPlanGateAlert({ message: error, errorCode, router });
           } else {
-            Alert.alert(mt("errorTitle"), error);
+            alertAfterSheetsHidden(mt("errorTitle"), error);
           }
         } else {
           setReplyingTo(null);
@@ -673,7 +714,7 @@ export default function ChatScreen() {
     };
 
     const chooseDocument = async () => {
-      const result = await DocumentPicker.getDocumentAsync({
+      const result = await runNativeUiAfterSheetsHidden(() => DocumentPicker.getDocumentAsync({
         multiple: false,
         copyToCacheDirectory: true,
         type: [
@@ -681,7 +722,7 @@ export default function ChatScreen() {
           "application/msword",
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ],
-      });
+      }));
       if (result.canceled) return;
       const asset = result.assets?.[0];
       if (!asset?.uri) return;
@@ -693,7 +734,7 @@ export default function ChatScreen() {
     };
 
     if (Platform.OS === "web") {
-      Alert.alert(mt("attachTitle"), mt("chooseSource"), [
+      alertAfterSheetsHidden(mt("attachTitle"), mt("chooseSource"), [
         { text: mt("photoLibrary"), onPress: () => void choosePhotoLibrary() },
         { text: mt("cancel"), style: "cancel" },
       ]);
@@ -701,7 +742,7 @@ export default function ChatScreen() {
     }
 
     if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
+      actionSheetAfterSheetsHidden(
         {
           options: [
             mt("photoLibrary"),
@@ -714,17 +755,17 @@ export default function ChatScreen() {
           cancelButtonIndex: 5,
         },
         (idx) => {
-          if (idx === 0) void choosePhotoLibrary();
-          else if (idx === 1) void chooseCameraPhoto();
-          else if (idx === 2) void chooseVideoLibrary();
-          else if (idx === 3) void chooseCameraVideo();
-          else if (idx === 4) void chooseDocument();
+          if (idx === 0) return choosePhotoLibrary();
+          if (idx === 1) return chooseCameraPhoto();
+          if (idx === 2) return chooseVideoLibrary();
+          if (idx === 3) return chooseCameraVideo();
+          if (idx === 4) return chooseDocument();
         },
       );
       return;
     }
 
-    Alert.alert(mt("attachFileTitle"), mt("chooseSource"), [
+    alertAfterSheetsHidden(mt("attachFileTitle"), mt("chooseSource"), [
       { text: mt("photoLibrary"), onPress: () => void choosePhotoLibrary() },
       { text: mt("takePhoto"), onPress: () => void chooseCameraPhoto() },
       { text: mt("videoLibrary"), onPress: () => void chooseVideoLibrary() },
@@ -753,7 +794,7 @@ export default function ChatScreen() {
       if (!offerId) return;
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { error } = await retractOffer(`/api/provider/custom-offers/${offerId}/retract`, {});
-      if (error) Alert.alert(mt("errorTitle"), error);
+      if (error) alertAfterSheetsHidden(mt("errorTitle"), error);
       else refresh();
     },
     [retractOffer, refresh]
@@ -770,7 +811,7 @@ export default function ChatScreen() {
       `/api/provider/conversations/${conversationId}/pin`,
       { pinned: next },
     );
-    if (res.error) Alert.alert(mt("errorTitle"), res.error.message || mt("couldNotUpdatePin"));
+    if (res.error) alertAfterSheetsHidden(mt("errorTitle"), res.error.message || mt("couldNotUpdatePin"));
     else void refresh();
   }, [conversation?.is_pinned, conversationId, refresh]);
 
@@ -791,7 +832,7 @@ export default function ChatScreen() {
     const deleteIndex = options.length - 2;
     const cancelIndex = options.length - 1;
     const runDelete = () => {
-      Alert.alert(mt("deleteConversationTitle"), mt("deleteConversationBody"), [
+      alertAfterSheetsHidden(mt("deleteConversationTitle"), mt("deleteConversationBody"), [
         { text: mt("cancel"), style: "cancel" },
         {
           text: mt("delete"),
@@ -799,8 +840,10 @@ export default function ChatScreen() {
           onPress: async () => {
             if (!conversationId) return;
             const { error } = await deleteConv(`/api/provider/conversations/${conversationId}`);
-            if (!error) router.back();
-            else Alert.alert(mt("errorTitle"), error);
+            if (!error) {
+              cancelPendingCoordinatorRestore();
+              navigateAfterSheetHidden(() => router.back());
+            } else alertAfterSheetsHidden(mt("errorTitle"), error);
           },
         },
       ]);
@@ -809,10 +852,13 @@ export default function ChatScreen() {
     const handler = (idx: number) => {
       if (idx === cancelIndex) return;
       if (reportIndex >= 0 && idx === reportIndex && conversationId) {
-        router.push({
-          pathname: "/(app)/(tabs)/more/safety/report-user",
-          params: { conversationId: String(conversationId) },
-        } as never);
+        cancelPendingCoordinatorRestore();
+        navigateAfterSheetHidden(() => {
+          router.push({
+            pathname: "/(app)/(tabs)/more/safety/report-user",
+            params: { conversationId: String(conversationId) },
+          } as never);
+        });
         return;
       }
       if (idx === deleteIndex) {
@@ -827,43 +873,51 @@ export default function ChatScreen() {
         confirmBlockUser({
           userId: customerId,
           displayName: conversation?.customer_name,
-          onBlocked: () => router.back(),
+          onBlocked: () => {
+            cancelPendingCoordinatorRestore();
+            navigateAfterSheetHidden(() => router.back());
+          },
         });
         return;
       }
       let i = 0;
       if (customerId && idx === i++) {
-        router.push(`/(app)/(tabs)/clients/${customerId}` as never);
+        cancelPendingCoordinatorRestore();
+        navigateAfterSheetHidden(() => {
+          router.push(`/(app)/(tabs)/clients/${customerId}` as never);
+        });
         return;
       }
-      if (customerPhone && idx === i++) { Linking.openURL(`tel:${customerPhone}`); return; }
+      if (customerPhone && idx === i++) { return openUrlAfterSheetsHidden(`tel:${customerPhone}`); }
       if (customerPhone && idx === i++) { Clipboard.setStringAsync(customerPhone); return; }
       if (customerEmail && idx === i) { Clipboard.setStringAsync(customerEmail); return; }
     };
 
     if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
+      actionSheetAfterSheetsHidden(
         { options, cancelButtonIndex: cancelIndex, destructiveButtonIndex: deleteIndex, title: mt("clientDetails") },
         handler
       );
     } else {
-      Alert.alert(
+      alertAfterSheetsHidden(
         mt("clientDetails"),
         undefined,
         [
           { text: mt("cancel"), style: "cancel" },
-          ...(customerId ? [{ text: mt("viewBookingHistory"), onPress: () => router.push(`/(app)/(tabs)/clients/${customerId}` as never) }] : []),
-          ...(customerPhone ? [{ text: mt("call"), onPress: () => Linking.openURL(`tel:${customerPhone}`) }] : []),
+          ...(customerId ? [{ text: mt("viewBookingHistory"), onPress: () => navigateAfterSheetHidden(() => { router.push(`/(app)/(tabs)/clients/${customerId}` as never); }) }] : []),
+          ...(customerPhone ? [{ text: mt("call"), onPress: () => openUrlAfterSheetsHidden(`tel:${customerPhone}`) }] : []),
           ...(customerPhone ? [{ text: mt("copyPhone"), onPress: () => Clipboard.setStringAsync(customerPhone) }] : []),
           ...(customerEmail ? [{ text: mt("copyEmail"), onPress: () => Clipboard.setStringAsync(customerEmail) }] : []),
           ...(conversationId
             ? [{
                 text: t("customer.mobile.screens.reportUser.flow.reportThisPerson"),
                 onPress: () =>
-                  router.push({
-                    pathname: "/(app)/(tabs)/more/safety/report-user",
-                    params: { conversationId: String(conversationId) },
-                  } as never),
+                  navigateAfterSheetHidden(() => {
+                    router.push({
+                      pathname: "/(app)/(tabs)/more/safety/report-user",
+                      params: { conversationId: String(conversationId) },
+                    } as never);
+                  }),
               }]
             : []),
           {
@@ -878,7 +932,10 @@ export default function ChatScreen() {
                   confirmBlockUser({
                     userId: customerId,
                     displayName: conversation?.customer_name,
-                    onBlocked: () => router.back(),
+                    onBlocked: () => {
+                      cancelPendingCoordinatorRestore();
+                      navigateAfterSheetHidden(() => router.back());
+                    },
                   }),
               }]
             : []),
@@ -975,7 +1032,7 @@ export default function ChatScreen() {
               ) : (
                 <TouchableOpacity
                   onPress={() =>
-                    Alert.alert(
+                    alertAfterSheetsHidden(
                       mt("customOffersUnavailableTitle"),
                       mt("customOffersUnavailableBody"),
                     )
@@ -1164,7 +1221,9 @@ export default function ChatScreen() {
                         onViewBooking={() => {
                           if (offer?.booking_id) {
                             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                            router.push(`/(app)/(tabs)/more/bookings/${offer.booking_id}` as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push(`/(app)/(tabs)/more/bookings/${offer.booking_id}` as never);
+                            });
                           }
                         }}
                         onWithdraw={() => offer?.offer_id && handleWithdrawOffer(offer.offer_id)}
@@ -1172,9 +1231,13 @@ export default function ChatScreen() {
                           if (!offer?.offer_id) return;
                           const requestId = customRequestNavId;
                           if (requestId) {
-                            router.push(`/(app)/(tabs)/more/custom-requests/${requestId}` as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push(`/(app)/(tabs)/more/custom-requests/${requestId}` as never);
+                            });
                           } else {
-                            router.push("/(app)/(tabs)/more/custom-requests" as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push("/(app)/(tabs)/more/custom-requests" as never);
+                            });
                           }
                         }}
                       />
@@ -1185,7 +1248,9 @@ export default function ChatScreen() {
                         activeOpacity={0.85}
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          router.push(`/(app)/(tabs)/more/bookings/${paidAtt.booking_id}` as never);
+                          navigateAfterSheetHidden(() => {
+                            router.push(`/(app)/(tabs)/more/bookings/${paidAtt.booking_id}` as never);
+                          });
                         }}
                         style={{
                           maxWidth: "85%",
@@ -1222,9 +1287,13 @@ export default function ChatScreen() {
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                           if (customRequestNavId) {
-                            router.push(`/(app)/(tabs)/more/custom-requests/${customRequestNavId}` as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push(`/(app)/(tabs)/more/custom-requests/${customRequestNavId}` as never);
+                            });
                           } else {
-                            router.push("/(app)/(tabs)/more/custom-requests" as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push("/(app)/(tabs)/more/custom-requests" as never);
+                            });
                           }
                         }}
                         style={twStyle(
@@ -1430,7 +1499,9 @@ export default function ChatScreen() {
                   </Text>
                   <TouchableOpacity
                     onPress={() =>
-                      router.push("/(app)/(tabs)/more/settings/content-and-safety-controls" as never)
+                      navigateAfterSheetHidden(() => {
+                        router.push("/(app)/(tabs)/more/settings/content-and-safety-controls" as never);
+                      })
                     }
                     style={twStyle("mt-2")}
                     accessibilityRole="button"
@@ -1610,9 +1681,9 @@ export default function ChatScreen() {
                     <TouchableOpacity
                       onPress={() => {
                         setOfferDetailVisible(false);
-                        setTimeout(() => {
+                        navigateAfterSheetHidden(() => {
                           router.push(`/(app)/(tabs)/more/bookings/${d.booking_id}` as never);
-                        }, 300);
+                        });
                       }}
                       style={{
                         marginTop: 24,

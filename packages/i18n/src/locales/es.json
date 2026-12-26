@@ -303,7 +303,9 @@
     "packageNoLineItems": "pacote detalhes will appear aqui when disponível.",
     "contextualHints": {
       "waitlistJoin": "S’inscrire ne réserve pas un créneau. Nous vous préviendrons si l’un se libère."
-    }
+    },
+    "locationPermissionDenied": "Se necesita acceso a la ubicación para usar su dirección actual. En su lugar, puedes buscar o fijar la dirección.",
+    "selectTimeTitle": "Seleccionar a hora"
   },
   "provider": {
     "dashboard": "Dashboard",
@@ -960,7 +962,8 @@
           "businessVerified": "Negocio verificado",
           "manualReviewBody": "Automated business verification is not available for your registration country. Contact support with your company registration documents for a manual review.",
           "reviewApproved": "Negocio reseña aprobado",
-          "statusAfterReview": "Status: {{status}} — we'll update this after review."
+          "statusAfterReview": "Status: {{status}} — we'll update this after review.",
+          "underMinAge": "La verificación de identidad y la publicación requieren que tengas al menos 18 años. Puedes seguir configurando tu negocio y verificar cuando cumplas 18."
         },
         "serviceIdsPicker": {
           "empty": "No servicios disponible to include — añadir a basic servicio first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Send the receipt",
           "stepReceiptDetail": "Open the group receipt to share or print it.",
           "stepReceiptAction": "Open receipt",
-          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive."
+          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive.",
+          "bookAnyway": "Book anyway",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
+          "timeAdjustedToAvailable": "Hora ajustada a {{time}}: el horario anterior no estaba disponible.",
+          "openCreateBlocked": "No se pudo abrir la hoja de nueva reserva de grupo. Toca Nueva reserva de grupo para intentarlo de nuevo.",
+          "overrideReasonRequiredReview": "Añade un motivo para reservar fuera de tu zona de servicio antes de continuar.",
+          "draftResumeTitle": "¿Reanudar la reserva de grupo?",
+          "draftResumeBody": "Tienes una reserva de grupo sin terminar de antes.",
+          "draftResume": "Reanudar",
+          "draftDiscard": "Descartar",
+          "createInProgressTitle": "Sigue creándose",
+          "createInProgressBody": "Tu intento anterior sigue en curso. Espera un momento y vuelve a tocar Confirmar.",
+          "createIncompleteTitle": "Reserva de grupo incompleta",
+          "createIncompleteBody": "Un intento anterior dejó este grupo sin terminar. Ábrelo desde la lista antes de crear otro."
         },
         "settingsIndex": {
           "title": "Settings",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Save Payment Settings",
           "saving": "Saving…",
           "unsavedChanges": "You have unsaved changes",
-          "noShowFeeAmountHint": "Taken only from what the client has already paid online, up to this amount."
+          "noShowFeeAmountHint": "Taken only from what the client has already paid online, up to this amount.",
+          "depositHoldSection": "Deposit holds",
+          "depositHoldHours": "Hold unpaid bookings for (hours)",
+          "depositHoldHoursA11y": "Deposit hold hours"
         },
         "bookingsList": {
           "title": "Bookings",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Refund",
           "statementGrossPaid": "Gross paid",
           "statementNetPaid": "Net paid",
-          "statementBalanceDue": "Balance due"
+          "statementBalanceDue": "Balance due",
+          "depositHoldTitle": "Awaiting deposit: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is due at the visit.",
+          "depositHoldDeadlineFallback": "the deadline",
+          "depositHoldConfirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+          "depositHoldResendLink": "Resend link",
+          "depositHoldTakePayment": "Take payment",
+          "depositHoldConfirmAnyway": "Confirm anyway"
         },
         "operatingHoursSettings": {
           "title": "Operating Hours",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Fecha de nacimiento",
-            "hint": "Required for age assurance. You must be at least 13 to use Beautonomi.",
+            "hint": "Required for age assurance. You must be at least 18 to use Beautonomi.",
             "day": "Día",
             "month": "mes",
             "year": "año",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Yoco terminal",
             "paycloud_terminal": "Terminal de tarjeta",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "pago enlace"
+            "payment_link": "pago enlace",
+            "cardMachine": "Card machine"
           },
           "otherCategory": "Otro",
           "uncategorized": "Uncategorized",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Cargando el equipo…",
           "staffRetryInline": "No se pudo cargar el equipo. Toca para reintentar",
           "staffRosterLoading": "Cargando tu equipo antes de asignar al personal",
-          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
+          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one.",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "howWillTheyPay": "How will they pay it?",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds.",
+          "bookAnyway": "Book anyway",
+          "updateMyArea": "Update my area",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
+          "retryValidate": "Retry",
+          "feeChanged": "{{current}} (calculated {{calculated}})",
+          "resetTravelFee": "Reset",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "overrideReasonRequired": "Add a reason to book outside your service area.",
+          "feeOverrideReasonRequired": "Add a reason for changing the travel fee.",
+          "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
         },
         "expressBooking": {
           "invalidJson": "JSON. no válido.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "We're reviewing your documents — this can take a few minutes if additional checks are running. You can continue setup; we'll notify you when verification is complete.",
           "inProgressReviewBody": "Your verification is being reviewed. We'll notify you once it's confirmed — no action needed.",
           "whyWeVerify": "Why we Verificar",
-          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely."
+          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely.",
+          "underMinAge": "La verificación de identidad y la publicación requieren que tengas al menos 18 años. Puedes seguir configurando tu negocio y verificar cuando cumplas 18."
         },
         "cancellationsReport": {
           "factsDefinitions": "Facts & definitions",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} product orders still need pickup or delivery.",
             "body_one": "One product order still needs pickup or delivery."
           }
+        },
+        "depositHold": {
+          "title": "Collect deposit",
+          "body": "The client must pay the deposit before this booking is confirmed.",
+          "beforeJourneyTitle": "Deposit still due",
+          "beforeJourneyBody": "Collect the outstanding deposit before you start the journey."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Add Time Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "Le téléphone doit comporter {{digits}} chiffres pour {{country}} (le 0 initial est facultatif)",
           "accountSuspended": "Jou rekening is opgeskort. Kontak ondersteuning as jy glo dat dit 'n fout is.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar."
+          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar.",
+          "bookingLoginSubtitle": "iniciar sesión or crear an cuenta to terminar your reserva",
+          "backToBooking": "atrás to my reserva",
+          "holdCountdown": "Tu slot is held for Acerca de {{minutes}} min",
+          "holdExpired": "Es posible que tu retención haya expirado; aún puedes iniciar sesión y elegir una nueva hora"
         },
         "cart": {
           "clearCartTitle": "borrar Carrito",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "En espera de pago",
           "additionalChargeDeclined": "Rechazado",
           "calendarUpdatedTitle": "Updated",
-          "calendarUpdatedBody": "This reserva was actualizard on your calendario."
+          "calendarUpdatedBody": "This reserva was actualizard on your calendario.",
+          "statusAwaitingDeposit": "Awaiting Señal",
+          "payDepositCta": "Pay Señal",
+          "payInFullCta": "Pay in lleno"
         },
         "groupBookingDetail": {
           "back": "Atrás",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "Reenviar enlace de pago",
           "cancelGroupSession": "Anular la sesión de grupo",
           "cancelGroupSessionHint": "Abre tu reserva, donde ves el reembolso de todo el grupo antes de confirmar.",
-          "askOrganizerToReschedule": "Pregunta al organizador si esta sesión necesita otro horario."
+          "askOrganizerToReschedule": "Pregunta al organizador si esta sesión necesita otro horario.",
+          "payNow": "Pagar ahora"
         },
         "announcements": {
           "retry": "Reintentar",
@@ -16799,7 +16860,10 @@
           "continueWithName": "continuar with {{name}}",
           "continueWithCount": "continuar with {{count}} servicios",
           "changeServiceA11y": "Cambiar servicio",
-          "stickySelectionMore": " +{{count}}"
+          "stickySelectionMore": " +{{count}}",
+          "signInSavedAddresses": "¿Tienes una cuenta? Inicie sesión para utilizar sus direcciones guardadas.",
+          "signInForCurrentLocation": "iniciar sesión to use your actual ubicación",
+          "slotGoneAfterSignIn": "Ese tiempo ya no está disponible. Elija otro espacio."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Verificar your Identidad to reservar",
@@ -19010,7 +19074,30 @@
     "rescheduleCreditNote": "Cualquier importe ya pagado en línea por la reserva original se aplica aquí. Solo pagas la diferencia.",
     "rescheduleCreditApplied": "Pagado en la reserva original",
     "rescheduleCreditSurplus": "El resto {{amount}} queda en tu monedero como saldo.",
-    "stylistReceives": "{{name}} recibe"
+    "stylistReceives": "{{name}} recibe",
+    "unpaid": {
+      "body": "Tu reserva está guardada. Termina de pagar para completarla.",
+      "pay": "Pagar {{amount}}",
+      "changeOrCancel": "Cambiar o cancelar",
+      "leaveTitle": "¿Salir sin pagar?",
+      "leaveBody": "Puedes conservar esta reserva y pagarla desde Reservas mientras siga abierta, o cancelarla y elegir otra cosa.",
+      "stay": "Quedarme aquí",
+      "leaveKeep": "Salir y conservar la reserva",
+      "cancelAndChange": "Cancelar la reserva y cambiarla",
+      "released": "Reserva cancelada. Elige una nueva hora. Tendrás que volver a aplicar los códigos promocionales y de regalo.",
+      "inProgress": "Tu pago todavía se está procesando, así que esta reserva aún no se puede cancelar. Vuelve a comprobarlo en breve.",
+      "travel": "Desplazamiento",
+      "serviceFee": "Tarifa de servicio",
+      "tax": "Impuestos",
+      "taxIncluded": "Impuestos (incluidos)",
+      "tip": "Propina",
+      "discount": "Descuento",
+      "wallet": "Monedero",
+      "giftCard": "Tarjeta regalo",
+      "credit": "Crédito por cambio de fecha",
+      "othersPay": "Lo pagan otros invitados",
+      "payLater": "Pagar más tarde"
+    }
   },
   "payments": {
     "pay": "Pay",
@@ -21769,7 +21856,11 @@
         "additionalChargeHighlightTitle": "Pago adicional pendiente",
         "additionalChargeHighlightBody": "Tu proveedor añadió un cargo extra a esta reserva.",
         "chargePaymentRetryTitle": "Pago no completado",
-        "chargePaymentRetryBody": "Revisa el cargo de abajo e intenta pagar de nuevo."
+        "chargePaymentRetryBody": "Revisa el cargo de abajo e intenta pagar de nuevo.",
+        "payDepositCta": "Pay Señal",
+        "payInFullCta": "Pay in lleno",
+        "payDepositTitle": "Pay {{amount}} Señal to secure your reserva",
+        "payDepositBy": "Paga por {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional cobrar no encontrado",
@@ -23556,7 +23647,8 @@
           "spotsAvailable": "Spots disponible",
           "subtotalParticipants": "subtotal participantes",
           "subtotalProducts": "subtotal productos",
-          "reviewAndCreateRemaining": "reseña & crear ({{count}} left)"
+          "reviewAndCreateRemaining": "reseña & crear ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Variant",
@@ -24333,8 +24425,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Assign personal for each servicio",
             "selectClientAddress": "Buscar and seleccionar the cliente's dirección",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked hora Tipo actualizard",
@@ -24984,7 +25081,11 @@
             "giftCardApplied": "tarjeta de regalo applied",
             "paymentsRecorded": "pagos recorded",
             "refunded": "Reembolsado",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Cargos adicionales",
@@ -25344,6 +25445,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25479,18 @@
           "notifyClient": "Notify cliente",
           "notifyHint": "Enviar Confirmación de la reserva",
           "cardMachine": "maquina de tarjetas",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Seleccionar un producto and cantidad",
@@ -25879,7 +26005,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Tu Nombre",
           "emailAddress": "Correo electrónico",
-          "dateOfBirth": "Fecha de nacimiento"
+          "dateOfBirth": "Fecha de nacimiento",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "Tu foto",
@@ -27684,7 +27811,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Conectaring...",
-            "disconnect": "Disconnect"
+            "disconnect": "Disconnect",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "No se pudo cargar cancelarlation políticas",
@@ -28378,7 +28509,9 @@
             "noActiveTerminalSuffix": "so it becomes seleccionarable at pago.",
             "giftCards": "tarjetas de regalo",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Elegir how clientes can pagar your Negocio"
+            "subtitle": "Elegir how clientes can pagar your Negocio",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Cuentas",
@@ -33756,7 +33889,8 @@
         "weekdayFri": "F",
         "weekdaySat": "S",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No citas programado"
@@ -34032,7 +34166,15 @@
         "overrideTitle": "Override tarifa de desplazamiento",
         "overrideHint": "Use a Personalizado tarifa instead of calculated",
         "customFeePlaceholder": "Personalizado tarifa de desplazamiento",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Seleccionar a valoración (1–5 stars).",
@@ -34356,7 +34498,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Negocio reseña aprobado",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "La verificación de identidad y la publicación requieren que tengas al menos 18 años. Puedes seguir configurando tu negocio y verificar cuando cumplas 18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34884,8 @@
         "no_show": "No mostrar",
         "confirmed": "Confirmared",
         "waiting": "En espera",
-        "checkedIn": "Checked in"
+        "checkedIn": "Checked in",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "No se pudo cargar: {{errors}}",
@@ -37371,6 +37515,13 @@
         "viewAll": "Ver todo",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

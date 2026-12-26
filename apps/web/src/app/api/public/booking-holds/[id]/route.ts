@@ -75,10 +75,11 @@ async function handleGet(
     let checkoutResumable = false;
     let resumePaymentStatus: string | null = null;
     let skipHoldExpiry = false;
+    let resumeUserId: string | null = null;
 
     const consumedInactive = () =>
       handleApiError(
-        new Error("Hold is no longer active"),
+        new Error("This slot is no longer available."),
         "This slot is no longer available.",
         "HOLD_INACTIVE",
         410,
@@ -91,7 +92,15 @@ async function handleGet(
       const {
         data: { user },
       } = await authClient.auth.getUser();
-      if (!user?.id) return consumedInactive();
+      if (!user?.id) {
+        return handleApiError(
+          new Error("Please sign in to continue this payment"),
+          "Please sign in to continue this payment",
+          "AUTH_REQUIRED",
+          401,
+        );
+      }
+      resumeUserId = user.id;
       const { data: bookingRow } = await supabase
         .from("bookings")
         .select("id, status, payment_status, customer_id")
@@ -108,7 +117,7 @@ async function handleGet(
         payStatus === "pending";
       if (!alreadyPaid && !payable) {
         return handleApiError(
-          new Error("Booking no longer payable"),
+          new Error("This checkout is no longer available. Please start a new booking."),
           "This checkout is no longer available. Please start a new booking.",
           "CHECKOUT_NO_LONGER_PAYABLE",
           410,
@@ -118,11 +127,13 @@ async function handleGet(
       resumePaymentStatus = payStatus;
       skipHoldExpiry = true;
     } else if (hold.hold_status !== "active" && hold.hold_status !== "consuming") {
-      return handleApiError(
-        new Error("Hold is no longer active"),
+      const inactiveMessage =
         hold.hold_status === "expired"
           ? "Your hold has expired. Please select a new time."
-          : "This slot is no longer available.",
+          : "This slot is no longer available.";
+      return handleApiError(
+        new Error(inactiveMessage),
+        inactiveMessage,
         "HOLD_INACTIVE",
         410
       );
@@ -136,7 +147,7 @@ async function handleGet(
         .eq("id", hold.id)
         .in("hold_status", ["active", "consuming"]);
       return handleApiError(
-        new Error("Hold has expired"),
+        new Error("Your hold has expired. Please select a new time."),
         "Your hold has expired. Please select a new time.",
         "HOLD_EXPIRED",
         410
@@ -319,12 +330,116 @@ async function handleGet(
 
     const platformPaymentTypes = await getPlatformPaymentTypesForTenant(supabase, tenantId);
 
+    const { loadUnpaidCheckout } = await import("@/lib/bookings/load-unpaid-checkout");
+    const resume =
+      checkoutResumable && consumedBookingId && resumeUserId
+        ? await loadUnpaidCheckout(supabase, {
+            bookingId: consumedBookingId,
+            userId: resumeUserId,
+            taxInclusive,
+          })
+        : null;
+
+    const addonIdsMeta = Array.isArray(metadata.addon_ids)
+      ? (metadata.addon_ids as unknown[]).filter((id): id is string => typeof id === "string")
+      : [];
+    const productLinesMeta = Array.isArray(metadata.product_lines)
+      ? (metadata.product_lines as Array<{
+          product_id?: string;
+          product_variant_id?: string | null;
+          quantity?: number;
+        }>)
+      : [];
+    let cart_extras: { addons: unknown[]; products: unknown[] } | undefined;
+    if (!checkoutResumable && (addonIdsMeta.length > 0 || productLinesMeta.length > 0)) {
+      const { data: addonRows } =
+        addonIdsMeta.length > 0
+          ? await supabase
+              .from("offerings")
+              .select("id, title, price, duration_minutes, currency")
+              .in("id", addonIdsMeta)
+              .eq("provider_id", hold.provider_id)
+              .eq("service_type", "addon")
+              .eq("is_active", true)
+          : { data: [] as unknown[] };
+      const productIdsFromMeta = [
+        ...new Set(productLinesMeta.map((p) => p.product_id).filter(Boolean)),
+      ] as string[];
+      const { data: productRows } =
+        productIdsFromMeta.length > 0
+          ? await supabase
+              .from("products")
+              .select("id, name, retail_price, currency")
+              .in("id", productIdsFromMeta)
+              .eq("provider_id", hold.provider_id)
+              .eq("is_active", true)
+          : { data: [] as unknown[] };
+      const variantIdsFromMeta = [
+        ...new Set(productLinesMeta.map((p) => p.product_variant_id).filter(Boolean)),
+      ] as string[];
+      const { data: variantRows } =
+        variantIdsFromMeta.length > 0
+          ? await supabase
+              .from("product_variants")
+              .select("id, product_id, retail_price")
+              .in("id", variantIdsFromMeta)
+          : { data: [] as unknown[] };
+      const variantById = new Map(
+        ((variantRows ?? []) as Array<{ id: string; product_id: string; retail_price?: unknown }>).map(
+          (v) => [v.id, v] as const,
+        ),
+      );
+      type ProductExtraRow = { id: string; name?: unknown; retail_price?: unknown; currency?: string };
+      const productById = new Map(
+        ((productRows ?? []) as ProductExtraRow[]).map((p) => [p.id, p as Record<string, unknown>]),
+      );
+      const currencyForExtras = (providerRow as { currency?: string } | null)?.currency ?? tenantDefaultCurrency;
+      type AddonExtraRow = {
+        id: string;
+        title: string;
+        price?: unknown;
+        duration_minutes?: unknown;
+        currency?: string;
+      };
+      cart_extras = {
+        addons: ((addonRows ?? []) as AddonExtraRow[]).map((a) => ({
+          id: a.id,
+          title: a.title,
+          price: Number(a.price || 0),
+          duration_minutes: Number(a.duration_minutes || 0),
+          currency: a.currency ?? currencyForExtras,
+        })),
+        products: productLinesMeta
+          .map((line) => {
+            const prod = line.product_id ? productById.get(line.product_id) : undefined;
+            if (!prod || !line.product_id) return null;
+            const variant = line.product_variant_id ? variantById.get(line.product_variant_id) : undefined;
+            if (line.product_variant_id && variant?.product_id !== line.product_id) return null;
+            // Same rule as validate-booking: a variant without its own price uses the parent price.
+            const variantPrice = Number(variant?.retail_price ?? 0);
+            const unit = variantPrice > 0 ? variantPrice : Number(prod.retail_price ?? 0);
+            const qty = Number(line.quantity ?? 1);
+            return {
+              product_id: line.product_id,
+              product_variant_id: line.product_variant_id ?? null,
+              name: prod.name,
+              unit_price: unit,
+              quantity: qty,
+              currency: (prod.currency as string) ?? currencyForExtras,
+            };
+          })
+          .filter(Boolean),
+      };
+    }
+
     return successResponse({
       /** ISO time from server — use with client `Date.now()` to correct clock skew for hold countdowns. */
       server_now: new Date().toISOString(),
       hold_id: hold.id,
       booking_id: hold.hold_status === "consumed" ? consumedBookingId ?? undefined : undefined,
       checkout_resumable: checkoutResumable,
+      resume: resume ?? undefined,
+      cart_extras,
       payment_status: resumePaymentStatus ?? undefined,
       provider_id: hold.provider_id,
       provider_slug: providerSlug,

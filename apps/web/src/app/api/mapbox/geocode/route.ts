@@ -74,18 +74,24 @@ export async function POST(request: NextRequest) {
         console.warn("Mapbox not configured for geocode");
         return NextResponse.json(mapboxNotConfiguredGeocodeResponse(), { status: 503 });
       }
-      throw mapboxError;
+      console.error("Mapbox geocode failed:", mapboxError);
+      return NextResponse.json({
+        data: [],
+        error: {
+          message: "Geocoding service unavailable",
+          code: "GEOCODE_UNAVAILABLE",
+        },
+      }, { status: 503 });
     }
   } catch (error: any) {
     console.error("Error in geocode:", error);
-    // Return empty results for compatibility, but expose error so callers can react.
     return NextResponse.json({
       data: [],
       error: {
         message: "Geocoding service unavailable",
         code: "GEOCODE_UNAVAILABLE",
       },
-    }, { status: 502 });
+    }, { status: 503 });
   }
 }
 

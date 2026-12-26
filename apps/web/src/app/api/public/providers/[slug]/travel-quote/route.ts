@@ -18,6 +18,7 @@ import {
 } from "@/lib/travel/at-home-travel-quote-token";
 import { withNoStore } from "@/lib/http/no-store";
 import { requirePublicTenant } from "@/lib/tenant/require-public-tenant";
+import { optionalAuthInApi } from "@/lib/supabase/api-helpers";
 
 const bodySchema = z.object({
   address: z.string().min(1).optional(),
@@ -38,16 +39,17 @@ async function handlePost(
 ) {
   try {
     const { slug } = await params;
-    const guestKey =
-      request.headers.get("x-guest-fingerprint") ??
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "anonymous";
-    const rateLimitResponse = await checkMapboxRateLimit(request, `guest:${guestKey}`);
-    if (rateLimitResponse) return rateLimitResponse;
 
     const tenantRes = await requirePublicTenant(request);
     if (tenantRes instanceof Response) return tenantRes;
     const { tenantId } = tenantRes;
+
+    const { user } = await optionalAuthInApi(
+      ["customer", "provider_owner", "provider_staff", "superadmin"],
+      request,
+    );
+    const rateLimitResponse = await checkMapboxRateLimit(request, user?.id);
+    if (rateLimitResponse) return rateLimitResponse;
 
     const body = bodySchema.parse(await request.json());
     const supabase = getSupabaseAdmin();

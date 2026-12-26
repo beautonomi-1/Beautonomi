@@ -29,6 +29,7 @@ import { appendUploadFile } from "@/lib/form-data-file";
 import { launchImageLibraryWithPermission } from "@/lib/native-permissions";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ServiceDetail {
   id: string;
@@ -160,7 +161,7 @@ export default function ServiceDetailScreen() {
       if (!trimmed) return null;
       const { data, error } = await createCategoryApi({ name: trimmed });
       if (error) {
-        Alert.alert(cd("errorTitle"), error);
+        alertAfterSheetsHidden(cd("errorTitle"), error);
         return null;
       }
       await refreshCategories();
@@ -227,14 +228,14 @@ export default function ServiceDetailScreen() {
       });
 
       if (patchErr) {
-        Alert.alert(cd("errorTitle"), cd("imageUpdateFailed"));
+        alertAfterSheetsHidden(cd("errorTitle"), cd("imageUpdateFailed"));
         return;
       }
 
       refresh();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err: any) {
-      Alert.alert(cd("uploadErrorTitle"), err.message ?? cd("uploadFailedGeneric"));
+      alertAfterSheetsHidden(cd("uploadErrorTitle"), err.message ?? cd("uploadFailedGeneric"));
     } finally {
       setUploadingImage(false);
     }
@@ -303,7 +304,7 @@ export default function ServiceDetailScreen() {
     const priceNum = Number(form.price?.toString().trim());
     const durationNum = Number(form.duration_minutes?.toString().trim());
     if (!Number.isFinite(priceNum) || !Number.isFinite(durationNum) || durationNum <= 0) {
-      Alert.alert(cd("invalidValuesTitle"), cd("invalidValuesBody"));
+      alertAfterSheetsHidden(cd("invalidValuesTitle"), cd("invalidValuesBody"));
       return;
     }
 
@@ -347,11 +348,11 @@ export default function ServiceDetailScreen() {
       payload
     );
     if (error) {
-      Alert.alert(cd("errorTitle"), error);
+      alertAfterSheetsHidden(cd("errorTitle"), error);
     } else {
       setEditing(false);
       await refresh();
-      Alert.alert(cd("successTitle"), cd("successBody"));
+      alertAfterSheetsHidden(cd("successTitle"), cd("successBody"));
     }
   }
 
@@ -363,7 +364,7 @@ export default function ServiceDetailScreen() {
 
   function handleDeleteService() {
     if (!id || !service) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       cd("deleteTitle"),
       cd("deleteBody", { title: service.title }),
       [
@@ -377,7 +378,7 @@ export default function ServiceDetailScreen() {
               const { error } = await deleteItem(`/api/provider/services/${id}`);
               if (error) {
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                Alert.alert(cd("couldNotDelete"), error);
+                alertAfterSheetsHidden(cd("couldNotDelete"), error);
                 return;
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

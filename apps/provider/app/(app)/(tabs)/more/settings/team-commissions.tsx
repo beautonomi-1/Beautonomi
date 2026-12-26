@@ -34,6 +34,7 @@ import {
   staffMoneyFromPayPlan,
   type PayPlanFormState,
 } from "@/lib/pay-plan-form-state";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface CommissionTier {
   id?: string;
@@ -197,12 +198,12 @@ export default function TeamCommissionsScreen() {
   async function handleSave() {
     if (!selected) return;
     if (!canManagePayroll) {
-      Alert.alert(tc("errorTitle"), tc("payPlanReadOnly"));
+      alertAfterSheetsHidden(tc("errorTitle"), tc("payPlanReadOnly"));
       return;
     }
     const dateError = payPlanDateError(payPlan);
     if (dateError) {
-      Alert.alert(tc("invalidTitle"), dateError);
+      alertAfterSheetsHidden(tc("invalidTitle"), dateError);
       return;
     }
     const planMoney = staffMoneyFromPayPlan(payPlan);
@@ -212,7 +213,7 @@ export default function TeamCommissionsScreen() {
       planMoney.product_commission_rate < 0 ||
       planMoney.product_commission_rate > 100
     ) {
-      Alert.alert(tc("invalidTitle"), tc("invalidRates"));
+      alertAfterSheetsHidden(tc("invalidTitle"), tc("invalidRates"));
       return;
     }
     const tierPayload = payModelUsesCommission(payPlan.pay_model)
@@ -227,7 +228,7 @@ export default function TeamCommissionsScreen() {
       payPlanToPostBody(payPlan, tierPayload),
     );
     if (planErr) {
-      Alert.alert(tc("errorTitle"), planErr);
+      alertAfterSheetsHidden(tc("errorTitle"), planErr);
       return;
     }
     const { error } = await saveCommission(
@@ -242,7 +243,7 @@ export default function TeamCommissionsScreen() {
       },
     );
     if (error) {
-      Alert.alert(tc("errorTitle"), error);
+      alertAfterSheetsHidden(tc("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

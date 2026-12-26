@@ -424,65 +424,22 @@ export async function validateBooking(
   // Applies to scheduled online bookings (at_salon and at_home). Not
   // separate per location type in DB today.
   if (!options?.skipMinNoticeCheck) {
-    const { data: obSettings } = await supabaseAdmin
-      .from("provider_online_booking_settings")
-      .select("min_notice_minutes, max_advance_days")
-      .eq("provider_id", draft.provider_id)
-      .maybeSingle();
-    const rawNotice = obSettings?.min_notice_minutes;
-    const minNotice =
-      typeof rawNotice === "number"
-        ? rawNotice
-        : typeof rawNotice === "string"
-          ? parseInt(rawNotice, 10)
-          : 0;
-    const effectiveMinNotice = Number.isFinite(minNotice) && minNotice >= 0 ? minNotice : 0;
-
-    const rawAdvance = (obSettings as { max_advance_days?: number | string | null } | null)
-      ?.max_advance_days;
-    const maxAdvance =
-      typeof rawAdvance === "number"
-        ? rawAdvance
-        : typeof rawAdvance === "string"
-          ? parseInt(rawAdvance, 10)
-          : null;
-    const effectiveMaxAdvance =
-      typeof maxAdvance === "number" && Number.isFinite(maxAdvance) && maxAdvance >= 1
-        ? Math.floor(maxAdvance)
-        : null;
-
     const selected = new Date(draft.selected_datetime);
-    if (!Number.isFinite(selected.getTime())) {
+    const { publicOnlineBookingWindowViolation } = await import(
+      "@/lib/provider-booking/public-online-booking-windows"
+    );
+    const windowViolation = await publicOnlineBookingWindowViolation(
+      supabaseAdmin,
+      draft.provider_id,
+      selected,
+    );
+    if (windowViolation) {
       return handleApiError(
-        new Error("Invalid selected_datetime"),
-        "Invalid appointment time.",
-        "VALIDATION_ERROR",
+        new Error(windowViolation.message),
+        windowViolation.message,
+        windowViolation.code,
         400
       );
-    }
-
-    if (effectiveMinNotice > 0) {
-      const cutoffMs = Date.now() + effectiveMinNotice * 60 * 1000;
-      if (selected.getTime() < cutoffMs) {
-        return handleApiError(
-          new Error("Minimum notice not met for booking time"),
-          `This provider requires at least ${effectiveMinNotice} minutes' notice. Please choose a later time.`,
-          "MIN_NOTICE_NOT_MET",
-          400
-        );
-      }
-    }
-
-    if (effectiveMaxAdvance != null) {
-      const ceilingMs = Date.now() + effectiveMaxAdvance * 24 * 60 * 60 * 1000;
-      if (selected.getTime() > ceilingMs) {
-        return handleApiError(
-          new Error("Selected slot exceeds provider's max advance booking window"),
-          `This provider only accepts online bookings up to ${effectiveMaxAdvance} days in advance. Please choose a closer date.`,
-          "MAX_ADVANCE_EXCEEDED",
-          400
-        );
-      }
     }
   }
 

@@ -156,6 +156,7 @@ async function runJob(request: NextRequest) {
     .from("bookings")
     .select("id, payment_status, recurring_series_id")
     .eq("status", "pending")
+    .is("deposit_due_at", null)
     .is("group_booking_id", null)
     .is("recurring_series_id", null)
     .lt("scheduled_at", janitorCutoffIso)

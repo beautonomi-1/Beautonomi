@@ -2,14 +2,13 @@
  * Custom request detail: view request and send an offer (POST /api/provider/custom-requests/[id]/offers).
  * Loads request via GET /api/provider/custom-requests/[id]. Supports travel_fee when request is at_home.
  */
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import {
   View,
   Text,
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   Modal,
   Pressable,
@@ -17,6 +16,9 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden, promptAfterSheetsHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { useTranslation } from "@beautonomi/i18n";
 import * as Haptics from "expo-haptics";
 import { pushInAppBrowser } from "@/lib/in-app-web";
@@ -201,6 +203,26 @@ export default function CustomRequestDetailScreen() {
   const [offerDetailLoading, setOfferDetailLoading] = useState(false);
   const [offerDetailData, setOfferDetailData] = useState<CrOfferDetail | null>(null);
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
+  const customRequestOverlayRestoreRef = useRef({
+    offerDetailVisible: false,
+    offerDetailData: null as CrOfferDetail | null,
+  });
+  const customRequestOverlaySnapshotRef = useRef(customRequestOverlayRestoreRef.current);
+  customRequestOverlaySnapshotRef.current = { offerDetailVisible, offerDetailData };
+  const customRequestOverlayId = `custom-request-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    customRequestOverlayId,
+    offerDetailVisible,
+    () => {
+      customRequestOverlayRestoreRef.current = { ...customRequestOverlaySnapshotRef.current };
+      setOfferDetailVisible(false);
+    },
+    () => {
+      const snap = customRequestOverlayRestoreRef.current;
+      setOfferDetailVisible(snap.offerDetailVisible);
+      setOfferDetailData(snap.offerDetailData);
+    },
+  );
   const selectedDateKey = dateKey(scheduledAt);
   const selectedTimeKey = timeKey(scheduledAt);
   const isAtHome = request?.location_type === "at_home";
@@ -434,15 +456,19 @@ export default function CustomRequestDetailScreen() {
         : await api.post(`/api/provider/custom-requests/${requestId}/offers`, payload);
       if ((res as { error?: { message?: string } }).error) {
         const msg = (res as { error: { message?: string } }).error.message ?? (editingOfferId ? cr("updateOfferFailed") : cr("sendOfferFailed"));
-        Alert.alert(cr("errorTitle"), msg);
+        alertAfterSheetsHidden(cr("errorTitle"), msg);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(editingOfferId ? cr("offerUpdatedTitle") : cr("offerSentTitle"), editingOfferId ? cr("offerUpdatedBody") : cr("offerSentBody"), [
-        { text: cr("ok"), onPress: () => { setEditingOfferId(null); router.back(); } },
+      alertAfterSheetsHidden(editingOfferId ? cr("offerUpdatedTitle") : cr("offerSentTitle"), editingOfferId ? cr("offerUpdatedBody") : cr("offerSentBody"), [
+        { text: cr("ok"), onPress: () => {
+          cancelPendingCoordinatorRestore();
+          setEditingOfferId(null);
+          navigateAfterSheetHidden(() => router.back());
+        } },
       ]);
     } catch (e: unknown) {
-      Alert.alert(cr("errorTitle"), e instanceof Error ? e.message : (editingOfferId ? cr("updateOfferFailed") : cr("sendOfferFailed")));
+      alertAfterSheetsHidden(cr("errorTitle"), e instanceof Error ? e.message : (editingOfferId ? cr("updateOfferFailed") : cr("sendOfferFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -476,13 +502,14 @@ export default function CustomRequestDetailScreen() {
       try {
         const res = await api.post(`/api/provider/custom-requests/${requestId}/decline`, {});
         if (res.error) {
-          Alert.alert(cr("errorTitle"), (res.error as { message?: string }).message ?? cr("declineFailed"));
+          alertAfterSheetsHidden(cr("errorTitle"), (res.error as { message?: string }).message ?? cr("declineFailed"));
           return;
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.back();
+        cancelPendingCoordinatorRestore();
+        navigateAfterSheetHidden(() => router.back());
       } catch (e) {
-        Alert.alert(cr("errorTitle"), e instanceof Error ? e.message : cr("declineFailed"));
+        alertAfterSheetsHidden(cr("errorTitle"), e instanceof Error ? e.message : cr("declineFailed"));
       }
     };
     const declineWithReason = async (reason?: string) => {
@@ -491,31 +518,38 @@ export default function CustomRequestDetailScreen() {
           reason: reason?.trim() || null,
         });
         if (res.error) {
-          Alert.alert(cr("errorTitle"), (res.error as { message?: string }).message ?? cr("declineFailed"));
+          alertAfterSheetsHidden(cr("errorTitle"), (res.error as { message?: string }).message ?? cr("declineFailed"));
           return;
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.back();
+        cancelPendingCoordinatorRestore();
+        navigateAfterSheetHidden(() => router.back());
       } catch (e) {
-        Alert.alert(cr("errorTitle"), e instanceof Error ? e.message : cr("declineFailed"));
+        alertAfterSheetsHidden(cr("errorTitle"), e instanceof Error ? e.message : cr("declineFailed"));
       }
     };
     if (Platform.OS === "ios") {
-      Alert.prompt(
+      promptAfterSheetsHidden(
         cr("declineRequest"),
         cr("declineRequestPrompt"),
         [
-          { text: cr("cancel"), style: "cancel" },
+          {
+            text: cr("cancel"),
+            style: "cancel",
+          },
           {
             text: cr("decline"),
             style: "destructive",
-            onPress: (reason?: string) => void declineWithReason(reason),
+            onPress: (reason?: string) => {
+              cancelPendingCoordinatorRestore();
+              void declineWithReason(reason);
+            },
           },
         ],
         "plain-text",
       );
     } else {
-      Alert.alert(cr("declineRequest"), cr("declineConfirmBody"), [
+      alertAfterSheetsHidden(cr("declineRequest"), cr("declineConfirmBody"), [
         { text: cr("cancel"), style: "cancel" },
         {
           text: cr("decline"),
@@ -543,7 +577,7 @@ export default function CustomRequestDetailScreen() {
   if (!requestId) {
     return (
       <ScreenContainer scrollable={false}>
-        <ScreenHeader title={cr("requestTitle")} onBack={() => router.back()} />
+        <ScreenHeader title={cr("requestTitle")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 justify-center px-4")}>
           <ErrorState message={cr("requestNotFound")} />
         </View>
@@ -554,7 +588,7 @@ export default function CustomRequestDetailScreen() {
   if (detailLoading && !request) {
     return (
       <ScreenContainer scrollable={false}>
-        <ScreenHeader title={cr("requestTitle")} onBack={() => router.back()} />
+        <ScreenHeader title={cr("requestTitle")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 items-center justify-center")}>
           <ActivityIndicator size="large" />
         </View>
@@ -565,7 +599,7 @@ export default function CustomRequestDetailScreen() {
   if (detailError || !request) {
     return (
       <ScreenContainer scrollable={false}>
-        <ScreenHeader title={cr("requestTitle")} onBack={() => router.back()} />
+        <ScreenHeader title={cr("requestTitle")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 justify-center px-4")}>
           <ErrorState
             message={detailError ?? cr("requestNotFound")}
@@ -582,7 +616,7 @@ export default function CustomRequestDetailScreen() {
       <ScreenHeader
         title={cr("customRequestTitle")}
         subtitle={request.customer?.full_name ?? request.customer?.email ?? cr("customerFallback")}
-        onBack={() => router.back()}
+        onBack={() => navigateAfterSheetHidden(() => router.back())}
       />
       <ScrollView
         style={twStyle("flex-1")}
@@ -1078,7 +1112,7 @@ export default function CustomRequestDetailScreen() {
                       onPress={() => {
                         setOfferDetailVisible(false);
                         setTimeout(() => {
-                          Alert.alert(cr("withdrawOfferTitle"), cr("withdrawOfferBody"), [
+                          alertAfterSheetsHidden(cr("withdrawOfferTitle"), cr("withdrawOfferBody"), [
                             { text: cr("cancel"), style: "cancel" },
                             {
                               text: cr("withdraw"),
@@ -1088,7 +1122,7 @@ export default function CustomRequestDetailScreen() {
                                   await api.post(`/api/provider/custom-offers/${d.id}/retract`, {});
                                   refresh();
                                 } catch {
-                                  Alert.alert(cr("errorTitle"), cr("withdrawFailed"));
+                                  alertAfterSheetsHidden(cr("errorTitle"), cr("withdrawFailed"));
                                 }
                               },
                             },

@@ -31,7 +31,7 @@ import {
 import { getGoogleCalendarUrl, getOutlookCalendarUrl } from "@/lib/calendar/ics";
 import type { Booking } from "@/types/beautonomi";
 import { formatBookingDateInTimeZone, formatBookingTimeInTimeZone } from "@/lib/bookings/display-datetime";
-import { formatMoney, subtractMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay, resolveEffectiveBookingLifecycleStatus, buildWebRebookHref, slaSettingsFromHours, bookingAddonLineLabel, bookingProductLineLabel, collectBookingAddonLines, collectBookingProductLines, bookingCalendarEndFromStart } from "@beautonomi/utils";
+import { formatMoney, subtractMoney, computeDepositDue, getBookingLifecycleDisplay, getBookingPaymentDisplay, resolveEffectiveBookingLifecycleStatus, buildWebRebookHref, slaSettingsFromHours, bookingAddonLineLabel, bookingProductLineLabel, collectBookingAddonLines, collectBookingProductLines, bookingCalendarEndFromStart } from "@beautonomi/utils";
 import { isChargeOutstanding } from "@/lib/bookings/charge-outstanding";
 import { pendingConfirmationSlaDisplay } from "@/lib/bookings/pending-confirmation-sla-copy";
 import { BookingReferencePanel } from "@/components/bookings/BookingReferencePanel";
@@ -64,6 +64,7 @@ type BookingDetail = Booking & {
   cancellation_settlement_error?: string | null;
   statement?: WebBookingStatement;
   booking_statement_v1?: boolean;
+  payment_option?: string | null;
 };
 import { toast } from "sonner";
 import OrderDetailsDynamic from "@/app/checkout/components/order-details-dynamic";
@@ -140,6 +141,7 @@ export default function BookingDetailPage() {
   } | null>(null);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [showPayRemainingCheckout, setShowPayRemainingCheckout] = useState(false);
+  const [payCheckoutAmountType, setPayCheckoutAmountType] = useState<"deposit" | "full">("deposit");
   const [chargeApproveLoadingId, setChargeApproveLoadingId] = useState<string | null>(null);
   const [runningLateMinutes, setRunningLateMinutes] = useState<number>(15);
   const [isReportingLate, setIsReportingLate] = useState(false);
@@ -445,8 +447,9 @@ export default function BookingDetailPage() {
     }
   };
 
-  const handlePayOutstanding = () => {
+  const handlePayOutstanding = (amountType: "deposit" | "full" = "full") => {
     if (!bookingId) return;
+    setPayCheckoutAmountType(amountType);
     setShowPayRemainingCheckout(true);
   };
 
@@ -514,6 +517,18 @@ export default function BookingDetailPage() {
     _detailEffectiveStatus !== "cancelled" &&
     (booking.outstanding_balance ?? 0) > 0 &&
     (booking.payment_status === "pending" || booking.payment_status === "partially_paid");
+  const depositStillDue = computeDepositDue({
+    paymentOption: booking.payment_option,
+    depositRequired: booking.deposit_required,
+    depositAmount: Number(booking.deposit_amount ?? 0),
+    covered: Math.max(
+      Math.max(0, Number(booking.total_paid ?? 0) - Number(booking.total_refunded ?? 0)),
+      Number(booking.wallet_amount ?? 0) + Number(booking.gift_card_amount ?? 0),
+    ),
+    outstanding: Number(booking.outstanding_balance ?? 0),
+    currency: booking.currency,
+  });
+  const showDepositPayChoice = depositStillDue > 0.01;
   const providerName = booking.provider?.business_name ?? t("web.accountSettings.bookings.yourProvider");
   const refundProcessing =
     booking.status === "cancelled" &&
@@ -530,6 +545,10 @@ export default function BookingDetailPage() {
     paymentStatus: _detailPaymentStatus,
     outstandingBalance: _detailOutstanding,
     lifecycleHint: booking.lifecycle_hint,
+    depositDueAt: showDepositPayChoice
+      ? (booking as { deposit_due_at?: string | null }).deposit_due_at
+      : null,
+    depositStillDue: showDepositPayChoice,
   });
   const pendingSlaCopy = lifecycleDisplay.isAwaitingProviderConfirmation && !booking.recurring_series_id
     ? booking.pending_confirmation_sla ??
@@ -1300,15 +1319,49 @@ export default function BookingDetailPage() {
                     : t("web.accountSettings.bookings.payCashAtSalon")}
                 </p>
               ) : canPayOutstandingOnline ? (
-                <div className="mt-3">
+                <div className="mt-3 space-y-2">
+                  {showDepositPayChoice ? (
+                    <>
+                      <p className="text-sm font-medium text-amber-900">
+                        {t("web.accountSettings.bookings.payDepositTitle", {
+                          amount: formatMoney(depositStillDue, booking.currency),
+                        })}
+                      </p>
+                      {(booking as { deposit_due_at?: string | null }).deposit_due_at ? (
+                      <p className="text-xs text-gray-600">
+                        {t("web.accountSettings.bookings.payDepositBy", {
+                          when: formatDate(
+                            String((booking as { deposit_due_at?: string | null }).deposit_due_at),
+                          ) +
+                            " " +
+                            formatTime(
+                              String((booking as { deposit_due_at?: string | null }).deposit_due_at),
+                            ),
+                        })}
+                      </p>
+                      ) : null}
+                    </>
+                  ) : null}
                   <Button
                     type="button"
                     className="w-full sm:w-auto bg-primary hover:bg-primary/90"
-                    onClick={handlePayOutstanding}
+                    onClick={() => handlePayOutstanding(showDepositPayChoice ? "deposit" : "full")}
                   >
                     <CreditCard className="w-4 h-4 me-2" aria-hidden />
-                    {t("web.accountSettings.bookings.payOutstanding")}
+                    {showDepositPayChoice
+                      ? t("web.accountSettings.bookings.payDepositCta")
+                      : t("web.accountSettings.bookings.payOutstanding")}
                   </Button>
+                  {showDepositPayChoice ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full sm:w-auto"
+                      onClick={() => handlePayOutstanding("full")}
+                    >
+                      {t("web.accountSettings.bookings.payInFullCta")}
+                    </Button>
+                  ) : null}
                   <p className="text-xs text-gray-500 mt-2">
                     {t("web.accountSettings.bookings.paystackReturnHint")}
                   </p>
@@ -1451,7 +1504,9 @@ export default function BookingDetailPage() {
             <DialogTitle>{t("web.accountSettings.bookings.payOutstanding")}</DialogTitle>
             <DialogDescription>{t("web.accountSettings.bookings.paystackReturnHint")}</DialogDescription>
           </DialogHeader>
-          {bookingId ? <PayRemainingCheckout bookingId={bookingId} /> : null}
+          {bookingId ? (
+            <PayRemainingCheckout bookingId={bookingId} initialAmountType={payCheckoutAmountType} />
+          ) : null}
         </DialogContent>
       </Dialog>
 

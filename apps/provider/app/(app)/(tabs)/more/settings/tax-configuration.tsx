@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, Switch, Alert } from "react-native";
+import { View, Text, TextInput, Switch } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
@@ -10,6 +10,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface TaxSettings {
   tax_rate_percent: number;
@@ -54,13 +55,13 @@ export default function TaxConfigurationScreen() {
 
   async function handleSave() {
     if (isVatRegistered && vatNumber && !validateVatNumber(vatNumber)) {
-      Alert.alert(tx("invalidVatTitle"), tx("invalidVatBody"));
+      alertAfterSheetsHidden(tx("invalidVatTitle"), tx("invalidVatBody"));
       return;
     }
 
     const rate = parseFloat(taxRate);
     if (isNaN(rate) || rate < 0 || rate > 100) {
-      Alert.alert(tx("invalidRateTitle"), tx("invalidRateBody"));
+      alertAfterSheetsHidden(tx("invalidRateTitle"), tx("invalidRateBody"));
       return;
     }
 
@@ -71,7 +72,7 @@ export default function TaxConfigurationScreen() {
     });
 
     if (error) {
-      Alert.alert(tx("errorTitle"), error);
+      alertAfterSheetsHidden(tx("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

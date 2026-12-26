@@ -19,6 +19,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Colors, Shadows } from "@/constants/colors";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -533,7 +534,7 @@ export function GamificationBadgesContent() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const { error: err } = await recalculate("/api/provider/gamification", {});
     if (err) {
-      Alert.alert(gm("couldNotRecalculate"), err);
+      alertAfterSheetsHidden(gm("couldNotRecalculate"), err);
       return;
     }
     await refresh();

@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Colors } from "@/constants/colors";
 import { formatCurrency } from "@/lib/format";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 type CustomRequest = {
   id: string;
@@ -149,7 +150,7 @@ export default function CustomRequestsListScreen() {
                 <TouchableOpacity
                   key={r.id}
                   activeOpacity={0.7}
-                  onPress={() => router.push(`/(app)/(tabs)/more/custom-requests/${r.id}`)}
+                  onPress={() => navigateAfterSheetHidden(() => router.push(`/(app)/(tabs)/more/custom-requests/${r.id}`))}
                   style={{ marginBottom: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white, padding: 16 }}
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

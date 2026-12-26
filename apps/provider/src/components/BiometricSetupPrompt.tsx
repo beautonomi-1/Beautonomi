@@ -38,6 +38,12 @@ import {
   isSetupCelebrationVisible,
   subscribeSetupCelebrationVisible,
 } from "@/lib/setup-celebration-gate";
+import {
+  hasOpenCoordinatorSheetsExcept,
+  subscribeCoordinatorSheets,
+  withCoordinatorSheetsHiddenForGlobalOverlay,
+} from "@/lib/sheet-coordinator";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 function useReduceMotion(): boolean {
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -264,10 +270,19 @@ export function BiometricSetupPrompt() {
   const biometric = useBiometricAuth();
   const { gate } = useNativePermissionsOnboardingGate();
   const [visible, setVisible] = useState(false);
+  const [overlaySuppressed, setOverlaySuppressed] = useState(false);
+  const overlayVisible = visible && !overlaySuppressed;
+  useTrackedRestorableOverlay(
+    "biometric-setup-prompt",
+    overlayVisible,
+    () => setOverlaySuppressed(true),
+    () => setOverlaySuppressed(false),
+  );
   const [busy, setBusy] = useState(false);
   const [enabledConfirmation, setEnabledConfirmation] = useState(false);
   const [pendingRevision, setPendingRevision] = useState(0);
   const [celebrationRevision, setCelebrationRevision] = useState(0);
+  const [sheetRevision, setSheetRevision] = useState(0);
   const reduceMotion = useReduceMotion();
 
   const bp = useCallback(
@@ -288,6 +303,7 @@ export function BiometricSetupPrompt() {
     () => subscribeSetupCelebrationVisible(() => setCelebrationRevision((n) => n + 1)),
     [],
   );
+  useEffect(() => subscribeCoordinatorSheets(() => setSheetRevision((n) => n + 1)), []);
 
   const biometricLabel =
     biometric.biometricType === "face"
@@ -345,7 +361,7 @@ export function BiometricSetupPrompt() {
         pending: isBiometricPromptPending(userId),
         pathname: pathname ?? "",
         permissionsPhase,
-        blockingModalOpen: isSetupCelebrationVisible(),
+        blockingModalOpen: isSetupCelebrationVisible() || hasOpenCoordinatorSheetsExcept("biometric-setup-prompt"),
       });
 
       setVisible(eligible);
@@ -363,6 +379,7 @@ export function BiometricSetupPrompt() {
     biometric.isEnabled,
     pendingRevision,
     celebrationRevision,
+    sheetRevision,
   ]);
 
   const onEnable = useCallback(async () => {
@@ -381,10 +398,12 @@ export function BiometricSetupPrompt() {
 
   const onOpenSettings = useCallback(async () => {
     await dismissPrompt();
-    router.push("/(app)/(tabs)/more/settings-login-and-security" as never);
+    void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+      router.push("/(app)/(tabs)/more/settings-login-and-security" as never);
+    });
   }, [dismissPrompt, router]);
 
-  if (!visible) return null;
+  if (!overlayVisible) return null;
 
   const primaryButtonStyle = {
     backgroundColor: Colors.primary,

@@ -11,6 +11,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { parseCoordinateParams } from "@/lib/travel/parse-coordinate-params";
 
 /**
  * GET /api/provider/bookings/check-availability
@@ -47,23 +48,33 @@ export async function GET(request: NextRequest) {
     const mode = (sp.get("mode") || "salon").toLowerCase() === "mobile" ? "mobile" : "salon";
     const locationId = mode === "mobile" ? null : requestedLocationId;
     let travelBufferRaw = sp.get("travel_buffer");
+    const serviceAreaOverride = sp.get("service_area_override") === "1";
+    let travelQuoteCode: string | undefined;
     if (mode === "mobile") {
-      const lat = Number(sp.get("latitude"));
-      const lng = Number(sp.get("longitude"));
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        const quote = await calculateTravelFeeForHold(supabaseAdmin, providerId, {
-          latitude: lat,
-          longitude: lng,
-          line1: sp.get("address_line1") ?? undefined,
-          city: sp.get("city") ?? undefined,
-          country: sp.get("country") ?? undefined,
-          postal_code: sp.get("postal_code") ?? undefined,
-        });
-        if (!quote.withinServiceArea) {
+      const coords = parseCoordinateParams(sp.get("latitude"), sp.get("longitude"));
+      if (coords) {
+        const quote = await calculateTravelFeeForHold(
+          supabaseAdmin,
+          providerId,
+          {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            line1: sp.get("address_line1") ?? undefined,
+            city: sp.get("city") ?? undefined,
+            country: sp.get("country") ?? undefined,
+            postal_code: sp.get("postal_code") ?? undefined,
+          },
+          { serviceAreaOverride },
+        );
+        if (!quote.withinServiceArea && !serviceAreaOverride) {
           return successResponse({
             available: false,
             conflicts: ["This address is outside the provider's service area."],
+            travel_quote_code: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
           });
+        }
+        if (!quote.withinServiceArea) {
+          travelQuoteCode = quote.errorCode ?? "OUTSIDE_SERVICE_AREA";
         }
         if (quote.bufferMinutes != null) travelBufferRaw = String(quote.bufferMinutes);
       }
@@ -117,6 +128,7 @@ export async function GET(request: NextRequest) {
     return successResponse({
       available: dedupedConflicts.length === 0,
       conflicts: dedupedConflicts,
+      ...(travelQuoteCode ? { travel_quote_code: travelQuoteCode } : {}),
     });
   } catch (error) {
     return handleApiError(error, "Failed to check availability");

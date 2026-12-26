@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Alert, Keyboard } from "react-native";
+import { Keyboard } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter, useRootNavigationState } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
@@ -53,6 +53,7 @@ import {
   redeemOnboardingInviteToken,
   storeOnboardingInviteToken,
 } from "./invite-token";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const LOCAL_DRAFT_KEY = "beautonomi_provider_onboarding_draft_local";
 
@@ -387,7 +388,7 @@ export function OnboardingWizardProvider({
         }
       } catch (e) {
         if (!cancelled) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             owa("errorTitle"),
             e instanceof Error ? e.message : owa("loadFailed"),
           );
@@ -486,7 +487,7 @@ export function OnboardingWizardProvider({
   const goNext = useCallback(async () => {
     const v = validateStep(currentStep, formData, validateOptions);
     if (!v.valid) {
-      Alert.alert(owa("checkStepTitle"), v.errors[0] ?? owa("completeRequiredFields"));
+      alertAfterSheetsHidden(owa("checkStepTitle"), v.errors[0] ?? owa("completeRequiredFields"));
       return;
     }
     Keyboard.dismiss();
@@ -581,7 +582,7 @@ export function OnboardingWizardProvider({
           waitForCheckout: paystackCheckout.waitForCheckout,
         });
       } catch (e) {
-        Alert.alert(owa("errorTitle"), e instanceof Error ? e.message : owa("couldNotContinue"));
+        alertAfterSheetsHidden(owa("errorTitle"), e instanceof Error ? e.message : owa("couldNotContinue"));
       } finally {
         isSubmittingRef.current = false;
         setIsSubmitting(false);
@@ -595,25 +596,25 @@ export function OnboardingWizardProvider({
       if (!v.valid) {
         Keyboard.dismiss();
         setCurrentStepState(s);
-        Alert.alert(owa("almostThereTitle"), v.errors[0] ?? owa("completeStepFirst"));
+        alertAfterSheetsHidden(owa("almostThereTitle"), v.errors[0] ?? owa("completeStepFirst"));
         return;
       }
     }
 
     if (!formData.team_size) {
-      Alert.alert(owa("missingInfoTitle"), owa("selectTeamSize"));
+      alertAfterSheetsHidden(owa("missingInfoTitle"), owa("selectTeamSize"));
       Keyboard.dismiss();
       setCurrentStepState(1);
       return;
     }
     if (!formData.phone_verified) {
-      Alert.alert(owa("verifyPhoneTitle"), owa("verifyPhoneBody"));
+      alertAfterSheetsHidden(owa("verifyPhoneTitle"), owa("verifyPhoneBody"));
       Keyboard.dismiss();
       setCurrentStepState(2);
       return;
     }
     if (!formData.global_category_ids?.length) {
-      Alert.alert(owa("categoriesTitle"), owa("selectCategory"));
+      alertAfterSheetsHidden(owa("categoriesTitle"), owa("selectCategory"));
       Keyboard.dismiss();
       setCurrentStepState(CATEGORIES_STEP_ID);
       return;
@@ -623,7 +624,7 @@ export function OnboardingWizardProvider({
     const payload = buildSubmitPayloadWithInvite(formData, inviteToken);
     const addr = payload.address as { line1?: string; city?: string; country?: string };
     if (!addr.line1 || !addr.city || !addr.country) {
-      Alert.alert(owa("addressTitle"), owa("completeAddress"));
+      alertAfterSheetsHidden(owa("addressTitle"), owa("completeAddress"));
       Keyboard.dismiss();
       setCurrentStepState(7);
       return;
@@ -657,7 +658,7 @@ export function OnboardingWizardProvider({
             });
             return;
           }
-          Alert.alert(owa("stillSettingUpTitle"), owa("stillSettingUpBody"));
+          alertAfterSheetsHidden(owa("stillSettingUpTitle"), owa("stillSettingUpBody"));
           return;
         }
 
@@ -671,7 +672,7 @@ export function OnboardingWizardProvider({
                   .filter(Boolean)
                   .join("\n")
               : res.error.message;
-        Alert.alert(owa("couldNotFinishTitle"), msg || owa("tryAgain"));
+        alertAfterSheetsHidden(owa("couldNotFinishTitle"), msg || owa("tryAgain"));
         return;
       }
 
@@ -686,7 +687,7 @@ export function OnboardingWizardProvider({
         waitForCheckout: paystackCheckout.waitForCheckout,
       });
     } catch (e) {
-      Alert.alert(owa("errorTitle"), e instanceof Error ? e.message : owa("submitFailed"));
+      alertAfterSheetsHidden(owa("errorTitle"), e instanceof Error ? e.message : owa("submitFailed"));
     } finally {
       isSubmittingRef.current = false;
       setIsSubmitting(false);

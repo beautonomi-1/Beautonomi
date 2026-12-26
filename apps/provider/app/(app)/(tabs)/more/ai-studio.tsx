@@ -2,7 +2,7 @@
  * Native AI tools — POST /api/provider/ai/[feature_key] (same routes as the web portal; see apps/web/src/app/api/provider/ai/[feature_key]/route.ts).
  */
 import { useState, useCallback } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
 import { api } from "@/lib/api-client";
@@ -11,6 +11,7 @@ import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { twStyle } from "@/lib/twStyle";
 import { Colors } from "@/constants/colors";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const FEATURES = [
   {
@@ -173,7 +174,7 @@ export default function AiStudioScreen() {
         {lastError ? (
           <TouchableOpacity
             onPress={() => {
-              Alert.alert(ai("aiRequestTitle"), lastError);
+              alertAfterSheetsHidden(ai("aiRequestTitle"), lastError);
             }}
             style={twStyle("mb-4 rounded-xl border border-red-200 bg-red-50 p-3")}
           >
@@ -198,10 +199,10 @@ export default function AiStudioScreen() {
                   const bio = (result as { suggested_profile_patch: { bio: string } }).suggested_profile_patch.bio;
                   void api.patch("/api/provider/profile", { description: bio }).then((res) => {
                     if (res.error) {
-                      Alert.alert(ai("applyFailedTitle"), res.error.message ?? ai("applyFailedBody"));
+                      alertAfterSheetsHidden(ai("applyFailedTitle"), res.error.message ?? ai("applyFailedBody"));
                       return;
                     }
-                    Alert.alert(ai("appliedTitle"), ai("appliedBody"));
+                    alertAfterSheetsHidden(ai("appliedTitle"), ai("appliedBody"));
                   });
                 }}
                 style={twStyle("mt-3 items-center rounded-xl bg-indigo-600 py-3")}

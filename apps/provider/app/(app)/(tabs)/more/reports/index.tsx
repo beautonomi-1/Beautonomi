@@ -19,6 +19,7 @@ import { appendReportLocation } from "@/lib/reportLocationQuery";
 import { Colors } from "@/constants/colors";
 import { PROVIDER_REPORT_CATEGORIES, type ProviderReportItem } from "./reportCatalog";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { pushWebProviderAdvancedReports } from "@/lib/provider-portal-web";
 
 interface AnalyticsSummary {
@@ -33,15 +34,21 @@ interface AnalyticsSummary {
 
 function navigateToReport(router: ReturnType<typeof useRouter>, report: ProviderReportItem) {
   if (report.target === "native") {
-    router.push(`/(app)/(tabs)/more/reports/${report.screen}` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/more/reports/${report.screen}` as never);
+    });
     return;
   }
   if (report.target === "detail") {
-    router.push(`/(app)/(tabs)/more/reports/detail/${report.reportId}` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/more/reports/detail/${report.reportId}` as never);
+    });
     return;
   }
   if (report.target === "route") {
-    router.push(report.route as never);
+    navigateAfterSheetHidden(() => {
+      router.push(report.route as never);
+    });
     return;
   }
 }

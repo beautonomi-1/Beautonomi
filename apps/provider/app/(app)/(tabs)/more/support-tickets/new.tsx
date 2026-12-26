@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { View, Text, TextInput, ScrollView, Alert, Platform, TouchableOpacity } from "react-native";
+import { View, Text, TextInput, ScrollView, Platform, TouchableOpacity } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -22,6 +22,7 @@ import {
   isSafetySupportCategory,
 } from "@beautonomi/utils";
 import { useFeatureFlag, useSupportAssistantActive } from "@/providers/ConfigBundleProvider";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 const PRIORITY_LABEL_KEYS: Record<(typeof SUPPORT_TICKET_PRIORITIES)[number]["value"], string> = {
   low: "priorityLow",
@@ -149,22 +150,29 @@ export default function NewSupportTicketScreen() {
         },
       );
       if (res.error) {
-        Alert.alert(st("submitFailedTitle"), res.error.message ?? st("submitFailedFallback"));
+        alertAfterSheetsHidden(st("submitFailedTitle"), res.error.message ?? st("submitFailedFallback"));
         return;
       }
       if (res.data?.assistantUnavailable) {
-        Alert.alert(st("submittedTitle"), st("sentToTeam"));
+        alertAfterSheetsHidden(st("submittedTitle"), st("sentToTeam"));
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       invalidateSupportTicketsListCache();
       const ticketId = res.data?.ticket?.id;
       if (ticketId) {
-        router.replace(`/(app)/(tabs)/more/support-tickets/${ticketId}` as never);
+        navigateAfterSheetHidden(() => {
+          router.replace(`/(app)/(tabs)/more/support-tickets/${ticketId}` as never);
+        });
       } else {
-        Alert.alert(st("submittedTitle"), st("submittedBody"), [{ text: st("ok"), onPress: () => router.back() }]);
+        alertAfterSheetsHidden(st("submittedTitle"), st("submittedBody"), [{
+          text: st("ok"),
+          onPress: () => {
+            navigateAfterSheetHidden(() => router.back());
+          },
+        }]);
       }
     } catch (e) {
-      Alert.alert(st("errorTitle"), e instanceof Error ? e.message : st("submitGenericError"));
+      alertAfterSheetsHidden(st("errorTitle"), e instanceof Error ? e.message : st("submitGenericError"));
     } finally {
       setSubmitting(false);
     }
@@ -176,7 +184,7 @@ export default function NewSupportTicketScreen() {
       if (!subjectOk) missing.push(st("missingSubject"));
       if (!messageOk) missing.push(st("missingDescription"));
       if (!categoryOk) missing.push(st("missingCategory"));
-      Alert.alert(
+      alertAfterSheetsHidden(
         st("moreInfoTitle"),
         st("moreInfoBody", { missing: missing.join(st("missingJoin")) }),
       );
@@ -203,7 +211,7 @@ export default function NewSupportTicketScreen() {
         }
       );
       if (res.error) {
-        Alert.alert(st("submitFailedTitle"), res.error.message ?? st("submitFailedFallback"));
+        alertAfterSheetsHidden(st("submitFailedTitle"), res.error.message ?? st("submitFailedFallback"));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -211,16 +219,23 @@ export default function NewSupportTicketScreen() {
       const ticketId = res.data?.ticket?.id;
       if (ticketId) {
         // Navigate to the created ticket so the provider can track replies.
-        router.replace(`/(app)/(tabs)/more/support-tickets/${ticketId}` as never);
+        navigateAfterSheetHidden(() => {
+          router.replace(`/(app)/(tabs)/more/support-tickets/${ticketId}` as never);
+        });
       } else {
-        Alert.alert(
+        alertAfterSheetsHidden(
           st("submittedTitle"),
           st("submittedBody"),
-          [{ text: st("ok"), onPress: () => router.back() }]
+          [{
+            text: st("ok"),
+            onPress: () => {
+              navigateAfterSheetHidden(() => router.back());
+            },
+          }]
         );
       }
     } catch (e) {
-      Alert.alert(st("errorTitle"), e instanceof Error ? e.message : st("submitGenericError"));
+      alertAfterSheetsHidden(st("errorTitle"), e instanceof Error ? e.message : st("submitGenericError"));
     } finally {
       setSubmitting(false);
     }

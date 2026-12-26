@@ -1,15 +1,16 @@
 import { useState, useEffect, useCallback } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import * as Haptics from "expo-haptics";
 import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   Switch,
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -92,6 +93,12 @@ export default function OperatingHoursScreen() {
     null,
   );
   const [hasChanges, setHasChanges] = useState(false);
+  useRestorableScreenOverlay(
+    "hours-time-picker",
+    pickerVisible && Platform.OS === "android",
+    () => setPickerVisible(false),
+    () => setPickerVisible(true),
+  );
 
   useEffect(() => {
     if (locations && locations.length > 0) {
@@ -236,12 +243,12 @@ export default function OperatingHoursScreen() {
   const handleSave = useCallback(async () => {
     const validationError = validateSchedule();
     if (validationError) {
-      Alert.alert(oh("validationTitle"), validationError);
+      alertAfterSheetsHidden(oh("validationTitle"), validationError);
       return;
     }
 
     if (!selectedLocationId) {
-      Alert.alert(oh("noLocationTitle"), oh("noLocationBody"));
+      alertAfterSheetsHidden(oh("noLocationTitle"), oh("noLocationBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -250,10 +257,10 @@ export default function OperatingHoursScreen() {
       { locationId: selectedLocationId, workingHours: scheduleToWorkingHours(schedule) },
     );
     if (error) {
-      Alert.alert(oh("errorTitle"), error);
+      alertAfterSheetsHidden(oh("errorTitle"), error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(oh("savedTitle"), oh("savedBody"));
+      alertAfterSheetsHidden(oh("savedTitle"), oh("savedBody"));
       setHasChanges(false);
       refresh();
     }
@@ -480,12 +487,11 @@ export default function OperatingHoursScreen() {
 
       {/* Time Picker Modal */}
       {pickerVisible && pickerTarget && (
-        <DateTimePicker
+        <AppDateTimePicker
           value={new Date(`2000-01-01T${getCurrentTimeValue()}:00`)}
           mode="time"
-          display={Platform.OS === "ios" ? "spinner" : "default"}
+          onClose={() => setPickerVisible(false)}
           onChange={(_: any, d?: Date) => {
-            if (Platform.OS !== "ios") setPickerVisible(false);
             if (d) {
               handleTimeSelect(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
             }

@@ -244,6 +244,9 @@ export const FEATURE_FLAG_KEYS = {
    * `provider_settings.payroll_v2_enabled` must also be true.
    */
   PAYROLL_V2: "payroll.v2",
+
+  /** Provider-created bookings may be held pending until deposit is paid (see deposit hold API). */
+  PROVIDER_DEPOSIT_HOLDS: "provider_deposit_holds",
 } as const;
 
 export type PaymentRelatedFeatureKey =

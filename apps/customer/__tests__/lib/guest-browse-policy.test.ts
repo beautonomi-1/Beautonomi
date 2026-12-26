@@ -25,9 +25,9 @@ describe("guest-browse-policy", () => {
     expect(requiresCustomerLogin("/(app)/(tabs)/cart")).toBe(false);
   });
 
-  it("requires login for checkout, book, and settings", () => {
-    expect(requiresCustomerLogin("/(app)/book")).toBe(true);
-    expect(requiresCustomerLogin("/(app)/book/l/salon-demo")).toBe(true);
+  it("allows guest browse of book flow; login for checkout and settings", () => {
+    expect(requiresCustomerLogin("/(app)/book")).toBe(false);
+    expect(requiresCustomerLogin("/(app)/book/l/salon-demo")).toBe(false);
     expect(requiresCustomerLogin("/(app)/(tabs)/shop/product-checkout")).toBe(true);
     expect(requiresCustomerLogin("/(app)/account-settings/preferences")).toBe(true);
     expect(requiresCustomerLogin("/(app)/chat")).toBe(true);
@@ -39,8 +39,8 @@ describe("guest-browse-policy", () => {
     expect(requiresCustomerLogin("/(app)/(tabs)/support-tickets/ticket-123")).toBe(true);
   });
 
-  it("requires onboarding before book, checkout, and cart actions", () => {
-    expect(requiresOnboardingBeforeAccess("/(app)/book")).toBe(true);
+  it("requires onboarding before checkout and cart actions (book is guest-browsable)", () => {
+    expect(requiresOnboardingBeforeAccess("/(app)/book")).toBe(false);
     expect(requiresOnboardingBeforeAccess("/(app)/(tabs)/shop/product-checkout")).toBe(true);
     expect(requiresOnboardingBeforeAccess("/(app)/(tabs)/cart")).toBe(true);
     expect(requiresOnboardingBeforeAccess("/(app)/(tabs)/home")).toBe(false);

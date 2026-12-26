@@ -7,6 +7,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { processSuccessfulPayment } from "../charge-success";
 import type { SupabaseClient } from "../shared";
 import { recordBookingOnlineChargeLedger } from "@/lib/bookings/record-booking-online-charge-ledger";
+import { recordBookingPaystackPayment } from "@/lib/bookings/record-booking-paystack-payment";
 
 vi.mock("@/lib/finance/resolve-tenant-id-for-ledger", () => ({
   resolveTenantIdForFinanceLedger: vi.fn(async () => "tenant-1"),
@@ -508,5 +509,32 @@ describe("charge.success booking ledger wiring", () => {
         },
       }),
     );
+  });
+
+  it("fails closed when booking_payments cannot be recorded for a captured charge", async () => {
+    vi.mocked(recordBookingPaystackPayment).mockResolvedValueOnce({
+      ok: false,
+      reason: "missing_provider_id",
+    });
+    const { supabase } = makeProcessPaymentSupabase({ booking: baseBooking });
+
+    await expect(
+      processSuccessfulPayment(
+        {
+          reference: "ref-bp-fail",
+          amount: 20800,
+          fees: 200,
+          customer: { email: "a@example.com", customer_code: "CUS_1" },
+          metadata: {
+            booking_id: "booking-1",
+            payment_option: "full",
+            requires_deposit: false,
+          },
+        },
+        supabase,
+      ),
+    ).rejects.toThrow(/booking_payments insert failed/);
+
+    expect(recordBookingOnlineChargeLedger).not.toHaveBeenCalled();
   });
 });

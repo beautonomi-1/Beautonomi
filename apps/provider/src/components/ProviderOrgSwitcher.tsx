@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
-  Alert,
   TouchableOpacity,
   Modal,
   Pressable,
@@ -47,6 +48,13 @@ export function ProviderOrgSwitcher({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const overlayId = `provider-org-switcher:${useId()}`;
+  useTrackedRestorableOverlay(
+    overlayId,
+    sheetOpen,
+    () => setSheetOpen(false),
+    () => setSheetOpen(true),
+  );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const sheetWidth = Math.min(420, windowWidth * 0.92);
   const listMaxHeight = Math.min(windowHeight * 0.55, 420);
@@ -93,7 +101,7 @@ export function ProviderOrgSwitcher({
       { provider_id: providerId },
     );
     if (res.error) {
-      Alert.alert(os("couldNotSwitch"), res.error.message ?? os("tryAgain"));
+      alertAfterSheetsHidden(os("couldNotSwitch"), res.error.message ?? os("tryAgain"));
       return;
     }
     await persistActiveProviderOrgHint(user?.id, providerId);

@@ -74,6 +74,13 @@ import { BookingEmbedBridge } from "@/components/booking/BookingEmbedBridge";
 import { isBookingEmbedEnabled } from "@beautonomi/utils";
 import { isCompleteE164 } from "@/lib/phone";
 import { formatInTimeZone } from "date-fns-tz";
+import type { UnpaidCheckoutResume } from "@beautonomi/utils";
+import { cartFromHold, cartFromReleasedBooking } from "@/lib/public-booking/cart-from-hold";
+import { slotStateFromHold } from "@/lib/public-booking/slot-state-from-hold";
+import {
+  UnpaidCheckoutReview,
+  type PublicHoldForReview,
+} from "./unpaid-checkout-review";
 
 /** Same pattern as step-your-info (Continue gating must match that step). */
 const BOOKING_CLIENT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -272,6 +279,24 @@ export interface BookingState {
   rescheduleBookingId?: string | null;
 }
 
+/** What replaces the step content while a hold from the URL or the draft is being resolved. */
+type BookingHoldGate =
+  | { kind: "none" }
+  | { kind: "loading" }
+  | { kind: "signin" }
+  | { kind: "ended"; message: string }
+  | { kind: "failed" }
+  | { kind: "unpaid"; hold: HoldForCheckout; resume: UnpaidCheckoutResume };
+
+type HoldForCheckout = PublicHoldForReview &
+  Parameters<typeof cartFromHold>[0] & {
+    hold_status?: string;
+    checkout_resumable?: boolean;
+    booking_id?: string;
+    package_id?: string | null;
+    resume?: UnpaidCheckoutResume;
+  };
+
 // Note: "packages" is no longer in the canonical step order. Packages are
 // applied at the confirmation/payment step (mirrors customer-app `book-checkout.tsx`).
 // Deep-links via `?package=` / `?package_id=` still prefill `selectedPackage`
@@ -428,6 +453,13 @@ export default function BookingFlow() {
 
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [holdRestorePending, setHoldRestorePending] = useState(false);
+  const [holdGate, setHoldGate] = useState<BookingHoldGate>({ kind: "none" });
+  const [holdReloadKey, setHoldReloadKey] = useState(0);
+  const [unpaidLeaveOpen, setUnpaidLeaveOpen] = useState(false);
+  /** Package stored on a restored hold; the URL may not carry `?package=` after a cancelled checkout. */
+  const [holdPackageId, setHoldPackageId] = useState<string | null>(null);
+  /** URL hold already resolved: from then on only `bookingState.holdId` decides, so a dropped hold is not reloaded. */
+  const settledUrlHoldRef = useRef<string | null>(null);
   const [bookingState, setBookingState] = useState<BookingState>(() =>
     defaultBookingState(null),
   );
@@ -467,6 +499,7 @@ export default function BookingFlow() {
   // Persist draft + step + URL fingerprint so refresh resumes checkout and tip UI can sync.
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (holdGate.kind !== "none") return;
     if (bookingState.selectedServices.length === 0) return;
     try {
       const flowKey = computeBookingFlowKey(searchParams);
@@ -482,7 +515,7 @@ export default function BookingFlow() {
     } catch (e) {
       console.warn("Failed to save booking state:", e);
     }
-  }, [bookingState, currentStepIndex, searchParams]);
+  }, [bookingState, currentStepIndex, searchParams, holdGate.kind]);
 
   const applyFreshBookingStart = useCallback(() => {
     clearBookingFlowStorage();
@@ -514,18 +547,6 @@ export default function BookingFlow() {
     // State must be `null`: passing Next's own history state makes it skip syncing its router URL.
     window.history.replaceState(null, "", q ? `${pathname}?${q}` : pathname);
   }, [pathname, searchParams, applyFreshBookingStart]);
-
-  const handleStartOver = useCallback(() => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(
-        t("web.book.flow.discardConfirm")
-      )
-    ) {
-      return;
-    }
-    applyFreshBookingStart();
-  }, [applyFreshBookingStart, t]);
 
   /** Direct service/product deep links skip “packages first” — user chose a specific offering or retail item. */
   const serviceDirect = Boolean(
@@ -999,9 +1020,15 @@ export default function BookingFlow() {
       return;
     }
     if (fk !== prevFlowKeyRef.current) {
-      const holdId = bookingState.holdId;
-      if (holdId) void releaseHold(holdId);
-      applyFreshBookingStart();
+      const urlHoldId = searchParams.get("hold_id")?.trim();
+      const sameHoldResume = Boolean(urlHoldId && bookingState.holdId === urlHoldId);
+      if (!sameHoldResume) {
+        const holdId = bookingState.holdId;
+        if (holdId) void releaseHold(holdId);
+        applyFreshBookingStart();
+      } else {
+        prevFlowKeyRef.current = fk;
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -1130,7 +1157,18 @@ export default function BookingFlow() {
   }, []);
 
   /** Release an existing hold (best-effort, fire-and-forget). */
+  /** Synchronous, like the step sync, so a later step update cannot restore the old id. */
+  const dropHoldFromUrl = (holdId: string) => {
+    settledUrlHoldRef.current = holdId;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("hold_id")?.trim() !== holdId) return;
+    url.searchParams.delete("hold_id");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  };
+
   const releaseHold = async (holdId: string) => {
+    // A refresh must restore the cart, not look up a hold that is gone.
+    dropHoldFromUrl(holdId);
     try {
       await fetcher.post(`/api/public/booking-holds/${holdId}/release`, {});
     } catch {
@@ -1138,8 +1176,16 @@ export default function BookingFlow() {
     }
   };
 
+  const isHoldAuthOrCaptchaError = (err: unknown): boolean => {
+    if (!(err instanceof FetchError)) return false;
+    if (err.status === 401) return true;
+    return err.code === "CAPTCHA_REQUIRED" || err.code === "AUTH_REQUIRED";
+  };
+
   /** Create a booking hold before leaving the calendar step. */
-  const createHoldForCalendarExit = async (): Promise<{ holdId: string; expiresAt: string | null } | null> => {
+  const createHoldForCalendarExit = async (): Promise<
+    { holdId: string; expiresAt: string | null } | null | "NEEDS_AUTH"
+  > => {
     if (
       !bookingState.providerId ||
       !bookingState.selectedDate ||
@@ -1283,6 +1329,13 @@ export default function BookingFlow() {
                 primary_package_id: packageIdForHold,
               }
             : {}),
+          addon_ids: bookingState.selectedAddons.map((a) => a.id),
+          product_lines: bookingState.selectedProducts.map((p) => {
+            const colon = p.id.indexOf(":");
+            const product_id = colon !== -1 ? p.id.slice(0, colon) : p.id;
+            const product_variant_id = colon !== -1 ? p.id.slice(colon + 1) : null;
+            return { product_id, product_variant_id, quantity: p.quantity };
+          }),
           ...(bookingState.mode === "mobile" && bookingState.address?.structuredAddress
             ? {
                 address: {
@@ -1305,6 +1358,12 @@ export default function BookingFlow() {
       }
       return { holdId, expiresAt: res?.data?.expires_at ?? res?.expires_at ?? null };
     } catch (err) {
+      if (!user && isHoldAuthOrCaptchaError(err)) {
+        return "NEEDS_AUTH";
+      }
+      if (isHoldAuthOrCaptchaError(err)) {
+        return "NEEDS_AUTH";
+      }
       console.warn("[booking] hold creation failed:", err);
       toast.warning(getBookingHoldFailureMessage(err, t));
       return null;
@@ -1370,97 +1429,189 @@ export default function BookingFlow() {
       rebookOpenedRef.current = true;
       void fetcher.post(`/api/public/rebook-offers/${encodeURIComponent(offerId)}/opened`, {}).catch(() => {});
     }
-    const holdFromUrl = searchParams.get("hold_id")?.trim();
-    const holdId = holdFromUrl || bookingState.holdId;
-    if (holdId && !bookingState.selectedSlotStart) {
-      setHoldRestorePending(true);
-      void fetcher
-        .get<{
-          data?: {
-            expires_at?: string;
-            start_at?: string;
-            end_at?: string;
-            provider_timezone?: string | null;
-            location_type?: string | null;
-            address_snapshot?: unknown;
-            travel_fee?: number | null;
-            travel_distance_km?: number | null;
-            metadata?: unknown;
-          };
-        }>(`/api/public/booking-holds/${encodeURIComponent(holdId)}`)
-        .then((res) => {
-          const row = (res.data ?? res) as {
-            expires_at?: string;
-            start_at?: string;
-            end_at?: string;
-            provider_timezone?: string | null;
-            location_type?: string | null;
-            address_snapshot?: unknown;
-            travel_fee?: number | null;
-            travel_distance_km?: number | null;
-            metadata?: unknown;
-          };
-          if (!row.expires_at || !row.start_at) return;
-          const tz = row.provider_timezone?.trim() || "UTC";
-          const start = new Date(row.start_at);
-          const ymd = formatInTimeZone(start, tz, "yyyy-MM-dd");
-          const [y, m, d] = ymd.split("-").map((n) => Number(n));
-          const holdAddress = houseCallAddressFromHold(row);
-          updateBookingState((prev) => ({
-            holdId,
-            holdExpiresAt: row.expires_at,
-            selectedSlotStart: row.start_at,
-            selectedSlotEnd: row.end_at ?? null,
-            selectedTimeSlot: formatInTimeZone(start, tz, "HH:mm"),
-            selectedDate: new Date(y, (m || 1) - 1, d || 1),
-            providerTimezone: tz,
-            ...(holdAddress && !houseCallAddressReady(prev.address)
-              ? { mode: "mobile" as const, address: { ...(prev.address ?? {}), ...holdAddress } }
-              : {}),
-          }));
-        })
-        .catch(() => {})
-        .finally(() => setHoldRestorePending(false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, bookingState.holdId, bookingState.holdExpiresAt]);
-
-  useEffect(() => {
-    if (searchParams.get("auth_return") !== "1" || !user) return;
-    const id = bookingState.holdId;
-    if (!id) return;
-    void fetcher
-      .get<{ data?: { hold_status?: string } }>(`/api/public/booking-holds/${id}`)
-      .catch(() => null)
-      .then((res) => {
-        const row = res?.data as
-          | { hold_status?: string; checkout_resumable?: boolean; booking_id?: string }
-          | undefined;
-        const status = row?.hold_status;
-        const consumedBookingId =
-          status === "consumed" && typeof row?.booking_id === "string" ? row.booking_id.trim() : "";
-        if (consumedBookingId && !row?.checkout_resumable) {
-          window.location.assign(`/account-settings/bookings/${encodeURIComponent(consumedBookingId)}`);
-          return;
-        }
-        if (
-          status &&
-          status !== "active" &&
-          status !== "consuming" &&
-          !(status === "consumed" && row?.checkout_resumable)
-        ) {
-          toast.error(t("web.book.gate.holdExpired"));
-          const idx = activeStepOrder.indexOf("calendar");
-          if (idx >= 0) setCurrentStepIndex(idx);
-        }
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, searchParams]);
+  }, [searchParams]);
 
   const openAuthGate = useCallback((after: () => void) => {
     pendingAfterGateRef.current = after;
     setGateOpen(true);
   }, []);
+
+  const openHostedCheckout = useCallback((url: string) => {
+    window.location.href = url;
+  }, []);
+
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setHoldReloadKey((k) => k + 1);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
+
+  useEffect(() => {
+    const urlHoldId = searchParams.get("hold_id")?.trim() ?? "";
+    const holdId =
+      urlHoldId && settledUrlHoldRef.current !== urlHoldId ? urlHoldId : bookingState.holdId;
+    if (!holdId) {
+      setHoldRestorePending(false);
+      setHoldGate((prev) => (prev.kind === "unpaid" ? prev : { kind: "none" }));
+      return;
+    }
+    const cartReady =
+      bookingState.selectedServices.length > 0 &&
+      Boolean(bookingState.selectedSlotStart) &&
+      bookingState.holdId === holdId;
+    let stale = false;
+    if (!cartReady && holdGate.kind === "none") setHoldGate({ kind: "loading" });
+    setHoldRestorePending(true);
+    if (authLoading) return;
+    fetcher
+      .get<{ data?: HoldForCheckout }>(
+        `/api/public/booking-holds/${encodeURIComponent(holdId)}`,
+        { staleTimeMs: 0 },
+      )
+      .then((res) => {
+        if (stale) return;
+        const hold = { ...((res.data ?? res) as HoldForCheckout), hold_id: holdId };
+        if (hold.hold_status === "consumed" && hold.booking_id) {
+          const id = encodeURIComponent(hold.booking_id);
+          if (!hold.checkout_resumable) {
+            router.replace(`/account-settings/bookings/${id}`);
+            return;
+          }
+          if (!hold.resume) {
+            router.replace(`/bookings/${id}/pay`);
+            return;
+          }
+          setHoldGate({ kind: "unpaid", hold, resume: hold.resume });
+          return;
+        }
+        if (!cartReady) {
+          updateBookingState((prev) => ({
+            ...slotStateFromHold(holdId, hold, prev),
+            ...(prev.selectedServices.length === 0 ? cartFromHold(hold) : {}),
+          }));
+          setHoldPackageId(hold.package_id ?? null);
+          if (searchParams.get("step") === "pay") {
+            const payIdx = activeStepOrder.indexOf("payment");
+            if (payIdx >= 0) setCurrentStepIndex(payIdx);
+          }
+        }
+        settledUrlHoldRef.current = holdId;
+        setHoldGate({ kind: "none" });
+      })
+      .catch((err: { status?: number; code?: string; message?: string }) => {
+        if (stale) return;
+        if (err?.status === 401 || err?.code === "AUTH_REQUIRED") {
+          setHoldGate({ kind: "signin" });
+          openAuthGate(() => setHoldReloadKey((k) => k + 1));
+        } else if (cartReady) {
+          // The payment step already shows expiry with the cart intact.
+          setHoldGate({ kind: "none" });
+        } else if (err?.status === 404 || err?.status === 410) {
+          setHoldGate({ kind: "ended", message: err.message ?? t("checkout.holdInactiveFallback") });
+        } else {
+          setHoldGate({ kind: "failed" });
+        }
+      })
+      .finally(() => {
+        if (!stale) setHoldRestorePending(false);
+      });
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, bookingState.holdId, user?.id, authLoading, holdReloadKey]);
+
+  /** The hold is gone for good: stop reading it from the URL and clear the slot it held. */
+  const forgetHold = (holdId: string) => {
+    dropHoldFromUrl(holdId);
+    updateBookingState({
+      holdId: null,
+      holdExpiresAt: null,
+      selectedTimeSlot: null,
+      selectedSlotStart: null,
+      selectedSlotEnd: null,
+      selectedSlotAvailableStaffIds: null,
+      availabilityRefreshToken: Date.now(),
+    });
+    setHoldGate({ kind: "none" });
+  };
+
+  const handleUnpaidReleased = () => {
+    if (holdGate.kind !== "unpaid") return;
+    const { hold, resume } = holdGate;
+    updateBookingState((prev) => ({
+      ...slotStateFromHold(hold.hold_id, hold, prev),
+      ...cartFromReleasedBooking(hold, resume),
+      idempotencyKey:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `idemp-${Date.now()}`,
+    }));
+    setHoldPackageId(hold.package_id ?? null);
+    forgetHold(hold.hold_id);
+    const idx = activeStepOrder.indexOf(resume.group ? "groupParticipants" : "calendar");
+    if (idx >= 0) setCurrentStepIndex(idx);
+    setUnpaidLeaveOpen(false);
+    toast.success(t("checkout.unpaid.released"));
+  };
+
+  const handleHoldEnded = () => {
+    const holdId = searchParams.get("hold_id")?.trim() || bookingState.holdId;
+    if (holdId) forgetHold(holdId);
+    const idx = activeStepOrder.indexOf(
+      bookingState.selectedServices.length > 0 ? "calendar" : "services",
+    );
+    if (idx >= 0) setCurrentStepIndex(idx);
+  };
+
+  const handleUnpaidLeave = useCallback(() => {
+    if (holdGate.kind !== "unpaid") return;
+    clearBookingFlowStorage();
+    const id = holdGate.resume.booking_id;
+    setUnpaidLeaveOpen(false);
+    router.push(`/account-settings/bookings/${encodeURIComponent(id)}`);
+  }, [holdGate, router]);
+
+  /**
+   * True when the caller may continue. An unpaid booking opens the review and its leave dialog instead.
+   * Never releases an active hold: callers do that once the customer has confirmed.
+   */
+  const guardUnpaidCheckout = useCallback(async (): Promise<boolean> => {
+    if (holdGate.kind === "unpaid") {
+      setUnpaidLeaveOpen(true);
+      return false;
+    }
+    const id = bookingState.holdId;
+    if (!id) return true;
+    try {
+      const res = await fetcher.get<{ data?: HoldForCheckout }>(
+        `/api/public/booking-holds/${encodeURIComponent(id)}`,
+        { staleTimeMs: 0 },
+      );
+      const hold = (res?.data ?? res) as HoldForCheckout;
+      if (hold.checkout_resumable && hold.resume) {
+        setHoldGate({ kind: "unpaid", hold: { ...hold, hold_id: id }, resume: hold.resume });
+        setUnpaidLeaveOpen(true);
+        return false;
+      }
+    } catch {
+      // Expired or unreachable: there is no unpaid booking to protect.
+    }
+    return true;
+  }, [holdGate.kind, bookingState.holdId]);
+
+  const handleStartOver = useCallback(async () => {
+    const ok = await guardUnpaidCheckout();
+    if (!ok) return;
+    if (typeof window !== "undefined" && !window.confirm(t("web.book.flow.discardConfirm"))) {
+      return;
+    }
+    const id = bookingState.holdId;
+    if (id) await releaseHold(id);
+    applyFreshBookingStart();
+  }, [applyFreshBookingStart, t, guardUnpaidCheckout, bookingState.holdId]);
 
   const handleNext = () => {
     if (effectiveStepIndex < effectiveStepOrder.length - 1) {
@@ -1478,7 +1629,13 @@ export default function BookingFlow() {
         return;
       }
 
-      const advanceAfterHold = (hold: { holdId: string; expiresAt: string | null } | null) => {
+      const advanceAfterHold = (
+        hold: { holdId: string; expiresAt: string | null } | "NEEDS_AUTH" | null,
+      ) => {
+        if (hold === "NEEDS_AUTH") {
+          setIsCreatingHold(false);
+          return;
+        }
         if (!hold) {
           updateBookingState({
             holdId: null,
@@ -1503,7 +1660,17 @@ export default function BookingFlow() {
 
       if (currentStep === "calendar" || currentStep === "resources") {
         setIsCreatingHold(true);
-        createHoldForCalendarExit().then(advanceAfterHold);
+        createHoldForCalendarExit().then((hold) => {
+          if (hold === "NEEDS_AUTH") {
+            setIsCreatingHold(false);
+            openAuthGate(() => {
+              setIsCreatingHold(true);
+              createHoldForCalendarExit().then(advanceAfterHold);
+            });
+            return;
+          }
+          advanceAfterHold(hold);
+        });
         return;
       }
 
@@ -1520,19 +1687,29 @@ export default function BookingFlow() {
   }, [activeStepOrder.length]);
 
   const handleBack = async () => {
+    if (holdGate.kind === "unpaid") {
+      setUnpaidLeaveOpen(true);
+      return;
+    }
     if (effectiveStepIndex > 0) {
       setDirection(-1);
       const prevStep = effectiveStepOrder[effectiveStepIndex - 1];
       const prevIndex = activeStepOrder.indexOf(prevStep);
-      // Clear hold when returning to the calendar step so a fresh hold is created
-      // for the newly selected slot (prevents stale hold_id mismatch).
       if (prevStep === "calendar" || prevStep === "resources") {
+        const ok = await guardUnpaidCheckout();
+        if (!ok) return;
         const id = bookingState.holdId;
-        if (id) await releaseHold(id);
-        updateBookingState({ holdId: null, holdExpiresAt: null });
+        if (id) {
+          await releaseHold(id);
+          updateBookingState({ holdId: null, holdExpiresAt: null });
+        }
       }
       setCurrentStepIndex(prevIndex);
     } else {
+      const ok = await guardUnpaidCheckout();
+      if (!ok) return;
+      const id = bookingState.holdId;
+      if (id) await releaseHold(id);
       router.back();
     }
   };
@@ -1545,6 +1722,8 @@ export default function BookingFlow() {
   };
 
   const handleNavigateToServices = useCallback(async () => {
+    const ok = await guardUnpaidCheckout();
+    if (!ok) return;
     const id = bookingState.holdId;
     if (id) await releaseHold(id);
     updateBookingState({
@@ -1561,11 +1740,12 @@ export default function BookingFlow() {
       setDirection(-1);
       setCurrentStepIndex(idx);
     }
-  }, [bookingState.holdId, activeStepOrder]);
+  }, [bookingState.holdId, activeStepOrder, guardUnpaidCheckout]);
 
   useEffect(() => {
     const link = parseBookingDeepLink(searchParams);
     if (!link.slug || link.serviceIds.length === 0) return;
+    if (searchParams.get("hold_id")?.trim() || holdRestorePending) return;
     if (bookingState.selectedServices.length > 0) return;
     const fillKey = `${link.slug}:${link.serviceIds.join(",")}:${link.staffId ?? ""}:${link.locationType ?? ""}`;
     if (deepLinkCartFilledRef.current === fillKey) return;
@@ -1866,9 +2046,10 @@ export default function BookingFlow() {
      
   }, [packageFlowKey, searchParams, bookingState.selectedServices.length, serviceDirect, productDirect]);
 
-  /** Apply `?package=` bundle metadata when selected services match the package definition (legacy `/booking` flow). */
+  /** Apply `?package=` (or the restored hold's package) when selected services match the package definition. */
   useEffect(() => {
-    const pkgId = searchParams.get("package")?.trim() || searchParams.get("package_id")?.trim();
+    const pkgId =
+      searchParams.get("package")?.trim() || searchParams.get("package_id")?.trim() || holdPackageId;
     const slug = searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id");
     if (!pkgId || !slug || bookingState.selectedServices.length === 0) return;
     if (bookingState.selectedPackage?.id === pkgId) return;
@@ -1927,7 +2108,7 @@ export default function BookingFlow() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, bookingState.selectedServices, bookingState.selectedProducts, bookingState.selectedPackage?.id]);
+  }, [searchParams, holdPackageId, bookingState.selectedServices, bookingState.selectedProducts, bookingState.selectedPackage?.id]);
 
   /** Drop stale package context when the customer changes services/products after package prefill. */
   useEffect(() => {
@@ -2138,6 +2319,8 @@ export default function BookingFlow() {
           <h1 className="text-lg font-semibold text-gray-900">{getStepTitle()}</h1>
           <button
             onClick={async () => {
+              const ok = await guardUnpaidCheckout();
+              if (!ok) return;
               if (
                 typeof window !== "undefined" &&
                 !window.confirm(t("web.book.flow.discardConfirm"))
@@ -2227,14 +2410,56 @@ export default function BookingFlow() {
             }}
           >
             <div className="min-h-full">
-              {currentStep === "services" ? (
+              {holdGate.kind === "unpaid" ? (
+                <UnpaidCheckoutReview
+                  hold={holdGate.hold}
+                  resume={holdGate.resume}
+                  openHostedCheckout={openHostedCheckout}
+                  onReleased={handleUnpaidReleased}
+                  onLeave={handleUnpaidLeave}
+                  leaveOpen={unpaidLeaveOpen}
+                  setLeaveOpen={setUnpaidLeaveOpen}
+                />
+              ) : holdGate.kind === "loading" ? (
+                <div
+                  role="status"
+                  className="flex min-h-[40vh] items-center justify-center p-8 text-gray-500"
+                >
+                  {t("checkout.cancelledLoading")}
+                </div>
+              ) : holdGate.kind === "signin" ? (
+                <div className="mx-auto max-w-md space-y-4 p-8 text-center">
+                  <p className="text-gray-700">{t("web.booking.stepPayment.signInToComplete")}</p>
+                  <Button
+                    type="button"
+                    onClick={() => openAuthGate(() => setHoldReloadKey((k) => k + 1))}
+                  >
+                    {t("booking.signInToContinue")}
+                  </Button>
+                </div>
+              ) : holdGate.kind === "ended" ? (
+                <div className="mx-auto max-w-md space-y-4 p-8 text-center">
+                  <p className="text-gray-700">{holdGate.message}</p>
+                  <Button type="button" onClick={handleHoldEnded}>
+                    {t("web.booking.stepPayment.backToCalendar")}
+                  </Button>
+                </div>
+              ) : holdGate.kind === "failed" ? (
+                <div className="mx-auto max-w-md space-y-4 p-8 text-center">
+                  <p className="text-gray-700">{t("common.error")}</p>
+                  <Button type="button" onClick={() => setHoldReloadKey((k) => k + 1)}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              ) : null}
+              {holdGate.kind === "none" && currentStep === "services" ? (
                 <StepServiceSelection
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
                   providerSlug={searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id") || ""}
                 />
-              ) : currentStep === "groupParticipants" ? (
+              ) : holdGate.kind === "none" && currentStep === "groupParticipants" ? (
                 <StepGroupParticipants
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
@@ -2248,15 +2473,20 @@ export default function BookingFlow() {
                     duration: s.duration,
                   }))}
                 />
-              ) : currentStep === "venue" ? (
+              ) : holdGate.kind === "none" && currentStep === "venue" ? (
                 <StepVenueChoice
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
+                  onRequireAuth={() => {
+                    openAuthGate(() => {
+                      /* stay on venue; retry after sign-in */
+                    });
+                  }}
                   providerSlug={searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id") || ""}
                   providerVenue={providerVenue}
                 />
-              ) : currentStep === "calendar" ? (
+              ) : holdGate.kind === "none" && currentStep === "calendar" ? (
                 <StepCalendar
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
@@ -2268,7 +2498,7 @@ export default function BookingFlow() {
                     false
                   }
                 />
-              ) : currentStep === "resources" ? (
+              ) : holdGate.kind === "none" && currentStep === "resources" ? (
                 <StepResources
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
@@ -2281,19 +2511,19 @@ export default function BookingFlow() {
                   onResourcesReadyChange={setResourcesStepComplete}
                   onAutoSkip={() => handleNextRef.current?.()}
                 />
-              ) : currentStep === "promotions" ? (
+              ) : holdGate.kind === "none" && currentStep === "promotions" ? (
                 <StepPromotions
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
                 />
-              ) : currentStep === "yourInfo" ? (
+              ) : holdGate.kind === "none" && currentStep === "yourInfo" ? (
                 <StepYourInfo
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
                 />
-              ) : currentStep === "forms" ? (
+              ) : holdGate.kind === "none" && currentStep === "forms" ? (
                 <StepForms
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
@@ -2309,7 +2539,7 @@ export default function BookingFlow() {
                   }}
                   onCompletionChange={setFormsStepComplete}
                 />
-              ) : currentStep === "payment" ? (
+              ) : holdGate.kind === "none" && currentStep === "payment" ? (
                 <StepPayment
                   bookingState={bookingState}
                   providerBusinessName={providerContext.provider?.business_name}
@@ -2323,7 +2553,12 @@ export default function BookingFlow() {
                       openAuthGate(() => setCurrentStepIndex(activeStepOrder.indexOf("payment")));
                     }
                   }}
+                  onUnpaidResume={(hold, resume) => {
+                    setHoldGate({ kind: "unpaid", hold, resume });
+                  }}
                   onNavigateToStep={async (step) => {
+                    const ok = await guardUnpaidCheckout();
+                    if (!ok) return;
                     if (step === "calendar") {
                       const id = bookingState.holdId;
                       if (id) await releaseHold(id);
@@ -2334,17 +2569,18 @@ export default function BookingFlow() {
                         selectedSlotStart: null,
                         selectedSlotEnd: null,
                         selectedSlotAvailableStaffIds: null,
+                        availabilityRefreshToken: Date.now(),
                       });
                     }
                     const idx = activeStepOrder.indexOf(step);
                     if (idx >= 0) setCurrentStepIndex(idx);
                   }}
                 />
-              ) : (
+              ) : holdGate.kind === "none" ? (
                 <div className="p-8 text-center text-gray-500">
                   Unknown step: {currentStep}
                 </div>
-              )}
+              ) : null}
             </div>
           </motion.div>
         </AnimatePresence>
@@ -2354,15 +2590,17 @@ export default function BookingFlow() {
           inside the component so ResizeObserver can publish its
           measured height to `--booking-action-bar-h` (see effect
           above). */}
-      <BookingActionBar
-        ref={actionBarRef}
-        bookingState={bookingState}
-        currentStep={currentStep}
-        canProceed={(canProceed() ?? false) && !isCreatingHold}
-        onNext={handleNext}
-        onBack={handleBack}
-        onNavigateToServices={() => void handleNavigateToServices()}
-      />
+      {holdGate.kind === "none" ? (
+        <BookingActionBar
+          ref={actionBarRef}
+          bookingState={bookingState}
+          currentStep={currentStep}
+          canProceed={(canProceed() ?? false) && !isCreatingHold}
+          onNext={handleNext}
+          onBack={handleBack}
+          onNavigateToServices={() => void handleNavigateToServices()}
+        />
+      ) : null}
 
       {isBookingEmbedEnabled(searchParams) ? (
         <BookingEmbedBridge active />

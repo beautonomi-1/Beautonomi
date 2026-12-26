@@ -1,7 +1,8 @@
 import { Text, type StyleProp, type TextStyle } from "react-native";
 import { splitMessageWithLinks } from "@beautonomi/utils";
-import { Linking } from "react-native";
+
 import { Colors } from "@/constants/colors";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export function LinkifiedMessageText({
   text,
@@ -26,7 +27,7 @@ export function LinkifiedMessageText({
             key={`${i}-l`}
             style={[style, linkStyle ?? { color: Colors.primary, textDecorationLine: "underline" }]}
             onPress={() => {
-              Linking.openURL(p.value).catch(() => onOpenError?.());
+              openUrlAfterSheetsHidden(p.value).catch(() => onOpenError?.());
             }}
             accessibilityRole="link"
           >

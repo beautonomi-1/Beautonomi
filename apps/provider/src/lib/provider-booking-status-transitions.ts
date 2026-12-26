@@ -68,7 +68,8 @@ export function dbTargetToPatchStatusField(dbTarget: string): string {
   return m[dbTarget] ?? dbTarget;
 }
 
-export function labelForDbStatus(db: string): string {
+export function labelForDbStatus(db: string, depositDueAt?: string | null): string {
+  if (db === "pending" && depositDueAt) return "Awaiting deposit";
   return LABELS[db] ?? db.replace(/_/g, " ");
 }
 

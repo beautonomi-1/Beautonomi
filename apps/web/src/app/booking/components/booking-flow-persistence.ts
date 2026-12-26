@@ -51,7 +51,15 @@ export function restoreBookingFlowFromStorage(
   const env = parsePersistedBookingEnvelope(localStorage.getItem(BOOKING_STATE_STORAGE_KEY));
   if (!env) return null;
 
-  if (env.flowKey != null && env.flowKey !== urlFlowKey) {
+  const urlHoldId = searchParams.get("hold_id")?.trim() ?? "";
+  const storedHoldId = env.state.holdId?.trim() ?? "";
+  const sameHold = Boolean(urlHoldId && storedHoldId === urlHoldId);
+
+  if (urlHoldId && storedHoldId && storedHoldId !== urlHoldId) {
+    return null;
+  }
+
+  if (!sameHold && env.flowKey != null && env.flowKey !== urlFlowKey) {
     return null;
   }
 

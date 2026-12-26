@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
     const { data: provider, error: providerError } = await admin
       .from("providers")
       .select(
-        "tenant_id, currency, tax_rate_percent, is_vat_registered, vat_number, requires_deposit, deposit_percentage, no_show_fee_enabled, no_show_fee_amount, accept_cash, accept_card, accept_online, accept_paystack_terminal, accept_paycloud, tax_inclusive, tips_enabled, tip_presets, receipt_auto_send, tips_distribution"
+        "tenant_id, currency, tax_rate_percent, is_vat_registered, vat_number, requires_deposit, deposit_percentage, deposit_hold_hours, no_show_fee_enabled, no_show_fee_amount, accept_cash, accept_card, accept_online, accept_paystack_terminal, accept_paycloud, tax_inclusive, tips_enabled, tip_presets, receipt_auto_send, tips_distribution"
       )
       .eq("id", providerId)
       .single();
@@ -141,6 +141,9 @@ export async function GET(request: NextRequest) {
       vatNumber: resolvedVat.vatNumber,
       requiresDeposit: provider.requires_deposit ?? false,
       depositPercentage: provider.deposit_percentage ?? 0,
+      depositHoldHours: Number(
+        (provider as { deposit_hold_hours?: number }).deposit_hold_hours ?? 24,
+      ),
       noShowFeeEnabled: provider.no_show_fee_enabled ?? false,
       noShowFeeAmount: provider.no_show_fee_amount ?? 0,
       acceptCash: provider.accept_cash ?? true,
@@ -251,6 +254,17 @@ export async function PATCH(request: NextRequest) {
     if (body.depositPercentage !== undefined) {
       updates.deposit_percentage = Number(body.depositPercentage);
     }
+    if (body.depositHoldHours !== undefined) {
+      const hours = Math.round(Number(body.depositHoldHours));
+      if (!Number.isFinite(hours) || hours < 1 || hours > 168) {
+        return errorResponse(
+          "depositHoldHours must be between 1 and 168",
+          "VALIDATION_ERROR",
+          400,
+        );
+      }
+      updates.deposit_hold_hours = hours;
+    }
     if (body.noShowFeeEnabled !== undefined) {
       updates.no_show_fee_enabled = body.noShowFeeEnabled;
     }
@@ -317,7 +331,7 @@ export async function PATCH(request: NextRequest) {
     const { data, error } = await admin
       .from("providers")
       .select(
-        "tenant_id, currency, tax_rate_percent, is_vat_registered, vat_number, requires_deposit, deposit_percentage, no_show_fee_enabled, no_show_fee_amount, accept_cash, accept_card, accept_online, accept_paystack_terminal, accept_paycloud, tax_inclusive, tips_enabled, tip_presets, receipt_auto_send, tips_distribution"
+        "tenant_id, currency, tax_rate_percent, is_vat_registered, vat_number, requires_deposit, deposit_percentage, deposit_hold_hours, no_show_fee_enabled, no_show_fee_amount, accept_cash, accept_card, accept_online, accept_paystack_terminal, accept_paycloud, tax_inclusive, tips_enabled, tip_presets, receipt_auto_send, tips_distribution"
       )
       .eq("id", providerId)
       .single();

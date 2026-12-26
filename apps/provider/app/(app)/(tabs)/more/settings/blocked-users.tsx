@@ -19,6 +19,7 @@ import { useScreenTracking } from "@/hooks/useScreenTracking";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { TrustScreenShell } from "@/components/safety/TrustScreenShell";
 import { navigateFromSafetyHub, useFromSafetyHub } from "@/lib/provider-tab-navigation";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export default function BlockedUsersScreen() {
   useScreenTracking("Blocked users");
@@ -52,7 +53,7 @@ export default function BlockedUsersScreen() {
 
   const handleUnblock = useCallback(
     (userId: string, name: string | null) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         t("customer.mobile.screens.blockedUsers.unblockTitle"),
         t("customer.mobile.screens.blockedUsers.unblockBody", {
           name: name || t("customer.blockUser.defaultName"),

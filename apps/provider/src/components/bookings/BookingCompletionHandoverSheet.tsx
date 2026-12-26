@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import type { CompletionBlocker } from "@beautonomi/provider-booking";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -57,6 +58,7 @@ export function BookingCompletionHandoverSheet({
   canCompleteAnyway = true,
 }: Props) {
   const { t } = useTranslation();
+  const overlayId = `booking-completion-handover:${useId()}`;
   const bk = (key: string) => t(`provider.mobile.screens.bookingDetail.${key}`);
   const hp = (key: string) => t(`web.provider.bookings.detail.completion.${key}`);
 
@@ -84,7 +86,12 @@ export function BookingCompletionHandoverSheet({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={bk("beforeCompletingTitle")}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      coordinatorId={overlayId}
+      title={bk("beforeCompletingTitle")}
+    >
       <Text style={twStyle("text-sm text-gray-600 mb-3")}>{hp("handoverIntro")}</Text>
       {blockers.map((blocker, idx) => {
         const primary = primaryAction(blocker);

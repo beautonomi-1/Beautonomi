@@ -129,7 +129,7 @@ export default function ProviderPersonalProfilePage() {
       ]}
     >
       <div className="max-w-2xl space-y-6">
-        <DateOfBirthSection initialIso={dateOfBirth} />
+        <DateOfBirthSection initialIso={dateOfBirth} minAge={18} />
 <SectionCard title={displayName || t("web.provider.pages.account/personal-profile.fallbackName")} description={t("web.provider.pages.account/personal-profile.subtitle")}>
           <div className="space-y-4">
             <div>

@@ -723,7 +723,18 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "timeAdjustedToAvailable": "Time adjusted to {{time}} — the previous slot was unavailable.",
+          "openCreateBlocked": "Could not open the new group booking sheet. Tap New group booking to try again.",
+          "overrideReasonRequiredReview": "Add a reason to book outside your service area before continuing.",
+          "draftResumeTitle": "Resume group booking?",
+          "draftResumeBody": "You have an unfinished group booking from earlier.",
+          "draftResume": "Resume",
+          "draftDiscard": "Discard",
+          "createInProgressTitle": "Still creating",
+          "createInProgressBody": "Your previous attempt is still running. Wait a moment, then tap Confirm again.",
+          "createIncompleteTitle": "Group booking incomplete",
+          "createIncompleteBody": "A previous attempt left this group unfinished. Open it from the list before creating another."
         },
         "productOrders": {
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",

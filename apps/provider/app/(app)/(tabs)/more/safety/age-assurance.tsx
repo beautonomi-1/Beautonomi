@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
-  Linking,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -27,6 +26,7 @@ import {
   parseLegalDobIso,
   validateLegalDobParts,
 } from "@beautonomi/utils";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 const AGE_SUITABILITY_URL = "https://www.beautonomi.com/age-suitability";
 
@@ -131,7 +131,7 @@ export default function AgeAssuranceScreen() {
 
   const saveDob = useCallback(async () => {
     if (!draftIso || dobError) {
-      Alert.alert(aa("dobInvalidTitle"), dobError || aa("selectAllParts"));
+      alertAfterSheetsHidden(aa("dobInvalidTitle"), dobError || aa("selectAllParts"));
       return;
     }
     setSaving(true);
@@ -144,9 +144,9 @@ export default function AgeAssuranceScreen() {
         router.back();
         return;
       }
-      Alert.alert(aa("savedTitle"), aa("savedBody"));
+      alertAfterSheetsHidden(aa("savedTitle"), aa("savedBody"));
     } catch (e) {
-      Alert.alert(aa("saveFailedTitle"), e instanceof Error ? e.message : t("common.tryAgain", { defaultValue: "Try again." }));
+      alertAfterSheetsHidden(aa("saveFailedTitle"), e instanceof Error ? e.message : t("common.tryAgain", { defaultValue: "Try again." }));
     } finally {
       setSaving(false);
     }
@@ -347,7 +347,7 @@ export default function AgeAssuranceScreen() {
         <Text style={{ fontSize: 13, color: Colors.gray[500], lineHeight: 19, marginTop: 8 }}>{aa("kycPrecedence")}</Text>
 
         <TouchableOpacity
-          onPress={() => void Linking.openURL(AGE_SUITABILITY_URL)}
+          onPress={() => void openUrlAfterSheetsHidden(AGE_SUITABILITY_URL)}
           style={{ marginTop: 24, alignSelf: "flex-start" }}
           accessibilityRole="link"
           accessibilityLabel={aa("learnMoreA11y")}

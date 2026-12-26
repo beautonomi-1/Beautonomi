@@ -25,6 +25,7 @@ import { twStyle } from "@/lib/twStyle";
 import { getBackendUrl } from "@/config/public-env";
 import { resolveGlobalCategoryIconUri } from "@beautonomi/utils";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function CategoryIconImage({
   uri,
@@ -165,7 +166,7 @@ export default function ServiceCategoriesScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(sc("requiredTitle"), sc("requiredBody"));
+      alertAfterSheetsHidden(sc("requiredTitle"), sc("requiredBody"));
       return;
     }
     const payload = {
@@ -180,13 +181,13 @@ export default function ServiceCategoriesScreen() {
         payload
       );
       if (error) {
-        Alert.alert(sc("errorTitle"), error);
+        alertAfterSheetsHidden(sc("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createCat(payload);
       if (error) {
-        Alert.alert(sc("errorTitle"), error);
+        alertAfterSheetsHidden(sc("errorTitle"), error);
         return;
       }
     }
@@ -199,12 +200,12 @@ export default function ServiceCategoriesScreen() {
     const { error } = await updateCat(`/api/provider/categories/${cat.id}`, {
       is_active: !cat.is_active,
     });
-    if (error) Alert.alert(sc("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(sc("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(cat: Category) {
-    Alert.alert(sc("deleteTitle"), sc("deleteBody", { name: cat.name }), [
+    alertAfterSheetsHidden(sc("deleteTitle"), sc("deleteBody", { name: cat.name }), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -213,7 +214,7 @@ export default function ServiceCategoriesScreen() {
           const { error } = await deleteCat(
             `/api/provider/categories/${cat.id}`
           );
-          if (error) Alert.alert(sc("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(sc("errorTitle"), error);
           else refresh();
         },
       },

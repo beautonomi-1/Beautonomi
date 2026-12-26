@@ -5,8 +5,8 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Share,
 } from "react-native";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -92,7 +92,7 @@ export default function ProductsReport() {
       data.low_stock.length > 0 ? pr("exportLowStock") : "",
       ...data.low_stock.map((p) => `  ${pr("exportLowStockLine", { name: p.name, stock: p.stock, reorder: p.reorder_point })}`),
     ].filter(Boolean).join("\n");
-    await Share.share({ message: text, title: pr("exportTitle") });
+    await shareAfterSheetsHidden({ message: text, title: pr("exportTitle") });
   }, [data, from, to, pr]);
 
   return (

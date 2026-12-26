@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "@beautonomi/i18n";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { FEATURE_FLAG_KEYS } from "@/lib/server/feature-flag-keys";
+import { mimeMatchesAllowed, resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
 
 interface Attachment {
   url: string;
@@ -457,7 +458,7 @@ export default function WhatsAppChat({
     if (files.length === 0) return;
 
     // Validate file types and sizes
-    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
     const allowedVideoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo"];
     const allowedDocTypes = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
     const allowedTypes = [...allowedImageTypes, ...allowedVideoTypes, ...allowedDocTypes];
@@ -470,15 +471,16 @@ export default function WhatsAppChat({
     const _previews: Array<{ file: File; preview: string }> = [];
 
     for (const file of files) {
-      if (!allowedTypes.includes(file.type)) {
+      const resolvedType = resolveUploadMime(file.type, file.name);
+      if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
         toast.error(t("web.messaging.whatsappChat.invalidFileType", { name: file.name }));
         continue;
       }
 
       let maxSize = maxDocSize;
-      if (allowedImageTypes.includes(file.type)) {
+      if (allowedImageTypes.includes(resolvedType) || resolvedType === "image/jpeg") {
         maxSize = maxImageSize;
-      } else if (allowedVideoTypes.includes(file.type)) {
+      } else if (allowedVideoTypes.includes(resolvedType)) {
         maxSize = maxVideoSize;
       }
 
@@ -491,7 +493,7 @@ export default function WhatsAppChat({
       validFiles.push(file);
 
       // Create preview for images
-      if (allowedImageTypes.includes(file.type)) {
+      if (allowedImageTypes.includes(resolvedType) || resolvedType.startsWith("image/")) {
         const reader = new FileReader();
         reader.onload = (e) => {
           const preview = e.target?.result as string;

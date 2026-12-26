@@ -13,6 +13,51 @@ export function shouldAlertForBooking(row: BookingAlertRow): boolean {
   return ["pending", "booked", "confirmed", "pending_payment"].includes(status);
 }
 
+/** Alert on UPDATE only when the booking becomes newly alert-worthy. */
+export function shouldAlertForBookingUpdate(
+  newRow: BookingAlertRow,
+  oldRow: BookingAlertRow | null | undefined,
+): boolean {
+  if (!shouldAlertForBooking(newRow)) return false;
+  if (!oldRow) return true;
+  return shouldAlertForBooking(newRow) && !shouldAlertForBooking(oldRow);
+}
+
+const suppressedGroupIds = new Set<string>();
+const suppressedBookingIds = new Set<string>();
+const SUPPRESS_TTL_MS = 5 * 60 * 1000;
+
+function scheduleSuppressClear(id: string, set: Set<string>): void {
+  setTimeout(() => set.delete(id), SUPPRESS_TTL_MS);
+}
+
+/** Skip alerts for bookings created on this device (group create flow). */
+export function suppressBookingAlertsForGroup(groupBookingId: string, childBookingIds?: string[]): void {
+  const gid = groupBookingId.trim();
+  if (gid) {
+    suppressedGroupIds.add(gid);
+    scheduleSuppressClear(gid, suppressedGroupIds);
+  }
+  for (const id of childBookingIds ?? []) {
+    const bid = id.trim();
+    if (!bid) continue;
+    suppressedBookingIds.add(bid);
+    scheduleSuppressClear(bid, suppressedBookingIds);
+  }
+}
+
+/** Test-only: clears in-memory suppress sets. */
+export function resetBookingAlertSuppressionForTests(): void {
+  suppressedGroupIds.clear();
+  suppressedBookingIds.clear();
+}
+
+function isSuppressed(row: BookingAlertRow): boolean {
+  if (suppressedBookingIds.has(row.id)) return true;
+  const gid = row.group_booking_id?.trim();
+  return Boolean(gid && suppressedGroupIds.has(gid));
+}
+
 export type BookingAlertDispatch = {
   showIndividualAlert: (row: BookingAlertRow) => void;
   showGroupAlert: (groupBookingId: string) => void;
@@ -29,8 +74,14 @@ export function handleBookingAlertRow(
   appStateActive: boolean,
   dispatch: BookingAlertDispatch,
   pendingWhenInactive: BookingAlertRow[],
+  options?: { isUpdate?: boolean; oldRow?: BookingAlertRow | null },
 ): void {
-  if (!shouldAlertForBooking(row)) return;
+  if (isSuppressed(row)) return;
+  if (options?.isUpdate) {
+    if (!shouldAlertForBookingUpdate(row, options.oldRow)) return;
+  } else if (!shouldAlertForBooking(row)) {
+    return;
+  }
   if (seenBookingIds.has(row.id)) return;
 
   if (!appStateActive) {
@@ -47,6 +98,7 @@ export function dispatchBookingAlertRow(
   seenGroupBookingIds: Set<string>,
   dispatch: BookingAlertDispatch,
 ): void {
+  if (isSuppressed(row)) return;
   if (!shouldAlertForBooking(row)) return;
   if (seenBookingIds.has(row.id)) return;
   seenBookingIds.add(row.id);

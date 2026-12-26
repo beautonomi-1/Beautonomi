@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase/client";
 import { resolvePostLoginHref } from "@/lib/post-login-href";
 import { stashPostOnboardingHref } from "@/lib/post-onboarding-redirect";
 import { getApiErrorCode, getHttpErrorStatus } from "@/lib/api-error";
+import { isBookingReturnTo } from "@/lib/book-draft";
 import { authFlowBreadcrumb, isSentryEnabled, withAuthNavigationSpan } from "@/lib/sentry";
 
 export function isAuthRequiredApiError(err: unknown): boolean {
@@ -46,6 +47,18 @@ export async function redirectLoginIfAuthRequired(
 export async function navigateAfterCustomerAuth(returnTo: string | string[] | undefined): Promise<void> {
   return withAuthNavigationSpan("navigate_after_customer_auth", async () => {
     await supabase.auth.getSession();
+
+    if (isBookingReturnTo(returnTo)) {
+      const href = resolvePostLoginHref(returnTo);
+      if (isSentryEnabled()) {
+        authFlowBreadcrumb("router_replace", {
+          to: "book_resume",
+          href: typeof href === "object" ? JSON.stringify(href) : String(href),
+        });
+      }
+      router.replace(href);
+      return;
+    }
 
     let completed = false;
     try {
@@ -92,6 +105,19 @@ export async function navigateAfterCustomerAuth(returnTo: string | string[] | un
 export async function navigateAfterNewCustomerSignup(returnTo: string | string[] | undefined): Promise<void> {
   return withAuthNavigationSpan("navigate_after_new_customer_signup", async () => {
     await supabase.auth.getSession();
+
+    if (isBookingReturnTo(returnTo)) {
+      const href = resolvePostLoginHref(returnTo);
+      if (isSentryEnabled()) {
+        authFlowBreadcrumb("router_replace", {
+          to: "book_resume_signup",
+          href: typeof href === "object" ? JSON.stringify(href) : String(href),
+        });
+      }
+      router.replace(href);
+      return;
+    }
+
     await stashPostOnboardingHref(returnTo);
     if (isSentryEnabled()) {
       authFlowBreadcrumb("router_replace", { to: "home", reason: "new_signup" });

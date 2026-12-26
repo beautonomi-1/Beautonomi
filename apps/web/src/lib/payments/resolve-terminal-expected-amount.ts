@@ -9,6 +9,7 @@ import { additionalChargeAmountStillDue, computeBookingOutstandingDisplay } from
 import { sumAdditionalChargeTenderLegs } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { saleCardAmountStillDueForSale } from "@/lib/gift-cards/sale-gift-card";
 import { productOrderCardAmountStillDue } from "@/lib/payments/resolve-paystack-initialize-amount";
+import { computePaycloudBookingChargeAmount } from "@/lib/payments/paycloud-booking-charge";
 
 export function terminalExpectedAmountForDisplay(input: {
   derived: number | null;
@@ -37,26 +38,34 @@ export async function resolveTerminalExpectedAmount(
     const { data: booking } = await supabase
       .from("bookings")
       .select(
-        "id, currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status",
+        "id, currency, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, deposit_required, deposit_amount, payment_option",
       )
       .eq("id", id)
       .eq("provider_id", providerId)
       .maybeSingle();
     if (!booking) return null;
     const bookingCurrency = (booking as { currency?: string | null }).currency ?? undefined;
-    return roundCurrency(
-      computeBookingOutstandingDisplay({
-        totalAmount: Number((booking as { total_amount?: number | null }).total_amount ?? 0),
-        totalPaid: Number((booking as { total_paid?: number | null }).total_paid ?? 0),
-        totalRefunded: Number((booking as { total_refunded?: number | null }).total_refunded ?? 0),
-        walletAmount: Number((booking as { wallet_amount?: number | null }).wallet_amount ?? 0),
-        giftCardAmount: Number((booking as { gift_card_amount?: number | null }).gift_card_amount ?? 0),
-        unpaidAdditionalCharges: 0,
-        paymentStatus: (booking as { payment_status?: string | null }).payment_status ?? null,
-        currency: bookingCurrency,
-      }),
-      bookingCurrency,
-    );
+    const outstanding = computeBookingOutstandingDisplay({
+      totalAmount: Number((booking as { total_amount?: number | null }).total_amount ?? 0),
+      totalPaid: Number((booking as { total_paid?: number | null }).total_paid ?? 0),
+      totalRefunded: Number((booking as { total_refunded?: number | null }).total_refunded ?? 0),
+      walletAmount: Number((booking as { wallet_amount?: number | null }).wallet_amount ?? 0),
+      giftCardAmount: Number((booking as { gift_card_amount?: number | null }).gift_card_amount ?? 0),
+      unpaidAdditionalCharges: 0,
+      paymentStatus: (booking as { payment_status?: string | null }).payment_status ?? null,
+      currency: bookingCurrency,
+    });
+    const depositQuote = computePaycloudBookingChargeAmount({
+      outstanding,
+      depositRequired:
+        (booking as { deposit_required?: boolean | null }).deposit_required === true &&
+        (booking as { payment_option?: string | null }).payment_option === "deposit",
+      depositAmount: Number((booking as { deposit_amount?: number | null }).deposit_amount ?? 0),
+      totalPaid: Number((booking as { total_paid?: number | null }).total_paid ?? 0),
+      unpaidAdditionalCharges: 0,
+      currency: bookingCurrency,
+    });
+    return roundCurrency(depositQuote.chargeAmount, bookingCurrency);
   }
 
   if (type === "additional_charge") {

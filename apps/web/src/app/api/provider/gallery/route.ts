@@ -9,6 +9,8 @@ import {
   notFoundResponse,
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /**
  * GET /api/provider/gallery
@@ -90,12 +92,14 @@ export async function POST(request: NextRequest) {
 
     let url: string;
     let applyAs: "thumbnail" | "avatar" | null = null;
+    let storeOnly = false;
 
     const contentType = request.headers.get("content-type") || "";
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
       applyAs = parseApplyAs(formData.get("apply_as"));
+      storeOnly = formData.get("store_only") === "1";
       const file = formData.get("file");
 
       if (!(file instanceof File)) {
@@ -122,11 +126,12 @@ export async function POST(request: NextRequest) {
           400
         );
       }
-      const normalizedType = (file.type || "image/jpeg").toLowerCase();
-      if (!isAllowedGalleryMime(normalizedType)) {
+      const allowedGalleryTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"];
+      const galleryType = file.type || (file.name.includes(".") ? "" : "image/jpeg");
+      if (!mimeMatchesAllowed(galleryType, file.name, allowedGalleryTypes)) {
         return handleApiError(
           new Error("Invalid file type"),
-          "Only JPEG, PNG, and WebP are allowed",
+          "Only JPEG, PNG, WebP, and HEIC are allowed",
           "VALIDATION_ERROR",
           400
         );
@@ -134,14 +139,16 @@ export async function POST(request: NextRequest) {
 
       try {
         const arrayBuffer = await file.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const fileExt = file.name.split(".").pop()?.toLowerCase() || normalizedType.split("/")[1] || "jpg";
-        const fileName = `${providerId}/gallery-${Date.now()}.${fileExt}`;
+        const normalized = await normalizeImageUploadBuffer(Buffer.from(arrayBuffer), galleryType, file.name);
+        if (!isAllowedGalleryMime(normalized.mime)) {
+          throw new Error("Invalid file type");
+        }
+        const fileName = `${providerId}/gallery-${Date.now()}.${normalized.ext}`;
         const supabaseAdmin = getSupabaseAdmin();
         const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
           .from("provider-gallery")
-          .upload(fileName, buffer, {
-            contentType: normalizedType || "image/jpeg",
+          .upload(fileName, normalized.buffer, {
+            contentType: normalized.mime || "image/jpeg",
             cacheControl: "3600",
             upsert: false,
           });
@@ -170,13 +177,17 @@ export async function POST(request: NextRequest) {
         try {
           const response = await fetch(imageBase64);
           const blob = await response.blob();
-          const fileExt = blob.type?.split("/")[1] || "jpg";
-          const fileName = `${providerId}/gallery-${Date.now()}.${fileExt}`;
+          const normalized = await normalizeImageUploadBuffer(
+            Buffer.from(await blob.arrayBuffer()),
+            blob.type,
+            `gallery.${blob.type?.split("/")[1] || "jpg"}`,
+          );
+          const fileName = `${providerId}/gallery-${Date.now()}.${normalized.ext}`;
           const supabaseAdmin = getSupabaseAdmin();
           const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
             .from("provider-gallery")
-            .upload(fileName, blob, {
-              contentType: blob.type || "image/jpeg",
+            .upload(fileName, normalized.buffer, {
+              contentType: normalized.mime,
               cacheControl: "3600",
               upsert: false,
             });
@@ -208,6 +219,10 @@ export async function POST(request: NextRequest) {
         }
         url = urlParam;
       }
+    }
+
+    if (storeOnly) {
+      return successResponse({ url, position: 0 }, 201);
     }
 
     // §provider-gallery-race 2026-05: prefer the atomic RPC introduced in

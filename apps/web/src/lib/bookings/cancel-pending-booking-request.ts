@@ -12,7 +12,7 @@ import { returnPackageSessionAfterCancel } from "@/lib/bookings/return-package-s
 
 const STOCK_STILL_OUT_SUFFIX = " — products still out";
 
-export type PendingCancelReason = "sla" | "pre_slot" | "janitor";
+export type PendingCancelReason = "sla" | "pre_slot" | "janitor" | "deposit_unpaid";
 
 export interface CancelPendingBookingOptions {
   reason: PendingCancelReason;

@@ -34,10 +34,33 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+type LocationValidatePayload = {
+  data: {
+    valid: boolean;
+    travelFee: number;
+    zoneId: string | null;
+    distanceKm?: number;
+    travelTimeMinutes?: number;
+    coordinates?: { latitude: number; longitude: number };
+    address?: {
+      line1: string;
+      city: string;
+      country: string;
+      postalCode?: string;
+      fullAddress: string;
+      state?: string;
+    };
+    reason?: string;
+    breakdown?: Array<{ label: string; amount: number }>;
+    quoteToken?: string | null;
+  };
+};
+
 interface StepVenueChoiceProps {
   bookingState: BookingState;
   updateBookingState: (updates: Partial<BookingState>) => void;
   onNext: () => void;
+  onRequireAuth?: () => void;
   providerSlug?: string;
   providerVenue?: {
     loaded: boolean;
@@ -63,6 +86,7 @@ export default function StepVenueChoice({
   bookingState,
   updateBookingState,
   onNext: _onNext,
+  onRequireAuth,
   providerSlug,
   providerVenue,
 }: StepVenueChoiceProps) {
@@ -286,6 +310,125 @@ export default function StepVenueChoice({
     offersMobileServices,
   ]);
 
+  const validateLocationForBooking = async (args: {
+    addressString: string;
+    line1?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    postal_code?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  }): Promise<LocationValidatePayload["data"] | null> => {
+    const slug = providerSlug?.trim();
+    if (!slug) {
+      throw new Error(t("web.booking.stepVenueChoice.validateAddressFailed"));
+    }
+
+    if (user) {
+      try {
+        const response = await fetcher.post<LocationValidatePayload>("/api/location/validate", {
+          address: args.addressString,
+          provider_slug: slug,
+          provider_id: bookingState.providerId,
+        });
+        return response.data;
+      } catch (error) {
+        if (error instanceof FetchError && error.status === 401) {
+          onRequireAuth?.();
+          return null;
+        }
+        throw error;
+      }
+    }
+
+    const lat = args.latitude;
+    const lng = args.longitude;
+    if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      toast.error(
+        t("web.booking.stepVenueChoice.couldNotResolveStreet", {
+          defaultValue: "Select an address from the suggestions to continue.",
+        }),
+      );
+      return null;
+    }
+
+    try {
+      const response = await fetcher.post<{
+        data: {
+          serviceable?: boolean;
+          travelFee?: number;
+          zoneId?: string | null;
+          distanceKm?: number;
+          travelTimeMinutes?: number;
+          reason?: string;
+          breakdown?: Array<{ label: string; amount: number }>;
+          quoteToken?: string | null;
+          errorCode?: string;
+          address?: {
+            line1?: string;
+            city?: string;
+            state?: string;
+            country?: string;
+            postalCode?: string;
+            coordinates?: { latitude: number; longitude: number };
+          };
+        };
+      }>(`/api/public/providers/${encodeURIComponent(slug)}/travel-quote`, {
+        address: args.addressString,
+        line1: args.line1,
+        city: args.city,
+        state: args.state,
+        country: args.country,
+        postal_code: args.postal_code,
+        latitude: lat,
+        longitude: lng,
+      });
+      const q = response.data;
+      if (q.serviceable && typeof q.travelFee === "number") {
+        const coords = q.address?.coordinates ?? { latitude: lat, longitude: lng };
+        return {
+          valid: true,
+          travelFee: q.travelFee,
+          zoneId: q.zoneId ?? null,
+          distanceKm: q.distanceKm,
+          travelTimeMinutes: q.travelTimeMinutes,
+          coordinates: coords,
+          address: {
+            line1: q.address?.line1 ?? args.line1 ?? "",
+            city: q.address?.city ?? args.city ?? "",
+            country: q.address?.country ?? args.country ?? HOUSE_CALL_CONFIG.DEFAULT_COUNTRY_NAME,
+            postalCode: q.address?.postalCode ?? args.postal_code,
+            fullAddress: args.addressString,
+            state: q.address?.state ?? args.state,
+          },
+          breakdown: q.breakdown,
+          quoteToken: q.quoteToken ?? null,
+        };
+      }
+      if (q.errorCode === "PROVIDER_LOCATION_NOT_FOUND") {
+        throw new FetchError(
+          t("web.booking.stepVenueChoice.providerHouseCallsNotReady"),
+          404,
+          "PROVIDER_LOCATION_NOT_FOUND",
+        );
+      }
+      return {
+        valid: false,
+        travelFee: 0,
+        zoneId: null,
+        distanceKm: q.distanceKm,
+        reason: q.reason ?? t("web.booking.stepVenueChoice.zoneNotServiced"),
+      };
+    } catch (error) {
+      if (error instanceof FetchError && error.status === 401) {
+        onRequireAuth?.();
+        return null;
+      }
+      throw error;
+    }
+  };
+
   const handleModeSelect = (mode: BookingMode) => {
     setZoneError(null);
     updateBookingState({ mode });
@@ -326,33 +469,25 @@ export default function StepVenueChoice({
       } else {
         addressString = address.address || "";
       }
-      
-      const response = await fetcher.post<{
-        data: { 
-          valid: boolean; 
-          travelFee: number; 
-          zoneId: string | null;
-          distanceKm?: number;
-          travelTimeMinutes?: number;
-          coordinates?: { latitude: number; longitude: number };
-          address?: {
-            line1: string;
-            city: string;
-            country: string;
-            postalCode?: string;
-            fullAddress: string;
-          };
-          reason?: string;
-          breakdown?: Array<{ label: string; amount: number }>;
-          quoteToken?: string | null;
-        };
-      }>("/api/location/validate", {
-        address: addressString,
-        provider_slug: providerSlug,
-        provider_id: bookingState.providerId,
-      });
 
-      if (response.data.valid) {
+      const latitude =
+        address.latitude ?? address.coordinates?.lat ?? address.coordinates?.latitude ?? null;
+      const longitude =
+        address.longitude ?? address.coordinates?.lng ?? address.coordinates?.longitude ?? null;
+
+      const data = await validateLocationForBooking({
+        addressString,
+        line1: address.address_line1,
+        city: address.city,
+        state: address.state,
+        country: address.country,
+        postal_code: address.postal_code,
+        latitude,
+        longitude,
+      });
+      if (!data) return;
+
+      if (data.valid) {
         // Parse access_codes if it's a string (from database JSONB)
         const parseAccessCodes = (codes: any): { gate?: string; buzzer?: string; door?: string } | undefined => {
           if (!codes) return undefined;
@@ -368,25 +503,27 @@ export default function StepVenueChoice({
 
         const validatedAddress = {
           id: address.id,
-          fullAddress: response.data.address?.fullAddress || addressString,
-          zoneId: response.data.zoneId || undefined,
-          travelFee: response.data.travelFee,
-          distanceKm: response.data.distanceKm,
-          travelTimeMinutes: response.data.travelTimeMinutes,
-          travelQuoteToken: response.data.quoteToken ?? null,
-          breakdown: response.data.breakdown,
-          coordinates: response.data.coordinates 
-            ? { lat: response.data.coordinates.latitude, lng: response.data.coordinates.longitude }
-            : (address.coordinates || address.latitude && address.longitude 
+          fullAddress: data.address?.fullAddress || addressString,
+          zoneId: data.zoneId || undefined,
+          travelFee: data.travelFee,
+          distanceKm: data.distanceKm,
+          travelTimeMinutes: data.travelTimeMinutes,
+          travelQuoteToken: data.quoteToken ?? null,
+          breakdown: data.breakdown,
+          coordinates: data.coordinates
+            ? { lat: data.coordinates.latitude, lng: data.coordinates.longitude }
+            : (address.coordinates || (address.latitude && address.longitude)
               ? { lat: address.latitude, lng: address.longitude }
               : undefined),
           // Store structured address for booking creation
-          structuredAddress: response.data.address ? {
-            line1: response.data.address.line1,
-            city: response.data.address.city,
-            country: response.data.address.country,
-            postalCode: response.data.address.postalCode,
-          } : undefined,
+          structuredAddress: data.address
+            ? {
+                line1: data.address.line1,
+                city: data.address.city,
+                country: data.address.country,
+                postalCode: data.address.postalCode,
+              }
+            : undefined,
           // Preserve house call specific fields from saved address
           apartmentUnit: address.apartment_unit || undefined,
           buildingName: address.building_name || undefined,
@@ -399,9 +536,7 @@ export default function StepVenueChoice({
         updateBookingState({ address: validatedAddress });
         setShowAddressInput(false);
       } else {
-        setZoneError(
-          response.data.reason || t("web.booking.stepVenueChoice.zoneNotServiced")
-        );
+        setZoneError(data.reason || t("web.booking.stepVenueChoice.zoneNotServiced"));
       }
     } catch (error) {
       if (
@@ -409,6 +544,8 @@ export default function StepVenueChoice({
         error.code === "PROVIDER_LOCATION_NOT_FOUND"
       ) {
         setZoneError(t("web.booking.stepVenueChoice.providerHouseCallsNotReady"));
+      } else if (error instanceof FetchError && error.status === 401) {
+        onRequireAuth?.();
       } else {
         toast.error(
           error instanceof FetchError
@@ -431,33 +568,20 @@ export default function StepVenueChoice({
       const addressString = selectedAddress.place_name || 
         `${selectedAddress.address_line1}, ${selectedAddress.city}, ${selectedAddress.country}`;
       
-      const response = await fetcher.post<{
-        data: { 
-          valid: boolean; 
-          travelFee: number; 
-          zoneId: string | null;
-          distanceKm?: number;
-          travelTimeMinutes?: number;
-          coordinates?: { latitude: number; longitude: number };
-          address?: {
-            line1: string;
-            city: string;
-            country: string;
-            postalCode?: string;
-            fullAddress: string;
-          };
-          reason?: string;
-          breakdown?: Array<{ label: string; amount: number }>;
-          quoteToken?: string | null;
-        };
-      }>("/api/location/validate", {
-        address: addressString,
-        provider_slug: providerSlug,
-        provider_id: bookingState.providerId,
+      const data = await validateLocationForBooking({
+        addressString,
+        line1: selectedAddress.address_line1,
+        city: selectedAddress.city,
+        state: selectedAddress.state,
+        country: selectedAddress.country,
+        postal_code: selectedAddress.postal_code,
+        latitude: selectedAddress.latitude,
+        longitude: selectedAddress.longitude,
       });
+      if (!data) return;
 
-      if (response.data.valid) {
-        const respAddr = response.data.address;
+      if (data.valid) {
+        const respAddr = data.address;
         const structuredAddress = respAddr ? {
           line1: respAddr.line1,
           city: respAddr.city,
@@ -467,17 +591,17 @@ export default function StepVenueChoice({
         } : undefined;
         const validatedAddress = {
           fullAddress: respAddr?.fullAddress || addressString,
-          zoneId: response.data.zoneId || undefined,
-          travelFee: response.data.travelFee,
-          distanceKm: response.data.distanceKm,
-          travelTimeMinutes: response.data.travelTimeMinutes,
-          travelQuoteToken: response.data.quoteToken ?? null,
-          breakdown: response.data.breakdown,
-          coordinates: response.data.coordinates 
-            ? { lat: response.data.coordinates.latitude, lng: response.data.coordinates.longitude }
-            : (selectedAddress.latitude && selectedAddress.longitude
+          zoneId: data.zoneId || undefined,
+          travelFee: data.travelFee,
+          distanceKm: data.distanceKm,
+          travelTimeMinutes: data.travelTimeMinutes,
+          travelQuoteToken: data.quoteToken ?? null,
+          breakdown: data.breakdown,
+          coordinates: data.coordinates
+            ? { lat: data.coordinates.latitude, lng: data.coordinates.longitude }
+            : selectedAddress.latitude && selectedAddress.longitude
               ? { lat: selectedAddress.latitude, lng: selectedAddress.longitude }
-              : undefined),
+              : undefined,
           structuredAddress,
           // Preserve from autocomplete for save-address dialog
           address_line2: (selectedAddress as { address_line2?: string }).address_line2,
@@ -497,9 +621,7 @@ export default function StepVenueChoice({
         setAddressInput("");
         setShowAddressInput(false);
       } else {
-        setZoneError(
-          response.data.reason || t("web.booking.stepVenueChoice.zoneNotServiced")
-        );
+        setZoneError(data.reason || t("web.booking.stepVenueChoice.zoneNotServiced"));
       }
     } catch (error) {
       if (
@@ -507,6 +629,8 @@ export default function StepVenueChoice({
         error.code === "PROVIDER_LOCATION_NOT_FOUND"
       ) {
         setZoneError(t("web.booking.stepVenueChoice.providerHouseCallsNotReady"));
+      } else if (error instanceof FetchError && error.status === 401) {
+        onRequireAuth?.();
       } else {
         toast.error(
           error instanceof FetchError
@@ -527,21 +651,68 @@ export default function StepVenueChoice({
       return;
     }
     const { address, latitude, longitude } = result;
-    if (address.line1?.trim() || address.city?.trim()) {
-      await handleAddressInput({
-        address_line1: address.line1,
-        address_line2: address.line2,
+    setIsValidating(true);
+    try {
+      const addressString = [address.line1, address.city, address.country].filter(Boolean).join(", ");
+      const data = await validateLocationForBooking({
+        addressString: addressString || "Current location",
+        line1: address.line1,
         city: address.city,
         state: address.state,
         country: address.country || HOUSE_CALL_CONFIG.DEFAULT_COUNTRY_NAME,
         postal_code: address.postal_code,
         latitude,
         longitude,
-        place_name: [address.line1, address.city, address.country].filter(Boolean).join(", "),
       });
-      toast.success(t("web.booking.stepVenueChoice.currentLocationSelected"));
-    } else {
-      toast.error(t("web.booking.stepVenueChoice.couldNotResolveStreet"));
+      if (!data) return;
+      if (data.valid) {
+        const respAddr = data.address;
+        const structuredAddress = respAddr
+          ? {
+              line1: respAddr.line1,
+              city: respAddr.city,
+              state: respAddr.state,
+              country: respAddr.country,
+              postalCode: respAddr.postalCode,
+            }
+          : undefined;
+        updateBookingState({
+          address: {
+            fullAddress: respAddr?.fullAddress || addressString,
+            zoneId: data.zoneId || undefined,
+            travelFee: data.travelFee,
+            distanceKm: data.distanceKm,
+            travelTimeMinutes: data.travelTimeMinutes,
+            travelQuoteToken: data.quoteToken ?? null,
+            breakdown: data.breakdown,
+            coordinates: data.coordinates
+              ? { lat: data.coordinates.latitude, lng: data.coordinates.longitude }
+              : { lat: latitude, lng: longitude },
+            structuredAddress,
+          },
+        });
+        setShowAddressInput(false);
+        toast.success(t("web.booking.stepVenueChoice.currentLocationSelected"));
+        return;
+      }
+      setZoneError(data.reason || t("web.booking.stepVenueChoice.zoneNotServiced"));
+    } catch (error) {
+      if (
+        error instanceof FetchError &&
+        error.code === "PROVIDER_LOCATION_NOT_FOUND"
+      ) {
+        setZoneError(t("web.booking.stepVenueChoice.providerHouseCallsNotReady"));
+      } else if (error instanceof FetchError && error.status === 401) {
+        onRequireAuth?.();
+      } else {
+        toast.error(
+          error instanceof FetchError
+            ? error.message
+            : t("web.booking.stepVenueChoice.validateAddressFailed"),
+        );
+      }
+    } finally {
+      setIsValidating(false);
     }
   };
 

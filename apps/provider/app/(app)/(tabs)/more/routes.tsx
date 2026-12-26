@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, ScrollView, RefreshControl, TouchableOpacity, Alert } from "react-native";
+import { View, Text, ScrollView, RefreshControl, TouchableOpacity } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Colors } from "@/constants/colors";
 import { formatLocalYmd } from "@/lib/reportDateRanges";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type BookingRef = {
   ref_number?: string;
@@ -80,7 +81,7 @@ export default function RoutesScreen() {
   const handleOptimize = useCallback(async () => {
     const { error: optimizeError } = await optimizeRoute("/api/provider/routes/optimize", { date });
     if (optimizeError) {
-      Alert.alert(rt("optimizeFailed"), optimizeError);
+      alertAfterSheetsHidden(rt("optimizeFailed"), optimizeError);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

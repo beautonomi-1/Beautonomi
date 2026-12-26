@@ -34,6 +34,7 @@ import { Colors } from "@/constants/colors";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { StaffAddWizardSheet } from "@/components/team/StaffAddWizardSheet";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -202,14 +203,14 @@ export default function TeamListScreen() {
   // --- Add member ---
   function openAddSheet() {
     if (isFreelancer) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         tl("salonRequiredTitle"),
         tl("salonRequiredAdd"),
       );
       return;
     }
     if (!canManageTeam) {
-      Alert.alert(tl("permissionTitle"), tl("permissionAdd"));
+      alertAfterSheetsHidden(tl("permissionTitle"), tl("permissionAdd"));
       return;
     }
     setAddSheetOpen(true);
@@ -223,20 +224,20 @@ export default function TeamListScreen() {
   function handleLongPress(member: StaffMember) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     if (!canManageTeam) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         member.name,
         tl("permissionEdit"),
       );
       return;
     }
-    Alert.alert(member.name, tl("whatToDo"), [
+    alertAfterSheetsHidden(member.name, tl("whatToDo"), [
       { text: tl("edit"), onPress: () => openEditSheet(member) },
       ...(canManageTeam && member.email
         ? [
             {
               text: tl("sendPasswordReset"),
               onPress: async () => {
-                Alert.alert(
+                alertAfterSheetsHidden(
                   tl("sendPasswordReset"),
                   tl("sendPasswordResetBody", { name: member.name }),
                   [
@@ -248,10 +249,10 @@ export default function TeamListScreen() {
                           `/api/provider/staff/${member.id}/reset-password`,
                           {},
                         );
-                        if (error) Alert.alert(tl("errorTitle"), error);
+                        if (error) alertAfterSheetsHidden(tl("errorTitle"), error);
                         else {
                           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                          Alert.alert(tl("resetSentTitle"), tl("resetSentBody"));
+                          alertAfterSheetsHidden(tl("resetSentTitle"), tl("resetSentBody"));
                         }
                       },
                     },
@@ -267,7 +268,7 @@ export default function TeamListScreen() {
           const { error } = await updateMember(`/api/provider/staff/${member.id}`, {
             is_active: !member.is_active,
           });
-          if (error) Alert.alert(tl("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(tl("errorTitle"), error);
           else refresh();
         },
       },
@@ -275,7 +276,7 @@ export default function TeamListScreen() {
         text: tl("remove"),
         style: "destructive",
         onPress: () => {
-          Alert.alert(
+          alertAfterSheetsHidden(
             tl("removeTitle"),
             tl("removeBody", { name: member.name }),
             [
@@ -285,7 +286,7 @@ export default function TeamListScreen() {
                 style: "destructive",
                 onPress: async () => {
                   const { error } = await deleteMember(`/api/provider/staff/${member.id}`, {});
-                  if (error) Alert.alert(tl("errorTitle"), error);
+                  if (error) alertAfterSheetsHidden(tl("errorTitle"), error);
                   else refresh();
                 },
               },

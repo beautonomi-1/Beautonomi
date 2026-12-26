@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  allocateGroupPackageDiscount,
   groupPackageTotal,
   groupParticipantServiceRows,
   groupProductLineTotal,
@@ -47,5 +48,12 @@ describe("group booking package pricing helpers", () => {
   it("computes product line totals from explicit or derived totals", () => {
     expect(groupProductLineTotal({ total_price: 123 })).toBe(123);
     expect(groupProductLineTotal({ unitPrice: 20, quantity: 3 })).toBe(60);
+  });
+
+  it("splits a package discount across participants without changing the total", () => {
+    const shares = allocateGroupPackageDiscount([300, 300], 100);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBe(100);
+    expect(shares[0]).toBe(50);
+    expect(shares[1]).toBe(50);
   });
 });

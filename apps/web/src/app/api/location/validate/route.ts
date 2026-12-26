@@ -1,7 +1,13 @@
 import { NextRequest } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isProviderPubliclyVisible } from "@/lib/providers/public-provider-visibility";
-import { successResponse, handleApiError, errorResponse, requireRoleInApi } from "@/lib/supabase/api-helpers";
+import {
+  successResponse,
+  handleApiError,
+  errorResponse,
+  requireRoleInApi,
+  getProviderIdForUser,
+} from "@/lib/supabase/api-helpers";
 import { checkMapboxRateLimit } from "@/lib/rate-limit/mapbox";
 import { getMapboxService } from "@/lib/mapbox/mapbox";
 import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
@@ -118,15 +124,20 @@ export async function POST(request: NextRequest) {
       }
     } catch (mapboxError: unknown) {
       const msg = mapboxError instanceof Error ? mapboxError.message : String(mapboxError);
-      if (msg?.includes("not configured") || msg?.includes("MAPBOX_ACCESS_TOKEN")) {
-        console.warn("Mapbox not configured, cannot validate address");
+      if (typeof body.latitude === "number" && typeof body.longitude === "number") {
+        console.warn("Mapbox lookup failed; using the coordinates already supplied for this address", msg);
+        geocodeResult = {
+          center: [body.longitude, body.latitude],
+          place_name: body.address,
+          context: [],
+        };
+      } else {
         return errorResponse(
-          "Address validation is temporarily unavailable. Please contact support.",
+          "Address validation is temporarily unavailable. Please try again.",
           "SERVICE_UNAVAILABLE",
           503
         );
       }
-      throw mapboxError;
     }
 
     const clientCoordinates = {
@@ -175,6 +186,33 @@ export async function POST(request: NextRequest) {
       });
     }
     if (!quote.serviceable) {
+      const overridable =
+        quote.errorCode === "OUTSIDE_SERVICE_AREA" || quote.errorCode === "DISTANCE_LIMIT";
+      let overrideQuote: {
+        travelFee: number;
+        distanceKm: number;
+        travelBufferMinutes: number;
+      } | undefined;
+      if (overridable && providerId) {
+        const callerProviderId = await getProviderIdForUser(user.id, supabase);
+        if (callerProviderId && callerProviderId === providerId) {
+          const oq = await quoteAtHomeTravel(supabase, {
+            providerId,
+            serviceAddress: {
+              ...serviceAddress,
+              fullAddress: geocodeResult.place_name,
+            },
+            serviceAreaOverride: true,
+          });
+          if (oq.serviceable) {
+            overrideQuote = {
+              travelFee: oq.travelFee,
+              distanceKm: oq.distanceKm,
+              travelBufferMinutes: oq.bufferMinutes,
+            };
+          }
+        }
+      }
       return successResponse({
         valid: false,
         travelFee: 0,
@@ -182,11 +220,12 @@ export async function POST(request: NextRequest) {
         distanceKm: quote.distanceKm,
         reason: quote.reason,
         errorCode: quote.errorCode,
+        overrideQuote,
         settingsRoute:
           quote.errorCode === "DISTANCE_LIMIT"
             ? "/(app)/(tabs)/more/settings/distance-settings"
             : quote.errorCode === "OUTSIDE_SERVICE_AREA"
-              ? undefined
+              ? "/(app)/(tabs)/more/settings/service-zones"
               : "/(app)/(tabs)/more/settings/travel-fees",
       });
     }

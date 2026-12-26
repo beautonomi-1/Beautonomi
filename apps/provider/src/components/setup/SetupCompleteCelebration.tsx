@@ -34,6 +34,8 @@ import Animated, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { setSetupCelebrationVisible } from "@/lib/setup-celebration-gate";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useApi } from "@/hooks/useApi";
@@ -121,6 +123,7 @@ export function SetupCompleteCelebration() {
   // Reads the same cache key as every other setup-status consumer.
   const { data } = useApi<SetupStatusLite>("/api/provider/setup-status");
   const [visible, setVisible] = useState(false);
+  useTrackedRestorableOverlay("setup-complete-celebration", visible, () => setVisible(false), () => setVisible(true));
   const flaggedShown = useRef(false);
 
   const storageKey = useMemo(
@@ -191,14 +194,18 @@ export function SetupCompleteCelebration() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setVisible(false);
     setSetupCelebrationVisible(false);
-    router.push("/(app)/(tabs)/dashboard" as never);
+    navigateAfterSheetHidden(() => {
+      router.push("/(app)/(tabs)/dashboard" as never);
+    });
   }, [router]);
 
   const handleMore = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setVisible(false);
     setSetupCelebrationVisible(false);
-    router.push("/(app)/(tabs)/more/gallery" as never);
+    navigateAfterSheetHidden(() => {
+      router.push("/(app)/(tabs)/more/gallery" as never);
+    });
   }, [router]);
 
   if (!visible) return null;

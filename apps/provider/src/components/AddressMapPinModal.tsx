@@ -2,7 +2,7 @@
  * Full-screen Mapbox map (same stack as web `LocationMapPickerDialog`): WebView + Mapbox GL JS.
  * Uses GET /api/public/directions-config for the public token — no Apple/Google map SDK.
  */
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { View, Text, Modal, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
 import { WebView } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,6 +10,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
 import { getBackendUrl, withWebApiTenantHeaders } from "@/config/public-env";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import { setCoordinatorSheetVisible } from "@/lib/sheet-coordinator";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 const CONFIRM_BORDER_RADIUS = 14;
 
@@ -29,6 +32,8 @@ export type ResolvedPinAddress = {
 export type AddressMapPinModalProps = {
   visible: boolean;
   onClose: () => void;
+  /** Fires after the modal finishes hiding (parity with BottomSheet onModalHide). */
+  onModalHide?: () => void;
   onPickCoordinates: (
     latitude: number,
     longitude: number,
@@ -181,6 +186,7 @@ function buildMapboxPinPickerHtml(opts: {
 export function AddressMapPinModal({
   visible,
   onClose,
+  onModalHide,
   onPickCoordinates,
   initialCoordinate,
 }: AddressMapPinModalProps) {
@@ -202,6 +208,23 @@ export function AddressMapPinModal({
   const centerLng = initialCoordinate?.longitude ?? FALLBACK_LNG;
   const centerLat = initialCoordinate?.latitude ?? FALLBACK_LAT;
   const zoom = initialCoordinate ? 16 : 11;
+
+  const overlayId = `address-map-pin:${useId()}`;
+  const handleModalHide = useCallback(() => {
+    onModalHide?.();
+    setCoordinatorSheetVisible(overlayId, false);
+  }, [onModalHide, overlayId]);
+
+  useAfterHide(visible, handleModalHide);
+
+  useEffect(() => {
+    if (visible) setCoordinatorSheetVisible(overlayId, true);
+  }, [overlayId, visible]);
+
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible(overlayId, false);
+  }, [overlayId]);
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
 
   const clearPreviewWork = useCallback(() => {
     if (fetchAddressTimeout.current) {

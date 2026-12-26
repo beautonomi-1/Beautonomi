@@ -4,8 +4,8 @@ import {
   Text,
   TouchableOpacity,
   FlatList,
-  Share,
 } from "react-native";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -105,7 +105,7 @@ export default function PackageReportScreen() {
     );
     const csv = `${header}\n${rows.join("\n")}`;
     try {
-      await Share.share({ message: csv, title: pk("exportTitle") });
+      await shareAfterSheetsHidden({ message: csv, title: pk("exportTitle") });
     } catch {}
   }
 

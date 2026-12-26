@@ -1,6 +1,13 @@
-import type { getMapboxService } from "@/lib/mapbox/mapbox";
-
-type MapboxService = Awaited<ReturnType<typeof getMapboxService>>;
+export type TravelDistanceService = {
+  calculateDistance: (
+    a: { latitude: number; longitude: number },
+    b: { latitude: number; longitude: number },
+  ) => number;
+  calculateRoute: (
+    waypoints: Array<{ latitude: number; longitude: number }>,
+    options?: { profile?: "driving" | "walking" | "cycling"; steps?: boolean },
+  ) => Promise<{ distance: number; duration: number }>;
+};
 
 export type TravelOriginKind = "base" | "salon";
 
@@ -36,7 +43,7 @@ function coordFromLoc(loc: LocRow): { latitude: number; longitude: number } | nu
  * Among candidates, the shortest Mapbox driving route wins (Haversine degraded).
  */
 export async function resolveTravelOrigin(
-  mapbox: MapboxService,
+  mapbox: TravelDistanceService,
   providerLocations: LocRow[],
   clientCoordinates: { latitude: number; longitude: number },
 ): Promise<ResolvedTravelOrigin | null> {

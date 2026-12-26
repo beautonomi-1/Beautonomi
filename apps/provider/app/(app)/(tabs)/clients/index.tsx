@@ -1,13 +1,19 @@
-import React, { useState, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
-  Alert,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -361,6 +367,32 @@ export default function ClientsScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [clientFilter, setClientFilter] = useState<ClientFilter>("all");
   const [showAddSheet, setShowAddSheet] = useState(false);
+  const clientsOverlayOpenRef = useRef(false);
+  clientsOverlayOpenRef.current = showAddSheet;
+  useEffect(() => {
+    if (showAddSheet) setCoordinatorSheetVisible("clients-overlay", true);
+  }, [showAddSheet]);
+  useAfterHide(showAddSheet, () => {
+    setCoordinatorSheetVisible("clients-overlay", false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("clients-overlay", false);
+  }, []);
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: "clients-overlay",
+      isOpen: () => clientsOverlayOpenRef.current,
+      hide: () => setShowAddSheet(false),
+      restore: () => setShowAddSheet(true),
+    });
+    restorePendingCoordinatorSheets(["clients-overlay"]);
+    return unregister;
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets(["clients-overlay"]);
+    }, []),
+  );
   const [refreshing, setRefreshing] = useState(false);
 
   // §Provider-audit 2026-04 (round 3): debounce search input so every
@@ -442,7 +474,7 @@ export default function ClientsScreen() {
       const res = await api.get<ApiClient[]>(url);
       if (res.error) {
         setHasMore(false);
-        Alert.alert(cl("loadMoreFailedTitle"), getApiErrorMessage(res.error, cl("loadMoreFailedFallback")));
+        alertAfterSheetsHidden(cl("loadMoreFailedTitle"), getApiErrorMessage(res.error, cl("loadMoreFailedFallback")));
         return;
       }
       const page = Array.isArray(res.data) ? res.data : [];
@@ -676,29 +708,35 @@ export default function ClientsScreen() {
     });
 
     if (error) {
-      Alert.alert(cl("errorTitle"), error);
+      alertAfterSheetsHidden(cl("errorTitle"), error);
       return;
     }
 
     setShowAddSheet(false);
     resetForm();
     await Promise.all([refresh(), refreshServiced(), refreshConversations()]);
-    Alert.alert(cl("successTitle"), cl("clientAdded"));
+    alertAfterSheetsHidden(cl("successTitle"), cl("clientAdded"));
   }
 
   const handleViewClient = useCallback((client: Client) => {
-    router.push(`/(app)/(tabs)/clients/${client.id}` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/clients/${client.id}` as never);
+    });
   }, [router]);
 
   const handleBook = useCallback((client: Client) => {
-    router.push(`/(app)/(tabs)/bookings/new?clientId=${client.customer_id}` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/bookings/new?clientId=${client.customer_id}` as never);
+    });
   }, [router]);
 
   // §Provider-audit 2026-05: tapping the membership badge sends the
   // provider to the membership management section of the client detail
   // page so they can renew/cancel subscriptions in one tap.
   const handleManageMembership = useCallback((client: Client) => {
-    router.push(`/(app)/(tabs)/clients/${client.id}?section=membership` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/clients/${client.id}?section=membership` as never);
+    });
   }, [router]);
 
   const handleMessage = useCallback(async (client: Client) => {
@@ -707,7 +745,7 @@ export default function ClientsScreen() {
     // Surface a clear hint instead of firing a POST that will 404.
     if (client.is_registered === false) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      Alert.alert(
+      alertAfterSheetsHidden(
         cl("inviteTitle"),
         cl("inviteBody", { name: client.full_name || cl("thisClient") }),
         [{ text: cl("ok"), style: "default" }],
@@ -722,20 +760,23 @@ export default function ClientsScreen() {
       if (result.error) {
         const code = (result.error as { code?: string } | undefined)?.code;
         if (code === "CUSTOMER_UNREGISTERED") {
-          Alert.alert(
+          alertAfterSheetsHidden(
             cl("inviteTitle"),
             result.error.message || cl("inviteUnregisteredFallback"),
           );
         } else {
-          Alert.alert(cl("cannotMessage"), result.error.message);
+          alertAfterSheetsHidden(cl("cannotMessage"), result.error.message);
         }
         return;
       }
-      if (result.data?.id) {
-        router.push(`/(app)/(tabs)/chats/${result.data.id}` as never);
+      const conversationId = result.data?.id;
+      if (conversationId) {
+        navigateAfterSheetHidden(() => {
+          router.push(`/(app)/(tabs)/chats/${conversationId}` as never);
+        });
       }
     } catch {
-      Alert.alert(cl("errorTitle"), cl("startConversationFailed"));
+      alertAfterSheetsHidden(cl("errorTitle"), cl("startConversationFailed"));
     }
   }, [router, cl]);
 

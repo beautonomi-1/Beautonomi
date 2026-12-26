@@ -173,7 +173,12 @@ function BookingCard({ booking, onPress }: { booking: Booking; onPress: () => vo
     lifecycleHint === "awaiting_close_out"
       ? bk("statusAwaitingCloseOut")
       : statusEntry.label ??
-        customerStatusPillLabel(_resolvedStatus, _resolvedStatus, td);
+        customerStatusPillLabel(
+          _resolvedStatus,
+          _resolvedStatus,
+          td,
+          (booking as unknown as { deposit_due_at?: string | null }).deposit_due_at,
+        );
 
   return (
     <AnimatedPressable

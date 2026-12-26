@@ -4,6 +4,8 @@ import { requireRoleInApi, successResponse, handleApiError, errorResponse } from
 import { ALL_ADMIN_ROLES } from "@/lib/admin-sections";
 import type { UserRole } from "@/types/beautonomi";
 import { getStorageServiceClientOrUser } from "@/lib/supabase/storage-service-client";
+import { mimeMatchesAllowed, resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /** Must match `405_storage_product_images_bucket.sql` (not the legacy non-existent `public` bucket). */
 const PRODUCT_UPLOAD_BUCKET =
@@ -37,8 +39,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file type (images only for now)
-    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
-    if (!allowedTypes.includes(file.type)) {
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"];
+    if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
       return errorResponse("Invalid file type. Only images are allowed.", "VALIDATION_ERROR", 400);
     }
 
@@ -49,19 +51,22 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate unique filename
-    const fileExt = file.name.split(".").pop();
-    const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
+    const arrayBuffer = await file.arrayBuffer();
+    const normalized = await normalizeImageUploadBuffer(
+      Buffer.from(arrayBuffer),
+      resolveUploadMime(file.type, file.name),
+      file.name,
+    );
+    if (normalized.buffer.length > maxSize) {
+      return errorResponse("File size exceeds 5MB limit", "VALIDATION_ERROR", 400);
+    }
+    const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${normalized.ext}`;
     const filePath = `${folder}/${fileName}`;
 
-    // Convert File to ArrayBuffer
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Upload to Supabase Storage
     const { data: _uploadData, error: uploadError } = await storageClient.storage
       .from(PRODUCT_UPLOAD_BUCKET)
-      .upload(filePath, buffer, {
-        contentType: file.type,
+      .upload(filePath, normalized.buffer, {
+        contentType: normalized.mime,
         upsert: false,
       });
 

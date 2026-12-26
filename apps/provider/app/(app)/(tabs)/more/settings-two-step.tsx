@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert, Share } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { useTranslation } from "@beautonomi/i18n";
@@ -25,6 +25,7 @@ import { supabase } from "@/lib/supabase/client";
 import { providerSecurityApi } from "@/lib/security/security-api";
 import { securityStyles } from "@/components/security/SessionVerifyPanel";
 import { Colors } from "@/constants/colors";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 const card = {
   borderRadius: 16,
@@ -144,7 +145,7 @@ export default function SettingsTwoStepScreen() {
     await notifyMfaChanged(providerSecurityApi, "unenrolled");
     setDisabling(false);
     setBusy(false);
-    Alert.alert(sk("disabledToast"));
+    alertAfterSheetsHidden(sk("disabledToast"));
     await load();
   };
 
@@ -162,14 +163,14 @@ export default function SettingsTwoStepScreen() {
   };
 
   const confirmRemoveDevice = (d: TrustedDevice) => {
-    Alert.alert(sk("removeTitle"), d.is_current ? sk("removeCurrentBody") : sk("removeOtherBody"), [
+    alertAfterSheetsHidden(sk("removeTitle"), d.is_current ? sk("removeCurrentBody") : sk("removeOtherBody"), [
       { text: sk("cancel"), style: "cancel" },
       {
         text: sk("remove"),
         style: "destructive",
         onPress: () => {
           void revokeTrustedDevice(providerSecurityApi, d.id).then((res) => {
-            if (res.error) Alert.alert(securityErrorMessage(res.error));
+            if (res.error) alertAfterSheetsHidden(securityErrorMessage(res.error));
             void loadDevices();
           });
         },
@@ -197,7 +198,7 @@ export default function SettingsTwoStepScreen() {
                 accessibilityRole="button"
                 style={[securityStyles.secondary, { flex: 1 }]}
                 onPress={() => {
-                  void Clipboard.setStringAsync(codes.join("\n")).then(() => Alert.alert(sk("copied")));
+                  void Clipboard.setStringAsync(codes.join("\n")).then(() => alertAfterSheetsHidden(sk("copied")));
                 }}
               >
                 <Text style={securityStyles.secondaryText}>{sk("copy")}</Text>
@@ -205,7 +206,7 @@ export default function SettingsTwoStepScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 style={[securityStyles.secondary, { flex: 1 }]}
-                onPress={() => void Share.share({ message: codes.join("\n") })}
+                onPress={() => void shareAfterSheetsHidden({ message: codes.join("\n") })}
               >
                 <Text style={securityStyles.secondaryText}>{sk("share")}</Text>
               </TouchableOpacity>
@@ -240,7 +241,7 @@ export default function SettingsTwoStepScreen() {
                   <Text style={securityStyles.hint}>{sk("manualKey")}</Text>
                   <TouchableOpacity
                     accessibilityRole="button"
-                    onPress={() => void Clipboard.setStringAsync(enrollment.secret).then(() => Alert.alert(sk("copied")))}
+                    onPress={() => void Clipboard.setStringAsync(enrollment.secret).then(() => alertAfterSheetsHidden(sk("copied")))}
                   >
                     <Text selectable style={{ fontFamily: "monospace", fontSize: 14, color: Colors.gray[800] }}>
                       {enrollment.secret}

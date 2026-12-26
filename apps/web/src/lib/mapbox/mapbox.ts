@@ -29,6 +29,8 @@ export interface GeocodeResult {
   id: string;
   type: string;
   place_name: string;
+  text?: string;
+  place_type?: string[];
   center: [number, number]; // [longitude, latitude]
   geometry: {
     type: string;
@@ -140,12 +142,25 @@ class MapboxService {
   }
 
   /**
-   * Reverse geocode coordinates to address
+   * Reverse geocode coordinates to address features.
+   * Existing callers keep using reverseGeocode(); samples pass types/language.
    */
-  async reverseGeocode(coordinates: Coordinates): Promise<GeocodeResult | null> {
+  async reverseGeocodeFeatures(
+    coordinates: Coordinates,
+    options?: { language?: string; types?: string[]; limit?: number },
+  ): Promise<GeocodeResult[]> {
     const params = new URLSearchParams({
       access_token: this.config.accessToken,
     });
+    if (options?.language?.trim()) {
+      params.append("language", options.language.trim().split("-")[0]!);
+    }
+    if (options?.types?.length) {
+      params.append("types", options.types.join(","));
+    }
+    if (options?.limit) {
+      params.append("limit", String(options.limit));
+    }
 
     const response = await fetch(
       `${this.config.baseUrl}/geocoding/v5/mapbox.places/${coordinates.longitude},${coordinates.latitude}.json?${params}`
@@ -156,7 +171,15 @@ class MapboxService {
     }
 
     const data = await response.json();
-    return data.features?.[0] || null;
+    return data.features || [];
+  }
+
+  /**
+   * Reverse geocode coordinates to address
+   */
+  async reverseGeocode(coordinates: Coordinates): Promise<GeocodeResult | null> {
+    const features = await this.reverseGeocodeFeatures(coordinates);
+    return features[0] || null;
   }
 
   /**

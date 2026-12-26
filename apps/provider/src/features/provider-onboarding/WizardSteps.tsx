@@ -20,12 +20,13 @@ import {
   Modal,
   Pressable,
   Image,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "@/lib/api-client";
 import { supabase } from "@/lib/supabase/client";
@@ -64,6 +65,7 @@ import { AddressAutocomplete, type ParsedAddress } from "@/components/ui/Address
 import { AddressCountryPicker } from "@/components/AddressCountryPicker";
 import { StaticMapImage } from "@/components/ui/StaticMapImage";
 import { AddressMapPinModal } from "@/components/AddressMapPinModal";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { reverseGeocodeCoordinates } from "@/lib/reverse-geocode-address";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { twStyle } from "@/lib/twStyle";
@@ -112,6 +114,7 @@ import {
 } from "@/features/catalogue/service-form-state";
 import type { RefDataOption } from "@/features/catalogue/types";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const labelCls = "mb-1.5 text-[13px] font-semibold tracking-wide text-slate-800";
 const inputCls =
@@ -256,13 +259,13 @@ function DobFieldsSection({
     [onChange],
   );
 
-  const years = useMemo(() => legalDobYearRange({ minAge: 13, maxAge: 100 }), []);
+  const years = useMemo(() => legalDobYearRange({ minAge: 18, maxAge: 100 }), []);
   const monthLabel = month != null ? ow(`dob.months.${month}`) : ow("dob.month");
   const maxDay = year != null && month != null ? daysInMonth(year, month) : 31;
   const dayOptions = Array.from({ length: maxDay }, (_, i) => i + 1);
   const dobError =
     day != null && month != null && year != null
-      ? validateLegalDobParts({ day, month, year }, { minAge: 13 })
+      ? validateLegalDobParts({ day, month, year }, { minAge: 18 })
       : null;
 
   return (
@@ -460,6 +463,12 @@ function Step2Identity() {
   // Tracks last E.164 we committed to context, to avoid spurious OTP resets.
   const lastCommittedE164 = useRef("");
   const [countryModal, setCountryModal] = useState(false);
+  useTrackedRestorableOverlay(
+    "onboarding-country-code-picker",
+    countryModal,
+    () => setCountryModal(false),
+    () => setCountryModal(true),
+  );
   const [countrySearch, setCountrySearch] = useState("");
 
   // ── Phone OTP state ─────────────────────────────────────────────────────────
@@ -597,11 +606,11 @@ function Step2Identity() {
     const e164 = composeE164FromNational(countryCode, national);
     const normalized = e164 ? normalizeSupabaseAuthPhone(e164) : "";
     if (!normalized || !isValidOwnerPhoneE164(normalized)) {
-      Alert.alert(ow("identity.phoneTitle"), ow("identity.enterValidMobile"));
+      alertAfterSheetsHidden(ow("identity.phoneTitle"), ow("identity.enterValidMobile"));
       return;
     }
     const err = validateNationalPhoneDigits(national, countryCode);
-    if (err) { Alert.alert(ow("identity.phoneTitle"), err); return; }
+    if (err) { alertAfterSheetsHidden(ow("identity.phoneTitle"), err); return; }
 
     setSendingPhone(true);
     try {
@@ -611,7 +620,7 @@ function Step2Identity() {
 
       if (phoneConfirmedAt && authPhone === normalized) {
         await persistPhoneVerified(normalized);
-        Alert.alert(ow("identity.verifiedTitle"), ow("identity.phoneVerifiedBody"));
+        alertAfterSheetsHidden(ow("identity.verifiedTitle"), ow("identity.phoneVerifiedBody"));
         return;
       }
 
@@ -621,9 +630,9 @@ function Step2Identity() {
       setPhoneOtp("");
       setPhoneCodeSent(true);
       setPhoneResendCooldown(30);
-      Alert.alert(ow("identity.codeSentTitle"), ow("identity.phoneCodeSentBody", { count: SUPABASE_AUTH_OTP_LENGTH }));
+      alertAfterSheetsHidden(ow("identity.codeSentTitle"), ow("identity.phoneCodeSentBody", { count: SUPABASE_AUTH_OTP_LENGTH }));
     } catch (e) {
-      Alert.alert(ow("identity.couldNotSendCode"), e instanceof Error ? e.message : ow("identity.tryAgain"));
+      alertAfterSheetsHidden(ow("identity.couldNotSendCode"), e instanceof Error ? e.message : ow("identity.tryAgain"));
     } finally {
       setSendingPhone(false);
     }
@@ -632,7 +641,7 @@ function Step2Identity() {
   const verifyPhoneCode = async (codeOverride?: string) => {
     const token = normalizeSupabaseSmsOtpToken(codeOverride ?? phoneOtp);
     if (!pendingPhoneE164 || !isCompleteSupabaseSmsOtp(token)) {
-      Alert.alert(ow("identity.codeTitle"), ow("identity.enterPhoneCodeSms", { count: SUPABASE_AUTH_OTP_LENGTH }));
+      alertAfterSheetsHidden(ow("identity.codeTitle"), ow("identity.enterPhoneCodeSms", { count: SUPABASE_AUTH_OTP_LENGTH }));
       return;
     }
     setVerifyingPhone(true);
@@ -641,9 +650,9 @@ function Step2Identity() {
       const { error } = await supabase.auth.verifyOtp({ phone, token, type: "phone_change" });
       if (error) throw error;
       await persistPhoneVerified(phone);
-      Alert.alert(ow("identity.verifiedTitle"), ow("identity.phoneVerifiedBody"));
+      alertAfterSheetsHidden(ow("identity.verifiedTitle"), ow("identity.phoneVerifiedBody"));
     } catch (e) {
-      Alert.alert(ow("identity.verificationFailed"), e instanceof Error ? e.message : ow("identity.tryAgain"));
+      alertAfterSheetsHidden(ow("identity.verificationFailed"), e instanceof Error ? e.message : ow("identity.tryAgain"));
     } finally {
       setVerifyingPhone(false);
     }
@@ -661,7 +670,7 @@ function Step2Identity() {
   const sendEmailCode = async () => {
     const trimmedEmail = formData.owner_email?.trim() || "";
     if (!trimmedEmail || !isMailableEmail(trimmedEmail)) {
-      Alert.alert(ow("identity.emailTitle"), ow("identity.enterValidEmail"));
+      alertAfterSheetsHidden(ow("identity.emailTitle"), ow("identity.enterValidEmail"));
       return;
     }
     setSendingEmail(true);
@@ -673,7 +682,7 @@ function Step2Identity() {
       // No-op: email already confirmed in auth and matches what the user typed
       if (emailConfirmedAt && confirmedEmail.toLowerCase() === trimmedEmail.toLowerCase()) {
         await persistEmailVerified(confirmedEmail);
-        Alert.alert(ow("identity.verifiedTitle"), ow("identity.emailVerifiedBody"));
+        alertAfterSheetsHidden(ow("identity.verifiedTitle"), ow("identity.emailVerifiedBody"));
         return;
       }
 
@@ -684,9 +693,9 @@ function Step2Identity() {
       setEmailOtp("");
       setEmailCodeSent(true);
       setEmailResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
-      Alert.alert(ow("identity.codeSentTitle"), ow("identity.emailCodeSentBody", { count: SUPABASE_AUTH_OTP_LENGTH, email: trimmedEmail }));
+      alertAfterSheetsHidden(ow("identity.codeSentTitle"), ow("identity.emailCodeSentBody", { count: SUPABASE_AUTH_OTP_LENGTH, email: trimmedEmail }));
     } catch (e) {
-      Alert.alert(ow("identity.couldNotSendCode"), e instanceof Error ? e.message : ow("identity.tryAgain"));
+      alertAfterSheetsHidden(ow("identity.couldNotSendCode"), e instanceof Error ? e.message : ow("identity.tryAgain"));
     } finally {
       setSendingEmail(false);
     }
@@ -695,7 +704,7 @@ function Step2Identity() {
   const verifyEmailCode = async (codeOverride?: string) => {
     const token = normalizeSupabaseSmsOtpToken(codeOverride ?? emailOtp);
     if (!pendingEmail || !isCompleteSupabaseSmsOtp(token)) {
-      Alert.alert(ow("identity.codeTitle"), ow("identity.enterEmailCodeInbox", { count: SUPABASE_AUTH_OTP_LENGTH }));
+      alertAfterSheetsHidden(ow("identity.codeTitle"), ow("identity.enterEmailCodeInbox", { count: SUPABASE_AUTH_OTP_LENGTH }));
       return;
     }
     setVerifyingEmail(true);
@@ -703,9 +712,9 @@ function Step2Identity() {
       const { error } = await supabase.auth.verifyOtp({ email: pendingEmail, token, type: "email_change" });
       if (error) throw error;
       await persistEmailVerified(pendingEmail);
-      Alert.alert(ow("identity.verifiedTitle"), ow("identity.emailVerifiedBody"));
+      alertAfterSheetsHidden(ow("identity.verifiedTitle"), ow("identity.emailVerifiedBody"));
     } catch (e) {
-      Alert.alert(ow("identity.verificationFailed"), e instanceof Error ? e.message : ow("identity.tryAgain"));
+      alertAfterSheetsHidden(ow("identity.verificationFailed"), e instanceof Error ? e.message : ow("identity.tryAgain"));
     } finally {
       setVerifyingEmail(false);
     }
@@ -1967,6 +1976,12 @@ function Step7Location() {
   const cityRef = useRef<TextInput>(null);
   useAutoFocus(streetSearchRef, true, { resetScrollFirst: true });
   const [mapPinOpen, setMapPinOpen] = useState(false);
+  useTrackedRestorableOverlay(
+    "onboarding-map-pin",
+    mapPinOpen,
+    () => setMapPinOpen(false),
+    () => setMapPinOpen(true),
+  );
   const [locating, setLocating] = useState(false);
 
   const addr = formData.address ?? {
@@ -2033,7 +2048,7 @@ function Step7Location() {
         applyAddressUpdate({ ...addr, latitude: lat, longitude: lng });
       }
     } catch (e) {
-      Alert.alert(ow("location.errorTitle"), e instanceof Error ? e.message : ow("location.couldNotRead"));
+      alertAfterSheetsHidden(ow("location.errorTitle"), e instanceof Error ? e.message : ow("location.couldNotRead"));
     } finally {
       setLocating(false);
     }
@@ -2202,6 +2217,8 @@ const ONBOARDING_ALLOWED_MIME = new Set([
   "image/png",
   "image/webp",
   "image/gif",
+  "image/heic",
+  "image/heif",
 ]);
 const ONBOARDING_GALLERY_LIMIT = 12;
 
@@ -2216,6 +2233,10 @@ function inferMime(asset: { mimeType?: string | null; fileName?: string | null }
       return "image/webp";
     case "gif":
       return "image/gif";
+    case "heic":
+      return "image/heic";
+    case "heif":
+      return "image/heif";
     case "jpg":
     case "jpeg":
     default:
@@ -2261,7 +2282,7 @@ function Step8Photos() {
       ? Math.max(0, ONBOARDING_GALLERY_LIMIT - currentGallery.length)
       : 1;
     if (isGallery && remainingSlots <= 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ow("photos.galleryFullTitle"),
         ow("photos.galleryFullBody", { count: ONBOARDING_GALLERY_LIMIT }),
       );
@@ -2314,11 +2335,11 @@ function Step8Photos() {
       validAssets.push(a);
     }
     if (rejected.length > 0 && validAssets.length === 0) {
-      Alert.alert(ow("photos.couldntAddTitle"), rejected.join("\n"));
+      alertAfterSheetsHidden(ow("photos.couldntAddTitle"), rejected.join("\n"));
       return;
     }
     if (rejected.length > 0) {
-      Alert.alert(ow("photos.someSkippedTitle"), rejected.join("\n"));
+      alertAfterSheetsHidden(ow("photos.someSkippedTitle"), rejected.join("\n"));
     }
     if (validAssets.length === 0) return;
 
@@ -2337,7 +2358,7 @@ function Step8Photos() {
         );
         if (!url) {
           setLocalPreview((p) => ({ ...p, [kind]: undefined }));
-          Alert.alert(ow("photos.uploadFailedTitle"), ow("photos.uploadFailedRetry"));
+          alertAfterSheetsHidden(ow("photos.uploadFailedTitle"), ow("photos.uploadFailedRetry"));
           return;
         }
         if (kind === "thumb") updateFormData({ thumbnail_url: url });
@@ -2373,14 +2394,14 @@ function Step8Photos() {
           setGalleryProgress({ done: i + 1, total: validAssets.length });
         }
         if (newUrls.length === 0) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             ow("photos.uploadFailedTitle"),
             ow("photos.noneUploaded"),
           );
           return;
         }
         if (failed.length > 0) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             ow("photos.someUploadsFailedTitle"),
             ow("photos.someUploadsFailedBody", { count: validAssets.length, failed: failed.length, total: validAssets.length, names: failed.join("\n") }),
           );
@@ -3119,11 +3140,11 @@ function Step11Services() {
     const parsedAddonPrice = parseFloat(addonPrice);
     const parsedAddonDuration = addonDuration ? parseInt(addonDuration, 10) : undefined;
     if (!addonName.trim()) {
-      Alert.alert(ow("services.addonTitle"), ow("services.enterAddonName"));
+      alertAfterSheetsHidden(ow("services.addonTitle"), ow("services.enterAddonName"));
       return;
     }
     if (Number.isNaN(parsedAddonPrice) || parsedAddonPrice < 0) {
-      Alert.alert(ow("services.addonTitle"), ow("services.enterAddonPrice"));
+      alertAfterSheetsHidden(ow("services.addonTitle"), ow("services.enterAddonPrice"));
       return;
     }
     const parentIndex = editingIndex ?? services.length;
@@ -3147,7 +3168,7 @@ function Step11Services() {
 
   const saveService = () => {
     if (!providerCategories.some((c) => c.name.trim().length > 0)) {
-      Alert.alert(ow("services.serviceTitle"), ow("services.addCategoryFirst"));
+      alertAfterSheetsHidden(ow("services.serviceTitle"), ow("services.addCategoryFirst"));
       return;
     }
 
@@ -3499,6 +3520,18 @@ function Step12Hours() {
   // never read stale `pickerDay/showPicker` after Android dismisses the
   // native dialog and resets them in the same JS tick.
   const [picker, setPicker] = useState<HoursPickerState | null>(null);
+  const hoursPickerRestoreRef = useRef<HoursPickerState | null>(null);
+  useTrackedRestorableOverlay(
+    "onboarding-hours-picker",
+    !!picker,
+    () => {
+      hoursPickerRestoreRef.current = picker;
+      setPicker(null);
+    },
+    () => {
+      if (hoursPickerRestoreRef.current) setPicker(hoursPickerRestoreRef.current);
+    },
+  );
 
   useEffect(() => {
     if (
@@ -3547,10 +3580,8 @@ function Step12Hours() {
   ) => {
     const current = picker;
     const eventType = (event as { type?: string } | undefined)?.type;
-    // The picker now lives inside a Modal with its own Done button, so we
-    // never auto-dismiss — only the "dismissed" event (Android back button)
-    // closes it. The spinner display fires onChange continuously as the user
-    // scrolls; we just keep updating the preview time.
+    // The iOS wheel fires onChange continuously inside a Modal with its own Done
+    // button. Android reports one result and AppDateTimePicker closes it.
     if (eventType === "dismissed") {
       setPicker(null);
       return;
@@ -3572,7 +3603,7 @@ function Step12Hours() {
       const closeMins = minutesFromTime(cur.close || "18:00");
       const newMins = minutesFromTime(timeStr);
       if (newMins >= closeMins) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           ow("hours.openingTooLateTitle"),
           ow("hours.openingTooLateBody"),
         );
@@ -3583,7 +3614,7 @@ function Step12Hours() {
       const openMins = minutesFromTime(cur.open || "09:00");
       const newMins = minutesFromTime(timeStr);
       if (newMins <= openMins) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           ow("hours.closingTooEarlyTitle"),
           ow("hours.closingTooEarlyBody"),
         );
@@ -3746,8 +3777,18 @@ function Step12Hours() {
         );
       })}
 
+      {picker && Platform.OS !== "ios" ? (
+        <AppDateTimePicker
+          value={new Date(`2000-01-01T${picker.time}:00`)}
+          mode="time"
+          is24Hour={false}
+          onClose={() => setPicker(null)}
+          onChange={handleTimeChange}
+        />
+      ) : null}
+
       <Modal
-        visible={!!picker}
+        visible={!!picker && Platform.OS === "ios"}
         transparent
         animationType="slide"
         onRequestClose={() => setPicker(null)}
@@ -3776,11 +3817,11 @@ accessibilityLabel={ow("hours.donePickingA11y")}
 <Text style={twStyle("text-[16px] font-semibold text-primary")}>{ow("hours.done")}</Text>
               </TouchableOpacity>
             </View>
-            <DateTimePicker
+            <AppDateTimePicker
               value={new Date(`2000-01-01T${picker?.time ?? "09:00"}:00`)}
               mode="time"
               is24Hour={false}
-              display="spinner"
+              onClose={() => setPicker(null)}
               onChange={handleTimeChange}
             />
           </View>

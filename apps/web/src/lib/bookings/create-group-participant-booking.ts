@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addMinutes } from "date-fns";
-import { addMoney, computeVat, multiplyMoney } from "@beautonomi/utils";
+import { addMoney, computeVat, multiplyMoney, subtractMoney } from "@beautonomi/utils";
 import { ensureWalkInCustomerLinkedForProductSale } from "@/lib/provider/ensure-walk-in-customer-for-product-sale";
 import { resolveProviderVat } from "@/lib/tax/resolve-provider-vat";
+import {
+  allocateGroupPackageDiscount,
+  validateAndPriceGroupPackage,
+} from "@/lib/bookings/group-booking-package-pricing";
 
 export type GroupParticipantBookingInput = {
   customerId: string;
@@ -14,6 +18,11 @@ export type GroupParticipantBookingInput = {
   staffId?: string | null;
   notes?: string | null;
   products?: unknown[];
+  /**
+   * Package discount allocated to this participant. `price` already includes
+   * add-ons, so the discount is stored separately and subtracted from the total.
+   */
+  discountAmount?: number;
   /**
    * When true, the session travel fee (`GroupSessionContext.travelFee`) is added
    * to this child booking's total and stored on `bookings.travel_fee`. Used for
@@ -82,7 +91,28 @@ export async function createGroupParticipantChildBooking(
     const priceVal = Number((row as { price?: unknown }).price ?? 0);
     return addMoney(sum, Number.isFinite(priceVal) ? Math.max(0, priceVal) : 0);
   }, 0);
-  const merchandiseSubtotal = addMoney(price, addonTotal);
+  // `price` is the participant service total and already includes add-ons
+  // (server pricing and booking_participants.price). Adding add-ons again
+  // double-charges the customer.
+  const productRowsForTotal = Array.isArray(participant.products) ? participant.products : [];
+  const productTotal = productRowsForTotal.reduce<number>((sum, row) => {
+    if (!row || typeof row !== "object") return sum;
+    const r = row as Record<string, unknown>;
+    const quantity = Math.max(1, Number(r.quantity ?? 1) || 1);
+    const unitPrice = Math.max(0, Number(r.unit_price ?? r.unitPrice ?? 0) || 0);
+    const line = Math.max(
+      0,
+      Number(r.total_price ?? r.totalPrice ?? multiplyMoney(unitPrice, quantity)) || 0,
+    );
+    return addMoney(sum, line);
+  }, 0);
+  const merchandiseSubtotal = addMoney(price, productTotal);
+  const discountAmount = Math.min(
+    merchandiseSubtotal,
+    Math.max(0, Number(participant.discountAmount) || 0),
+  );
+  const netMerchandise = Math.max(0, subtractMoney(merchandiseSubtotal, discountAmount));
+  const serviceLinePrice = Math.max(0, subtractMoney(price, addonTotal));
   const { data: providerVatRow } = await admin
     .from("providers")
     .select(
@@ -92,7 +122,7 @@ export async function createGroupParticipantChildBooking(
     .maybeSingle();
   const providerVat = await resolveProviderVat(admin, providerVatRow ?? {});
   const vatSplit = computeVat({
-    baseAmount: merchandiseSubtotal,
+    baseAmount: netMerchandise,
     ratePercent: providerVat.ratePercent,
     inclusive: providerVat.inclusive,
     currency: session.currency,
@@ -100,7 +130,7 @@ export async function createGroupParticipantChildBooking(
   const taxAmount = providerVat.registered ? vatSplit.taxAmount : 0;
   const taxRate = providerVat.registered ? providerVat.ratePercent : 0;
   const serviceGross =
-    providerVat.inclusive || !providerVat.registered ? merchandiseSubtotal : vatSplit.grossAmount;
+    providerVat.inclusive || !providerVat.registered ? netMerchandise : vatSplit.grossAmount;
   const totalAmount = addMoney(serviceGross, travelFee);
 
   const noteTrim =
@@ -134,7 +164,7 @@ export async function createGroupParticipantChildBooking(
         ? Number(session.address.longitude)
         : null,
     subtotal: merchandiseSubtotal,
-    discount_amount: 0,
+    discount_amount: discountAmount,
     promotion_discount_amount: 0,
     membership_discount_amount: 0,
     tax_amount: taxAmount,
@@ -179,7 +209,7 @@ export async function createGroupParticipantChildBooking(
     offering_id: offeringId,
     staff_id: staffId,
     duration_minutes: duration,
-    price,
+    price: serviceLinePrice,
     currency: session.currency,
     scheduled_start_at: startAt.toISOString(),
     scheduled_end_at: endAt.toISOString(),
@@ -334,7 +364,7 @@ export async function autoInvoiceInlineGroupParticipants(
   const { data: group, error: groupErr } = await admin
     .from("group_bookings")
     .select(
-      "id, ref_number, scheduled_at, service_id, staff_id, location_id, location_type, address_line1, address_city, address_state, address_country, address_postal_code, address_latitude, address_longitude, travel_fee, duration_minutes",
+      "id, ref_number, scheduled_at, service_id, staff_id, location_id, location_type, address_line1, address_city, address_state, address_country, address_postal_code, address_latitude, address_longitude, travel_fee, duration_minutes, products, package_id",
     )
     .eq("id", opts.groupId)
     .eq("provider_id", opts.providerId)
@@ -343,20 +373,51 @@ export async function autoInvoiceInlineGroupParticipants(
 
   const g = group as Record<string, unknown>;
 
-  const { data: participants, error: pErr } = await admin
+  const { data: allParticipants, error: pErr } = await admin
     .from("booking_participants")
     .select(
-      "id, customer_id, participant_name, participant_phone, participant_email, service_id, service_name, price, duration_minutes, addons, is_primary_contact",
+      "id, booking_id, customer_id, participant_name, participant_phone, participant_email, service_id, service_name, price, duration_minutes, addons, is_primary_contact",
     )
-    .eq("group_booking_id", opts.groupId)
-    .is("booking_id", null);
-  if (pErr || !participants || participants.length === 0) return result;
+    .eq("group_booking_id", opts.groupId);
+  const participants = (allParticipants ?? []).filter(
+    (row) => !(row as { booking_id?: string | null }).booking_id,
+  );
+  if (pErr || participants.length === 0) return result;
+
+  const alreadyLinkedIds = (allParticipants ?? [])
+    .map((row) => (row as { booking_id?: string | null }).booking_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  let productsAlreadyInvoiced = false;
+  let travelAlreadyInvoiced = false;
+  if (alreadyLinkedIds.length > 0) {
+    const { data: existingChildren } = await admin
+      .from("bookings")
+      .select("id, booking_source, travel_fee")
+      .in("id", alreadyLinkedIds);
+    if (
+      (existingChildren ?? []).some(
+        (row) => String((row as { booking_source?: string | null }).booking_source ?? "") === "online",
+      )
+    ) {
+      return result;
+    }
+    travelAlreadyInvoiced = (existingChildren ?? []).some(
+      (row) => Number((row as { travel_fee?: unknown }).travel_fee ?? 0) > 0.009,
+    );
+    const { data: existingProducts } = await admin
+      .from("booking_products")
+      .select("id")
+      .in("booking_id", alreadyLinkedIds)
+      .limit(1);
+    productsAlreadyInvoiced = (existingProducts ?? []).length > 0;
+  }
 
   // The session travel fee is charged once, on the key payer's booking. Prefer
   // the explicit primary contact; fall back to the first participant so an
   // at-home travel fee is never stranded uncollected.
   const primaryParticipantId = (() => {
-    const explicit = participants.find(
+    const rosterRows = allParticipants ?? participants;
+    const explicit = rosterRows.find(
       (row) => (row as Record<string, unknown>).is_primary_contact === true,
     );
     const chosen = explicit ?? participants[0];
@@ -389,9 +450,40 @@ export async function autoInvoiceInlineGroupParticipants(
     tenantId: opts.tenantId,
   };
 
-  const wantsTravelFee = locationType === "at_home" && Number(g.travel_fee ?? 0) > 0;
+  const wantsTravelFee =
+    locationType === "at_home" && Number(g.travel_fee ?? 0) > 0 && !travelAlreadyInvoiced;
   let travelFeeApplied = false;
+  let productsApplied = productsAlreadyInvoiced;
   const createdBookingIds: string[] = [];
+  const groupProducts = productsAlreadyInvoiced ? [] : Array.isArray(g.products) ? g.products : [];
+  const roster = allParticipants ?? participants;
+  const participantTotal = roster.reduce(
+    (sum, row) => addMoney(sum, Math.max(0, Number((row as { price?: unknown }).price) || 0)),
+    0,
+  );
+  let packageDiscount = 0;
+  if (g.package_id) {
+    const pkgPricing = await validateAndPriceGroupPackage({
+      supabaseAdmin: admin,
+      providerId: opts.providerId,
+      packageId: String(g.package_id),
+      locationType,
+      locationId: (g.location_id as string | null) ?? null,
+      participantRows: roster as Array<Record<string, unknown>>,
+      fallbackServiceId: (g.service_id as string | null) ?? null,
+      productRows: (Array.isArray(g.products) ? g.products : []) as Array<Record<string, unknown>>,
+      participantTotal,
+    });
+    if (pkgPricing.ok) packageDiscount = pkgPricing.packageDiscount;
+  }
+  const discountShares = allocateGroupPackageDiscount(
+    roster.map((row) => Math.max(0, Number((row as { price?: unknown }).price) || 0)),
+    packageDiscount,
+  );
+  const discountByParticipantId = new Map<string, number>();
+  roster.forEach((row, index) => {
+    discountByParticipantId.set(String((row as { id: string }).id), discountShares[index] ?? 0);
+  });
 
   for (const raw of participants) {
     const p = raw as Record<string, unknown>;
@@ -436,6 +528,8 @@ export async function autoInvoiceInlineGroupParticipants(
       price: Number(p.price ?? 0) || 0,
       durationMinutes: Number(p.duration_minutes ?? g.duration_minutes ?? 60) || 60,
       addons: Array.isArray(p.addons) ? (p.addons as unknown[]) : [],
+      products: participantId === primaryParticipantId ? groupProducts : [],
+      discountAmount: discountByParticipantId.get(participantId) ?? 0,
       includeSessionTravelFee: carriesTravelFee,
     });
     if ("error" in created) {
@@ -443,6 +537,7 @@ export async function autoInvoiceInlineGroupParticipants(
       continue;
     }
     if (carriesTravelFee) travelFeeApplied = true;
+    if (participantId === primaryParticipantId && groupProducts.length > 0) productsApplied = true;
     createdBookingIds.push(created.bookingId);
 
     await admin
@@ -474,7 +569,286 @@ export async function autoInvoiceInlineGroupParticipants(
       .eq("id", fallbackId);
   }
 
+  if (!productsApplied && groupProducts.length > 0 && createdBookingIds.length > 0) {
+    const fallbackId = createdBookingIds[0];
+    const productRows = groupProducts
+      .map((row) => {
+        if (!row || typeof row !== "object") return null;
+        const r = row as Record<string, unknown>;
+        const productId =
+          (typeof r.product_id === "string" && r.product_id) ||
+          (typeof r.productId === "string" && r.productId) ||
+          null;
+        if (!productId) return null;
+        const quantity = Math.max(1, Number(r.quantity ?? 1) || 1);
+        const unitPrice = Math.max(0, Number(r.unit_price ?? r.unitPrice ?? 0) || 0);
+        const totalPrice = Math.max(
+          0,
+          Number(r.total_price ?? r.totalPrice ?? multiplyMoney(unitPrice, quantity)) || 0,
+        );
+        return {
+          booking_id: fallbackId,
+          product_id: productId,
+          product_variant_id:
+            (typeof r.product_variant_id === "string" && r.product_variant_id) || null,
+          quantity,
+          unit_price: unitPrice,
+          total_price: totalPrice,
+          currency: opts.currency,
+          staff_id: null,
+        };
+      })
+      .filter(Boolean);
+    const productTotal = productRows.reduce(
+      (sum, row) => addMoney(sum, Number((row as { total_price?: number }).total_price) || 0),
+      0,
+    );
+    if (productRows.length > 0 && productTotal > 0) {
+      const { error: productInsertError } = await admin.from("booking_products").insert(productRows);
+      if (!productInsertError) {
+        const { data: fb } = await admin
+          .from("bookings")
+          .select("subtotal, total_amount")
+          .eq("id", fallbackId)
+          .maybeSingle();
+        await admin
+          .from("bookings")
+          .update({
+            subtotal: addMoney(Number((fb as { subtotal?: number } | null)?.subtotal ?? 0), productTotal),
+            total_amount: addMoney(
+              Number((fb as { total_amount?: number } | null)?.total_amount ?? 0),
+              productTotal,
+            ),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", fallbackId);
+      }
+    }
+  }
+
   return result;
+}
+
+/**
+ * Correct unpaid provider group invoices created before add-ons, products,
+ * and package discounts were stored on the child booking.
+ * Paid bookings are left unchanged.
+ */
+export async function repairUnpaidProviderGroupChildTotals(
+  admin: SupabaseClient,
+  groupId: string,
+): Promise<void> {
+  const { data: group } = await admin
+    .from("group_bookings")
+    .select("id, provider_id, products, package_id, location_id, location_type, service_id")
+    .eq("id", groupId)
+    .maybeSingle();
+  if (!group) return;
+
+  const { data: participants } = await admin
+    .from("booking_participants")
+    .select("id, booking_id, price, service_id, is_primary_contact")
+    .eq("group_booking_id", groupId);
+  const linked = (participants ?? []).filter((row) => (row as { booking_id?: string | null }).booking_id);
+  if (linked.length === 0) return;
+
+  const bookingIds = linked.map((row) => String((row as { booking_id: string }).booking_id));
+  const bookingSelectWithCharges =
+    "id, booking_source, subtotal, discount_amount, tax_amount, tax_rate, tax_inclusive, travel_fee, tip_amount, service_fee_amount, additional_charges_amount, cancellation_fee, total_amount, total_paid, payment_status, status, currency";
+  const bookingSelectWithoutCharges =
+    "id, booking_source, subtotal, discount_amount, tax_amount, tax_rate, tax_inclusive, travel_fee, tip_amount, service_fee_amount, cancellation_fee, total_amount, total_paid, payment_status, status, currency";
+  let { data: bookings, error: bookingsError } = await admin
+    .from("bookings")
+    .select(bookingSelectWithCharges)
+    .in("id", bookingIds);
+  if (
+    bookingsError &&
+    (bookingsError.code === "42703" ||
+      String(bookingsError.message ?? "").includes("additional_charges_amount"))
+  ) {
+    const retry = await admin.from("bookings").select(bookingSelectWithoutCharges).in("id", bookingIds);
+    // The missing column reads as undefined and is treated as 0 below.
+    bookings = retry.data as typeof bookings;
+    bookingsError = retry.error;
+  }
+  if (bookingsError) {
+    console.warn("[group booking] unpaid total repair could not load child bookings", bookingsError);
+    return;
+  }
+  const bookingById = new Map((bookings ?? []).map((row) => [String((row as { id: string }).id), row as Record<string, unknown>]));
+
+  const online = [...bookingById.values()].some((row) => String(row.booking_source ?? "") === "online");
+  if (online) return;
+
+  const [{ data: addonRows }, { data: productRows }] = await Promise.all([
+    admin.from("booking_addons").select("booking_id, price").in("booking_id", bookingIds),
+    admin.from("booking_products").select("booking_id, total_price").in("booking_id", bookingIds),
+  ]);
+  const addonByBooking = new Map<string, number>();
+  for (const row of addonRows ?? []) {
+    const id = String((row as { booking_id: string }).booking_id);
+    addonByBooking.set(id, addMoney(addonByBooking.get(id) ?? 0, Math.max(0, Number((row as { price?: unknown }).price) || 0)));
+  }
+  const productByBooking = new Map<string, number>();
+  for (const row of productRows ?? []) {
+    const id = String((row as { booking_id: string }).booking_id);
+    productByBooking.set(
+      id,
+      addMoney(productByBooking.get(id) ?? 0, Math.max(0, Number((row as { total_price?: unknown }).total_price) || 0)),
+    );
+  }
+
+  const serviceTotals = linked.map((row) => Math.max(0, Number((row as { price?: unknown }).price) || 0));
+  let packageDiscount = 0;
+  const g = group as Record<string, unknown>;
+  if (g.package_id && g.provider_id) {
+    const pkgPricing = await validateAndPriceGroupPackage({
+      supabaseAdmin: admin,
+      providerId: String(g.provider_id),
+      packageId: String(g.package_id),
+      locationType: String(g.location_type || "at_salon"),
+      locationId: (g.location_id as string | null) ?? null,
+      participantRows: linked as Array<Record<string, unknown>>,
+      fallbackServiceId: (g.service_id as string | null) ?? null,
+      productRows: Array.isArray(g.products) ? (g.products as Array<Record<string, unknown>>) : [],
+      participantTotal: serviceTotals.reduce((sum, value) => addMoney(sum, value), 0),
+    });
+    if (pkgPricing.ok) packageDiscount = pkgPricing.packageDiscount;
+  }
+  const discountShares = allocateGroupPackageDiscount(serviceTotals, packageDiscount);
+  const groupProducts = Array.isArray(g.products) ? g.products : [];
+  const primary = linked.find((row) => (row as { is_primary_contact?: boolean }).is_primary_contact) ?? linked[0];
+  const primaryBookingId = primary ? String((primary as { booking_id: string }).booking_id) : null;
+
+  for (let index = 0; index < linked.length; index++) {
+    const participant = linked[index] as Record<string, unknown>;
+    const bookingId = String(participant.booking_id);
+    const booking = bookingById.get(bookingId);
+    if (!booking) continue;
+    if (String(booking.booking_source ?? "") !== "provider") continue;
+    if (Number(booking.total_paid ?? 0) > 0.009) continue;
+    if (["cancelled", "no_show", "completed"].includes(String(booking.status ?? ""))) continue;
+    if (String(booking.payment_status ?? "") === "paid") continue;
+
+    const participantPrice = Math.max(0, Number(participant.price) || 0);
+    const addonTotal = addonByBooking.get(bookingId) ?? 0;
+    let productTotal = productByBooking.get(bookingId) ?? 0;
+    const currentSubtotal = Math.max(0, Number(booking.subtotal ?? 0) || 0);
+    const doubleCountedAddons =
+      addonTotal > 0.009 && Math.abs(currentSubtotal - addMoney(participantPrice, addonTotal)) <= 0.02;
+
+    if (
+      bookingId === primaryBookingId &&
+      productTotal <= 0.009 &&
+      groupProducts.length > 0
+    ) {
+      const rows = groupProducts
+        .map((row) => {
+          if (!row || typeof row !== "object") return null;
+          const r = row as Record<string, unknown>;
+          const productId =
+            (typeof r.product_id === "string" && r.product_id) ||
+            (typeof r.productId === "string" && r.productId) ||
+            null;
+          if (!productId) return null;
+          const quantity = Math.max(1, Number(r.quantity ?? 1) || 1);
+          const unitPrice = Math.max(0, Number(r.unit_price ?? r.unitPrice ?? 0) || 0);
+          const totalPrice = Math.max(
+            0,
+            Number(r.total_price ?? r.totalPrice ?? multiplyMoney(unitPrice, quantity)) || 0,
+          );
+          return {
+            booking_id: bookingId,
+            product_id: productId,
+            product_variant_id:
+              (typeof r.product_variant_id === "string" && r.product_variant_id) || null,
+            quantity,
+            unit_price: unitPrice,
+            total_price: totalPrice,
+            currency: String(booking.currency ?? "ZAR"),
+            staff_id: null,
+          };
+        })
+        .filter(Boolean);
+      if (rows.length > 0) {
+        const { error } = await admin.from("booking_products").insert(rows);
+        if (!error) {
+          productTotal = rows.reduce(
+            (sum, row) => addMoney(sum, Number((row as { total_price?: number }).total_price) || 0),
+            0,
+          );
+        }
+      }
+    }
+
+    const expectedSubtotal = addMoney(participantPrice, productTotal);
+    const expectedDiscount = discountShares[index] ?? 0;
+    const travelFee = Math.max(0, Number(booking.travel_fee ?? 0) || 0);
+    const tipAmount = Math.max(0, Number(booking.tip_amount ?? 0) || 0);
+    const serviceFee = Math.max(0, Number(booking.service_fee_amount ?? 0) || 0);
+    const additionalCharges = Math.max(0, Number(booking.additional_charges_amount ?? 0) || 0);
+    const cancellationFee = Math.max(0, Number(booking.cancellation_fee ?? 0) || 0);
+    const net = Math.max(0, subtractMoney(expectedSubtotal, expectedDiscount));
+    const taxInclusive = booking.tax_inclusive !== false;
+    const taxRate = Math.max(0, Number(booking.tax_rate ?? 0) || 0);
+    const vatSplit = computeVat({
+      baseAmount: net,
+      ratePercent: taxRate,
+      inclusive: taxInclusive,
+      currency: String(booking.currency ?? "ZAR"),
+    });
+    const taxAmount = taxRate > 0 ? vatSplit.taxAmount : 0;
+    const merchandiseGross = taxInclusive || taxRate <= 0 ? net : vatSplit.grossAmount;
+    const expectedTotal = Math.max(
+      0,
+      subtractMoney(
+        addMoney(merchandiseGross, addMoney(travelFee, addMoney(tipAmount, addMoney(serviceFee, additionalCharges)))),
+        cancellationFee,
+      ),
+    );
+    const needsRepair =
+      doubleCountedAddons ||
+      Math.abs(currentSubtotal - expectedSubtotal) > 0.02 ||
+      Math.abs(Number(booking.discount_amount ?? 0) - expectedDiscount) > 0.02 ||
+      Math.abs(Number(booking.tax_amount ?? 0) - taxAmount) > 0.02 ||
+      Math.abs(Number(booking.total_amount ?? 0) - expectedTotal) > 0.02;
+    if (!needsRepair) continue;
+
+    await admin
+      .from("bookings")
+      .update({
+        subtotal: expectedSubtotal,
+        discount_amount: expectedDiscount,
+        tax_amount: taxAmount,
+        total_amount: expectedTotal,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", bookingId)
+      .eq("payment_status", "pending");
+
+    if (doubleCountedAddons) {
+      await admin
+        .from("booking_services")
+        .update({ price: Math.max(0, subtractMoney(participantPrice, addonTotal)) })
+        .eq("booking_id", bookingId);
+    }
+  }
+}
+
+/** Repair unpaid provider-group child invoices for one booking, if it belongs to a group. */
+export async function repairUnpaidGroupTotalsForBooking(
+  admin: SupabaseClient,
+  bookingId: string,
+): Promise<boolean> {
+  const { data } = await admin
+    .from("bookings")
+    .select("group_booking_id")
+    .eq("id", bookingId)
+    .maybeSingle();
+  const groupId = (data as { group_booking_id?: string | null } | null)?.group_booking_id;
+  if (typeof groupId !== "string" || !groupId) return false;
+  await repairUnpaidProviderGroupChildTotals(admin, groupId);
+  return true;
 }
 
 export async function notifyGroupParticipantBooking(

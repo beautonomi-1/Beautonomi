@@ -792,8 +792,33 @@ export async function creditWalletForProductOrderIfNeeded(
   description: string,
   referenceType: string,
 ): Promise<{ credited: boolean; failed: boolean }> {
-  const w = Number(order.wallet_amount ?? 0);
-  if (!(w > 0)) return { credited: false, failed: false };
+  const planned = Number(order.wallet_amount ?? 0);
+  if (!(planned > 0)) return { credited: false, failed: false };
+
+  // wallet_amount is written when the order is created, before the debit.
+  // Credit only what was actually taken, otherwise a failed checkout refunds
+  // money the wallet never lost.
+  const { data: debits, error: debitLookupError } = await (supabase.from("wallet_transactions") as any)
+    .select("amount")
+    .eq("reference_id", order.id)
+    .eq("reference_type", "product_order")
+    .eq("type", "debit");
+  if (debitLookupError) {
+    console.error("[product-order] Failed to confirm wallet debit before reversal:", debitLookupError);
+    return { credited: false, failed: true };
+  }
+  const debited = (debits ?? []).reduce(
+    (sum: number, row: { amount?: unknown }) => addMoney(sum, Math.max(0, Number(row.amount) || 0)),
+    0,
+  );
+  const w = Math.min(planned, debited);
+  if (!(w > 0)) {
+    await (supabase.from("product_orders") as any)
+      .update({ wallet_amount: 0 })
+      .eq("id", order.id)
+      .gt("wallet_amount", 0);
+    return { credited: false, failed: false };
+  }
 
   const financeTenantId = await resolveTenantIdForFinanceLedger(supabase, {
     tenant_id: order.tenant_id ?? null,

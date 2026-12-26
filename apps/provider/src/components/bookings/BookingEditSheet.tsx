@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
 } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
@@ -105,6 +105,7 @@ type Props = {
 };
 
 export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaymentAction }: Props) {
+  const sheetId = useId();
   const { t } = useTranslation();
   const be = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
@@ -272,7 +273,7 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
         .reduce((sum, p) => sum + p.quantity, 0);
       const maxStock = stockLimitForProductLine(product, variant, existingOnBooking);
       if (maxStock !== null && maxStock <= 0) {
-        Alert.alert(be("outOfStockTitle"), be("outOfStockBody", { name: product.name }));
+        alertAfterSheetsHidden(be("outOfStockTitle"), be("outOfStockBody", { name: product.name }));
         return prev;
       }
       const existing = prev.find(
@@ -280,7 +281,7 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
       );
       if (existing) {
         if (maxStock != null && existing.quantity >= maxStock) {
-          Alert.alert(be("stockLimitTitle"), be("stockLimitBody", { count: maxStock, name: product.name }));
+          alertAfterSheetsHidden(be("stockLimitTitle"), be("stockLimitBody", { count: maxStock, name: product.name }));
           return prev;
         }
         return prev.map((p) =>
@@ -313,7 +314,7 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
           const nextQty = p.quantity + delta;
           if (nextQty < 1) return { ...p, quantity: 0 };
           if (p.maxStock != null && nextQty > p.maxStock) {
-            Alert.alert(be("stockLimitTitle"), be("stockLimitBody", { count: p.maxStock, name: p.productName }));
+            alertAfterSheetsHidden(be("stockLimitTitle"), be("stockLimitBody", { count: p.maxStock, name: p.productName }));
             return p;
           }
           return { ...p, quantity: nextQty };
@@ -328,13 +329,13 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
 
   const handleSave = async () => {
     if (selectedServices.length === 0 && selectedProducts.length === 0) {
-      Alert.alert(be("requiredTitle"), be("requiredBody"));
+      alertAfterSheetsHidden(be("requiredTitle"), be("requiredBody"));
       return;
     }
     if (staffList.length > 0 && selectedServices.length > 0) {
       const missingStaff = selectedServices.some((s) => !s.staffId);
       if (missingStaff) {
-        Alert.alert(be("staffRequiredTitle"), be("staffRequiredBody"));
+        alertAfterSheetsHidden(be("staffRequiredTitle"), be("staffRequiredBody"));
         return;
       }
     }
@@ -362,13 +363,13 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
 
     if (result.error) {
       if (result.errorCode === "PRODUCT_EDIT_LOCKED") {
-        Alert.alert(be("cannotEditProductsTitle"), be("cannotEditProductsBody"));
+        alertAfterSheetsHidden(be("cannotEditProductsTitle"), be("cannotEditProductsBody"));
       } else if (result.errorCode === "INSUFFICIENT_STOCK") {
-        Alert.alert(be("insufficientStock"), result.error);
+        alertAfterSheetsHidden(be("insufficientStock"), result.error);
       } else if (result.errorCode === "CONFLICT") {
-        Alert.alert(be("conflictTitle"), be("conflictBody"));
+        alertAfterSheetsHidden(be("conflictTitle"), be("conflictBody"));
       } else {
-        Alert.alert(be("saveFailed"), result.error);
+        alertAfterSheetsHidden(be("saveFailed"), result.error);
       }
       return;
     }
@@ -388,7 +389,13 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
 
   return (
     <>
-      <BottomSheet visible={visible} onClose={onClose} title={be("title")} snapHeight="full">
+      <BottomSheet
+        visible={visible}
+        onClose={onClose}
+        coordinatorId={`booking-edit-sheet:${sheetId}`}
+        title={be("title")}
+        snapHeight="full"
+      >
         <View style={{ paddingBottom: 24 }}>
           <Text style={twStyle("mb-3 text-xs text-gray-500")}>
             {be("intro")}
@@ -600,8 +607,9 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
       </BottomSheet>
 
       <BottomSheet
-        visible={staffPickerServiceId != null}
+        visible={visible && staffPickerServiceId != null}
         onClose={() => setStaffPickerServiceId(null)}
+        coordinatorId={`booking-edit-staff-picker:${sheetId}`}
         title={be("assignStaff")}
         snapHeight="half"
       >
@@ -627,8 +635,9 @@ export function BookingEditSheet({ visible, booking, onClose, onSave, onOverpaym
       </BottomSheet>
 
       <BottomSheet
-        visible={productPickerOpen}
+        visible={visible && productPickerOpen}
         onClose={() => setProductPickerOpen(false)}
+        coordinatorId={`booking-edit-product-picker:${sheetId}`}
         title={be("addProduct")}
         snapHeight="full"
       >

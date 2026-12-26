@@ -46,7 +46,8 @@ export async function GET(request: NextRequest) {
       return successResponse({ status: "not_required" as const });
     }
 
-    const status = await getBusinessVerificationStatus(providerId);
+    const reconcileNow = request.nextUrl.searchParams.get("reconcile") === "1";
+    const status = await getBusinessVerificationStatus(providerId, { reconcileNow });
     return successResponse({ status });
   } catch (error) {
     return handleApiError(error);

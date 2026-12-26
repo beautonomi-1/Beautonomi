@@ -1,7 +1,9 @@
+import { useId } from "react";
 import { Modal, View, Text, TouchableOpacity, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type LoveTheAppSheetProps = {
   visible: boolean;
@@ -9,12 +11,28 @@ type LoveTheAppSheetProps = {
   onRate: () => void;
   onNotNow: () => void;
   onDontAsk: () => void;
+  /** Hide without recording Not now, so a global overlay can dismiss and restore. */
+  onOverlayHide?: () => void;
 };
 
-export function LoveTheAppSheet({ visible, stars, onRate, onNotNow, onDontAsk }: LoveTheAppSheetProps) {
+export function LoveTheAppSheet({
+  visible,
+  stars,
+  onRate,
+  onNotNow,
+  onDontAsk,
+  onOverlayHide,
+}: LoveTheAppSheetProps) {
   const { t } = useTranslation();
   const title = t("common.storeReview.title");
   const body = t("common.storeReview.body", { stars });
+  const overlayId = `love-the-app:${useId()}`;
+  useTrackedRestorableOverlay(
+    overlayId,
+    visible,
+    () => onOverlayHide?.(),
+    () => {},
+  );
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onNotNow}>

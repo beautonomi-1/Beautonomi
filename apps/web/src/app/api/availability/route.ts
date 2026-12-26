@@ -21,6 +21,7 @@ import {
 import { getSupabaseServer } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { parseCoordinateParams } from "@/lib/travel/parse-coordinate-params";
 import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 import {
   isStaffInLocationScope,
@@ -256,12 +257,14 @@ export async function GET(request: NextRequest) {
           ? HOUSE_CALL_CONFIG.DEFAULT_TRAVEL_BUFFER_MINUTES
           : 0;
     if (houseCall && providerIdForEngine) {
-      const lat = Number(searchParams.get("latitude") ?? searchParams.get("lat"));
-      const lng = Number(searchParams.get("longitude") ?? searchParams.get("lng"));
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const coords = parseCoordinateParams(
+        searchParams.get("latitude") ?? searchParams.get("lat"),
+        searchParams.get("longitude") ?? searchParams.get("lng"),
+      );
+      if (coords) {
         const quote = await calculateTravelFeeForHold(getSupabaseAdmin(), providerIdForEngine, {
-          latitude: lat,
-          longitude: lng,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
           line1: searchParams.get("address_line1") ?? undefined,
           city: searchParams.get("city") ?? undefined,
           country: searchParams.get("country") ?? undefined,

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { AppState, DeviceEventEmitter, Platform, type AppStateStatus } from "react-native";
 import * as WebBrowser from "expo-web-browser";
+import { runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 import * as AuthSession from "expo-auth-session";
 import type { Session, User } from "@supabase/supabase-js";
 import { captchaAuthOption, fromSupabaseAuthError } from "@/lib/auth/supabase-captcha";
@@ -403,9 +404,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) return { error: new Error(error.message) };
         if (!data?.url) return { error: new Error("No OAuth URL returned") };
 
-        const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, {
-          preferEphemeralSession: true,
-        });
+        const result = await runNativeUiAfterSheetsHidden(() =>
+          WebBrowser.openAuthSessionAsync(data.url, redirectTo, {
+            preferEphemeralSession: true,
+          }),
+        );
 
         if (result.type === "success" && result.url) {
           const url = result.url;
@@ -547,6 +550,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void Promise.allSettled([
       clearBiometricPreference(),
       clearBiometricSetupPromptDismissed(signedOutUserId),
+      signedOutUserId
+        ? import("@/lib/group-booking-create-draft").then((m) =>
+            m.clearAllGroupBookingCreateDraftsForUser(signedOutUserId),
+          )
+        : Promise.resolve(),
     ]);
   }, [updateSession, session?.user?.id, user?.id]);
 

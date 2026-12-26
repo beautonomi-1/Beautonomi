@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -22,6 +22,7 @@ import { twStyle } from "@/lib/twStyle";
 import { Colors } from "@/constants/colors";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 export interface AddressCountryPickerProps {
   /** Display name as stored on the address (e.g. "South Africa"), not an ISO code. */
@@ -53,6 +54,8 @@ export function AddressCountryPicker({
   );
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const overlayId = `address-country-picker:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, open, () => setOpen(false), () => setOpen(true));
   const [search, setSearch] = useState("");
 
   useEffect(() => {

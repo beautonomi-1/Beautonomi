@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
-import { Share, Platform } from "react-native";
+import { Platform } from "react-native";
 import { getApiBaseUrl, getAccessToken } from "@/lib/api-client";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Download filtered invoice CSV from the provider export API and share/save it. */
 export async function downloadInvoiceExportCsv(queryString: string): Promise<void> {
@@ -32,5 +33,5 @@ export async function downloadInvoiceExportCsv(queryString: string): Promise<voi
   await FileSystem.writeAsStringAsync(path, csv, {
     encoding: FileSystem.EncodingType.UTF8,
   });
-  await Share.share({ url: path, title: "Invoices export" });
+  await shareAfterSheetsHidden({ url: path, title: "Invoices export" });
 }

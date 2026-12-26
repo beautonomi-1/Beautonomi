@@ -24,6 +24,7 @@ import { formatDate } from "@/lib/format";
 import { formatLocalYmd } from "@/lib/reportDateRanges";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface AvailabilityBlock {
   id: string;
@@ -189,17 +190,17 @@ export default function ClosedPeriodsScreen() {
 
   async function handleSave() {
     if (!form.start_date || !form.end_date) {
-      Alert.alert(cp("requiredTitle"), cp("datesRequired"));
+      alertAfterSheetsHidden(cp("requiredTitle"), cp("datesRequired"));
       return;
     }
     const startLocal = new Date(`${form.start_date}T${form.start_time}:00`);
     const endLocal = new Date(`${form.end_date}T${form.end_time}:00`);
     if (!Number.isFinite(startLocal.getTime()) || !Number.isFinite(endLocal.getTime())) {
-      Alert.alert(cp("invalidTitle"), cp("parseFailed"));
+      alertAfterSheetsHidden(cp("invalidTitle"), cp("parseFailed"));
       return;
     }
     if (endLocal.getTime() <= startLocal.getTime()) {
-      Alert.alert(cp("invalidTimesTitle"), cp("endAfterStart"));
+      alertAfterSheetsHidden(cp("invalidTimesTitle"), cp("endAfterStart"));
       return;
     }
 
@@ -218,7 +219,7 @@ export default function ClosedPeriodsScreen() {
         payload
       );
       if (error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           cp("saveFailedTitle"),
           __DEV__ ? `${error}` : error,
         );
@@ -227,7 +228,7 @@ export default function ClosedPeriodsScreen() {
     } else {
       const { error } = await createBlock(payload);
       if (error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           cp("saveFailedTitle"),
           __DEV__ ? `${error}` : error,
         );
@@ -240,7 +241,7 @@ export default function ClosedPeriodsScreen() {
   }
 
   function handleDelete(block: AvailabilityBlock) {
-    Alert.alert(cp("deleteTitle"), cp("deleteBody"), [
+    alertAfterSheetsHidden(cp("deleteTitle"), cp("deleteBody"), [
       { text: cp("cancel"), style: "cancel" },
       {
         text: cp("delete"),
@@ -249,7 +250,7 @@ export default function ClosedPeriodsScreen() {
           const { error } = await deleteBlock(
             `/api/provider/availability-blocks/${block.id}`
           );
-          if (error) Alert.alert(cp("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(cp("errorTitle"), error);
           else refresh();
         },
       },

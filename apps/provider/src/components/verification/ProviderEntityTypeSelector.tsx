@@ -2,11 +2,12 @@
  * Provider entity type selection — plain language, maps to payee_kind.
  */
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ActivityIndicator } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { twStyle } from "@/lib/twStyle";
 import { api } from "@/lib/api-client";
 import { getApiErrorMessage } from "@/lib/api-error";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type PayeeKind = "individual" | "business";
 
@@ -52,7 +53,7 @@ export function ProviderEntityTypeSelector({ initial, onSaved, compact }: Props)
         setData(saved);
         onSaved?.(saved);
       } catch (err) {
-        Alert.alert(et("couldNotSave"), getApiErrorMessage(err));
+        alertAfterSheetsHidden(et("couldNotSave"), getApiErrorMessage(err));
       } finally {
         setSaving(false);
       }
@@ -62,7 +63,7 @@ export function ProviderEntityTypeSelector({ initial, onSaved, compact }: Props)
 
   const selectKind = (kind: PayeeKind) => {
     if (kind === data.payee_kind) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       et("changeTitle"),
       kind === "individual" ? et("changeIndividual") : et("changeBusiness"),
       [
@@ -180,7 +181,7 @@ export function ProviderEntityTypeSelector({ initial, onSaved, compact }: Props)
           <TouchableOpacity
             onPress={() => {
               if (!data.registered_business_name?.trim()) {
-                Alert.alert(et("nameRequiredTitle"), et("nameRequired"));
+                alertAfterSheetsHidden(et("nameRequiredTitle"), et("nameRequired"));
                 return;
               }
               void save(data);

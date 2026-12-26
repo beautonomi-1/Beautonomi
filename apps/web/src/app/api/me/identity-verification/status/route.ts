@@ -22,7 +22,10 @@ export async function GET(request: NextRequest) {
       request,
     );
 
-    const status = await resolveEffectiveVerificationDisplayStatus(user.id, "customer");
+    const reconcileNow = request.nextUrl.searchParams.get("reconcile") === "1";
+    const status = await resolveEffectiveVerificationDisplayStatus(user.id, "customer", null, {
+      reconcileNow,
+    });
     return successResponse({ status });
   } catch (err) {
     return handleApiError(err);

@@ -16,6 +16,7 @@ import {
   subscribeAlertSoundPrefs,
 } from "@/lib/notification-alert-prefs";
 import { useInAppBanner } from "@/providers/InAppBannerProvider";
+import { withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
 
 export function OrderAlertListener() {
   const router = useRouter();
@@ -43,9 +44,11 @@ export function OrderAlertListener() {
         tone: "success",
         onPress: () => {
           cueRef.current?.stop();
-          router.push(
-            `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(row.id)}` as never,
-          );
+          void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+            router.push(
+              `/(app)/(tabs)/more/orders-hub?order=${encodeURIComponent(row.id)}` as never,
+            );
+          });
         },
       });
     },

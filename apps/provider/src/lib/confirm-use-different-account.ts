@@ -1,12 +1,12 @@
-import { Alert } from "react-native";
 import { router } from "expo-router";
 import type { TFunction } from "i18next";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export function confirmUseDifferentAccount(
   t: TFunction,
   signOut: () => Promise<void>,
 ): void {
-  Alert.alert(
+  alertAfterSheetsHidden(
     t("common.useDifferentAccountConfirmTitle") as string,
     t("common.useDifferentAccountConfirmBody") as string,
     [

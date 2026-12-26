@@ -35,6 +35,6 @@ describe("GET /api/me/identity-verification/status", () => {
     const body = await res.json();
 
     expect(body.data.status).toBe("approved");
-    expect(mockResolveEffectiveVerificationDisplayStatus).toHaveBeenCalledWith("user-1", "customer");
+    expect(mockResolveEffectiveVerificationDisplayStatus).toHaveBeenCalledWith("user-1", "customer", null, { reconcileNow: false });
   });
 });

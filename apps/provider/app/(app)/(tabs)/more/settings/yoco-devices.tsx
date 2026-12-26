@@ -27,6 +27,7 @@ import { useYocoDevices, useYocoIntegration, type YocoDevice } from "@/hooks/use
 import { useApi } from "@/hooks/useApi";
 import { twStyle } from "@/lib/twStyle";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface Location {
   id: string;
@@ -138,7 +139,7 @@ export default function YocoDevicesScreen() {
 
   async function handleSaveDevice() {
     if (!formName.trim()) {
-      Alert.alert(yd("requiredTitle"), yd("deviceNameRequired"));
+      alertAfterSheetsHidden(yd("requiredTitle"), yd("deviceNameRequired"));
       return;
     }
 
@@ -171,7 +172,7 @@ export default function YocoDevicesScreen() {
   }
 
   async function handleDelete(device: YocoDevice) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       yd("deleteTitle"),
       yd("deleteBody", { name: device.name }),
       [
@@ -191,7 +192,7 @@ export default function YocoDevicesScreen() {
 
   async function handleConnect() {
     if (!secretKey.trim()) {
-      Alert.alert(yd("requiredTitle"), yd("secretKeyRequired"));
+      alertAfterSheetsHidden(yd("requiredTitle"), yd("secretKeyRequired"));
       return;
     }
     setConnecting(true);
@@ -210,7 +211,7 @@ export default function YocoDevicesScreen() {
   }
 
   async function handleDisconnect() {
-    Alert.alert(
+    alertAfterSheetsHidden(
       yd("disconnectTitle"),
       yd("disconnectBody"),
       [
@@ -376,7 +377,7 @@ export default function YocoDevicesScreen() {
                 <TouchableOpacity
                   onPress={async () => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-                    Alert.alert(
+                    alertAfterSheetsHidden(
                       yd("disconnectTitle"),
                       yd("disconnectOauthBody"),
                       [

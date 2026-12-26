@@ -50,6 +50,7 @@ export async function burnExplorePhotoOverlaysForPublish(
       }
     } catch (err) {
       console.warn("[explore] photo burn failed for slide", i, err);
+      throw err instanceof Error ? err : new Error("Failed to burn photo overlays");
     }
   }
 

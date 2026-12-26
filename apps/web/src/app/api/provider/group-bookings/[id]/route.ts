@@ -46,7 +46,10 @@ import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import { countOpenProductOrdersForBookings } from "@/lib/orders/count-open-product-orders-for-booking";
 import { wallClockPartsInTz } from "@/lib/dates/provider-tz";
 import { parseSelectedDatetimeInProviderTz } from "@/lib/bookings/parse-selected-datetime-in-provider-tz";
-import { autoInvoiceInlineGroupParticipants } from "@/lib/bookings/create-group-participant-booking";
+import {
+  autoInvoiceInlineGroupParticipants,
+  repairUnpaidProviderGroupChildTotals,
+} from "@/lib/bookings/create-group-participant-booking";
 import { getTenantRegionConfig } from "@/lib/regions/config";
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import {
@@ -126,6 +129,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!existence) {
       return notFoundResponse("Group booking not found");
     }
+
+    await repairUnpaidProviderGroupChildTotals(admin, id).catch((repairErr) => {
+      console.warn("[group booking] unpaid total repair failed", repairErr);
+    });
 
     let { data: groupBooking, error } = await admin
       .from("group_bookings")
@@ -1358,7 +1365,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
       const tenantId = await resolveTenantIdWithZaFallback(request);
       const childBookingsSelect =
-        "id, tenant_id, location_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, status, additional_charges(amount,status)";
+        "id, tenant_id, location_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, status, booking_source, additional_charges(amount,status)";
       let { data: bookings, error: bookingsError } = await admin
         .from("bookings")
         .select(childBookingsSelect)
@@ -1406,7 +1413,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // recording payment works end-to-end. Scoped to zero-child-booking groups
       // so customer online group bookings (primary child booking + guest roster)
       // are never charged per-guest.
-      if ((bookings ?? []).length === 0) {
+      const hasOnlineChild = (bookings ?? []).some(
+        (row) => String((row as { booking_source?: string | null }).booking_source ?? "") === "online",
+      );
+      // Customer online groups keep guest rows uninvoiced on purpose: the
+      // organiser booking already includes those services. Provider groups
+      // invoice every participant, including people added after create.
+      if (!hasOnlineChild) {
         const tenantRegion = await getTenantRegionConfig(tenantId);
         const groupCurrency = tenantRegion?.defaultCurrency ?? LAST_RESORT_CURRENCY;
         const healed = await autoInvoiceInlineGroupParticipants(admin, {
@@ -1426,6 +1439,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           if (reload.error) throw reload.error;
           bookings = reload.data;
         }
+      }
+
+      await repairUnpaidProviderGroupChildTotals(admin, id).catch((repairErr) => {
+        console.warn("[group booking] unpaid total repair failed", repairErr);
+      });
+      {
+        const reload = await admin
+          .from("bookings")
+          .select(childBookingsSelect)
+          .eq("group_booking_id", id)
+          .eq("provider_id", providerId)
+          .not("status", "in", "(cancelled,no_show)");
+        if (reload.error) throw reload.error;
+        bookings = reload.data;
       }
 
       for (const booking of bookings ?? []) {

@@ -3,7 +3,8 @@
  * Calls existing backend API endpoints at /api/provider/yoco/*.
  */
 import { useState, useEffect, useCallback } from "react";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 import { api } from "@/lib/api-client";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
@@ -235,14 +236,14 @@ export function useYocoIntegration() {
           ...body,
         });
         if (res.error) {
-          Alert.alert("Error", res.error.message || "Failed to connect Yoco");
+          alertAfterSheetsHidden("Error", res.error.message || "Failed to connect Yoco");
           return false;
         }
         // POST body omits api_key_set; always re-fetch so state matches GET (payments sheet + Settings).
         await load();
         return true;
       } catch {
-        Alert.alert("Error", "Failed to connect Yoco");
+        alertAfterSheetsHidden("Error", "Failed to connect Yoco");
         return false;
       }
     },
@@ -253,13 +254,13 @@ export function useYocoIntegration() {
     try {
       const res = await api.delete("/api/provider/yoco/integration");
       if (res.error) {
-        Alert.alert("Error", res.error.message || "Failed to disconnect");
+        alertAfterSheetsHidden("Error", res.error.message || "Failed to disconnect");
         return false;
       }
       await load();
       return true;
     } catch {
-      Alert.alert("Error", "Failed to disconnect Yoco");
+      alertAfterSheetsHidden("Error", "Failed to disconnect Yoco");
       return false;
     }
   }, [load]);
@@ -278,7 +279,7 @@ export function useYocoIntegration() {
         },
       );
       if (res.error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           "Could not start Yoco connection",
           res.error.message || "Please try again.",
         );
@@ -286,19 +287,19 @@ export function useYocoIntegration() {
       }
       const url = res.data?.authorize_url;
       if (!url) {
-        Alert.alert("Could not start Yoco connection", "Yoco did not return a connection link.");
+        alertAfterSheetsHidden("Could not start Yoco connection", "Yoco did not return a connection link.");
         return false;
       }
       const can = await Linking.canOpenURL(url);
       if (!can) {
-        Alert.alert("Could not start Yoco connection", `URL not supported: ${url}`);
+        alertAfterSheetsHidden("Could not start Yoco connection", `URL not supported: ${url}`);
         return false;
       }
-      await Linking.openURL(url);
+      await openUrlAfterSheetsHidden(url);
       return true;
     } catch (err) {
       console.error("Yoco OAuth launch failed:", err);
-      Alert.alert("Could not start Yoco connection", "Please try again.");
+      alertAfterSheetsHidden("Could not start Yoco connection", "Please try again.");
       return false;
     }
   }, []);
@@ -307,13 +308,13 @@ export function useYocoIntegration() {
     try {
       const res = await api.post("/api/provider/yoco/oauth/disconnect", {});
       if (res.error) {
-        Alert.alert("Error", res.error.message || "Failed to disconnect");
+        alertAfterSheetsHidden("Error", res.error.message || "Failed to disconnect");
         return false;
       }
       await load();
       return true;
     } catch {
-      Alert.alert("Error", "Failed to disconnect Yoco");
+      alertAfterSheetsHidden("Error", "Failed to disconnect Yoco");
       return false;
     }
   }, [load]);
@@ -474,14 +475,14 @@ export function useYocoDevices() {
           if (isPlanGateErrorCode(code)) {
             showPlanGateAlert({ message: msg, errorCode: code });
           } else {
-            Alert.alert("Error", msg);
+            alertAfterSheetsHidden("Error", msg);
           }
           return null;
         }
         await load();
         return res.data;
       } catch {
-        Alert.alert("Error", "Failed to add device");
+        alertAfterSheetsHidden("Error", "Failed to add device");
         return null;
       }
     },
@@ -497,13 +498,13 @@ export function useYocoDevices() {
         if (updates.is_active !== undefined) body.is_active = updates.is_active;
         const res = await api.put<YocoDevice>(`/api/provider/yoco/devices/${id}`, body);
         if (res.error) {
-          Alert.alert("Error", res.error.message || "Failed to update");
+          alertAfterSheetsHidden("Error", res.error.message || "Failed to update");
           return false;
         }
         await load();
         return true;
       } catch {
-        Alert.alert("Error", "Failed to update device");
+        alertAfterSheetsHidden("Error", "Failed to update device");
         return false;
       }
     },
@@ -514,13 +515,13 @@ export function useYocoDevices() {
     try {
       const res = await api.delete(`/api/provider/yoco/devices/${id}`);
       if (res.error) {
-        Alert.alert("Error", res.error.message || "Failed to delete");
+        alertAfterSheetsHidden("Error", res.error.message || "Failed to delete");
         return false;
       }
       setDevices((prev) => prev.filter((d) => d.id !== id));
       return true;
     } catch {
-      Alert.alert("Error", "Failed to delete device");
+      alertAfterSheetsHidden("Error", "Failed to delete device");
       return false;
     }
   }, []);
@@ -615,7 +616,7 @@ export function useYocoPayment() {
             showPlanGateAlert({ title, message: msg, errorCode: code });
             return null;
           }
-          Alert.alert(title, msg);
+          alertAfterSheetsHidden(title, msg);
           return null;
         }
         const raw = res.data;
@@ -650,13 +651,13 @@ export function useYocoPayment() {
               // continue polling
             }
           }
-          Alert.alert("Payment timed out", "You can try again.");
+          alertAfterSheetsHidden("Payment timed out", "You can try again.");
           return null;
         }
 
         return data;
       } catch {
-        Alert.alert("Payment Failed", "Could not process card payment");
+        alertAfterSheetsHidden("Payment Failed", "Could not process card payment");
         return null;
       } finally {
         setProcessing(false);

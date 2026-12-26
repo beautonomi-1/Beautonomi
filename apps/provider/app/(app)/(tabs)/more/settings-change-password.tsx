@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Platform } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
@@ -15,6 +15,7 @@ import { supabase } from "@/lib/supabase/client";
 import { getNewPasswordIssue } from "@/lib/auth/password-recovery";
 import type { PublicAuthPolicy } from "@/lib/config-bundle";
 import { NewPasswordFields } from "@/components/auth/NewPasswordFields";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type AuthSecurityState = {
   has_password: boolean;
@@ -74,28 +75,28 @@ export default function SettingsChangePasswordScreen() {
     const conf = confirmPassword.trim();
     const nonce = passwordNonce.trim();
     if (!isSettingFirstPassword && !cur) {
-      Alert.alert(cp("validationTitle"), cp("currentRequired"));
+      alertAfterSheetsHidden(cp("validationTitle"), cp("currentRequired"));
       return;
     }
     if (isSettingFirstPassword && !nonce) {
-      Alert.alert(cp("validationTitle"), cp("nonceRequired"));
+      alertAfterSheetsHidden(cp("validationTitle"), cp("nonceRequired"));
       return;
     }
     if (!newP) {
-      Alert.alert(cp("validationTitle"), cp("newRequired"));
+      alertAfterSheetsHidden(cp("validationTitle"), cp("newRequired"));
       return;
     }
     const passwordIssue = getNewPasswordIssue(newP, conf, passwordPolicy);
     if (passwordIssue === "minLength") {
-      Alert.alert(cp("validationTitle"), cp("minLength", { count: minimumPasswordLength }));
+      alertAfterSheetsHidden(cp("validationTitle"), cp("minLength", { count: minimumPasswordLength }));
       return;
     }
     if (passwordIssue === "policy") {
-      Alert.alert(cp("validationTitle"), t("provider.mobile.screens.resetPassword.policyMix"));
+      alertAfterSheetsHidden(cp("validationTitle"), t("provider.mobile.screens.resetPassword.policyMix"));
       return;
     }
     if (passwordIssue === "mismatch") {
-      Alert.alert(cp("validationTitle"), cp("mismatch"));
+      alertAfterSheetsHidden(cp("validationTitle"), cp("mismatch"));
       return;
     }
 
@@ -106,10 +107,10 @@ export default function SettingsChangePasswordScreen() {
       newPassword: newP,
     }) as { error?: string };
     if (res.error) {
-      Alert.alert(cp("errorTitle"), res.error);
+      alertAfterSheetsHidden(cp("errorTitle"), res.error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(cp("successTitle"), isSettingFirstPassword ? cp("passwordSet") : cp("passwordUpdated"), [
+      alertAfterSheetsHidden(cp("successTitle"), isSettingFirstPassword ? cp("passwordSet") : cp("passwordUpdated"), [
         { text: cp("ok"), onPress: () => router.back() },
       ]);
     }
@@ -117,16 +118,16 @@ export default function SettingsChangePasswordScreen() {
 
   const requestPasswordNonce = useCallback(async () => {
     if (!canVerifyPasswordAction) {
-      Alert.alert(cp("addContactTitle"), cp("addContactBody"));
+      alertAfterSheetsHidden(cp("addContactTitle"), cp("addContactBody"));
       return;
     }
     setRequestingNonce(true);
     try {
       const { error } = await supabase.auth.reauthenticate();
       if (error) throw error;
-      Alert.alert(cp("codeSentTitle"), cp("codeSentBody"));
+      alertAfterSheetsHidden(cp("codeSentTitle"), cp("codeSentBody"));
     } catch (e) {
-      Alert.alert(cp("errorTitle"), getApiErrorMessage(e, cp("sendFailed")));
+      alertAfterSheetsHidden(cp("errorTitle"), getApiErrorMessage(e, cp("sendFailed")));
     } finally {
       setRequestingNonce(false);
     }

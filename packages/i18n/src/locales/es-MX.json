@@ -459,7 +459,18 @@
           "shareStatusCancelled": "Spot cancelled",
           "resendInvite": "Re-send invite",
           "inviteResent": "Invite sent",
-          "inviteResendFailed": "Could not re-send the invite."
+          "inviteResendFailed": "Could not re-send the invite.",
+          "timeAdjustedToAvailable": "Hora ajustada a {{time}}: el horario anterior no estaba disponible.",
+          "openCreateBlocked": "No se pudo abrir la hoja de nueva reservación de grupo. Toca Nueva reservación de grupo para intentarlo de nuevo.",
+          "overrideReasonRequiredReview": "Agrega un motivo para reservar fuera de tu zona de servicio antes de continuar.",
+          "draftResumeTitle": "¿Reanudar la reservación de grupo?",
+          "draftResumeBody": "Tienes una reservación de grupo sin terminar de antes.",
+          "draftResume": "Reanudar",
+          "draftDiscard": "Descartar",
+          "createInProgressTitle": "Sigue creándose",
+          "createInProgressBody": "Tu intento anterior sigue en curso. Espera un momento y vuelve a tocar Confirmar.",
+          "createIncompleteTitle": "Reservación de grupo incompleta",
+          "createIncompleteBody": "Un intento anterior dejó este grupo sin terminar. Ábrelo desde la lista antes de crear otro."
         },
         "productOrders": {
           "partiallyRefundedRefundRemaining": "This order was partially refunded. Mark it refunded for the remaining amount — cancel is not available.",

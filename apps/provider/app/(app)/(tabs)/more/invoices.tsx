@@ -7,7 +7,9 @@
  * endpoints are superadmin-only and would 403 here.
  */
 import { subtractMoney } from "@beautonomi/utils";
-import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
@@ -218,6 +220,20 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
   const [period, setPeriod] = useState("all");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Invoice | null>(null);
+  const invoiceOverlayRestoreRef = useRef<Invoice | null>(null);
+  const invoiceOverlaySnapshotRef = useRef(selected);
+  invoiceOverlaySnapshotRef.current = selected;
+  useRestorableScreenOverlay(
+    "invoices-overlay",
+    selected != null,
+    () => {
+      invoiceOverlayRestoreRef.current = invoiceOverlaySnapshotRef.current;
+      setSelected(null);
+    },
+    () => {
+      setSelected(invoiceOverlayRestoreRef.current);
+    },
+  );
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
@@ -298,7 +314,7 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
         label: iv("downloadLabel"),
       });
     } catch (e) {
-      Alert.alert(iv("downloadUnavailable"), e instanceof Error ? e.message : iv("downloadFailed"));
+      alertAfterSheetsHidden(iv("downloadUnavailable"), e instanceof Error ? e.message : iv("downloadFailed"));
     } finally {
       setDownloadingInvoice(false);
     }
@@ -312,7 +328,7 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
   async function handlePayInvoice(inv: Invoice) {
     const due = amountDue(inv);
     if (due <= 0) {
-      Alert.alert(iv("alreadySettledTitle"), iv("alreadySettledBody"));
+      alertAfterSheetsHidden(iv("alreadySettledTitle"), iv("alreadySettledBody"));
       return;
     }
 
@@ -328,13 +344,13 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
       );
 
       if (error || !data) {
-        Alert.alert(iv("paymentUnavailable"), error || iv("paymentStartFailed"));
+        alertAfterSheetsHidden(iv("paymentUnavailable"), error || iv("paymentStartFailed"));
         return;
       }
 
       const url = data.authorization_url ?? data.payment_url;
       if (!url) {
-        Alert.alert(iv("paymentUnavailable"), iv("noCheckoutLink"));
+        alertAfterSheetsHidden(iv("paymentUnavailable"), iv("noCheckoutLink"));
         return;
       }
 
@@ -346,7 +362,7 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
       });
 
       if (result.outcome === "start_failed") {
-        Alert.alert(iv("paymentUnavailable"), iv("paymentStartFailed"));
+        alertAfterSheetsHidden(iv("paymentUnavailable"), iv("paymentStartFailed"));
         return;
       }
 
@@ -366,26 +382,26 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
             })
           : null;
         if (verified?.status === "failed") {
-          Alert.alert(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
+          alertAfterSheetsHidden(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
         } else {
           if (verified?.status === "success") {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           }
-          Alert.alert(iv("paymentReceivedTitle"), iv("paymentReceivedBody"));
+          alertAfterSheetsHidden(iv("paymentReceivedTitle"), iv("paymentReceivedBody"));
           setSelected(null);
         }
       } else if (result.outcome === "cancel") {
         if (startedRef) {
           void verifyPaystackWithRetry(startedRef, { redirectStatus: "cancelled", maxAttempts: 1 });
         }
-        Alert.alert(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
+        alertAfterSheetsHidden(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
       } else if (startedRef) {
         const verified = await verifyPaystackWithRetry(startedRef, { maxAttempts: 5 });
         if (verified.status === "failed") {
-          Alert.alert(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
+          alertAfterSheetsHidden(iv("paymentCancelledTitle"), iv("paymentCancelledBody"));
         } else if (verified.status === "success") {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert(iv("paymentReceivedTitle"), iv("paymentReceivedBody"));
+          alertAfterSheetsHidden(iv("paymentReceivedTitle"), iv("paymentReceivedBody"));
           setSelected(null);
         }
       }
@@ -400,7 +416,7 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
     try {
       await downloadInvoiceExportCsv(exportQueryString);
     } catch (e) {
-      Alert.alert(iv("exportFailedTitle"), e instanceof Error ? e.message : iv("exportFailedBody"));
+      alertAfterSheetsHidden(iv("exportFailedTitle"), e instanceof Error ? e.message : iv("exportFailedBody"));
     } finally {
       setExportingCsv(false);
     }
@@ -426,13 +442,22 @@ export function InvoicesContent({ embedded = false }: { embedded?: boolean } = {
       case "subscription_pay":
       case "stripe_manage":
       case "apple_manage":
-        router.push("/(app)/(tabs)/more/billing?tab=subscription");
+        setSelected(null);
+        navigateAfterSheetHidden(() => {
+          router.push("/(app)/(tabs)/more/billing?tab=subscription");
+        });
         break;
       case "terminal_pay":
-        router.push("/(app)/(tabs)/more/terminal-shop");
+        setSelected(null);
+        navigateAfterSheetHidden(() => {
+          router.push("/(app)/(tabs)/more/terminal-shop");
+        });
         break;
       case "payout_offset":
-        router.push("/(app)/(tabs)/more/finance");
+        setSelected(null);
+        navigateAfterSheetHidden(() => {
+          router.push("/(app)/(tabs)/more/finance");
+        });
         break;
       default:
         break;
