@@ -78,7 +78,7 @@ async function handleGet(
 
     const consumedInactive = () =>
       handleApiError(
-        new Error("Hold is no longer active"),
+        new Error("This slot is no longer available."),
         "This slot is no longer available.",
         "HOLD_INACTIVE",
         410,
@@ -91,7 +91,14 @@ async function handleGet(
       const {
         data: { user },
       } = await authClient.auth.getUser();
-      if (!user?.id) return consumedInactive();
+      if (!user?.id) {
+        return handleApiError(
+          new Error("Please sign in to continue this payment"),
+          "Please sign in to continue this payment",
+          "AUTH_REQUIRED",
+          401,
+        );
+      }
       const { data: bookingRow } = await supabase
         .from("bookings")
         .select("id, status, payment_status, customer_id")
@@ -108,7 +115,7 @@ async function handleGet(
         payStatus === "pending";
       if (!alreadyPaid && !payable) {
         return handleApiError(
-          new Error("Booking no longer payable"),
+          new Error("This checkout is no longer available. Please start a new booking."),
           "This checkout is no longer available. Please start a new booking.",
           "CHECKOUT_NO_LONGER_PAYABLE",
           410,
@@ -118,11 +125,13 @@ async function handleGet(
       resumePaymentStatus = payStatus;
       skipHoldExpiry = true;
     } else if (hold.hold_status !== "active" && hold.hold_status !== "consuming") {
-      return handleApiError(
-        new Error("Hold is no longer active"),
+      const inactiveMessage =
         hold.hold_status === "expired"
           ? "Your hold has expired. Please select a new time."
-          : "This slot is no longer available.",
+          : "This slot is no longer available.";
+      return handleApiError(
+        new Error(inactiveMessage),
+        inactiveMessage,
         "HOLD_INACTIVE",
         410
       );
@@ -136,7 +145,7 @@ async function handleGet(
         .eq("id", hold.id)
         .in("hold_status", ["active", "consuming"]);
       return handleApiError(
-        new Error("Hold has expired"),
+        new Error("Your hold has expired. Please select a new time."),
         "Your hold has expired. Please select a new time.",
         "HOLD_EXPIRED",
         410

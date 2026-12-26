@@ -1138,8 +1138,16 @@ export default function BookingFlow() {
     }
   };
 
+  const isHoldAuthOrCaptchaError = (err: unknown): boolean => {
+    if (!(err instanceof FetchError)) return false;
+    if (err.status === 401) return true;
+    return err.code === "CAPTCHA_REQUIRED" || err.code === "AUTH_REQUIRED";
+  };
+
   /** Create a booking hold before leaving the calendar step. */
-  const createHoldForCalendarExit = async (): Promise<{ holdId: string; expiresAt: string | null } | null> => {
+  const createHoldForCalendarExit = async (): Promise<
+    { holdId: string; expiresAt: string | null } | null | "NEEDS_AUTH"
+  > => {
     if (
       !bookingState.providerId ||
       !bookingState.selectedDate ||
@@ -1305,6 +1313,12 @@ export default function BookingFlow() {
       }
       return { holdId, expiresAt: res?.data?.expires_at ?? res?.expires_at ?? null };
     } catch (err) {
+      if (!user && isHoldAuthOrCaptchaError(err)) {
+        return "NEEDS_AUTH";
+      }
+      if (isHoldAuthOrCaptchaError(err)) {
+        return "NEEDS_AUTH";
+      }
       console.warn("[booking] hold creation failed:", err);
       toast.warning(getBookingHoldFailureMessage(err, t));
       return null;
@@ -1420,7 +1434,13 @@ export default function BookingFlow() {
           }));
         })
         .catch(() => {})
-        .finally(() => setHoldRestorePending(false));
+        .finally(() => {
+          setHoldRestorePending(false);
+          if (searchParams.get("step") === "pay") {
+            const payIdx = activeStepOrder.indexOf("payment");
+            if (payIdx >= 0) setCurrentStepIndex(payIdx);
+          }
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, bookingState.holdId, bookingState.holdExpiresAt]);
@@ -1478,7 +1498,13 @@ export default function BookingFlow() {
         return;
       }
 
-      const advanceAfterHold = (hold: { holdId: string; expiresAt: string | null } | null) => {
+      const advanceAfterHold = (
+        hold: { holdId: string; expiresAt: string | null } | "NEEDS_AUTH" | null,
+      ) => {
+        if (hold === "NEEDS_AUTH") {
+          setIsCreatingHold(false);
+          return;
+        }
         if (!hold) {
           updateBookingState({
             holdId: null,
@@ -1503,7 +1529,17 @@ export default function BookingFlow() {
 
       if (currentStep === "calendar" || currentStep === "resources") {
         setIsCreatingHold(true);
-        createHoldForCalendarExit().then(advanceAfterHold);
+        createHoldForCalendarExit().then((hold) => {
+          if (hold === "NEEDS_AUTH") {
+            setIsCreatingHold(false);
+            openAuthGate(() => {
+              setIsCreatingHold(true);
+              createHoldForCalendarExit().then(advanceAfterHold);
+            });
+            return;
+          }
+          advanceAfterHold(hold);
+        });
         return;
       }
 
@@ -1528,6 +1564,42 @@ export default function BookingFlow() {
       // for the newly selected slot (prevents stale hold_id mismatch).
       if (prevStep === "calendar" || prevStep === "resources") {
         const id = bookingState.holdId;
+        if (id && currentStep === "payment") {
+          try {
+            const res = await fetcher.get<{
+              data?: { checkout_resumable?: boolean; booking_id?: string };
+            }>(`/api/public/booking-holds/${encodeURIComponent(id)}`, { staleTimeMs: 0 });
+            const row = (res?.data ?? res) as {
+              checkout_resumable?: boolean;
+              booking_id?: string;
+            };
+            if (
+              row?.checkout_resumable === true &&
+              typeof row.booking_id === "string" &&
+              row.booking_id.trim()
+            ) {
+              if (
+                typeof window !== "undefined" &&
+                !window.confirm(t("web.booking.stepPayment.leaveUnpaidConfirm"))
+              ) {
+                router.push(
+                  `/bookings/${encodeURIComponent(row.booking_id.trim())}/pay`,
+                );
+                return;
+              }
+              await fetcher.post(
+                `/api/public/booking-holds/${encodeURIComponent(id)}/abandon-checkout`,
+                {},
+                { timeoutMs: 30_000 },
+              );
+              updateBookingState({ holdId: null, holdExpiresAt: null });
+              setCurrentStepIndex(prevIndex);
+              return;
+            }
+          } catch {
+            // Fall through: release an ordinary active hold.
+          }
+        }
         if (id) await releaseHold(id);
         updateBookingState({ holdId: null, holdExpiresAt: null });
       }
@@ -2253,6 +2325,11 @@ export default function BookingFlow() {
                   bookingState={bookingState}
                   updateBookingState={updateBookingState}
                   onNext={handleNext}
+                  onRequireAuth={() => {
+                    openAuthGate(() => {
+                      /* stay on venue; retry after sign-in */
+                    });
+                  }}
                   providerSlug={searchParams.get("slug") || searchParams.get("partnerId") || searchParams.get("provider_id") || ""}
                   providerVenue={providerVenue}
                 />

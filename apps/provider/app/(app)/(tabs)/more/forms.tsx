@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Colors } from "@/constants/colors";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -184,7 +185,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
 
   async function handleSaveForm() {
     if (!form.title.trim()) {
-      Alert.alert(f("errorTitle"), f("titleRequired"));
+      alertAfterSheetsHidden(f("errorTitle"), f("titleRequired"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -202,13 +203,13 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
         payload
       );
       if (error) {
-        Alert.alert(f("errorTitle"), error);
+        alertAfterSheetsHidden(f("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createForm(payload);
       if (error) {
-        Alert.alert(f("errorTitle"), error);
+        alertAfterSheetsHidden(f("errorTitle"), error);
         return;
       }
     }
@@ -219,7 +220,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
 
   async function handleSaveField() {
     if (!fieldForm.name.trim() || !activeFormId) {
-      Alert.alert(f("errorTitle"), f("fieldNameRequired"));
+      alertAfterSheetsHidden(f("errorTitle"), f("fieldNameRequired"));
       return;
     }
 
@@ -234,7 +235,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
       payload
     );
     if (error) {
-      Alert.alert(f("errorTitle"), error);
+      alertAfterSheetsHidden(f("errorTitle"), error);
       return;
     }
 
@@ -244,7 +245,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
 
   async function handleDeleteForm(template: FormTemplate) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(f("deleteFormTitle"), f("deleteFormBody", { title: template.title }), [
+    alertAfterSheetsHidden(f("deleteFormTitle"), f("deleteFormBody", { title: template.title }), [
       { text: f("cancel"), style: "cancel" },
       {
         text: f("delete"),
@@ -254,7 +255,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
             `/api/provider/forms/${template.id}`,
             {}
           );
-          if (error) Alert.alert(f("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(f("errorTitle"), error);
           else refresh();
         },
       },
@@ -262,7 +263,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
   }
 
   async function handleDeleteField(formId: string, fieldId: string) {
-    Alert.alert(f("removeFieldTitle"), f("removeFieldBody"), [
+    alertAfterSheetsHidden(f("removeFieldTitle"), f("removeFieldBody"), [
       { text: f("cancel"), style: "cancel" },
       {
         text: f("remove"),
@@ -272,7 +273,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
             `/api/provider/forms/${formId}/fields/${fieldId}`,
             {}
           );
-          if (error) Alert.alert(f("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(f("errorTitle"), error);
           else refresh();
         },
       },
@@ -284,7 +285,7 @@ export default function FormsScreen({ embedded }: { embedded?: boolean } = {}) {
       `/api/provider/forms/${template.id}`,
       { is_active: !template.is_active }
     );
-    if (error) Alert.alert(f("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(f("errorTitle"), error);
     else refresh();
   }
 

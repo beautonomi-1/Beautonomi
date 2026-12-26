@@ -6,7 +6,6 @@ import {
   ScrollView,
   RefreshControl,
   TextInput,
-  Alert,
 } from "react-native";
 import { useRouter, useLocalSearchParams, useNavigation, useFocusEffect, usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -28,6 +27,7 @@ import { providerMessagingBaseFromPathname } from "@/lib/provider-messaging-rout
 import { useTranslation } from "@beautonomi/i18n";
 import { useSocialCapability, useSafetySettings } from "@/hooks/useSafetySettings";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 interface Conversation {
   id: string;
@@ -176,7 +176,9 @@ export default function MessagingListScreen() {
     const conv = conversations.find((c) => c.customer_id === customerId);
     if (conv) {
       hasRedirected.current = true;
-      router.replace(`${threadBase}/${conv.id}` as never);
+      navigateAfterSheetHidden(() => {
+        router.replace(`${threadBase}/${conv.id}` as never);
+      });
     }
   }, [customerId, loading, conversations, router, threadBase]);
 
@@ -194,7 +196,7 @@ export default function MessagingListScreen() {
         { pinned: next },
       );
       if (res.error) {
-        Alert.alert(ml("errorTitle"), res.error.message || ml("couldNotUpdatePin"));
+        alertAfterSheetsHidden(ml("errorTitle"), res.error.message || ml("couldNotUpdatePin"));
         return;
       }
       void refresh();
@@ -255,7 +257,7 @@ export default function MessagingListScreen() {
             {ml("messagingDisabled")}
           </Text>
           <TouchableOpacity
-            onPress={() => router.push("/(app)/(tabs)/more/settings/content-and-safety-controls" as never)}
+            onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/content-and-safety-controls" as never))}
             style={{ marginTop: 10, alignSelf: "center" }}
             accessibilityRole="button"
           >
@@ -327,10 +329,12 @@ export default function MessagingListScreen() {
             <TouchableOpacity
               key={conv.id}
               onPress={() =>
-                router.push(`${threadBase}/${conv.id}` as never)
+                navigateAfterSheetHidden(() => {
+                  router.push(`${threadBase}/${conv.id}` as never);
+                })
               }
               onLongPress={() => {
-                Alert.alert(conv.customer_name, undefined, [
+                alertAfterSheetsHidden(conv.customer_name, undefined, [
                   {
                     text: conv.is_pinned ? ml("unpinChat") : ml("pinChat"),
                     onPress: () => void togglePin(conv),

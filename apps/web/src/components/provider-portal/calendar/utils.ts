@@ -10,6 +10,7 @@ import {
 import type { Appointment, AvailabilityBlockDisplay, TimeBlock } from "@/lib/provider-portal/types";
 import {
   hourIsOutsideWeekly,
+  isAwaitingDeposit,
   mergeStaffWorkingHours as sharedMergeStaffWorkingHours,
   resolveDayHours as sharedResolveDayHours,
   timeStringToMinutes as sharedTimeStringToMinutes,
@@ -213,7 +214,20 @@ export function formatTime12hI18n(time: string, t: TranslateFn): string {
 }
 
 /** Mangomint calendar status label for provider portal UI. */
-export function getCalendarStatusLabel(t: TranslateFn, status: AppointmentStatus): string {
+export function getCalendarStatusLabel(
+  t: TranslateFn,
+  status: AppointmentStatus,
+  apt?: Pick<Appointment, "db_status" | "status"> & { deposit_due_at?: string | null },
+): string {
+  if (
+    apt &&
+    isAwaitingDeposit({
+      status: String(apt.db_status ?? apt.status ?? ""),
+      deposit_due_at: apt.deposit_due_at ?? null,
+    })
+  ) {
+    return t(`${CALENDAR_MOBILE_NS}.statusAwaitingDeposit`);
+  }
   switch (status) {
     case AppointmentStatus.UNCONFIRMED:
       return t(`${CALENDAR_MOBILE_NS}.statusUnconfirmed`);

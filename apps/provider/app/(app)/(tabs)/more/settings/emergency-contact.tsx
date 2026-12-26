@@ -28,6 +28,7 @@ import {
   validateE164Phone,
 } from "@/lib/phone-country-codes";
 import { getDeviceDefaultCountryDial } from "@/lib/device-default-country-dial";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type EmergencyContact = {
   name?: string | null;
@@ -99,7 +100,7 @@ export default function EmergencyContactScreen() {
   const tryBack = useCallback(() => {
     const current = JSON.stringify({ name, relationship, email, phoneE164 });
     if (dirtyRef.current && current !== initialRef.current) {
-      Alert.alert(ec("unsavedTitle"), ec("unsavedBody"), [
+      alertAfterSheetsHidden(ec("unsavedTitle"), ec("unsavedBody"), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.discard", { defaultValue: "Discard" }), style: "destructive", onPress: handleBack },
       ]);
@@ -133,18 +134,18 @@ export default function EmergencyContactScreen() {
         },
       });
       if (res.error) {
-        Alert.alert(t("customer.mobile.screens.authLogin.errorTitle"), ec("saveFailed"));
+        alertAfterSheetsHidden(t("customer.mobile.screens.authLogin.errorTitle"), ec("saveFailed"));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       trackEmergencyContactSaved();
       initialRef.current = JSON.stringify({ name, relationship, email, phoneE164 });
       dirtyRef.current = false;
-      Alert.alert(ec("savedTitle"), ec("savedBody"), [
+      alertAfterSheetsHidden(ec("savedTitle"), ec("savedBody"), [
         { text: t("common.ok"), onPress: handleBack },
       ]);
     } catch {
-      Alert.alert(t("customer.mobile.screens.authLogin.errorTitle"), ec("saveFailed"));
+      alertAfterSheetsHidden(t("customer.mobile.screens.authLogin.errorTitle"), ec("saveFailed"));
     } finally {
       setSaving(false);
     }

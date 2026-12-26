@@ -1,5 +1,4 @@
 import type { ExpoRouter } from "@/types/expo-router";
-import { Alert } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/lib/api-client";
 import { clearPortalCache, setCachedPortal } from "@/lib/portal-cache";
@@ -23,6 +22,7 @@ import {
 import { startAppleSubscriptionCheckout } from "@/lib/subscription/start-apple-subscription-checkout";
 import { shouldUseAppleIap } from "@/lib/iap/platform";
 import { persistActiveProviderOrgHint } from "@/lib/active-provider-api-hint";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Post-wizard setup hub (checklist), not identity verification. */
 export const POST_ONBOARDING_ROUTE = "/(app)/onboarding" as const;
@@ -109,7 +109,7 @@ async function completeCheckoutAfterReturn(options: {
   const { result, reference: initialReference, orderId, router } = options;
 
   if (result.outcome === "start_failed") {
-    Alert.alert(
+    alertAfterSheetsHidden(
       "Payment unavailable",
       "We couldn't open secure checkout. Please try again from Settings.",
       [
@@ -138,7 +138,7 @@ async function completeCheckoutAfterReturn(options: {
       source: "onboarding_checkout",
       platform: "mobile",
     });
-    Alert.alert(
+    alertAfterSheetsHidden(
       "Payment cancelled",
       "No charge was made. Complete your subscription any time from Settings.",
       [
@@ -171,7 +171,7 @@ async function completeCheckoutAfterReturn(options: {
         void verifyPaystackWithRetry(cancelRef.trim(), { redirectStatus: "cancelled", maxAttempts: 1 });
       }
       await clearPendingOnboardingCheckout();
-      Alert.alert(
+      alertAfterSheetsHidden(
         "Payment not completed",
         "Something went wrong. Complete your subscription any time from Settings.",
         [
@@ -201,7 +201,7 @@ async function completeCheckoutAfterReturn(options: {
       })
     : null;
   if (verifyResult?.status === "failed") {
-    Alert.alert(
+    alertAfterSheetsHidden(
       "Payment not completed",
       verifyResult.errorMessage || "Something went wrong. Complete your subscription any time from Settings.",
       [
@@ -427,7 +427,7 @@ export async function finalizeOnboardingSuccess(options: {
         });
 
         if (!subscriptionPlanId) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             "Checkout failed",
             "This plan is not linked to a subscription yet. Complete checkout from Settings or contact support.",
             [
@@ -451,7 +451,7 @@ export async function finalizeOnboardingSuccess(options: {
             !subEligibility.error &&
             subEligibility.data?.ios_purchase_eligible === false
           ) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               "Checkout unavailable",
               subEligibility.data.ios_purchase_eligible_reason?.trim() ||
                 "This subscription must be managed outside the App Store for your account.",
@@ -483,7 +483,7 @@ export async function finalizeOnboardingSuccess(options: {
             (p) => p.plan_id === subscriptionPlanId && p.billing_period === billingPeriod,
           );
           if (!providerId || !planOption?.apple_product_id) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               "Checkout failed",
               "This plan is not available as an App Store purchase yet. Complete checkout from Subscription in the app — iOS cannot use web billing.",
               [
@@ -520,7 +520,7 @@ export async function finalizeOnboardingSuccess(options: {
               platform: "ios",
               gateway: "apple",
             });
-            Alert.alert(
+            alertAfterSheetsHidden(
               "Payment cancelled",
               "No charge was made. Complete your subscription any time from Settings.",
               [
@@ -539,7 +539,7 @@ export async function finalizeOnboardingSuccess(options: {
             return;
           }
           if (!appleCheckout.ok) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               "Checkout failed",
               appleCheckout.error || "Unable to complete App Store subscription.",
               [
@@ -570,7 +570,7 @@ export async function finalizeOnboardingSuccess(options: {
             router.replace(POST_ONBOARDING_ROUTE as never);
             return;
           }
-          Alert.alert(
+          alertAfterSheetsHidden(
             "Checkout failed",
             checkoutStart.error || "Unable to start subscription checkout. You can complete it from Settings.",
             [
@@ -609,7 +609,7 @@ export async function finalizeOnboardingSuccess(options: {
           router,
         });
       } catch (e) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           "Checkout failed",
           e instanceof Error ? e.message : "Unable to start checkout.",
           [
@@ -626,7 +626,7 @@ export async function finalizeOnboardingSuccess(options: {
     }
 
     if (shouldUseAppleIap()) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         "Checkout unavailable",
         "Complete your subscription from Subscription in the app. Web checkout is not available on iPhone.",
         [
@@ -649,7 +649,7 @@ export async function finalizeOnboardingSuccess(options: {
     // waitForCheckout is not passed (e.g. in unit tests / non-React contexts).
     const base = (getBackendUrl() || "").replace(/\/$/, "");
     if (!base) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         "Couldn't open payment page",
         "We saved your profile, but we can't open the secure payment page from this build. Please open Beautonomi in your browser to complete payment, or contact support.",
         [
@@ -682,7 +682,7 @@ export async function finalizeOnboardingSuccess(options: {
   }
 
   if (showSuccessAlert && data?.selected_plan_is_free && formData.selected_plan_name) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       "You're all set",
       `You're on ${formData.selected_plan_name} — ready to go.`,
       [{ text: "Continue", onPress: () => router.replace(POST_ONBOARDING_ROUTE as never) }],

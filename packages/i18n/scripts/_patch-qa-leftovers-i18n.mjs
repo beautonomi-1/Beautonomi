@@ -79,6 +79,22 @@ const EN_ONLY_PATHS = {
   "web.provider.bookings.detail.productFulfillment.collectFailed": "Could not mark collected",
   "web.provider.bookings.scheduleCard.closeOutDue": "Due",
   "web.provider.bookings.scheduleCard.actions.review_booking": "Review",
+  "customer.mobile.screens.bookingDetail.statusAwaitingDeposit": "Awaiting deposit",
+  "web.account.bookings.detail.statusAwaitingDeposit": "Awaiting deposit",
+  "web.provider.calendarMobile.statusAwaitingDeposit": "Awaiting deposit",
+  "web.provider.bookings.detail.depositHold.title": "Awaiting deposit: {{amount}} by {{deadline}}",
+  "web.provider.bookings.detail.depositHold.body": "{{balance}} is due at the visit.",
+  "web.provider.bookings.detail.depositHold.confirmAnywayNote":
+    "Confirming without payment keeps the deposit owed on the booking.",
+  "web.provider.bookings.detail.depositHold.resendLink": "Resend link",
+  "web.provider.bookings.detail.depositHold.takePayment": "Take payment",
+  "web.provider.bookings.detail.depositHold.confirmAnyway": "Confirm anyway",
+  "provider.mobile.bookingNextStep.depositHold.title": "Collect deposit",
+  "provider.mobile.bookingNextStep.depositHold.body":
+    "The client must pay the deposit before this booking is confirmed.",
+  "web.provider.settings.pages.payments.depositHoldHours": "Hold unpaid bookings for (hours)",
+  "web.provider.settings.pages.payments.depositHoldHoursHelp":
+    "How long to keep a slot while waiting for a deposit (1–168 hours).",
 };
 
 const AF = {

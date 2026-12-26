@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import * as LegacyFileSystem from "expo-file-system/legacy";
+import { ensureJpegIfHeic } from "@/lib/prepare-image-upload";
 
 export type UploadFilePart = {
   uri: string;
@@ -36,7 +37,13 @@ export async function appendUploadFile(
   fieldName: string,
   file: UploadFilePart,
 ): Promise<void> {
-  const safeName = file.name.trim() || "upload";
+  const prepared = await ensureJpegIfHeic({
+    uri: file.uri,
+    mimeType: file.type,
+    fileName: file.name,
+  });
+  const safeName = prepared.fileName.trim() || "upload";
+  file = { uri: prepared.uri, name: prepared.fileName, type: prepared.mimeType };
   if (Platform.OS === "web") {
     const blob = await (await fetch(file.uri)).blob();
     const mime = file.type.trim() || blob.type || "application/octet-stream";

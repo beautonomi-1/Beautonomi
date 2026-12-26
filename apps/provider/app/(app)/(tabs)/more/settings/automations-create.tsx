@@ -3,7 +3,7 @@
  * (trigger_config, action_config message_template) aligned with web automations.
  */
 import { useState, useCallback } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, Platform } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
 import type { ExpoRouter } from "@/types/expo-router";
@@ -16,6 +16,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { useResponsive } from "@/hooks/useResponsive";
 import { twStyle } from "@/lib/twStyle";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const TRIGGER_TYPES = [
   { labelKey: "triggerBookingCompleted", value: "booking_completed" },
@@ -46,7 +47,7 @@ function alertCreateError(message: string, errorCode: string | null, router: Exp
     showPlanGateAlert({ message, errorCode, router });
     return;
   }
-  Alert.alert(errorTitle, message);
+  alertAfterSheetsHidden(errorTitle, message);
 }
 
 export default function AutomationsCreateScreen() {
@@ -73,20 +74,20 @@ export default function AutomationsCreateScreen() {
 
   const handleCreate = async () => {
     if (!name.trim()) {
-      Alert.alert(ac("requiredTitle"), ac("nameRequired"));
+      alertAfterSheetsHidden(ac("requiredTitle"), ac("nameRequired"));
       return;
     }
     if (!messageTemplate.trim()) {
-      Alert.alert(ac("requiredTitle"), ac("messageRequired"));
+      alertAfterSheetsHidden(ac("requiredTitle"), ac("messageRequired"));
       return;
     }
     if (actionType === "email" && !emailSubject.trim()) {
-      Alert.alert(ac("requiredTitle"), ac("subjectRequired"));
+      alertAfterSheetsHidden(ac("requiredTitle"), ac("subjectRequired"));
       return;
     }
     const delay = parseInt(delayMinutes, 10);
     if (isNaN(delay) || delay < 0) {
-      Alert.alert(ac("invalidTitle"), ac("invalidDelay"));
+      alertAfterSheetsHidden(ac("invalidTitle"), ac("invalidDelay"));
       return;
     }
 

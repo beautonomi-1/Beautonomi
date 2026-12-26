@@ -3,6 +3,7 @@ import {
   daysFromTodayInProviderZone,
   filterPublicSlotsByMinNotice,
   isDateBeyondMaxAdvance,
+  publicOnlineBookingWindowViolation,
 } from "@/lib/provider-booking/public-online-booking-windows";
 
 describe("public online booking windows", () => {
@@ -26,4 +27,26 @@ describe("public online booking windows", () => {
     expect(today).toBe(0);
     expect(isDateBeyondMaxAdvance("2099-01-01", 365, tz)).toBe(true);
   });
+
+  it("rejects a hold that breaks the provider notice window", async () => {
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { min_notice_minutes: 120, max_advance_days: 30 },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
+    const violation = await publicOnlineBookingWindowViolation(
+      supabase as never,
+      "provider-1",
+      new Date(Date.now() + 30 * 60 * 1000),
+    );
+    expect(violation?.code).toBe("MIN_NOTICE_NOT_MET");
+  });
 });
+

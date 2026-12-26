@@ -4,7 +4,7 @@
  */
 import { addMoney } from "@beautonomi/utils";
 import { useCallback, useState } from "react";
-import { Alert, View, Text, ScrollView, TouchableOpacity, RefreshControl } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl } from "react-native";
 import { useRouter, Redirect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { format } from "date-fns";
@@ -20,6 +20,7 @@ import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { useTranslation } from "@beautonomi/i18n";
 import { formatCurrency } from "@/lib/format";
 import { sharePayrollFile } from "@/lib/open-payroll-file";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PayStub {
   item_id?: string;
@@ -248,7 +249,7 @@ export function MyEarningsContent({ embedded = false }: { embedded?: boolean } =
                             `payslip-${stub.item_id!.slice(0, 8)}.html`,
                             "text/html",
                           ).then((err) => {
-                            if (err) Alert.alert(me("payslip", { defaultValue: "Payslip" }), err);
+                            if (err) alertAfterSheetsHidden(me("payslip", { defaultValue: "Payslip" }), err);
                           });
                         }}
                         style={twStyle("mt-3 self-start rounded-lg border border-gray-300 px-3 py-2")}

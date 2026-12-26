@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, Switch, Alert, TouchableOpacity, Platform } from "react-native";
+import { View, Text, Switch, TouchableOpacity, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect } from "expo-router";
@@ -16,6 +16,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ChannelPrefs {
   email: boolean;
@@ -136,16 +137,16 @@ export default function NotificationPreferencesScreen() {
     const { status } = await Notifications.getPermissionsAsync();
     if (status === "granted") {
       setPushPermissionStatus("granted");
-      Alert.alert(np("pushEnabledTitle"), np("pushAlreadyAllowed"));
+      alertAfterSheetsHidden(np("pushEnabledTitle"), np("pushAlreadyAllowed"));
       return;
     }
     const accepted = await requestOneSignalPushPermission(true);
     await refreshPushPermission();
     if (accepted) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(np("pushEnabledTitle"), np("pushWillReceive"));
+      alertAfterSheetsHidden(np("pushEnabledTitle"), np("pushWillReceive"));
     } else {
-      Alert.alert(
+      alertAfterSheetsHidden(
         np("enableNotificationsTitle"),
         np("enableNotificationsBody"),
         [
@@ -209,7 +210,7 @@ export default function NotificationPreferencesScreen() {
       local
     );
     if (error) {
-      Alert.alert(np("errorTitle"), error);
+      alertAfterSheetsHidden(np("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -227,10 +228,10 @@ export default function NotificationPreferencesScreen() {
       "/api/provider/notification-preferences/test",
       {}
     );
-    if (error) Alert.alert(np("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(np("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(np("sentTitle"), np("testSentBody"));
+      alertAfterSheetsHidden(np("sentTitle"), np("testSentBody"));
     }
   }
 

@@ -337,6 +337,19 @@ async function handlePost(
             });
           }
           if (resolved.kind === "payable") {
+            if (resolved.paymentUrl) {
+              await adminSupabase
+                .from("booking_holds")
+                .update({
+                  metadata: {
+                    ...meta,
+                    booking_id: metaBookingId,
+                    payment_url: resolved.paymentUrl,
+                  },
+                })
+                .eq("id", holdId)
+                .eq("hold_status", "consumed");
+            }
             return successResponse({
               booking_id: resolved.bookingId,
               payment_url: resolved.paymentUrl,
@@ -366,7 +379,7 @@ async function handlePost(
         );
       }
       return handleApiError(
-        new Error("Hold is no longer active"),
+        new Error("This slot is no longer available."),
         "This slot is no longer available.",
         "HOLD_INACTIVE",
         410,
@@ -712,6 +725,11 @@ async function handlePost(
       );
     }
 
+    const hostedPaymentUrl =
+      typeof bookingData?.data?.payment_url === "string" && bookingData.data.payment_url.trim()
+        ? bookingData.data.payment_url.trim()
+        : null;
+
     // Mark hold as consumed (transition from `consuming` → `consumed`).
     await adminSupabase
       .from("booking_holds")
@@ -722,6 +740,7 @@ async function handlePost(
         metadata: {
           ...((hold.metadata as Record<string, any>) || {}),
           booking_id: bookingData?.data?.booking_id,
+          ...(hostedPaymentUrl ? { payment_url: hostedPaymentUrl } : {}),
           consumed_at: new Date().toISOString(),
         },
       })

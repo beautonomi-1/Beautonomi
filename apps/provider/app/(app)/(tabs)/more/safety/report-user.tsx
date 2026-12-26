@@ -9,7 +9,6 @@ import {
   Platform,
   StyleSheet,
   View,
-  Linking,
 } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import * as Haptics from "expo-haptics";
@@ -22,6 +21,7 @@ import { TrustScreenShell } from "@/components/safety/TrustScreenShell";
 import { useSafetyStackBack } from "@/lib/provider-tab-navigation";
 import { useScreenTracking } from "@/hooks/useScreenTracking";
 import { trackUserReportSubmitted } from "@/lib/analytics";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 const REASONS = ["harassment", "threats", "scam", "no_show_or_payment", "other"] as const;
 type Source = "booking" | "conversation" | "name_only";
@@ -171,14 +171,14 @@ export default function ReportUserScreen() {
       }
       const res = await api.post<{ id?: string }>("/api/reports", payload);
       if (res.error) {
-        Alert.alert(ru("submitFailedTitle"), getApiErrorMessage(res.error, ru("submitFailedFallback")));
+        alertAfterSheetsHidden(ru("submitFailedTitle"), getApiErrorMessage(res.error, ru("submitFailedFallback")));
         return;
       }
       trackUserReportSubmitted("safety_report_user");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ru("submittedTitle"), ru("submittedBody"), [{ text: t("common.ok"), onPress: handleBack }]);
+      alertAfterSheetsHidden(ru("submittedTitle"), ru("submittedBody"), [{ text: t("common.ok"), onPress: handleBack }]);
     } catch (e) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         t("customer.mobile.screens.authLogin.errorTitle"),
         e instanceof Error ? e.message : ru("submitGenericError"),
       );
@@ -197,7 +197,7 @@ export default function ReportUserScreen() {
         <Text style={styles.intro}>{flow("intro")}</Text>
         <View style={styles.emergency}>
           <Text style={styles.emergencyText}>{flow("emergency")}</Text>
-          <TouchableOpacity onPress={() => void Linking.openURL("tel:112")} accessibilityRole="button">
+          <TouchableOpacity onPress={() => void openUrlAfterSheetsHidden("tel:112")} accessibilityRole="button">
             <Text style={styles.emergencyLink}>{t("customer.mobile.screens.safetyHub.emergencyCallAction")}</Text>
           </TouchableOpacity>
         </View>

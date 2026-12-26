@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, TextInput, RefreshControl, Alert, Platform, Switch } from "react-native";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, TextInput, RefreshControl, Switch } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { format as formatDateFns } from "date-fns";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -18,6 +18,8 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
 import { AddressAutocomplete, type ParsedAddress } from "@/components/ui/AddressAutocomplete";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { shouldShowCancelledMembershipBadge } from "@beautonomi/utils";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -172,6 +174,13 @@ export default function ClientDetailScreen() {
   // consent all already exist on the PATCH /api/provider/clients/[id]
   // endpoint, the mobile screen just never exposed them.
   const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
+  const clientDetailOverlayId = `client-detail-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    clientDetailOverlayId,
+    detailsSheetOpen,
+    () => setDetailsSheetOpen(false),
+    () => setDetailsSheetOpen(true),
+  );
   const [detailsSaving, setDetailsSaving] = useState(false);
   const [formFullName, setFormFullName] = useState("");
   const [formEmail, setFormEmail] = useState("");
@@ -263,7 +272,7 @@ export default function ClientDetailScreen() {
     if (!clientId) return;
     const p = homeParsed;
     if (!p?.address_line1?.trim() || !p?.city?.trim()) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         cd("addressTitle"),
         cd("addressPickRequired"),
       );
@@ -289,7 +298,7 @@ export default function ClientDetailScreen() {
     });
     setAddressSaving(false);
     if (err) {
-      Alert.alert(cd("errorTitle"), err);
+      alertAfterSheetsHidden(cd("errorTitle"), err);
       return;
     }
     setAddressEditing(false);
@@ -302,7 +311,9 @@ export default function ClientDetailScreen() {
   }, [refresh, refreshRatingStats, ratingCustomerId]);
 
   const goBackToClients = useCallback(() => {
-    router.replace("/(app)/(tabs)/clients" as never);
+    navigateAfterSheetHidden(() => {
+      router.replace("/(app)/(tabs)/clients" as never);
+    });
   }, [router]);
 
   const handleTagsChange = useCallback(
@@ -310,7 +321,7 @@ export default function ClientDetailScreen() {
       if (!clientId) return;
       const { error: err } = await patchClient(`/api/provider/clients/${clientId}`, { tags });
       if (err) {
-        Alert.alert(cd("errorTitle"), err);
+        alertAfterSheetsHidden(cd("errorTitle"), err);
         return;
       }
       refresh();
@@ -332,7 +343,7 @@ export default function ClientDetailScreen() {
     });
     setNotesSaving(false);
     if (err) {
-      Alert.alert(cd("errorTitle"), err);
+      alertAfterSheetsHidden(cd("errorTitle"), err);
       return;
     }
     setNotesEditing(false);
@@ -358,12 +369,12 @@ export default function ClientDetailScreen() {
     if (!clientId) return;
     const trimmedName = formFullName.trim();
     if (!trimmedName) {
-      Alert.alert(cd("nameRequiredTitle"), cd("nameRequiredBody"));
+      alertAfterSheetsHidden(cd("nameRequiredTitle"), cd("nameRequiredBody"));
       return;
     }
     const trimmedEmail = formEmail.trim();
     if (trimmedEmail && !/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
-      Alert.alert(cd("invalidEmailTitle"), cd("invalidEmailBody"));
+      alertAfterSheetsHidden(cd("invalidEmailTitle"), cd("invalidEmailBody"));
       return;
     }
     setDetailsSaving(true);
@@ -378,7 +389,7 @@ export default function ClientDetailScreen() {
     });
     setDetailsSaving(false);
     if (err) {
-      Alert.alert(cd("errorTitle"), err);
+      alertAfterSheetsHidden(cd("errorTitle"), err);
       return;
     }
     setDetailsSheetOpen(false);
@@ -406,7 +417,7 @@ export default function ClientDetailScreen() {
     });
     setFavoriteSaving(false);
     if (err) {
-      Alert.alert(cd("errorTitle"), err);
+      alertAfterSheetsHidden(cd("errorTitle"), err);
       return;
     }
     refresh();
@@ -415,7 +426,7 @@ export default function ClientDetailScreen() {
   const membershipSubscriptionId = client?.salon_membership?.subscription_id ?? null;
   const handleDeleteClient = useCallback(() => {
     if (!clientId) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       cd("removeClientTitle"),
       cd("removeClientBody"),
       [
@@ -426,7 +437,7 @@ export default function ClientDetailScreen() {
           onPress: async () => {
             const { error: err } = await deleteClient(`/api/provider/clients/${clientId}`);
             if (err) {
-              Alert.alert(cd("couldNotRemoveClient"), err);
+              alertAfterSheetsHidden(cd("couldNotRemoveClient"), err);
               return;
             }
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -439,7 +450,7 @@ export default function ClientDetailScreen() {
 
   const sendMembershipWinBack = useCallback(async () => {
     if (!membershipSubscriptionId) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       cd("sendMembershipOfferTitle"),
       cd("sendMembershipOfferBody"),
       [
@@ -451,8 +462,8 @@ export default function ClientDetailScreen() {
               `/api/provider/membership-subscriptions/${membershipSubscriptionId}/win-back`,
               {},
             );
-            if (err) Alert.alert(cd("couldNotSend"), err);
-            else Alert.alert(cd("sentTitle"), cd("membershipReminderSent"));
+            if (err) alertAfterSheetsHidden(cd("couldNotSend"), err);
+            else alertAfterSheetsHidden(cd("sentTitle"), cd("membershipReminderSent"));
           },
         },
       ],
@@ -750,9 +761,11 @@ export default function ClientDetailScreen() {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                 const customerId = client.customer_id || client.customer?.id;
                 if (!customerId) return;
-                router.push(
-                  `/(app)/(tabs)/bookings/new?clientId=${customerId}` as never,
-                );
+                navigateAfterSheetHidden(() => {
+                  router.push(
+                    `/(app)/(tabs)/bookings/new?clientId=${customerId}` as never,
+                  );
+                });
               }}
               style={twStyle(
                 "mt-3 flex-row items-center justify-center rounded-xl bg-indigo-600 py-3",
@@ -1042,7 +1055,9 @@ export default function ClientDetailScreen() {
                     key={`${item.type}-${item.id}`}
                     onPress={() => {
                       if (isGroup || isCustomOffer || isAppointment) {
-                        router.push(`/(app)/(tabs)/bookings/${item.id}` as never);
+                        navigateAfterSheetHidden(() => {
+                          router.push(`/(app)/(tabs)/bookings/${item.id}` as never);
+                        });
                       }
                     }}
                     disabled={!isNavigable}
@@ -1241,13 +1256,12 @@ export default function ClientDetailScreen() {
             </View>
             {showDobPicker ? (
               <View style={{ marginTop: 8 }}>
-                <DateTimePicker
+                <AppDateTimePicker
                   value={formDob ? new Date(formDob) : new Date(2000, 0, 1)}
                   mode="date"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
+                  onClose={() => setShowDobPicker(false)}
                   maximumDate={new Date()}
                   onChange={(_: any, d?: Date) => {
-                    setShowDobPicker(Platform.OS === "ios");
                     if (d) setFormDob(formatDateFns(d, "yyyy-MM-dd"));
                   }}
                 />

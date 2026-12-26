@@ -303,7 +303,9 @@
     "packageNoLineItems": "sephuthelwana dintlha will appear fano when e teng.",
     "contextualHints": {
       "waitlistJoin": "Go tsena ga go bee nako. Re tla go itsise fa e bulega."
-    }
+    },
+    "locationPermissionDenied": "Go tlhokega go bona lefelo go dirisa aterese ya gago ya ga jaana. O ka batla kgotsa wa tsenya aterese boemong jwa seo.",
+    "selectTimeTitle": "Tlhopha a nako"
   },
   "provider": {
     "dashboard": "Dashboard",
@@ -960,7 +962,8 @@
           "businessVerified": "Kgwebo e netefaditswe",
           "manualReviewBody": "Netefatso ea k'hamphani ea boiketsetso ha e fumanehe naheng ea hau ea ngoliso. Ikopanye le tšehetso ka litokomane tsa ngoliso ea k'hamphani bakeng sa tlhahlobo ea letsoho.",
           "reviewApproved": "Kgwebo tshekatsheko e amogetswe",
-          "statusAfterReview": "Boemo: {{status}} — re tla ntlafatsa sena ka mor'a tlhahlobo."
+          "statusAfterReview": "Boemo: {{status}} — re tla ntlafatsa sena ka mor'a tlhahlobo.",
+          "underMinAge": "Netefatso ya boitshupo le go ya go tshela di tlhoka gore o nne le dingwaga di le 18 bonnye. O ka tswelela go baakanya kgwebo ya gago, mme o netefatse fa o fitlha dingwaga di le 18."
         },
         "serviceIdsPicker": {
           "empty": "No ditirelo e teng to include — tsenya a basic tirelo first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Romela the rasiti",
           "stepReceiptDetail": "Bula the Setlhopha rasiti to abelana or Printa it.",
           "stepReceiptAction": "Bula rasiti",
-          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika."
+          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika.",
+          "bookAnyway": "buka anyway",
+          "overrideReasonPlaceholder": "Lebaka la go buka kwa ntle ga lefelo la gago",
+          "timeAdjustedToAvailable": "Nako e siamisitswe go {{time}} — lefelo la pele le ne le sa fitlhelesege.",
+          "openCreateBlocked": "Ga e a kgona go bula letlhare le lesha la go beeletsa setlhopha. Tobetsa Go beeletsa setlhopha go leka gape.",
+          "overrideReasonRequiredReview": "Tsenya lebaka la go beeletsa kwa ntle ga lefelo la gago la tirelo pele o tswelela.",
+          "draftResumeTitle": "Tswelela ka go beeletsa setlhopha?",
+          "draftResumeBody": "O na le go beeletsa setlhopha go sa wediwa go tswa pele.",
+          "draftResume": "Tswelela",
+          "draftDiscard": "Latlha",
+          "createInProgressTitle": "E santse e dirwa",
+          "createInProgressBody": "Maiteko a gago a pele a santse a dira. Leta go le gonnye, mme o tobetsa Netefatsa gape.",
+          "createIncompleteTitle": "Go beeletsa setlhopha ga go a wediwa",
+          "createIncompleteBody": "Maiteko a pele a tlogetse setlhopha seno se sa wediwa. Se bule mo lenaaneng pele o dira se sengwe."
         },
         "settingsIndex": {
           "title": "Dipeakanyo",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Boloka tefo dipeakanyo",
           "saving": "E a boloka…",
           "unsavedChanges": "You have unbolokad fetolas",
-          "noShowFeeAmountHint": "E tsewa fela mo se moreki a se duetseng inthaneteng, go fitlha palo e."
+          "noShowFeeAmountHint": "E tsewa fela mo se moreki a se duetseng inthaneteng, go fitlha palo e.",
+          "depositHoldSection": "Diphositi holds",
+          "depositHoldHours": "Hold ga e a duelwa dibukingo for (diiri)",
+          "depositHoldHoursA11y": "Diphositi hold diiri"
         },
         "bookingsList": {
           "title": "Dibukingo",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Pusetso",
           "statementGrossPaid": "Gross e duetswe",
           "statementNetPaid": "Net e duetswe",
-          "statementBalanceDue": "masaledi e kolotwang"
+          "statementBalanceDue": "masaledi e kolotwang",
+          "depositHoldTitle": "Awaiting Diphositi: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is e kolotwang at the visit.",
+          "depositHoldDeadlineFallback": "letsatsi la bofelo",
+          "depositHoldConfirmAnywayNote": "Go netefatsa ntle le tuelo go tlogela deposit e ntse e kolotiwa mo booking.",
+          "depositHoldResendLink": "Reromela kgokagano",
+          "depositHoldTakePayment": "Take tefo",
+          "depositHoldConfirmAnyway": "Netefatsa anyway"
         },
         "operatingHoursSettings": {
           "title": "Opetekanyo diiri",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Letsatsi la matsalo",
-            "hint": "E hlokahala bakeng sa netefatso ea lilemo. U tlame ho ba bonyane li-13 ho sebelisa Beautonomi.",
+            "hint": "E hlokahala bakeng sa netefatso ea lilemo. U tlame ho ba bonyane li-18 ho sebelisa Beautonomi.",
             "day": "Letsatsi",
             "month": "kgwedi",
             "year": "ngwaga",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Yoco theminale",
             "paycloud_terminal": "Motshini wa karata",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "tefo kgokagano"
+            "payment_link": "tefo kgokagano",
+            "cardMachine": "Motshini wa karata"
           },
           "otherCategory": "Tse dingwe",
           "uncategorized": "E e sa kgaoganngwang",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Setlhopha se a laisa…",
           "staffRetryInline": "Setlhopha ga se a laisa. Tobetsa go leka gape",
           "staffRosterLoading": "Setlhopha sa gago se a laisa pele badiri ba abelwa",
-          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "dueBeforeVisit": "Ke bokae jo bo tshwanetseng go duelwa pele ga ketelo?",
+          "dueNothing": "Ga go sepe",
+          "howWillTheyPay": "How will they duela it?",
+          "customDepositPlaceholder": "Ya tlwaelo Diphositi palo",
+          "recurringNoDeposit": "Diketelo tse di boeletswang ga di kgone go dirisa go tshwara ga deposit.",
+          "bookAnyway": "buka anyway",
+          "updateMyArea": "Ntšhwafatsa my area",
+          "overrideReasonPlaceholder": "Lebaka la go buka kwa ntle ga lefelo la gago",
+          "retryValidate": "Leka gape",
+          "feeChanged": "{{current}} (e balilweng {{calculated}})",
+          "resetTravelFee": "Baya sesha",
+          "dueNowAtVisit": "{{now}} gajaana · {{later}} at the visit",
+          "overrideReasonRequired": "Tsenya a Lebaka to buka outside your tirelo area.",
+          "feeOverrideReasonRequired": "Tsenya a Lebaka for changing the tefo ya leeto.",
+          "feeOverrideReasonPlaceholder": "Lebaka for changing the tefo ya leeto"
         },
         "expressBooking": {
           "invalidJson": "JSON. e e sa siamang.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "Re hlahloba litokomane tsa hau — sena se ka nka metsotso e 'me haeba ho na le tlhahlobo e eketsehileng. O ka tsoela pele ho hlophisa; re tla u tsebisa ha netefatso e qetile.",
           "inProgressReviewBody": "Netefatso ya gago e ntse e sekasekwa. Re tla go tsebisa fa e netefatswe — ga go tlhokege go dira sepe.",
           "whyWeVerify": "Why we Netefatsa",
-          "whyWeVerifyBody": "netefatso ya boitsebo thusos us prevent fraud and meet regulatory requirements. Your tshedimosetso is processed securely."
+          "whyWeVerifyBody": "netefatso ya boitsebo thusos us prevent fraud and meet regulatory requirements. Your tshedimosetso is processed securely.",
+          "underMinAge": "Netefatso ya boitshupo le go ya go tshela di tlhoka gore o nne le dingwaga di le 18 bonnye. O ka tswelela go baakanya kgwebo ya gago, mme o netefatse fa o fitlha dingwaga di le 18."
         },
         "cancellationsReport": {
           "factsDefinitions": "Facts & definitions",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} setšweletšwa diotara still need Go tsaya or Go romelwa.",
             "body_one": "One setšweletšwa odara still needs Go tsaya or Go romelwa."
           }
+        },
+        "depositHold": {
+          "title": "Collect Diphositi",
+          "body": "Moreki o tshwanetse go duela deposit pele booking eno e netefadiwa.",
+          "beforeJourneyTitle": "Diphositi still e kolotwang",
+          "beforeJourneyBody": "Kgobokanya deposit e e setseng pele o simolola loeto."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not e fedile. Tap khutlisa gape."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Add Time Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "Telefoon moet {{digits}} syfers wees vir {{country}} (voorste 0 is opsioneel)",
           "accountSuspended": "Akhaonto ya gago e emisitswe. Ikgolaganye le tshegetso fa o dumela gore seno ke phoso.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You timad your akhauunte. tsena gape to rebula."
+          "accountDeactivated": "You timad your akhauunte. tsena gape to rebula.",
+          "bookingLoginSubtitle": "tsena or tlhola an akhauunte to khutlisa your bukingo",
+          "backToBooking": "morago to my bukingo",
+          "holdCountdown": "slot is held for Mabapi {{minutes}} min ya gago",
+          "holdExpired": "Nako ya gago ya go leta e ka tswa e fedile — o sa ntse o ka saenela go tsena le go tlhopha nako e ntšha"
         },
         "cart": {
           "clearCartTitle": "phimola Koloi",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "E emetse tefo",
           "additionalChargeDeclined": "E gannwe",
           "calendarUpdatedTitle": "Upletsatsid",
-          "calendarUpdatedBody": "This bukingo was ntšhwafatsad on your khalendara."
+          "calendarUpdatedBody": "This bukingo was ntšhwafatsad on your khalendara.",
+          "statusAwaitingDeposit": "Awaiting Diphositi",
+          "payDepositCta": "Pay Diphositi",
+          "payInFullCta": "Pay in e tletse"
         },
         "groupBookingDetail": {
           "back": "Morago",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "Romela gape kgolagano ya tuelo",
           "cancelGroupSession": "Phimola kopano ya setlhopha",
           "cancelGroupSessionHint": "E bula thulaganyo ya gago, kwa o bonang pusetso ya setlhopha sotlhe pele o netefatsa.",
-          "askOrganizerToReschedule": "Botsa motlhophisi gore a kopano e e tlhoka nako e ntšha."
+          "askOrganizerToReschedule": "Botsa motlhophisi gore a kopano e e tlhoka nako e ntšha.",
+          "payNow": "Duela gajaana"
         },
         "announcements": {
           "retry": "Leka gape",
@@ -16799,7 +16860,10 @@
           "continueWithName": "tswelela with {{name}}",
           "continueWithCount": "tswelela with {{count}} ditirelo",
           "changeServiceA11y": "Fetola tirelo",
-          "stickySelectionMore": " +{{count}}"
+          "stickySelectionMore": " +{{count}}",
+          "signInSavedAddresses": "A o na le akhaonto? Saenela go dirisa diaterese tsa gago tse di bolokilweng.",
+          "signInForCurrentLocation": "tsena to use your ya gajaana lefelo",
+          "slotGoneAfterSignIn": "Nako eo ga e tlhole e le teng. Tsweetswee tlhopha lefelo le lengwe."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Netefatsa your Boitsebo to buka",
@@ -19010,7 +19074,8 @@
     "rescheduleCreditNote": "Madi ape fela a o a duetseng mo inthaneteng ka thulaganyo ya ntlha a dirisiwa fano. O duela pharologanyo fela.",
     "rescheduleCreditApplied": "E dueditswe mo thulaganyong ya gago ya ntlha",
     "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane.",
-    "stylistReceives": "{{name}} o amogela"
+    "stylistReceives": "{{name}} o amogela",
+    "leaveCheckoutMessageUnpaidBooking": "Peeletso ya gago e nna e bolokilwe go fitlha o duela, o e khansela, kgotsa fensetere ya go reka e e sa duelwang e fela."
   },
   "payments": {
     "pay": "Duela",
@@ -20070,7 +20135,8 @@
         "rescheduleCreditPaid": "Tuelo ya gago ya ntlha e akaretsa thulaganyo e.",
         "rescheduleCreditIntro": "Madi ape fela a o a duetseng mo inthaneteng ka thulaganyo ya ntlha a dirisiwa fano. O duela pharologanyo fela.",
         "rescheduleCreditApplied": "E dueditswe mo thulaganyong ya gago ya ntlha",
-        "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane."
+        "rescheduleCreditSurplus": "Se se setseng sa {{amount}} se nna mo sepatšheng sa gago jaaka mokitlane.",
+        "leaveUnpaidConfirm": "Tlogela go reka? Peeletso ya gago e e sa duelwang e tla nna e beetswe go fitlha o duela, o e khansela, kgotsa fensetere ya go reka e fela."
       },
       "addToWaitlist": {
         "enterName": "Tsweetswee enter your leina",
@@ -21769,7 +21835,11 @@
         "additionalChargeHighlightTitle": "Tuelo e e oketsegileng e a tlhokega",
         "additionalChargeHighlightBody": "Motlamedi wa gago o tsentse tuediso e e oketsegileng mo booking eno.",
         "chargePaymentRetryTitle": "Tuelo ga e a wediwa",
-        "chargePaymentRetryBody": "Sekaseka tuediso e e fa tlase mme o leke go duela gape."
+        "chargePaymentRetryBody": "Sekaseka tuediso e e fa tlase mme o leke go duela gape.",
+        "payDepositCta": "Pay Diphositi",
+        "payInFullCta": "Pay in e tletse",
+        "payDepositTitle": "Pay {{amount}} Diphositi to secure your bukingo",
+        "payDepositBy": "Duela ka {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional duelela ga e bonwe",
@@ -23556,7 +23626,8 @@
           "spotsAvailable": "Spots e teng",
           "subtotalParticipants": "palogotlhe e nnye batsaya karolo",
           "subtotalProducts": "palogotlhe e nnye ditšweletšwa",
-          "reviewAndCreateRemaining": "tshekatsheko & tlhola ({{count}} left)"
+          "reviewAndCreateRemaining": "tshekatsheko & tlhola ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Mofuta",
@@ -24333,8 +24404,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Tsweetswee assign badiri for each tirelo",
             "selectClientAddress": "Batla and tlhopha the moreki's aterese",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked nako Mofuta ntšhwafatsad",
@@ -24984,7 +25060,11 @@
             "giftCardApplied": "karata ya mpho applied",
             "paymentsRecorded": "ditefo recorded",
             "refunded": "E buseditswe",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Ditefo tse oketsegileng",
@@ -25344,6 +25424,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25458,18 @@
           "notifyClient": "Notify moreki",
           "notifyHint": "Romela Netefatso ya bukingo",
           "cardMachine": "Motšhini wa dikarata",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Tlhopha setšweletšwa and palo",
@@ -25879,7 +25984,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Leina ya gago",
           "emailAddress": "Aterese ya imeile",
-          "dateOfBirth": "Letsatsi la matsalo"
+          "dateOfBirth": "Letsatsi la matsalo",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "setshwantsho ya gago",
@@ -27684,7 +27790,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Golaganyaing...",
-            "disconnect": "Khipha"
+            "disconnect": "Khipha",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "E reteletswe go laiša khanselalation diphologisi",
@@ -28378,7 +28488,9 @@
             "noActiveTerminalSuffix": "so it becomes tlhophaable at go duela.",
             "giftCards": "dikarata tsa mpho",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Tlhopha how bareki can duela your Kgwebo"
+            "subtitle": "Tlhopha how bareki can duela your Kgwebo",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Akhauuntes",
@@ -33756,7 +33868,8 @@
         "weekdayFri": "F",
         "weekdaySat": "s",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No dikopano e rulagantswe"
@@ -34032,7 +34145,15 @@
         "overrideTitle": "Override tefo ya leeto",
         "overrideHint": "Use a Ya tlwaelo tefo instead of calculated",
         "customFeePlaceholder": "Ya tlwaelo tefo ya leeto",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Tlhopha a tekanyo (1–5 stars).",
@@ -34356,7 +34477,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Kgwebo tshekatsheko e amogetswe",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Netefatso ya boitshupo le go ya go tshela di tlhoka gore o nne le dingwaga di le 18 bonnye. O ka tswelela go baakanya kgwebo ya gago, mme o netefatse fa o fitlha dingwaga di le 18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34863,8 @@
         "no_show": "No bontsha",
         "confirmed": "Netefatsaed",
         "waiting": "E emetse",
-        "checkedIn": "E tlhatlhobilwe"
+        "checkedIn": "E tlhatlhobilwe",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "E reteletswe go laiša: {{errors}}",
@@ -37371,6 +37494,13 @@
         "viewAll": "Bona tsotlhe",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

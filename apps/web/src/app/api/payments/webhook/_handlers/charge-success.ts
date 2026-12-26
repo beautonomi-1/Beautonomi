@@ -104,6 +104,7 @@ import {
   verifyBookingCharge,
   verifyPaystackBookingCharge,
 } from "@/lib/bookings/verify-paystack-booking-charge";
+import { isDepositFromPendingPaymentMetadata } from "@/lib/bookings/deposit-payment-marker";
 import {
   mergeStoredCheckoutMetadata,
   normalizePaystackMetadata,
@@ -1370,6 +1371,9 @@ export async function processSuccessfulPayment(
       });
       if (recordedPayment.ok === false) {
         console.error("[charge-success] idempotent booking_payments repair failed:", recordedPayment);
+        throw new Error(
+          `booking_payments repair failed for ${reference}: ${"reason" in recordedPayment ? recordedPayment.reason : "unknown"}`,
+        );
       }
     }
     const { data: bpForRef } = await supabase
@@ -1473,9 +1477,11 @@ export async function processSuccessfulPayment(
     });
     if (recordedPayment.ok === false) {
       console.error("[charge-success] booking_payments insert failed:", recordedPayment);
-    } else {
-      sourcePaymentId = recordedPayment.bookingPaymentId;
+      throw new Error(
+        `booking_payments insert failed for ${reference}: ${"reason" in recordedPayment ? recordedPayment.reason : "unknown"}`,
+      );
     }
+    sourcePaymentId = recordedPayment.bookingPaymentId;
   }
 
   const { error: updateError } = await supabase
@@ -5311,6 +5317,44 @@ async function handleBookingRemainingSuccess(
   const bookingPaymentProviderId =
     paymentProvider === "stripe" && stripePiId ? stripePiId : reference;
 
+  if (isMoneyTerminalBookingStatus(bookingData.status)) {
+    const { data: recorded } = await supabase
+      .from("booking_payments")
+      .select("id")
+      .eq("booking_id", bookingId)
+      .eq("payment_provider_id", bookingPaymentProviderId)
+      .maybeSingle();
+    if (!recorded) {
+      await handleLateChargeSuccessOnTerminalBooking(supabase, {
+        bookingId,
+        bookingStatus: String(bookingData.status),
+        tenantId: payRemainingFinanceTenantId,
+        reference: String(reference),
+        paymentProvider,
+        amountMajor: amountInCurrency,
+        currency:
+          typeof bookingData.currency === "string"
+            ? bookingData.currency
+            : paystackChargeCurrency(payload, bookingData.currency),
+      });
+    }
+    return;
+  }
+
+  const payRemainPendingMeta =
+    payRemainVerifiedPending?.metadata &&
+    typeof payRemainVerifiedPending.metadata === "object" &&
+    !Array.isArray(payRemainVerifiedPending.metadata)
+      ? (payRemainVerifiedPending.metadata as Record<string, unknown>)
+      : {};
+  const payRemainIsDeposit = isDepositFromPendingPaymentMetadata(payRemainVerifiedPending);
+  const payRemainPaymentOption = String(
+    payRemainPendingMeta.payment_option ?? bookingData.payment_option ?? "full",
+  );
+  const payRemainRequiresDeposit = Boolean(
+    payRemainPendingMeta.requires_deposit ?? payRemainIsDeposit,
+  );
+
   const { data: existingBookingPayment } = await supabase
     .from("booking_payments")
     .select("id")
@@ -5338,14 +5382,20 @@ async function handleBookingRemainingSuccess(
       reference,
       amountMajor: amountInCurrency,
       source: `${paymentProvider}_webhook_pay_remaining`,
-      notes: `Remaining balance paid via ${railLabel}. Ref: ${reference}`,
+      notes: payRemainIsDeposit
+        ? `Deposit paid via ${railLabel}. Ref: ${reference}`
+        : `Remaining balance paid via ${railLabel}. Ref: ${reference}`,
       currency:
         typeof bookingData.currency === "string" ? bookingData.currency : paystackChargeCurrency(payload),
+      paymentOption: payRemainPaymentOption,
+      requiresDeposit: payRemainRequiresDeposit,
       metadata: payRemainMeta,
     });
     if (recordedRemain.ok === false) {
       console.error("Pay-remaining: booking_payments insert failed", recordedRemain);
-      return;
+      throw new Error(
+        `pay-remaining booking_payments insert failed for ${reference}: ${"reason" in recordedRemain ? recordedRemain.reason : "unknown"}`,
+      );
     }
     payRemainingSourcePaymentId = recordedRemain.bookingPaymentId;
   } else {
@@ -5465,9 +5515,14 @@ async function handleBookingRemainingSuccess(
       travel: travelFee,
       platformFee: serviceFeeAmount,
     },
+    isDeposit: payRemainIsDeposit,
     descriptions: {
-      payment: `Remaining balance for booking ${bookingData.booking_number}`,
-      providerEarnings: `Provider earnings (remaining balance) for booking ${bookingData.booking_number}`,
+      payment: payRemainIsDeposit
+        ? `Deposit for booking ${bookingData.booking_number}`
+        : `Remaining balance for booking ${bookingData.booking_number}`,
+      providerEarnings: payRemainIsDeposit
+        ? `Provider earnings (deposit) for booking ${bookingData.booking_number}`
+        : `Provider earnings (remaining balance) for booking ${bookingData.booking_number}`,
     },
     paymentTransactionType: "charge",
     auditLegStyle: "paystack_pay_remaining",
@@ -5515,7 +5570,9 @@ async function handleBookingRemainingSuccess(
       bookingData.customer_id,
       {
         title: "Payment Confirmed",
-        message: `Your remaining balance of ${payRemainFormatted} for booking ${bookingData.booking_number} has been paid.`,
+        message: payRemainIsDeposit
+          ? `Your deposit of ${payRemainFormatted} for booking ${bookingData.booking_number} has been paid.`
+          : `Your remaining balance of ${payRemainFormatted} for booking ${bookingData.booking_number} has been paid.`,
         data: { type: "payment_success", booking_id: bookingId },
         url: `/account-settings/bookings`,
       },
@@ -5532,8 +5589,10 @@ async function handleBookingRemainingSuccess(
       await sendToUser(
         providerUserId,
         {
-          title: "Remaining Balance Paid",
-          message: `Remaining balance for booking ${bookingData.booking_number} has been paid.`,
+          title: payRemainIsDeposit ? "Deposit Paid" : "Remaining Balance Paid",
+          message: payRemainIsDeposit
+            ? `Deposit for booking ${bookingData.booking_number} has been paid.`
+            : `Remaining balance for booking ${bookingData.booking_number} has been paid.`,
           data: { type: "booking_payment", booking_id: bookingId },
           url: `/provider/bookings/${bookingId}`,
         },
@@ -5968,26 +6027,25 @@ async function handleAdditionalChargeSuccess(
     .eq("payment_provider_transaction_id", reference);
 
   // Create booking_payments row for ledger parity with walk-in mark-paid flow
-  try {
-    await supabase.from("booking_payments").insert({
-      booking_id: bookingId,
-      amount: amountInCurrency,
-      currency: additionalChargeCurrency,
-      payment_method: "card",
-      payment_provider: paymentProvider,
-      payment_provider_id: reference,
-      payment_provider_data: {
-        additional_charge_id: chargeId,
-        paystack_reference: reference,
-        paystack_fees: feesInCurrency,
-      },
-      status: "completed",
-      notes: `Additional charge payment via Paystack (${(charge as { description?: string }).description || "add-on"})`,
-      created_by: bookingData.customer_id,
-      ...(bookingData.tenant_id ? { tenant_id: bookingData.tenant_id } : {}),
-    });
-  } catch (bpErr) {
-    console.warn("[additional-charge-webhook] booking_payments insert failed:", bpErr);
+  const { error: additionalBpError } = await supabase.from("booking_payments").insert({
+    booking_id: bookingId,
+    amount: amountInCurrency,
+    currency: additionalChargeCurrency,
+    payment_method: "card",
+    payment_provider: paymentProvider,
+    payment_provider_id: reference,
+    payment_provider_data: {
+      additional_charge_id: chargeId,
+      paystack_reference: reference,
+      paystack_fees: feesInCurrency,
+    },
+    status: "completed",
+    notes: `Additional charge payment via Paystack (${(charge as { description?: string }).description || "add-on"})`,
+    created_by: bookingData.customer_id,
+    ...(bookingData.tenant_id ? { tenant_id: bookingData.tenant_id } : {}),
+  });
+  if (additionalBpError && additionalBpError.code !== "23505") {
+    throw additionalBpError;
   }
 
   await supabase.from("booking_events").insert({

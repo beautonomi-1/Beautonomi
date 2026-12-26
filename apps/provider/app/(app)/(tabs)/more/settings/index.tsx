@@ -16,6 +16,7 @@ import { useTranslation } from "@beautonomi/i18n";
 import { PROVIDER_SETUP_STATUS_CHANGED } from "@/lib/setup-status-cache";
 import { trackSafetyHubNav } from "@/lib/analytics";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 const TRUST_SAFETY_ROUTE_DESTINATIONS: Record<string, string> = {
   "/(app)/(tabs)/more/safety": "safety_hub",
@@ -245,7 +246,9 @@ export default function SettingsScreen() {
     (route: string) => {
       const destination = TRUST_SAFETY_ROUTE_DESTINATIONS[route];
       if (destination) trackSafetyHubNav(destination, "settings");
-      router.push(route as never);
+      navigateAfterSheetHidden(() => {
+        router.push(route as never);
+      });
     },
     [router],
   );
@@ -274,7 +277,7 @@ export default function SettingsScreen() {
 
         {setupStatus && !setupStatus.isComplete && setupStatus.completionPercentage < 100 && (
           <TouchableOpacity
-            onPress={() => router.push("/(app)/(tabs)/more/settings/setup-status" as never)}
+            onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/setup-status" as never))}
             style={twStyle("mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4")}
             activeOpacity={0.8}
           >

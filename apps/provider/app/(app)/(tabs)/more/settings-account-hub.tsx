@@ -27,6 +27,7 @@ import { usePaycloudFeatureEnabled } from "@/hooks/usePaycloudFeatureEnabled";
 import { pushInAppBrowser } from "@/lib/in-app-web";
 import { webPrivacyPolicyUrl, webTermsOfServiceUrl } from "@/lib/legal-web";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type SettingsItem = {
   titleKey: string;
@@ -216,7 +217,7 @@ export default function SettingsAccountHubScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(ah("signOutTitle"), ah("signOutBody"), [
+    alertAfterSheetsHidden(ah("signOutTitle"), ah("signOutBody"), [
       { text: ah("cancel"), style: "cancel" },
       { text: ah("signOut"), style: "destructive", onPress: performSignOut },
     ]);
@@ -230,7 +231,7 @@ export default function SettingsAccountHubScreen() {
       try {
         const res = await api.post<{ ok?: boolean }>("/api/auth/sign-out-global", {});
         if (res.error) {
-          Alert.alert(ah("errorTitle"), res.error.message ?? ah("signOutEverywhereFailed"));
+          alertAfterSheetsHidden(ah("errorTitle"), res.error.message ?? ah("signOutEverywhereFailed"));
           return;
         }
         // Use AuthProvider `signOut` (bounded remote + local fallback + cache
@@ -238,11 +239,11 @@ export default function SettingsAccountHubScreen() {
         await signOut();
         goToLogin();
       } catch (e) {
-        Alert.alert(ah("errorTitle"), getApiErrorMessage(e, ah("signOutEverywhereFailedShort")));
+        alertAfterSheetsHidden(ah("errorTitle"), getApiErrorMessage(e, ah("signOutEverywhereFailedShort")));
       }
     };
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
+    alertAfterSheetsHidden(
       ah("globalSignOutTitle"),
       ah("globalSignOutBody"),
       [

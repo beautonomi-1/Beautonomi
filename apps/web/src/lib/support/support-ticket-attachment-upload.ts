@@ -12,6 +12,7 @@ import {
   getStorageServiceClientOrUser,
   hasSupabaseStorageServiceRole,
 } from "@/lib/supabase/storage-service-client";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /** @deprecated Use MESSAGE_ATTACHMENTS_BUCKET — kept for any external imports */
 export const SUPPORT_TICKET_ATTACHMENTS_BUCKET = MESSAGE_ATTACHMENTS_BUCKET;
@@ -32,6 +33,8 @@ export const SUPPORT_TICKET_ALLOWED_IMAGE_TYPES = [
   "image/png",
   "image/webp",
   "image/gif",
+  "image/heic",
+  "image/heif",
 ] as const;
 export const SUPPORT_TICKET_ALLOWED_VIDEO_TYPES = [
   "video/mp4",
@@ -61,6 +64,8 @@ const EXT_TO_MIME: Record<string, string> = {
   png: "image/png",
   webp: "image/webp",
   gif: "image/gif",
+  heic: "image/heic",
+  heif: "image/heif",
   mp4: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
@@ -80,7 +85,10 @@ export function validateSupportTicketAttachmentCandidate(params: {
   type: string;
   size: number;
 }): string | null {
-  const mime = params.type || guessMimeTypeFromFileName(params.name);
+  const mime =
+    params.type && params.type !== "application/octet-stream"
+      ? params.type
+      : guessMimeTypeFromFileName(params.name);
   if (!SUPPORT_TICKET_ALLOWED_MIME_TYPES.includes(mime as (typeof SUPPORT_TICKET_ALLOWED_MIME_TYPES)[number])) {
     return `Invalid file type: ${params.name}`;
   }
@@ -163,21 +171,32 @@ export async function uploadSupportTicketFiles(
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i]!;
-    const storagePath = storagePathForSupportTicketFile(ticketId, userId, i, file.name);
-    const buffer = Buffer.from(await file.arrayBuffer());
+    let contentType =
+      file.type && file.type !== "application/octet-stream"
+        ? file.type
+        : guessMimeTypeFromFileName(file.name);
+    let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+    let storedName = file.name;
+    if (contentType.startsWith("image/")) {
+      const normalized = await normalizeImageUploadBuffer(buffer, contentType, file.name);
+      buffer = Buffer.from(normalized.buffer);
+      contentType = normalized.mime;
+      if (normalized.ext === "jpg") storedName = file.name.replace(/\.(heic|heif)$/i, ".jpg");
+    }
+    const storagePath = storagePathForSupportTicketFile(ticketId, userId, i, storedName);
 
     const meta = await uploadSupportTicketBufferToStorage(client, {
       buffer,
       storagePath,
-      contentType: file.type,
-      name: file.name,
-      size: file.size,
+      contentType,
+      name: storedName,
+      size: buffer.length,
     });
     if (meta) uploaded.push(meta);
   }
 
-  if (uploaded.length === 0 && files.length > 0) {
-    throw new Error("Failed to upload any files");
+  if (uploaded.length !== files.length) {
+    throw new Error("Failed to upload every file");
   }
 
   return uploaded;

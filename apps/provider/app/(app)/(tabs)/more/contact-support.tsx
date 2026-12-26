@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, ScrollView, Alert, Platform } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ScrollView, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { SUPPORT_TICKET_PRIORITIES } from "@/lib/supportTicketCategoryPresets";
 import { SupportTicketCategoryPicker } from "@/components/SupportTicketCategoryPicker";
@@ -15,6 +15,7 @@ import { trackSupportTicketCreated } from "@/lib/analytics";
 import { SUPPORT_TICKETS_API_PREFIX } from "@/lib/support-ticket-api";
 import { invalidateSupportTicketsListCache } from "@/lib/api-response-cache";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const PRIORITY_LABEL_KEYS = {
   low: "priorityLow",
@@ -41,7 +42,7 @@ export default function ContactSupportScreen() {
     const sub = subject.trim();
     const msg = message.trim();
     if (!sub || !msg || !category.trim()) {
-      Alert.alert(cs("missingFieldsTitle"), cs("missingFieldsBody"));
+      alertAfterSheetsHidden(cs("missingFieldsTitle"), cs("missingFieldsBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -60,12 +61,12 @@ export default function ContactSupportScreen() {
       const alertBody = ticketNumber
         ? cs("ticketSentBodyWithNumber", { ticketNumber })
         : cs("ticketSentBody");
-      Alert.alert(cs("ticketSentTitle"), alertBody, [
+      alertAfterSheetsHidden(cs("ticketSentTitle"), alertBody, [
         { text: cs("viewTickets"), onPress: () => router.push("/(app)/(tabs)/more/support-tickets" as never) },
         { text: t("common.ok"), onPress: () => router.back() },
       ]);
     } else {
-      Alert.alert(cs("sendFailedTitle"), res.error ?? cs("sendFailedBody"));
+      alertAfterSheetsHidden(cs("sendFailedTitle"), res.error ?? cs("sendFailedBody"));
     }
   };
 

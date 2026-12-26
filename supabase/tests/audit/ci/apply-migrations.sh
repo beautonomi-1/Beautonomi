@@ -66,4 +66,36 @@ if [ -s "$prev" ]; then
   while IFS= read -r f; do grep -F "FAIL $f ::" "$WORK/failures.log" | tail -1 >&2; done < "$prev"
   exit 1
 fi
+
+# A retried older file can CREATE OR REPLACE objects that later migrations already
+# extended (for example 582 rewriting update_booking_payment_status after 10333).
+# Re-apply later payment-status function migrations so the final schema matches
+# numeric order.
+if [ -s "$WORK/fail-0.txt" ]; then
+  max_retry=0
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    prefix="${f%%_*}"
+    if [ "$prefix" -gt "$max_retry" ]; then
+      max_retry="$prefix"
+    fi
+  done < "$WORK/fail-0.txt"
+  : > "$WORK/reapply.txt"
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    prefix="${f%%_*}"
+    if [ "$prefix" -gt "$max_retry" ] && grep -q "CREATE OR REPLACE FUNCTION update_booking_payment_status" "$f"; then
+      printf '%s\n' "$f" >> "$WORK/reapply.txt"
+    fi
+  done < "$WORK/order.txt"
+  if [ -s "$WORK/reapply.txt" ]; then
+    echo "== re-apply migrations numbered above retried prefix $max_retry"
+    apply_list "$WORK/reapply.txt" "$WORK/fail-reapply.txt"
+    if [ -s "$WORK/fail-reapply.txt" ]; then
+      echo "== re-applied migrations failed:" >&2
+      while IFS= read -r f; do grep -F "FAIL $f ::" "$WORK/failures.log" | tail -1 >&2; done < "$WORK/fail-reapply.txt"
+      exit 1
+    fi
+  fi
+fi
 echo "== all $total migrations applied"

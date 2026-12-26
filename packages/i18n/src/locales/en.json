@@ -186,6 +186,7 @@
     "upToDaysAhead": "Up to {{days}} days ahead",
     "openFullCalendar": "Open full calendar",
     "selectTime": "Select a time",
+    "selectTimeTitle": "Select a time",
     "yourInfo": "Your information",
     "reviewBooking": "Review booking",
     "confirmBooking": "Confirm booking",
@@ -299,6 +300,7 @@
     "packageNotFoundOrUnavailable": "This package is not available. Please go back and choose another package.",
     "addressRequired": "Address required",
     "addressRequiredBody": "Please enter your address for this at-home appointment before continuing.",
+    "locationPermissionDenied": "Location access is needed to use your current address. You can search or pin the address instead.",
     "loadingPackage": "Loading package…",
     "packageNoLineItems": "Package details will appear here when available.",
     "contextualHints": {
@@ -970,7 +972,8 @@
           "businessVerified": "Business verified",
           "manualReviewBody": "Automated business verification is not available for your registration country. Contact support with your company registration documents for a manual review.",
           "reviewApproved": "Business review approved",
-          "statusAfterReview": "Status: {{status}} — we'll update this after review."
+          "statusAfterReview": "Status: {{status}} — we'll update this after review.",
+          "underMinAge": "Identity verification and going live require you to be at least 18. You can keep setting up your business, then verify once you turn 18."
         },
         "serviceIdsPicker": {
           "empty": "No services available to include — add a basic service first.",
@@ -2112,6 +2115,8 @@
           "outsideServiceRadius": "Outside service radius",
           "outsideServiceArea": "Outside service area",
           "outsideServiceZones": "This address is outside your active service zones.",
+          "bookAnyway": "Book anyway",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
           "pinnedLocation": "Pinned location",
           "pinnedLocationWithCountry": "Pinned location, {{country}}",
           "travelFeeUnavailable": "Travel fee unavailable",
@@ -2473,7 +2478,18 @@
           "step_receipt": "Send the receipt",
           "stepReceiptDetail": "Open the group receipt to share or print it.",
           "stepReceiptAction": "Open receipt",
-          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive."
+          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive.",
+          "timeAdjustedToAvailable": "Time adjusted to {{time}} — the previous slot was unavailable.",
+          "openCreateBlocked": "Could not open the new group booking sheet. Tap New group booking to try again.",
+          "overrideReasonRequiredReview": "Add a reason to book outside your service area before continuing.",
+          "draftResumeTitle": "Resume group booking?",
+          "draftResumeBody": "You have an unfinished group booking from earlier.",
+          "draftResume": "Resume",
+          "draftDiscard": "Discard",
+          "createInProgressTitle": "Still creating",
+          "createInProgressBody": "Your previous attempt is still running. Wait a moment, then tap Confirm again.",
+          "createIncompleteTitle": "Group booking incomplete",
+          "createIncompleteBody": "A previous attempt left this group unfinished. Open it from the list before creating another."
         },
         "settingsIndex": {
           "title": "Settings",
@@ -2707,6 +2723,9 @@
           "acceptOnline": "Accept Online Payments",
           "acceptOnlineDesc": "Allow clients to pay online when booking",
           "acceptOnlineA11y": "Toggle accept online payments",
+          "depositHoldSection": "Deposit holds",
+          "depositHoldHours": "Hold unpaid bookings for (hours)",
+          "depositHoldHoursA11y": "Deposit hold hours",
           "vatRegistered": "VAT Registered",
           "vatRegisteredDesc": "Is your business VAT registered?",
           "vatRegisteredA11y": "Toggle VAT registered",
@@ -3176,6 +3195,13 @@
           "sendLinkBoth": "Email & SMS",
           "statusPending": "Pending",
           "statusPendingPayment": "Pending payment",
+          "depositHoldTitle": "Awaiting deposit: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is due at the visit.",
+          "depositHoldDeadlineFallback": "the deadline",
+          "depositHoldConfirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+          "depositHoldResendLink": "Resend link",
+          "depositHoldTakePayment": "Take payment",
+          "depositHoldConfirmAnyway": "Confirm anyway",
           "statusConfirmed": "Confirmed",
           "statusBooked": "Booked",
           "statusWaiting": "Waiting",
@@ -4840,7 +4866,7 @@
           },
           "dob": {
             "label": "Date of birth",
-            "hint": "Required for age assurance. You must be at least 13 to use Beautonomi.",
+            "hint": "You must be at least 18 to list a business. Identity verification and payouts require 18+.",
             "day": "Day",
             "month": "Month",
             "year": "Year",
@@ -5261,6 +5287,7 @@
             "cash": "Cash",
             "yoco_pos": "Yoco Terminal",
             "paycloud_terminal": "Card machine",
+            "cardMachine": "Card machine",
             "paystack_terminal": "Paystack Terminal",
             "payment_link": "Payment Link"
           },
@@ -5312,6 +5339,21 @@
           "completeField": "Please complete \"{{field}}\" ({{form}})",
           "selectClientAddress": "Search and select the client's address",
           "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "howWillTheyPay": "How will they pay it?",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds.",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "bookAnyway": "Book anyway",
+          "updateMyArea": "Update my area",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
+          "overrideReasonRequired": "Add a reason to book outside your service area.",
+          "feeOverrideReasonRequired": "Add a reason for changing the travel fee.",
+          "feeOverrideReasonPlaceholder": "Reason for changing the travel fee",
+          "retryValidate": "Retry",
+          "feeChanged": "{{current}} (calculated {{calculated}})",
+          "resetTravelFee": "Reset",
           "schedulingConflictFallback": "There is a scheduling conflict at this time.",
           "couldNotVerifyAvailability": "Could not verify availability — please double-check the calendar before confirming.",
           "missingInfoTitle": "Missing information",
@@ -9564,6 +9606,7 @@
           "uploadFailedRetry": "Upload failed. Please try again.",
           "legalNameNotice": "Use your real legal name and details exactly as they appear on your ID or passport. Nicknames or mismatched details will cause verification to fail.",
           "ownerIdentityNotice": "You're verifying your own identity as the owner or representative. If your salon is a registered business, your payout account can be in the business name — that's expected.",
+          "underMinAge": "Identity verification and going live require you to be at least 18. You can keep setting up your business, then verify once you turn 18.",
           "whyDeclined": "Why it was declined",
           "starting": "Starting…",
           "tryAgain": "Try again",
@@ -13603,7 +13646,16 @@
             "body": "{{count}} product orders still need pickup or delivery.",
             "body_one": "One product order still needs pickup or delivery."
           }
+        },
+        "depositHold": {
+          "title": "Collect deposit",
+          "body": "The client must pay the deposit before this booking is confirmed.",
+          "beforeJourneyTitle": "Deposit still due",
+          "beforeJourneyBody": "Collect the outstanding deposit before you start the journey."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again."
       }
     },
     "moreTab": {
@@ -13827,6 +13879,7 @@
         "defaultNewStatusDesc": "Status assigned to new appointments",
         "statusConfirmed": "Confirmed",
         "statusUnconfirmed": "Unconfirmed",
+        "statusAwaitingDeposit": "Awaiting deposit",
         "processingFreesProvider": "Processing Frees Provider",
         "processingFreesProviderDesc": "Provider can accept other bookings during processing time",
         "resetA11y": "Reset all preferences to defaults",
@@ -14061,33 +14114,33 @@
       "stackLanguage": "Language"
     },
     "preferencesScreen": {
-                           "title": "App Preferences",
-                           "subtitle": "Customise your language, currency, and timezone",
-                           "saving": "Saving...",
-                           "languageLabel": "Language",
-                           "currencyLabel": "Currency",
-                           "timezoneLabel": "Timezone",
-                           "languageModal": "Select language",
-                           "currencyModal": "Select currency",
-                           "timezoneModal": "Select timezone",
-                           "selectFallback": "Select",
-                           "savePrefError": "Failed to save preference",
-                           "savePrefRetry": "Failed to save preference. Please try again.",
-                           "appearanceTitle": "Appearance",
-                           "appearanceSubtitle": "Choose your preferred theme",
-                           "appearanceLight": "Light",
-                           "appearanceDark": "Dark",
-                           "appearanceSystem": "System",
-                           "appearanceHintDark": "Dark mode is on. New screens will adopt the dark surface as you navigate.",
-                           "appearanceHintSystem": "Following your device setting.",
-                           "appearanceHintLight": "Light mode is on.",
-                           "marketTitle": "Market",
-                           "marketSubtitle": "Choose which market host the app uses for tenant routing",
-                           "marketUpdatedTitle": "Market updated",
-                           "marketUpdatedBody": "Your active market is now {{host}}.",
-                           "marketLanguageFallbackBody": "Your language was switched to {{language}} because {{previousLanguage}} is not supported in this market.",
-                           "loadFailed": "Failed to load preferences"
-                         },
+      "title": "App Preferences",
+      "subtitle": "Customise your language, currency, and timezone",
+      "saving": "Saving...",
+      "languageLabel": "Language",
+      "currencyLabel": "Currency",
+      "timezoneLabel": "Timezone",
+      "languageModal": "Select language",
+      "currencyModal": "Select currency",
+      "timezoneModal": "Select timezone",
+      "selectFallback": "Select",
+      "savePrefError": "Failed to save preference",
+      "savePrefRetry": "Failed to save preference. Please try again.",
+      "appearanceTitle": "Appearance",
+      "appearanceSubtitle": "Choose your preferred theme",
+      "appearanceLight": "Light",
+      "appearanceDark": "Dark",
+      "appearanceSystem": "System",
+      "appearanceHintDark": "Dark mode is on. New screens will adopt the dark surface as you navigate.",
+      "appearanceHintSystem": "Following your device setting.",
+      "appearanceHintLight": "Light mode is on.",
+      "marketTitle": "Market",
+      "marketSubtitle": "Choose which market host the app uses for tenant routing",
+      "marketUpdatedTitle": "Market updated",
+      "marketUpdatedBody": "Your active market is now {{host}}.",
+      "marketLanguageFallbackBody": "Your language was switched to {{language}} because {{previousLanguage}} is not supported in this market.",
+      "loadFailed": "Failed to load preferences"
+    },
     "accountBookingsScreen": {
       "loadFailed": "Failed to load bookings",
       "sortLabel": "Sort",
@@ -15289,6 +15342,10 @@
           "signInWithEmailCodeTrail": " instead",
           "welcomeBack": "Welcome back",
           "loginSubtitle": "Log in to book beauty and wellness, manage appointments, and shop with Beautonomi.",
+          "bookingLoginSubtitle": "Sign in or create an account to finish your booking",
+          "backToBooking": "Back to my booking",
+          "holdCountdown": "Your slot is held for about {{minutes}} min",
+          "holdExpired": "Your hold may have expired — you can still sign in and pick a new time",
           "continueWithPhoneEmailSocial": "Continue with phone, email, Google, or Apple.",
           "verifyYourEmail": "Verify your email",
           "signupOtpSentPrefix": "We sent a {{digits}}-digit verification code to:",
@@ -16440,6 +16497,7 @@
           "statusBookingCancelled": "Booking cancelled",
           "statusNoShow": "Marked as no-show",
           "statusAwaitingConfirmation": "Awaiting provider confirmation",
+          "statusAwaitingDeposit": "Awaiting deposit",
           "statusProviderArrived": "Provider has arrived",
           "statusProviderEnRoute": "Provider on the way",
           "statusVisitConfirmed": "Your visit is confirmed",
@@ -16552,6 +16610,8 @@
           "paymentSectionTitle": "Payment",
           "paymentPayNow": "Pay now",
           "paymentPayRemainingBalance": "Pay remaining balance",
+          "payDepositCta": "Pay deposit",
+          "payInFullCta": "Pay in full",
           "payRemainingTipTitle": "Add a tip (optional)",
           "payRemainingNoTip": "No tip",
           "payRemainingTipPercentButtonA11y": "{{percent}}% tip, {{amount}}",
@@ -16717,6 +16777,7 @@
           "rescheduleTryAnotherTime": "Try another time.",
           "paidOfTotal": "Paid {{paid}} of {{total}}",
           "balanceDue": "Balance due {{amount}}",
+          "payNow": "Pay now",
           "refunded": "Refunded {{amount}}",
           "atYourLocation": "At your location",
           "atSalon": "At salon",
@@ -16869,7 +16930,10 @@
           "travelAboutMinutes": "~{{count}} min",
           "currentLocation": "Current location",
           "missingHold": "Missing hold. Please start your booking again.",
-          "findProvider": "Find a provider"
+          "findProvider": "Find a provider",
+          "signInSavedAddresses": "Have an account? Sign in to use your saved addresses.",
+          "signInForCurrentLocation": "Sign in to use your current location",
+          "slotGoneAfterSignIn": "That time is no longer available. Please pick another slot."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Verify your identity to book",
@@ -18781,6 +18845,7 @@
     "summaryAccessibility": "Checkout summary and payment",
     "leaveCheckoutTitle": "Leave checkout?",
     "leaveCheckoutMessage": "Your slot will remain held until it expires.",
+    "leaveCheckoutMessageUnpaidBooking": "Your booking stays saved until you pay, cancel it, or the unpaid checkout window ends.",
     "stay": "Stay",
     "leave": "Leave",
     "startOver": "Start over",
@@ -19984,6 +20049,7 @@
         "holdExpired": "Hold expired",
         "slotUnavailable": "This slot is no longer available",
         "holdVerifyFailed": "Could not verify your slot hold",
+        "leaveUnpaidConfirm": "Leave checkout? Your unpaid booking will stay reserved until you pay, cancel it, or the checkout window ends.",
         "defaultCardUpdated": "Default card updated",
         "setDefaultFailed": "Failed to set default card",
         "removeCardConfirm": "Remove this card from your saved cards? You can always re-add it during your next payment.",
@@ -21786,6 +21852,10 @@
         "payCashAtSalon": "You will pay cash at the salon.",
         "processing": "Processing…",
         "payOutstanding": "Pay outstanding balance",
+        "payDepositCta": "Pay deposit",
+        "payInFullCta": "Pay in full",
+        "payDepositTitle": "Pay {{amount}} deposit to secure your booking",
+        "payDepositBy": "Pay by {{when}}",
         "paystackReturnHint": "Secure payment via Paystack. You will return here after paying.",
         "paymentMethod": "Payment method",
         "cash": "Cash",
@@ -22979,28 +23049,28 @@
         "providerReply": "Provider reply"
       },
       "preferences": {
-                       "accountSettings": "Account Settings",
-                       "breadcrumbHome": "Home",
-                       "title": "Global preferences",
-                       "loading": "Loading…",
-                       "loadFailed": "Failed to load preferences",
-                       "saveFailed": "Failed to save preference",
-                       "languageUpdated": "Language updated successfully",
-                       "currencyUpdated": "Currency updated successfully",
-                       "timezoneUpdated": "Timezone updated successfully",
-                       "english": "English",
-                       "edit": "Edit",
-                       "saving": "Saving…",
-                       "selectLanguage": "Select preferred language",
-                       "selectCurrency": "Select preferred currency",
-                       "selectTimezone": "Select time zone",
-                       "preferredLanguage": "Preferred language",
-                       "preferredCurrency": "Preferred currency",
-                       "timeZone": "Time zone",
-                       "sidebarTitle": "Your global preferences",
-                       "sidebarProvider": "Language and timezone apply to your account. Payout currency follows your provider payout settings.",
-                       "sidebarCustomer": "Changing your currency updates how prices are shown. Checkout still charges in your market currency. Payouts are set in payments and payouts."
-                     },
+        "accountSettings": "Account Settings",
+        "breadcrumbHome": "Home",
+        "title": "Global preferences",
+        "loading": "Loading…",
+        "loadFailed": "Failed to load preferences",
+        "saveFailed": "Failed to save preference",
+        "languageUpdated": "Language updated successfully",
+        "currencyUpdated": "Currency updated successfully",
+        "timezoneUpdated": "Timezone updated successfully",
+        "english": "English",
+        "edit": "Edit",
+        "saving": "Saving…",
+        "selectLanguage": "Select preferred language",
+        "selectCurrency": "Select preferred currency",
+        "selectTimezone": "Select time zone",
+        "preferredLanguage": "Preferred language",
+        "preferredCurrency": "Preferred currency",
+        "timeZone": "Time zone",
+        "sidebarTitle": "Your global preferences",
+        "sidebarProvider": "Language and timezone apply to your account. Payout currency follows your provider payout settings.",
+        "sidebarCustomer": "Changing your currency updates how prices are shown. Checkout still charges in your market currency. Payouts are set in payments and payouts."
+      },
       "messages": {
         "title": "Messages",
         "breadcrumbAccount": "Account",
@@ -23588,7 +23658,8 @@
           "reviewSpotsStill": "Review Spots Still",
           "spotsAvailable": "Spots Available",
           "subtotalParticipants": "Subtotal Participants",
-          "subtotalProducts": "Subtotal Products"
+          "subtotalProducts": "Subtotal Products",
+          "packageDiscount": "Package discount"
         },
         "cardMachineCollect": {
           "title": "Card machine",
@@ -24311,6 +24382,9 @@
           "checking": "Checking…",
           "creating": "Creating…",
           "confirmBooking": "Confirm booking",
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received",
           "createNewClient": "Create new client",
           "appointmentType": "Appointment type",
           "kindInSalon": "In salon",
@@ -24382,7 +24456,9 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Please assign staff for each service",
             "selectClientAddress": "Search and select the client's address",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
           }
         },
         "blockedTimeTypeDialog": {
@@ -25011,6 +25087,10 @@
             "title": "Payment Details",
             "discountWithCode": "Discount ({{code}})",
             "travelFee": "Travel fee",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area",
             "depositRequired": "Deposit required",
             "walletApplied": "Wallet applied",
             "giftCardApplied": "Gift card applied",
@@ -25276,6 +25356,20 @@
             "saving": "Saving…",
             "reportedAt": " at {{time}}."
           },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "deadlineFallback": "the deadline",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
+          },
           "paymentCollect": {
             "title": "Collect payment",
             "depositDueNow": "Deposit due now · {{deposit}} of {{outstanding}} outstanding",
@@ -25382,12 +25476,23 @@
           "payLater": "Pay later",
           "cash": "Cash",
           "paymentLink": "Payment link",
+          "sendLink": "Send link",
           "yoco": "Yoco",
           "cardMachine": "Card machine",
           "paycloud": "PayCloud",
           "paystack": "Paystack",
           "sectionTitle": "Payment & notifications",
           "paymentMethod": "Payment method",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds.",
           "paycloudNotReady": "PayCloud is enabled but not ready.",
           "setUpCardMachine": "Set up card machine",
           "amountToCollect": "Amount to collect now",
@@ -25938,6 +26043,7 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Your Name",
           "dateOfBirth": "Date of birth",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+.",
           "emailAddress": "Email Address"
         },
         "photos": {
@@ -27361,7 +27467,7 @@
             "failedToDelete": "Failed to delete resource",
             "failedToSave": "Failed to save resource",
             "emptyHint": "A private chair holds 1. A treatment room can hold more. A visit to the client does not use a room.",
-          "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
+            "emptyHintFreelancer": "A visit to the client does not need a room. Add a chair only when one client has it to themselves.",
             "editResource": "Edit Resource",
             "updateHint": "Update resource information",
             "addHint": "Add a new resource that can be booked for appointments",
@@ -28432,7 +28538,9 @@
             "noActiveTerminalSuffix": "so it becomes selectable at checkout.",
             "giftCards": "Gift Cards",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Choose how customers can pay your business"
+            "subtitle": "Choose how customers can pay your business",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Accounts",
@@ -33858,7 +33966,8 @@
         "weekdayFri": "F",
         "weekdaySat": "S",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No appointments scheduled"
@@ -34129,6 +34238,8 @@
         "useMyLocation": "Use my location",
         "calculating": "Calculating travel fee…",
         "travelFee": "Travel fee: {{amount}}",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee",
         "overrideSuffix": " (override)",
         "enterAddress": "Enter or search an address to calculate travel fee",
         "distanceKm": "{{km}} km",
@@ -34138,7 +34249,13 @@
         "overrideTitle": "Override travel fee",
         "overrideHint": "Use a custom fee instead of calculated",
         "customFeePlaceholder": "Custom travel fee",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated"
       },
       "postCompletion": {
         "selectRating": "Select a rating (1–5 stars).",
@@ -34462,7 +34579,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Business review approved",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Identity verification and going live require you to be at least 18. You can keep setting up your business, then verify once you turn 18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34839,6 +34957,7 @@
       "appointmentStatusBadge": {
         "pending": "Pending",
         "awaitingPayment": "Awaiting payment",
+        "awaitingDeposit": "Awaiting deposit",
         "booked": "Booked",
         "confirmed": "Confirmed",
         "waiting": "Waiting",
@@ -37375,6 +37494,13 @@
         "viewAll": "View all",
         "showLess": "Show less",
         "retry": "Could not load every unpaid order. Try again."
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

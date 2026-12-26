@@ -52,7 +52,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    const { data: group, error } = await admin
+    let { data: group, error } = await admin
       .from("group_bookings")
       .select(ME_GROUP_DETAIL_SELECT)
       .eq("id", id)
@@ -68,16 +68,35 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    const participants = Array.isArray((group as any).booking_participants)
+    let participants = Array.isArray((group as any).booking_participants)
       ? (group as any).booking_participants
       : [];
-    const bookings = Array.isArray((group as any).bookings) ? (group as any).bookings : [];
+    let bookings = Array.isArray((group as any).bookings) ? (group as any).bookings : [];
     const canView =
       participants.some((p: any) => p.customer_id === user.id) ||
       bookings.some((b: any) => b.customer_id === user.id);
 
     if (!canView) {
       return NextResponse.json({ data: null, error: { message: "Group booking not found", code: "NOT_FOUND" } }, { status: 404 });
+    }
+
+    const { repairUnpaidProviderGroupChildTotals } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    await repairUnpaidProviderGroupChildTotals(admin, id).catch((repairErr) => {
+      console.warn("[me group GET] unpaid total repair failed", repairErr);
+    });
+    const reloaded = await admin
+      .from("group_bookings")
+      .select(ME_GROUP_DETAIL_SELECT)
+      .eq("id", id)
+      .maybeSingle();
+    if (reloaded.data) {
+      group = reloaded.data;
+      participants = Array.isArray((group as any).booking_participants)
+        ? (group as any).booking_participants
+        : [];
+      bookings = Array.isArray((group as any).bookings) ? (group as any).bookings : [];
     }
 
     // Split-payment share columns (migration 1034) are read separately so the detail view
@@ -218,7 +237,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         is_invoiced: paymentRollup.is_invoiced,
         paid_by: paidBy,
         is_primary_payer: isPrimaryPayer,
-        lead_booking_id: isPrimaryPayer ? ((group as any).primary_contact_booking_id ?? null) : null,
+        lead_booking_id: isPrimaryPayer
+          ? ((group as any).primary_contact_booking_id ??
+            participantRows.find((p) => p.is_primary_contact)?.booking_id ??
+            null)
+          : null,
         notes: (group as any).notes ?? null,
         customer_reschedule: customerReschedule,
       },

@@ -5,8 +5,8 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Share,
 } from "react-native";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -178,7 +178,7 @@ export default function RevenueReport() {
       rev("exportByStaff"),
       ...data.revenue_by_staff.map((s) => `  ${s.staff}: ${formatCurrency(s.revenue)}`),
     ].filter(Boolean).join("\n");
-    await Share.share({ message: text, title: rev("exportTitle") });
+    await shareAfterSheetsHidden({ message: text, title: rev("exportTitle") });
   }, [data, from, to, rev]);
 
   return (

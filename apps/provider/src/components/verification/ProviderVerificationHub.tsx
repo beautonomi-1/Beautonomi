@@ -1,8 +1,8 @@
 /**
  * Dynamic provider verification hub — entity selection + server-driven steps.
  */
-import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { twStyle } from "@/lib/twStyle";
 import { api } from "@/lib/api-client";
@@ -12,6 +12,7 @@ import { formatDiditLaunchError } from "@/lib/identity-verification/userFacingDi
 import { ProviderEntityTypeSelector, type PayeeEntityData } from "./ProviderEntityTypeSelector";
 import { ProviderVerificationPanel } from "./ProviderVerificationPanel";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type VerificationStep = "person_kyc" | "business_kyb" | "manual_upload" | "manual_business_review";
 
@@ -38,6 +39,7 @@ type StatusPayload = {
   payee_entity: PayeeEntityData | null;
   didit_available?: boolean;
   kyb_available?: boolean;
+  owner_meets_min_age?: boolean;
 };
 
 function stepStatusLabel(status: string, vh: (key: string) => string, locked?: boolean): string {
@@ -76,6 +78,13 @@ export function ProviderVerificationHub({
   const vh = (key: string, opts?: Record<string, unknown>) => t(`provider.mobile.components.providerVerificationHub.${key}`, opts) as string;
   const [expandedStep, setExpandedStep] = useState<VerificationStep | null>("person_kyc");
   const [kybLaunching, setKybLaunching] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const plan = statusData?.verification_plan ?? null;
   const payeeEntity = statusData?.payee_entity;
@@ -93,20 +102,38 @@ export function ProviderVerificationHub({
       if (res.error) throw new Error(getApiErrorMessage(res.error));
       const url = res.data?.url;
       if (!url) throw new Error(vh("noUrl"));
-      await WebBrowser.openBrowserAsync(url, {
-        dismissButtonStyle: "close",
-        presentationStyle: WebBrowser.WebBrowserPresentationStyle.FORM_SHEET,
-      });
+      await runNativeUiAfterSheetsHidden(() =>
+        WebBrowser.openBrowserAsync(url, {
+          dismissButtonStyle: "close",
+          presentationStyle: WebBrowser.WebBrowserPresentationStyle.FORM_SHEET,
+        }),
+      );
       await onRefresh();
+      setKybLaunching(false);
+      const terminal = new Set(["approved", "rejected", "expired", "abandoned", "errored"]);
+      for (let attempt = 0; attempt < 15; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        if (!mountedRef.current) return;
+        const statusRes = await api.get<{
+          business_kyb_status?: string | null;
+          verification_plan?: { is_complete?: boolean } | null;
+        }>(`/api/provider/verification/status?environment=${encodeURIComponent(env)}&reconcile=1`);
+        await onRefresh();
+        const kybStatus = statusRes.data?.business_kyb_status ?? "";
+        if (statusRes.data?.verification_plan?.is_complete || terminal.has(kybStatus)) {
+          break;
+        }
+      }
     } catch (err) {
-      Alert.alert(
+      if (!mountedRef.current) return;
+      alertAfterSheetsHidden(
         vh("alertTitle"),
         formatDiditLaunchError(getApiErrorMessage(err), { manualAvailable: false }),
       );
     } finally {
       setKybLaunching(false);
     }
-  }, [onRefresh, t]);
+  }, [env, onRefresh, t]);
 
   const onEntitySaved = useCallback(async () => {
     await onRefresh();
@@ -195,10 +222,16 @@ export function ProviderVerificationHub({
 
                 {expanded && step.step === "person_kyc" && (
                   <View style={twStyle("border-t border-slate-100 px-2 pb-2")}>
-                    <ProviderVerificationPanel
-                      footer={identityPanelFooter}
-                      onApproved={() => void onRefresh()}
-                    />
+                    {statusData?.owner_meets_min_age === false ? (
+                      <Text style={twStyle("px-2 py-3 text-sm leading-5 text-amber-800")}>
+                        {vh("underMinAge")}
+                      </Text>
+                    ) : (
+                      <ProviderVerificationPanel
+                        footer={identityPanelFooter}
+                        onApproved={() => void onRefresh()}
+                      />
+                    )}
                   </View>
                 )}
 

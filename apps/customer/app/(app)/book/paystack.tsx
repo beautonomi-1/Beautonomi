@@ -49,6 +49,16 @@ function resolveBookingReturnTarget(
 
 const FALLBACK: RouteTarget = { pathname: "/(app)/(tabs)/bookings" };
 
+function cancelledRouteForParams(holdId: string, bookingId: string): RouteTarget {
+  if (holdId) {
+    return { pathname: "/(app)/book/continue", params: { hold_id: holdId } };
+  }
+  if (bookingId) {
+    return { pathname: "/(app)/booking-detail", params: { id: bookingId } };
+  }
+  return FALLBACK;
+}
+
 function firstParam(value: string | string[] | undefined): string {
   const v = Array.isArray(value) ? value[0] : value;
   return typeof v === "string" ? v.trim() : "";
@@ -56,9 +66,14 @@ function firstParam(value: string | string[] | undefined): string {
 
 export default function BookPaystackReturnScreen() {
   const { t } = useTranslation();
-  const params = useLocalSearchParams<{ charge_id?: string | string[]; booking_id?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    charge_id?: string | string[];
+    booking_id?: string | string[];
+    hold_id?: string | string[];
+  }>();
   const chargeId = firstParam(params.charge_id);
   const bookingIdParam = firstParam(params.booking_id);
+  const holdIdParam = firstParam(params.hold_id);
   const pr = (key: string) =>
     t(`customer.mobile.components.paystackReturn.${key}`) as string;
   const labels = useMemo(
@@ -75,10 +90,15 @@ export default function BookPaystackReturnScreen() {
     [chargeId, bookingIdParam],
   );
 
+  const cancelledRoute = useMemo(
+    () => cancelledRouteForParams(holdIdParam, bookingIdParam),
+    [holdIdParam, bookingIdParam],
+  );
+
   return (
     <PaystackReturnScreen
       resolveTarget={resolveTarget}
-      cancelledRoute={FALLBACK}
+      cancelledRoute={cancelledRoute}
       fallbackRoute={FALLBACK}
       labels={labels}
     />

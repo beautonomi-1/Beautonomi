@@ -23,6 +23,48 @@ export type CachedCheckoutResolution =
     }
   | { kind: "dead"; bookingId?: string };
 
+export async function findConsumedHoldIdForBooking(
+  admin: SupabaseClient,
+  bookingId: string,
+): Promise<string | null> {
+  const { data: row } = await admin
+    .from("booking_holds")
+    .select("id")
+    .eq("hold_status", "consumed")
+    .filter("metadata->>booking_id", "eq", bookingId)
+    .limit(1)
+    .maybeSingle();
+  return typeof (row as { id?: string } | null)?.id === "string" &&
+    (row as { id: string }).id.trim()
+    ? (row as { id: string }).id.trim()
+    : null;
+}
+
+async function persistHoldPaymentUrl(
+  admin: SupabaseClient,
+  bookingId: string,
+  paymentUrl: string,
+): Promise<void> {
+  const holdId = await findConsumedHoldIdForBooking(admin, bookingId);
+  if (!holdId) return;
+  const { data: holdRow } = await admin
+    .from("booking_holds")
+    .select("metadata")
+    .eq("id", holdId)
+    .maybeSingle();
+  const meta =
+    holdRow && typeof (holdRow as { metadata?: unknown }).metadata === "object"
+      ? ((holdRow as { metadata: Record<string, unknown> | null }).metadata ?? {})
+      : {};
+  await admin
+    .from("booking_holds")
+    .update({
+      metadata: { ...meta, booking_id: bookingId, payment_url: paymentUrl },
+    })
+    .eq("id", holdId)
+    .eq("hold_status", "consumed");
+}
+
 function gatewaySessionDead(provider: string | null, raw: unknown): boolean {
   if (!raw || typeof raw !== "object") return false;
   const body = raw as Record<string, unknown>;
@@ -145,6 +187,7 @@ export async function resolveCachedBookingCheckout(
       if (gatewaySessionDead(probed.provider, probed.paystackVerifyJson)) {
         const refreshed = await refreshHostedCheckoutUrl(admin, row, userId);
         if (refreshed) {
+          await persistHoldPaymentUrl(admin, row.id, refreshed.paymentUrl);
           return {
             kind: "payable",
             bookingId: row.id,
@@ -209,6 +252,13 @@ async function refreshHostedCheckoutUrl(
     const reference = generateTransactionReference("booking", row.id);
     const base = getAppBaseUrl();
     const callbackUrl = `${base}/checkout/success?booking_id=${encodeURIComponent(row.id)}&booking_number=${encodeURIComponent(row.booking_number || "")}`;
+    const holdIdFromMeta =
+      typeof previousMetadata.hold_id === "string" ? previousMetadata.hold_id.trim() : "";
+    const holdIdForCancel =
+      holdIdFromMeta || (await findConsumedHoldIdForBooking(admin, row.id)) || "";
+    const defaultCancelAction = `${base}/checkout/cancelled?booking_id=${encodeURIComponent(row.id)}${
+      holdIdForCancel ? `&hold_id=${encodeURIComponent(holdIdForCancel)}` : ""
+    }`;
 
     const onlineInit = await initializeOnlinePayment({
       tenantId: row.tenant_id ?? null,
@@ -226,7 +276,8 @@ async function refreshHostedCheckoutUrl(
         cancel_action:
           typeof previousMetadata.cancel_action === "string"
             ? previousMetadata.cancel_action
-            : `${base}/checkout/cancelled?booking_id=${encodeURIComponent(row.id)}`,
+            : defaultCancelAction,
+        ...(holdIdForCancel ? { hold_id: holdIdForCancel } : {}),
       },
     });
 

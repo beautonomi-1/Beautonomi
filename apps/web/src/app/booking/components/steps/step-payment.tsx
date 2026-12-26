@@ -402,6 +402,17 @@ export default function StepPayment({
   }, [tenantCurrency, t]);
 
   const returnToCalendarForHold = async () => {
+    if (consumedResumeBookingId && holdId) {
+      if (
+        typeof window !== "undefined" &&
+        !window.confirm(t("web.booking.stepPayment.leaveUnpaidConfirm"))
+      ) {
+        router.push(`/bookings/${encodeURIComponent(consumedResumeBookingId)}/pay`);
+        return;
+      }
+      await handleAbandonCheckout();
+      return;
+    }
     updateBookingState({
       holdId: null,
       holdExpiresAt: null,
@@ -419,6 +430,7 @@ export default function StepPayment({
   }, [bookingState.holdExpiresAt]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!holdId) {
       setHoldExpiresAt(null);
       setIsHoldExpired(false);
@@ -431,8 +443,10 @@ export default function StepPayment({
     setIsHoldLoading(true);
     setHoldLoadError(null);
 
-    fetcher
-      .get<HoldVerificationResponse>(`/api/public/booking-holds/${holdId}`, { staleTimeMs: 0 })
+    const loadHold = () =>
+      fetcher.get<HoldVerificationResponse>(`/api/public/booking-holds/${holdId}`, { staleTimeMs: 0 });
+
+    loadHold()
       .then((res) => {
         if (cancelled) return;
         const data = (res?.data ?? res) as PublicHoldCheckoutSnapshot;
@@ -476,6 +490,26 @@ export default function StepPayment({
       })
       .catch((error: { status?: number; code?: string; message?: string }) => {
         if (cancelled) return;
+        if (error?.status === 401 || error?.code === "AUTH_REQUIRED") {
+          onRequireAuth?.();
+          setHoldLoadError(null);
+          if (!user) {
+            setIsHoldLoading(true);
+            return;
+          }
+          loadHold()
+            .then((res) => {
+              if (cancelled) return;
+              const data = (res?.data ?? res) as PublicHoldCheckoutSnapshot;
+              setHoldSnapshot(data);
+              setHoldLoadError(null);
+              setIsHoldLoading(false);
+            })
+            .catch(() => {
+              if (!cancelled) setIsHoldLoading(false);
+            });
+          return;
+        }
         const expired =
           error?.code === "HOLD_INVALID" ||
           error?.code === "HOLD_EXPIRED" ||
@@ -498,9 +532,13 @@ export default function StepPayment({
     return () => {
       cancelled = true;
     };
-  }, [holdId, bookingState.holdExpiresAt]);
+  }, [holdId, bookingState.holdExpiresAt, authLoading, user, onRequireAuth, t]);
 
   useEffect(() => {
+    if (consumedResumeBookingId) {
+      setIsHoldExpired(false);
+      return;
+    }
     if (!holdExpiresAt) {
       setIsHoldExpired(false);
       return;
@@ -513,7 +551,7 @@ export default function StepPayment({
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [holdExpiresAt, serverClockOffsetMs]);
+  }, [holdExpiresAt, serverClockOffsetMs, consumedResumeBookingId]);
 
   // When Paystack / gift cards / cash are disabled, switch away from that method
   useEffect(() => {
@@ -1288,6 +1326,7 @@ export default function StepPayment({
     }
     if (!onDemandEnabled || !holdSnapshot.provider_on_demand_accept_enabled) return;
     if (
+      !consumedResumeBookingId &&
       holdExpiresAt &&
       getHoldTimeRemaining(holdExpiresAt, serverClockOffsetMs).expired
     ) {
@@ -1420,7 +1459,7 @@ export default function StepPayment({
       return;
     }
 
-    if (holdLoadError && !holdExpiresAt) {
+    if (holdLoadError && !holdExpiresAt && !consumedResumeBookingId) {
       toast.error(t("web.booking.stepPayment.couldNotVerifySlot"));
       await returnToCalendarForHold();
       return;
@@ -1741,7 +1780,38 @@ export default function StepPayment({
               </div>
             </div>
           </div>
-        ) : holdExpiresAt ? (
+        ) : holdLoadError && (consumedResumeBookingId || !holdExpiresAt) ? (
+          <div
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 p-4 flex gap-3 items-start text-sm text-red-900"
+          >
+            <div className="flex-1">
+              <p className="font-medium">{t("web.booking.stepPayment.holdVerifyFailed")}</p>
+              <p className="mt-1">{holdLoadError}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {consumedResumeBookingId ? (
+                  <>
+                    <Button type="button" size="sm" onClick={() => void handlePayment()}>
+                      {t("common.retry")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleAbandonCheckout()}
+                    >
+                      {t("common.cancel")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button type="button" size="sm" variant="outline" onClick={() => void returnToCalendarForHold()}>
+                    {t("web.booking.stepPayment.backToCalendar")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : holdExpiresAt && !consumedResumeBookingId ? (
           <HoldCountdown
             expiresAt={holdExpiresAt}
             clockOffsetMs={serverClockOffsetMs}
@@ -2947,9 +3017,9 @@ export default function StepPayment({
                 disabled={
                   requestingNow ||
                   isHoldLoading ||
-                  isHoldExpired ||
+                  (!consumedResumeBookingId && isHoldExpired) ||
                   !holdId ||
-                  !holdExpiresAt ||
+                  (!consumedResumeBookingId && !holdExpiresAt) ||
                   (cancellationRequiresAckForPolicy && !acceptedCancellationPolicy)
                 }
                 className="w-full h-12 mb-3 font-semibold touch-target flex items-center justify-center gap-2"

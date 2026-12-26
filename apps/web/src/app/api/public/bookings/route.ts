@@ -469,7 +469,10 @@ export async function POST(request: NextRequest) {
           validatedDraft,
           user.id,
           marketTenantId,
-          { skipMinNoticeCheck: true },
+          // A hold was already checked against the notice window. Keep that
+          // checkout valid if the clock moves during payment. Bookings with no
+          // hold still have to meet the provider window.
+          { skipMinNoticeCheck: Boolean(validatedDraft.hold_id) },
         );
 
         // If validation returned an error Response, forward it
@@ -666,6 +669,31 @@ export async function POST(request: NextRequest) {
             paystackAmount,
           } = paymentResult;
           bookingIdPendingRelease = "";
+
+          if (validatedDraft.hold_id && paymentUrl) {
+            const { data: holdMetaRowAfterPay } = await supabaseAdmin
+              .from("booking_holds")
+              .select("metadata")
+              .eq("id", validatedDraft.hold_id)
+              .maybeSingle();
+            const holdMetaAfterPay =
+              holdMetaRowAfterPay &&
+              typeof (holdMetaRowAfterPay as { metadata?: unknown }).metadata === "object"
+                ? ((holdMetaRowAfterPay as { metadata: Record<string, unknown> | null }).metadata ??
+                  {})
+                : {};
+            await supabaseAdmin
+              .from("booking_holds")
+              .update({
+                metadata: {
+                  ...holdMetaAfterPay,
+                  booking_id: booking.id,
+                  payment_url: paymentUrl,
+                },
+              })
+              .eq("id", validatedDraft.hold_id)
+              .eq("hold_status", "consumed");
+          }
 
           stage = "post_effects";
           // 6. Post-booking side effects (cache, waitlist, analytics) — fire & forget

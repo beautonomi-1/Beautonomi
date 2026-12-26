@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, Modal, Alert, ActivityIndicator } from "react-native";
+import { useId, useRef, useState } from "react";
+import { View, Text, TouchableOpacity, Image, Modal, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import QRCode from "react-native-qrcode-svg";
 import * as FileSystem from "expo-file-system/legacy";
@@ -9,6 +10,7 @@ import * as Print from "expo-print";
 import { twStyle } from "@/lib/twStyle";
 import { ensureMediaLibraryPermission, PERMISSION_COPY } from "@/lib/native-permissions";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type TerminalLike = {
   display_name?: string | null;
@@ -48,6 +50,8 @@ export function TerminalPosterCard({
     if (onOpenChange) onOpenChange(next);
     else setInternalFullScreen(next);
   };
+  const overlayId = `terminal-poster:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, fullScreen, () => setFullScreen(false), () => setFullScreen(true));
   const [busy, setBusy] = useState<null | "save" | "share" | "print">(null);
   const qrDataUrlRef = useRef<string | null>(null);
   const qrRef = useRef<{ toDataURL?: (cb: (data: string) => void) => void } | null>(null);
@@ -93,13 +97,13 @@ export function TerminalPosterCard({
       if (!allowed) return;
       const uri = await resolveLocalImageUri();
       if (!uri) {
-        Alert.alert(tp("saveTitle"), tp("savePrepareFailed"));
+        alertAfterSheetsHidden(tp("saveTitle"), tp("savePrepareFailed"));
         return;
       }
-      await MediaLibrary.saveToLibraryAsync(uri);
-      Alert.alert(tp("savedTitle"), tp("savedBody"));
+      await runNativeUiAfterSheetsHidden(() => MediaLibrary.saveToLibraryAsync(uri));
+      alertAfterSheetsHidden(tp("savedTitle"), tp("savedBody"));
     } catch {
-      Alert.alert(tp("saveTitle"), tp("saveFailed"));
+      alertAfterSheetsHidden(tp("saveTitle"), tp("saveFailed"));
     } finally {
       setBusy(null);
     }
@@ -111,12 +115,14 @@ export function TerminalPosterCard({
       const available = await Sharing.isAvailableAsync();
       const uri = await resolveLocalImageUri();
       if (!available || !uri) {
-        Alert.alert(tp("shareTitle"), tp("shareUnavailable"));
+        alertAfterSheetsHidden(tp("shareTitle"), tp("shareUnavailable"));
         return;
       }
-      await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: tp("shareDialogTitle") });
+      await runNativeUiAfterSheetsHidden(() =>
+        Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: tp("shareDialogTitle") }),
+      );
     } catch {
-      Alert.alert(tp("shareTitle"), tp("shareFailed"));
+      alertAfterSheetsHidden(tp("shareTitle"), tp("shareFailed"));
     } finally {
       setBusy(null);
     }
@@ -138,9 +144,9 @@ h1{font-size:30px;margin:0 0 8px}p{font-size:18px;color:#334155}img{width:320px;
 <h1>${name}</h1><p>${tp("printScanHint")}</p>
 ${imgSrc ? `<img src="${imgSrc}" alt="QR" />` : `<p>${tp("qrUnavailable")}</p>`}
 <p class="code">${terminal.terminal_code}</p></body></html>`;
-      await Print.printAsync({ html });
+      await runNativeUiAfterSheetsHidden(() => Print.printAsync({ html }));
     } catch {
-      Alert.alert(tp("printTitle"), tp("printFailed"));
+      alertAfterSheetsHidden(tp("printTitle"), tp("printFailed"));
     } finally {
       setBusy(null);
     }

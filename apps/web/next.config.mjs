@@ -16,6 +16,10 @@ const analyzer = withBundleAnalyzer({
   enabled: process.env.ANALYZE === 'true',
 });
 
+// GitHub-hosted runners have 16GB RAM. Next/Turbopack plus the in-build TypeScript
+// pass peaked above that locally, and Actions then reports the step as cancelled.
+const isGithubActions = process.env.GITHUB_ACTIONS === 'true';
+
 /**
  * Clickjacking is enforced with CSP `frame-ancestors`, not `X-Frame-Options`.
  * XFO only supports DENY/SAMEORIGIN and Safari has historically honoured XFO
@@ -75,7 +79,7 @@ const nextConfig = {
 
   // pdfkit → fontkit ESM hits a Turbopack/@swc/helpers mismatch ("applyDecoratedDescriptor").
   // Externalize so the route uses Node resolution (same pattern as other native-heavy libs).
-  serverExternalPackages: ['pdfkit', 'fontkit'],
+  serverExternalPackages: ['pdfkit', 'fontkit', 'heic-convert', 'heic-decode', 'libheif-js'],
 
   // Transpile monorepo packages for proper module resolution
   transpilePackages: [
@@ -134,6 +138,14 @@ const nextConfig = {
   experimental: {
     // Lowers peak RSS during `next build --webpack` (important on ~7GB CI / default Vercel builders).
     webpackMemoryOptimizations: true,
+    ...(isGithubActions
+      ? {
+          cpus: 1,
+          memoryBasedWorkersCount: true,
+          workerThreads: true,
+          turbopackPluginRuntimeStrategy: 'workerThreads',
+        }
+      : {}),
     // Exclude @radix-ui/react-select to avoid Turbopack HMR "module factory is not available" errors
     optimizePackageImports: [
       'lucide-react',

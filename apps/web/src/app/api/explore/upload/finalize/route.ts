@@ -10,6 +10,7 @@ import {
   requireProviderExploreUploadAccess,
 } from "@/lib/explore/explore-upload-access";
 import { finalizeExploreImageFromStorage } from "@/lib/explore/finalize-explore-image";
+import { isExploreImageDecodeError } from "@/lib/explore/decode-explore-image";
 
 export const maxDuration = 60;
 
@@ -39,6 +40,13 @@ export async function POST(request: NextRequest) {
     const result = await finalizeExploreImageFromStorage(supabaseAdmin, providerId, path);
     return successResponse(result);
   } catch (error) {
+    if (isExploreImageDecodeError(error)) {
+      return errorResponse(
+        "This photo could not be processed. Use JPEG, PNG, WebP, GIF, AVIF, or HEIC.",
+        "VALIDATION_ERROR",
+        400,
+      );
+    }
     return handleApiError(error, "Failed to finalize image upload");
   }
 }

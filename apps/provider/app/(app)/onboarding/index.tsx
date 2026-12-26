@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Alert, DeviceEventEmitter } from "react-native";
+import { View, Text, TouchableOpacity, DeviceEventEmitter } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { LinearGradient } from "expo-linear-gradient";
@@ -32,6 +32,7 @@ import {
   readSubscriptionActivationPending,
 } from "@/lib/subscription/subscription-activation-pending";
 import { pollSubscriptionProvisioned } from "@/lib/payments/providerPaystackReturn";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type SetupStep = {
   id: string;
@@ -108,7 +109,7 @@ export default function OnboardingHubScreen() {
 
   const confirmSignOut = () => {
     hapticLight();
-    Alert.alert(
+    alertAfterSheetsHidden(
       oh("signOutTitle"),
       oh("signOutBody"),
       [

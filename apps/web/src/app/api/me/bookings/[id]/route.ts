@@ -40,7 +40,7 @@ export async function GET(
     const supabase = getSupabaseAdmin();
     const { id } = await params;
 
-    const { data: booking, error } = await supabase
+    const bookingQuery = await supabase
       .from("bookings")
       .select(`
         *,
@@ -128,6 +128,8 @@ export async function GET(
       `)
       .eq("id", id)
       .single();
+    let booking = bookingQuery.data;
+    const error = bookingQuery.error;
 
     if (error || !booking) {
       return NextResponse.json(
@@ -143,7 +145,7 @@ export async function GET(
     }
 
     // Security: must be the customer themselves, the provider owner, or an active staff member
-    const bookingRow = booking as unknown as Record<string, unknown>;
+    let bookingRow = booking as unknown as Record<string, unknown>;
     const isCustomer = bookingRow.customer_id === auth.user.id;
     if (!isCustomer) {
       const admin = getSupabaseAdmin();
@@ -153,6 +155,109 @@ export async function GET(
           { data: null, error: { message: "Booking not found", code: "NOT_FOUND" } },
           { status: 404 }
         );
+      }
+    }
+
+    if (typeof bookingRow.group_booking_id === "string" && bookingRow.group_booking_id) {
+      const { repairUnpaidProviderGroupChildTotals } = await import(
+        "@/lib/bookings/create-group-participant-booking"
+      );
+      await repairUnpaidProviderGroupChildTotals(getSupabaseAdmin(), bookingRow.group_booking_id).catch(
+        (repairErr) => {
+          console.warn("[booking detail] group total repair failed", repairErr);
+        },
+      );
+      const refreshed = await getSupabaseAdmin()
+        .from("bookings")
+        .select(`
+        *,
+        version,
+        provider:providers(
+          id,
+          business_name,
+          slug,
+          phone,
+          email,
+          timezone,
+          rating_average,
+          review_count
+        ),
+        group_bookings!bookings_group_booking_id_fkey(ref_number),
+        location:provider_locations(
+          id,
+          name,
+          address_line1,
+          address_line2,
+          city,
+          country,
+          working_hours
+        ),
+        booking_services:booking_services(
+          id,
+          offering_id,
+          staff_id,
+          duration_minutes,
+          price,
+          guest_name,
+          scheduled_start_at,
+          scheduled_end_at,
+          offering:offerings(
+            id,
+            title,
+            duration_minutes,
+            price
+          ),
+          staff:provider_staff(
+            id,
+            name
+          )
+        ).order(scheduled_start_at, { ascending: true }),
+        booking_addons:booking_addons(
+          id,
+          addon_id,
+          addon_name,
+          quantity,
+          price
+        ).order(id, { ascending: true }),
+        booking_products:booking_products(
+          id,
+          product_id,
+          product_variant_id,
+          quantity,
+          unit_price,
+          total_price,
+          products:products!booking_products_product_id_fkey(
+            id,
+            name,
+            retail_price
+          ),
+          product_variant:product_variants(id, option_values)
+        ).order(id, { ascending: true }),
+        additional_charges:additional_charges(
+          id,
+          description,
+          amount,
+          currency,
+          status,
+          refunded_amount,
+          requested_at,
+          paid_at
+        ),
+        service_packages:package_id(id, name),
+        custom_offer:custom_offers!bookings_custom_offer_id_fkey(
+          id,
+          notes,
+          request:custom_requests(
+            id,
+            description
+          )
+        )
+      `)
+        .eq("id", id)
+        .maybeSingle();
+      if (refreshed.data) {
+        booking = refreshed.data;
+        bookingRow = booking as unknown as Record<string, unknown>;
       }
     }
 
@@ -429,6 +534,11 @@ export async function GET(
       currency: bookingData.currency ?? "ZAR",
       payment_status: bookingData.payment_status as string | undefined,
       deposit_required: (bookingData as Record<string, unknown>).deposit_required ?? undefined,
+      deposit_amount:
+        (bookingData as Record<string, unknown>).deposit_amount != null
+          ? Number((bookingData as Record<string, unknown>).deposit_amount)
+          : undefined,
+      deposit_due_at: ((bookingData as Record<string, unknown>).deposit_due_at as string | null | undefined) ?? null,
       payment_option: (bookingData as Record<string, unknown>).payment_option ?? undefined,
       payment_method_id: (bookingData as Record<string, unknown>).payment_method_id ?? undefined,
       payment_reference: (bookingData as { payment_reference?: string }).payment_reference ?? undefined,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "@beautonomi/i18n";
+import Link from "next/link";
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Loader2, MapPin, Navigation } from "lucide-react";
@@ -28,6 +29,13 @@ export interface AtHomeAddressValue {
   travelPreviewDistanceKm: number | null;
   useTravelOverride: boolean;
   travelFeeOverride: number | null;
+  travelFeeQuoted: number | null;
+  travelFeeOverrideReason: string;
+  serviceAreaOverride: boolean;
+  serviceAreaOverrideReason: string;
+  addressErrorCode?: string | null;
+  overrideQuoteFee?: number | null;
+  settingsRoute?: string | null;
 }
 
 interface AtHomeAddressSectionProps {
@@ -36,6 +44,9 @@ interface AtHomeAddressSectionProps {
 }
 
 export function effectiveAtHomeTravelFee(value: AtHomeAddressValue): number {
+  if (value.useTravelOverride && value.travelFeeOverride != null) {
+    return Math.max(0, value.travelFeeOverride);
+  }
   return Math.max(0, value.travelFee);
 }
 
@@ -83,6 +94,7 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
   const [needsGeocodeHint, setNeedsGeocodeHint] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [validateNonce, setValidateNonce] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastRequestKeyRef = useRef<string | null>(null);
 
@@ -178,6 +190,13 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
               distanceKm?: number;
               message?: string;
               reason?: string;
+              errorCode?: string;
+              settingsRoute?: string;
+              overrideQuote?: {
+                travelFee: number;
+                distanceKm: number;
+                travelBufferMinutes: number;
+              };
               coordinates?: { latitude: number; longitude: number };
               address?: {
                 line1?: string;
@@ -196,7 +215,17 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
             setValidationError(
               payload.reason || payload.message || t("web.provider.atHomeAddress.outsideArea"),
             );
-            patch({ travelFee: 0, travelPreviewMinutes: null, travelPreviewDistanceKm: null });
+            patch({
+              travelFee: 0,
+              travelFeeQuoted: 0,
+              travelPreviewMinutes: null,
+              travelPreviewDistanceKm:
+                typeof payload.distanceKm === "number" ? payload.distanceKm : null,
+              addressErrorCode: payload.errorCode ?? null,
+              overrideQuoteFee: payload.overrideQuote?.travelFee ?? null,
+              settingsRoute: payload.settingsRoute ?? null,
+              serviceAreaOverride: false,
+            });
             return;
           }
 
@@ -214,8 +243,15 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
 
           const addrPatch: Partial<AtHomeAddressValue> = {
             travelFee: fee,
+            travelFeeQuoted: fee,
             travelPreviewMinutes: minutes,
             travelPreviewDistanceKm: distanceKm,
+            addressErrorCode: null,
+            overrideQuoteFee: null,
+            serviceAreaOverride: false,
+            useTravelOverride: false,
+            travelFeeOverride: null,
+            travelFeeOverrideReason: "",
           };
           if (payload?.coordinates) {
             addrPatch.addressLatitude = payload.coordinates.latitude;
@@ -264,6 +300,7 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
     value.addressCountry,
     value.addressLatitude,
     value.addressLongitude,
+    validateNonce,
   ]);
 
   const handleUseMyLocation = () => {
@@ -310,6 +347,12 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
   };
 
   const displayFee = effectiveAtHomeTravelFee(value);
+  const quotedFee = value.travelFeeQuoted ?? value.travelFee;
+  const overridable =
+    validationError &&
+    (value.addressErrorCode === "OUTSIDE_SERVICE_AREA" ||
+      value.addressErrorCode === "DISTANCE_LIMIT") &&
+    value.overrideQuoteFee != null;
 
   return (
     <BookingSectionCard data-testid="at-home-address-section">
@@ -413,7 +456,21 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
               <span>{t("web.provider.atHomeAddress.calculating")}</span>
             </>
           ) : validationError ? (
-            <span className="text-amber-800">{validationError}</span>
+            <span className="flex flex-wrap items-center gap-2 text-amber-800">
+              <span>{validationError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg"
+                onClick={() => {
+                  lastRequestKeyRef.current = null;
+                  setValidateNonce((n) => n + 1);
+                }}
+              >
+                {t("web.provider.atHomeAddress.retryValidate")}
+              </Button>
+            </span>
           ) : needsGeocodeHint ? (
             <span className="text-blue-700">{t("web.provider.atHomeAddress.chooseSuggestionOrPin")}</span>
           ) : hasValidCoordinates(value) ? (
@@ -445,6 +502,107 @@ export function AtHomeAddressSection({ value, onChange }: AtHomeAddressSectionPr
           </p>
         ) : null}
       </div>
+
+      {overridable ? (
+        <div className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <p className="text-xs text-amber-900">{validationError}</p>
+          <div className="flex flex-wrap gap-2">
+            {value.settingsRoute ? (
+              <Button type="button" variant="outline" size="sm" className="rounded-xl" asChild>
+                <Link href={value.settingsRoute}>{t("web.provider.atHomeAddress.updateMyArea")}</Link>
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-xl"
+              onClick={() => {
+                patch({
+                  serviceAreaOverride: true,
+                  travelFee: value.overrideQuoteFee ?? 0,
+                  travelFeeQuoted: value.overrideQuoteFee ?? 0,
+                  travelPreviewDistanceKm: value.travelPreviewDistanceKm,
+                  useTravelOverride: false,
+                  travelFeeOverride: null,
+                });
+                setValidationError(null);
+              }}
+            >
+              {t("web.provider.atHomeAddress.bookAnyway")}
+            </Button>
+          </div>
+          {value.serviceAreaOverride ? (
+            <Input
+              value={value.serviceAreaOverrideReason}
+              onChange={(e) => patch({ serviceAreaOverrideReason: e.target.value })}
+              placeholder={t("web.provider.atHomeAddress.overrideReasonPlaceholder")}
+              className="rounded-xl min-h-[40px]"
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {(!validationError && hasValidCoordinates(value) && value.travelFeeQuoted != null) ||
+      value.serviceAreaOverride ? (
+        <div className="mt-3">
+          <p className="text-xs font-medium text-gray-600 mb-1">
+            {t("web.provider.atHomeAddress.travelFeeLabel")}
+          </p>
+          <Input
+            type="number"
+            min={0}
+            step="0.01"
+            value={String(displayFee)}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              const next = Number.isFinite(n) ? Math.max(0, n) : 0;
+              const changed = Math.abs(next - quotedFee) > 0.009;
+              patch({
+                travelFee: next,
+                useTravelOverride: changed,
+                travelFeeOverride: changed ? next : null,
+              });
+            }}
+            className="rounded-xl min-h-[40px]"
+            aria-label={t("web.provider.atHomeAddress.travelFeeLabel")}
+          />
+          {Math.abs(quotedFee - displayFee) > 0.009 ? (
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-gray-500">
+                  {t("web.provider.atHomeAddress.feeChanged", {
+                    current: formatMoney(displayFee),
+                    calculated: formatMoney(quotedFee),
+                  })}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2"
+                  onClick={() =>
+                    patch({
+                      travelFee: quotedFee,
+                      useTravelOverride: false,
+                      travelFeeOverride: null,
+                      travelFeeOverrideReason: "",
+                    })
+                  }
+                >
+                  {t("web.provider.atHomeAddress.resetTravelFee")}
+                </Button>
+              </div>
+              <Input
+                value={value.travelFeeOverrideReason}
+                onChange={(e) => patch({ travelFeeOverrideReason: e.target.value })}
+                placeholder={t("web.provider.atHomeAddress.feeOverrideReasonPlaceholder")}
+                className="rounded-xl min-h-[40px]"
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <LocationMapPickerDialog
         open={mapOpen}

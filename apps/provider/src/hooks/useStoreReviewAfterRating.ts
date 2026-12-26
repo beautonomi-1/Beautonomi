@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { useAuth } from "@/providers/AuthProvider";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { waitForAllCoordinatorSheetsHidden } from "@/lib/sheet-coordinator";
 import {
   shouldPromptStoreReview,
   recordStoreReviewAccepted,
@@ -32,33 +33,39 @@ export function useStoreReviewAfterRating(source: StoreReviewSource = "client_ra
           isEdit: false,
         });
         if (prompt) {
-          setTimeout(() => {
-            trackStoreReviewEvent("store_review_prompt_shown", source, { rating: stars });
-            setStoreReviewOpen(true);
-          }, 800);
+          void waitForAllCoordinatorSheetsHidden().then(() => {
+            setTimeout(() => {
+              trackStoreReviewEvent("store_review_prompt_shown", source, { rating: stars });
+              setStoreReviewOpen(true);
+            }, 800);
+          });
           return;
         }
       } else if (stars >= 1) {
-        setTimeout(() => {
-          trackStoreReviewEvent("low_score_feedback", source, { rating: stars });
-          Alert.alert(
-            t("common.storeReview.lowScoreTitle"),
-            t("common.storeReview.lowScoreBody"),
-            [
-              { text: t("common.cancel"), style: "cancel", onPress: () => completeRef.current() },
-              {
-                text: t("common.storeReview.lowScoreAction"),
-                onPress: () => {
-                  completeRef.current();
-                  router.push({
-                    pathname: "/(app)/(tabs)/more/support-tickets/new",
-                    params: { category: "review_rating" },
-                  } as never);
+        void waitForAllCoordinatorSheetsHidden().then(() => {
+          setTimeout(() => {
+            trackStoreReviewEvent("low_score_feedback", source, { rating: stars });
+            alertAfterSheetsHidden(
+              t("common.storeReview.lowScoreTitle"),
+              t("common.storeReview.lowScoreBody"),
+              [
+                { text: t("common.cancel"), style: "cancel", onPress: () => completeRef.current() },
+                {
+                  text: t("common.storeReview.lowScoreAction"),
+                  onPress: () => {
+                    completeRef.current();
+                    navigateAfterSheetHidden(() => {
+                      router.push({
+                        pathname: "/(app)/(tabs)/more/support-tickets/new",
+                        params: { category: "review_rating" },
+                      } as never);
+                    });
+                  },
                 },
-              },
-            ],
-          );
-        }, 800);
+              ],
+            );
+          }, 800);
+        });
         return;
       }
       completeRef.current();
@@ -96,6 +103,7 @@ export function useStoreReviewAfterRating(source: StoreReviewSource = "client_ra
         finishSheet();
       })();
     },
+    onOverlayHide: () => setStoreReviewOpen(false),
   };
 
   return { afterRatingSubmitted, storeReviewOpen, setStoreReviewOpen, sheetProps, submittedStarsRef };

@@ -33,18 +33,56 @@ export interface UploadResult {
 export const IMAGE_CONSTRAINTS = {
   maxSizeBytes: 5 * 1024 * 1024, // 5MB
   maxSizeMB: 5,
-  allowedTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
-  allowedExtensions: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
+  allowedTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif'],
+  allowedExtensions: ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'],
 };
 
 /**
  * Upload file to Supabase Storage (client-side)
  */
+function looksLikeHeicFile(file: File | Blob): boolean {
+  if (!(file instanceof File)) {
+    return /heic|heif/i.test(file.type);
+  }
+  return /heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name);
+}
+
+async function uploadHeicThroughApi(file: File, bucket: BucketName): Promise<UploadResult> {
+  const endpoint = bucket === "avatars" ? "/api/me/avatar" : bucket === "provider-gallery" ? "/api/provider/gallery" : null;
+  if (!endpoint) {
+    throw new Error("HEIC photos must be converted to JPEG before upload");
+  }
+  const formData = new FormData();
+  formData.append("file", file);
+  if (bucket === "provider-gallery") formData.append("store_only", "1");
+  const response = await fetch(endpoint, { method: "POST", body: formData, credentials: "include" });
+  const payload = (await response.json().catch(() => null)) as
+    | {
+        data?: { url?: string; path?: string };
+        url?: string;
+        error?: string | { message?: string };
+      }
+    | null;
+  const url = payload?.data?.url || payload?.url;
+  if (!response.ok || !url) {
+    const errorMessage =
+      typeof payload?.error === "string"
+        ? payload.error
+        : payload?.error?.message || "Failed to upload HEIC photo";
+    throw new Error(errorMessage);
+  }
+  return { path: payload?.data?.path || url, fullPath: payload?.data?.path || url, publicUrl: url };
+}
+
 export async function uploadFile(
   options: UploadOptions
 ): Promise<UploadResult> {
   const supabase = getSupabaseClient();
   const { bucket, path, file, contentType, cacheControl, upsert = false } = options;
+
+  if (file instanceof File && looksLikeHeicFile(file)) {
+    return uploadHeicThroughApi(file, bucket);
+  }
 
   const fileExt = file instanceof File 
     ? file.name.split('.').pop() 
@@ -223,7 +261,25 @@ export async function uploadServiceImage(
  */
 export function validateFileType(file: File, allowedTypes?: string[]): boolean {
   const types = allowedTypes || IMAGE_CONSTRAINTS.allowedTypes;
-  return types.includes(file.type);
+  if (types.includes(file.type)) return true;
+  const declared = (file.type || "").toLowerCase();
+  if (declared && declared !== "application/octet-stream") return false;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const inferred =
+    ext === "jpg" || ext === "jpeg"
+      ? "image/jpeg"
+      : ext === "png"
+        ? "image/png"
+        : ext === "webp"
+          ? "image/webp"
+      : ext === "gif"
+        ? "image/gif"
+        : ext === "heic"
+          ? "image/heic"
+          : ext === "heif"
+            ? "image/heif"
+            : "";
+  return Boolean(inferred && types.includes(inferred));
 }
 
 /**

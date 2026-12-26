@@ -1,8 +1,15 @@
 import { useCallback, useState, useEffect, useMemo, useRef } from "react";
-import { View, Text, TouchableOpacity, TextInput, ScrollView, RefreshControl, Alert, Platform, Linking } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ScrollView, RefreshControl, Platform, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useOrdersReturnsListRefresh } from "@/hooks/useOrdersReturnsListRefresh";
 import { api, getApiBaseUrl } from "@/lib/api-client";
@@ -373,10 +380,10 @@ async function openExternalUrl(url: string, po: TranslateFn) {
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const ok = await Linking.canOpenURL(withScheme);
-    if (ok) await Linking.openURL(withScheme);
-    else Alert.alert(po("openLinkTitle"), po("openLinkUnsupported"));
+    if (ok) await openUrlAfterSheetsHidden(withScheme);
+    else alertAfterSheetsHidden(po("openLinkTitle"), po("openLinkUnsupported"));
   } catch {
-    Alert.alert(po("openLinkTitle"), po("openLinkFailed"));
+    alertAfterSheetsHidden(po("openLinkTitle"), po("openLinkFailed"));
   }
 }
 
@@ -447,6 +454,69 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
   const yocoEnabled = useFeatureFlag("payment_yoco");
   const [terminalSheetOpen, setTerminalSheetOpen] = useState(false);
   const paystackTerminalEnabled = useFeatureFlag("payment_paystack_virtual_terminal");
+  const productOrdersOverlayOpen =
+    !!viewOrder ||
+    trackingSheetOpen ||
+    cancelReasonSheetOpen ||
+    refundSheetOrder != null ||
+    recordPaymentSheetOpen;
+  const productOrdersOverlayOpenRef = useRef(false);
+  productOrdersOverlayOpenRef.current = productOrdersOverlayOpen;
+  const productOrdersOverlayRestoreRef = useRef({
+    viewOrder: null as Order | null,
+    trackingSheetOpen: false,
+    cancelReasonSheetOpen: false,
+    refundSheetOrder: null as Order | null,
+    recordPaymentSheetOpen: false,
+  });
+  const productOrdersOverlaySnapshotRef = useRef(productOrdersOverlayRestoreRef.current);
+  productOrdersOverlaySnapshotRef.current = {
+    viewOrder,
+    trackingSheetOpen,
+    cancelReasonSheetOpen,
+    refundSheetOrder,
+    recordPaymentSheetOpen,
+  };
+
+  useEffect(() => {
+    if (productOrdersOverlayOpen) setCoordinatorSheetVisible("product-orders-overlay", true);
+  }, [productOrdersOverlayOpen]);
+  useAfterHide(productOrdersOverlayOpen, () => {
+    setCoordinatorSheetVisible("product-orders-overlay", false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("product-orders-overlay", false);
+  }, []);
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: "product-orders-overlay",
+      isOpen: () => productOrdersOverlayOpenRef.current,
+      hide: () => {
+        productOrdersOverlayRestoreRef.current = { ...productOrdersOverlaySnapshotRef.current };
+        setViewOrder(null);
+        setTrackingSheetOpen(false);
+        setCancelReasonSheetOpen(false);
+        setRefundSheetOrder(null);
+        setRecordPaymentSheetOpen(false);
+      },
+      restore: () => {
+        const snap = productOrdersOverlayRestoreRef.current;
+        setViewOrder(snap.viewOrder);
+        setTrackingSheetOpen(snap.trackingSheetOpen);
+        setCancelReasonSheetOpen(snap.cancelReasonSheetOpen);
+        setRefundSheetOrder(snap.refundSheetOrder);
+        setRecordPaymentSheetOpen(snap.recordPaymentSheetOpen);
+      },
+    });
+    restorePendingCoordinatorSheets(["product-orders-overlay"]);
+    return unregister;
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets(["product-orders-overlay"]);
+    }, []),
+  );
+
   const {
     paycloudEnabled,
     collectEnabled: paycloudCollectEnabled,
@@ -603,7 +673,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
         ...extra,
       });
       if (err) {
-        Alert.alert(po("errorTitle"), err);
+        alertAfterSheetsHidden(po("errorTitle"), err);
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setViewOrder(null);
@@ -642,7 +712,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
           setCancelReasonSheetOpen(true);
           return;
         }
-        Alert.alert(
+        alertAfterSheetsHidden(
           po("cancelOrderTitle"),
           po("cancelOrderBody"),
           [
@@ -658,7 +728,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
         const canWallet = !!order?.customer?.id;
         if (!order) return;
         if (!inPerson && !canWallet) {
-          Alert.alert(po("refundOrderTitle"), po("refundOnlineNoCustomer"));
+          alertAfterSheetsHidden(po("refundOrderTitle"), po("refundOnlineNoCustomer"));
           return;
         }
         setRefundAmountInput(remainingRefundable(order).toFixed(2));
@@ -674,7 +744,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
     if (!cancelReasonOrderId) return;
     const reason = cancelReason.trim();
     if (reason.length < 3) {
-      Alert.alert(po("reasonRequiredTitle"), po("reasonRequiredBody"));
+      alertAfterSheetsHidden(po("reasonRequiredTitle"), po("reasonRequiredBody"));
       return;
     }
     doUpdateStatus(cancelReasonOrderId, "cancelled", { cancellation_reason: reason });
@@ -686,7 +756,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
       const remaining = remainingRefundable(refundSheetOrder);
       const amount = roundCurrency(parseFloat(refundAmountInput.replace(",", ".")));
       if (!Number.isFinite(amount) || amount <= 0 || amount > remaining + 0.01) {
-        Alert.alert(po("refundOrderTitle"), po("refundAmountInvalid", { max: remaining.toFixed(2) }));
+        alertAfterSheetsHidden(po("refundOrderTitle"), po("refundAmountInvalid", { max: remaining.toFixed(2) }));
         return;
       }
       doUpdateStatus(refundSheetOrder.id, "refunded", {
@@ -709,7 +779,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
       },
     );
     if (err) {
-      Alert.alert(po("recordPaymentTitle"), err);
+      alertAfterSheetsHidden(po("recordPaymentTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -742,7 +812,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
     const [orderId] = pendingStatus.split("|");
     const urlTrim = trackingUrl.trim();
     if (urlTrim && !/^https?:\/\//i.test(urlTrim)) {
-      Alert.alert(po("invalidUrlTitle"), po("invalidUrlBody"));
+      alertAfterSheetsHidden(po("invalidUrlTitle"), po("invalidUrlBody"));
       return;
     }
     doUpdateStatus(orderId, "shipped", {
@@ -1225,14 +1295,17 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                             { customer_id: activeOrder.customer!.id },
                           );
                           if (result.error || !result.data?.id) {
-                            Alert.alert(po("messageTitle"), po("messageFailedBody"));
+                            alertAfterSheetsHidden(po("messageTitle"), po("messageFailedBody"));
                             return;
                           }
+                          const conversationId = result.data.id;
                           setViewOrder(null);
                           setOrderDetail(null);
-                          router.push(`/(app)/(tabs)/chats/${result.data.id}` as never);
+                          navigateAfterSheetHidden(() => {
+                            router.push(`/(app)/(tabs)/chats/${conversationId}` as never);
+                          });
                         } catch {
-                          Alert.alert(po("messageTitle"), po("messageFailedBody"));
+                          alertAfterSheetsHidden(po("messageTitle"), po("messageFailedBody"));
                         }
                       }}
                       style={twStyle("mt-3 flex-row items-center justify-center rounded-xl border border-gray-200 bg-white px-3 py-2")}
@@ -1278,13 +1351,13 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                             `/api/provider/product-orders/${activeOrder.id}/book-shipment`,
                             {},
                           );
-                          if (res.error) Alert.alert(po("errorTitle"), res.error.message);
+                          if (res.error) alertAfterSheetsHidden(po("errorTitle"), res.error.message);
                           else {
                             const interpreted = interpretProviderBookShipment(res.data ?? res);
                             if (interpreted.ok) {
                               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                             }
-                            Alert.alert(po("courierBooking"), interpreted.message);
+                            alertAfterSheetsHidden(po("courierBooking"), interpreted.message);
                             const detail = await api.get<{ order: Order }>(
                               `/api/provider/product-orders/${activeOrder.id}`,
                             );
@@ -1393,7 +1466,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                           activeOrder.fulfillment_type,
                         );
                         if (nextStatuses.length === 0) return;
-                        Alert.alert(
+                        alertAfterSheetsHidden(
                           po("lineFulfilmentTitle"),
                           po("lineFulfilmentBody", { name: item.product_name, status: statusLabel(currentFulfilment) }),
                           [
@@ -1406,7 +1479,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                                   { fulfilment_status: status },
                                 );
                                 if (error) {
-                                  Alert.alert(po("errorTitle"), error);
+                                  alertAfterSheetsHidden(po("errorTitle"), error);
                                   return;
                                 }
                                 const nextOrderStatus = lineResult?.order_status ?? lineResult?.order?.status;
@@ -1511,7 +1584,9 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                       onPress={() => {
                         setViewOrder(null);
                         setOrderDetail(null);
-                        router.push(`/(app)/(tabs)/more/bookings/${activeOrder.booking_id}` as never);
+                        navigateAfterSheetHidden(() => {
+                          router.push(`/(app)/(tabs)/more/bookings/${activeOrder.booking_id}` as never);
+                        });
                       }}
                       style={twStyle("mt-2 flex-row items-center")}
                       accessibilityRole="button"
@@ -1552,7 +1627,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                       activeOrder.id,
                       activeOrder.order_number,
                     ).catch((e) =>
-                      Alert.alert(
+                      alertAfterSheetsHidden(
                         po("shareReceiptTitle"),
                         e instanceof Error ? e.message : po("somethingWentWrong"),
                       ),
@@ -1581,7 +1656,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                         label: po("receiptLabel"),
                       });
                     } catch (e) {
-                      Alert.alert(
+                      alertAfterSheetsHidden(
                         po("downloadReceiptTitle"),
                         e instanceof Error ? e.message : po("somethingWentWrong"),
                       );
@@ -1669,7 +1744,7 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                             activeOrder.order_source === "walk_in" &&
                             destructive.length === 1 &&
                             destructive[0] === "refunded";
-                          Alert.alert(
+                          alertAfterSheetsHidden(
                             walkInRefund ? po("processRefundTitle") : po("moreActionsTitle"),
                             po("moreActionsBody"),
                             [
@@ -1822,7 +1897,9 @@ export function ProductOrdersContent({ deepLinkOrderId }: { deepLinkOrderId?: st
                     setRecordPaymentSheetOpen(false);
                     setViewOrder(null);
                     setOrderDetail(null);
-                    router.push(`/(app)/(tabs)/more/bookings/${activeOrder.booking_id}` as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push(`/(app)/(tabs)/more/bookings/${activeOrder.booking_id}` as never);
+                    });
                   }}
                   style={twStyle("mt-2 flex-row items-center")}
                   accessibilityRole="button"

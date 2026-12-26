@@ -16,5 +16,11 @@
     "reason": "GHSA-fc5q-39xc-vjpf was withdrawn on 2026-11-18 with no patched release (latest 4.0.7). Installed 2.3.2 and 3.0.2 are the newest on those lines. Kept because the registry may still report it. Transitive via micromatch, anymatch, vite, vitest, and Expo/Metro.",
     "paths": ["micromatch", "anymatch", "vite", "vitest", "tinyglobby", "@expo/cli", "@expo/metro-config"],
     "expires": "2027-03-16"
+  },
+  {
+    "package": "domutils",
+    "reason": "GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr are fixed in 4.1.0. Installed 3.2.2 has no 3.x patch. Transitive via css-select 5 and htmlparser2 10 (jsdom and related tooling). Those parents still require the 3.x line.",
+    "paths": ["css-select", "htmlparser2", "jsdom"],
+    "expires": "2027-03-16"
   }
 ]

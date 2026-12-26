@@ -4,7 +4,7 @@
  * Mounted alongside OnDemandIncomingListener in the app layout.
  */
 import { useEffect, useRef, useCallback } from "react";
-import { Alert, AppState, Platform, Vibration } from "react-native";
+import { AppState, Platform, Vibration } from "react-native";
 import { useRouter } from "expo-router";
 import { useProvider } from "@/providers/ProviderContext";
 import { useModuleConfig } from "@/providers/ConfigBundleProvider";
@@ -17,6 +17,12 @@ import {
   handleBookingAlertRow,
   type BookingAlertRow,
 } from "@/lib/booking-alert-handler";
+import {
+  cancelPendingCoordinatorRestore,
+  runWhenCoordinatorSheetsClosed,
+  withCoordinatorSheetsHiddenForGlobalOverlay,
+} from "@/lib/sheet-coordinator";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import {
   getAlertSoundPrefs,
   refreshAlertSoundPrefs,
@@ -102,6 +108,7 @@ export function BookingAlertListener() {
 
   const showIndividualBookingAlert = useCallback(
     (row: BookingAlertRow) => {
+      runWhenCoordinatorSheetsClosed(() => {
       playAlertSound();
 
       const title = "New Booking!";
@@ -109,14 +116,17 @@ export function BookingAlertListener() {
         ? `Booking ${row.booking_number} has been placed.`
         : "You have a new booking. Tap to view details.";
 
-      Alert.alert(title, message, [
+      alertAfterSheetsHidden(title, message, [
         {
           text: "View",
           onPress: () => {
             stopAlertSound();
-            router.push({
-              pathname: "/(app)/(tabs)/bookings/[id]",
-              params: { id: row.id },
+            cancelPendingCoordinatorRestore();
+            void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/bookings/[id]",
+                params: { id: row.id },
+              });
             });
           },
         },
@@ -128,23 +138,28 @@ export function BookingAlertListener() {
           },
         },
       ], { cancelable: true, onDismiss: () => stopAlertSound() });
+      });
     },
     [playAlertSound, router, stopAlertSound],
   );
 
   const showGroupBookingAlert = useCallback(
     (groupBookingId: string) => {
+      runWhenCoordinatorSheetsClosed(() => {
       playAlertSound();
 
-      Alert.alert("New group booking", "A new group session was booked. Tap to view.", [
+      alertAfterSheetsHidden("New group booking", "A new group session was booked. Tap to view.", [
         {
           text: "View",
           onPress: () => {
             stopAlertSound();
-            router.push({
-              pathname: "/(app)/(tabs)/more/group-bookings",
-              params: { open_group_id: groupBookingId },
-            } as never);
+            cancelPendingCoordinatorRestore();
+            void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/more/group-bookings",
+                params: { open_group_id: groupBookingId },
+              } as never);
+            });
           },
         },
         {
@@ -155,6 +170,7 @@ export function BookingAlertListener() {
           },
         },
       ], { cancelable: true, onDismiss: () => stopAlertSound() });
+      });
     },
     [playAlertSound, router, stopAlertSound],
   );
@@ -174,7 +190,10 @@ export function BookingAlertListener() {
   }, []);
 
   const onRealtimeRow = useCallback(
-    (row: BookingAlertRow) => {
+    (
+      row: BookingAlertRow,
+      options?: { isUpdate?: boolean; oldRow?: BookingAlertRow | null },
+    ) => {
       handleBookingAlertRow(
         row,
         seenBookingIds.current,
@@ -182,6 +201,7 @@ export function BookingAlertListener() {
         appState.current === "active",
         dispatchRef.current,
         pendingWhenInactive.current,
+        options,
       );
     },
     [],
@@ -223,7 +243,10 @@ export function BookingAlertListener() {
           filter: `provider_id=eq.${provider.id}`,
         },
         (payload) => {
-          onRealtimeRow(payload.new as BookingAlertRow);
+          onRealtimeRow(payload.new as BookingAlertRow, {
+            isUpdate: true,
+            oldRow: (payload.old as BookingAlertRow | undefined) ?? null,
+          });
         },
       )
       .subscribe();

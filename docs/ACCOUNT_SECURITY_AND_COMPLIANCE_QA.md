@@ -25,7 +25,8 @@ pnpm --filter web exec vitest run \
   src/lib/account/purge-platform-user.test.ts \
   src/lib/auth/validate-sensitive-action-input.test.ts \
   src/app/api/me/delete-account/__tests__/route.test.ts \
-  src/__tests__/api/compliance-reset-tenant.test.ts
+  src/__tests__/api/compliance-reset-tenant.test.ts \
+  src/lib/compliance/__tests__/compliance-reset-tenant-migration.test.ts
 pnpm --filter web typecheck
 ```
 
@@ -117,6 +118,18 @@ Failures still notify ops so support can assist or run admin compliance purge.
 | Delete OTP | ✓ | ✓ | ✓ | N/A |
 | Purge user | Legacy Next dialog | N/A | N/A | ✓ Users list modal |
 | Tenant-scoped purge | N/A | N/A | N/A | ✓ `scope=tenant` on URL |
+
+---
+
+## Tenant reset
+
+Order: preview, live Tenant Reset, then user or provider purge if accounts must also go.
+
+- [ ] Migration **10336** applied
+- [ ] Preview shows per-table counts and any "kept" notices; no data changed
+- [ ] Unresolved refunds and active payout holds reviewed before a live run
+- [ ] Checkouts paused for the tenant during a live run
+- [ ] After a live run, a second preview shows no remaining rows apart from kept notices
 
 ---
 

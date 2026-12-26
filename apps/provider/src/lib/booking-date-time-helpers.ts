@@ -93,6 +93,7 @@ export function buildAvailableSlotsUrl(params: {
   postal_code?: string;
   exclude_booking_id?: string;
   exclude_group_booking_id?: string;
+  service_area_override?: boolean;
 }): string {
   if (!params.date) return "";
   let q = `/api/provider/bookings/available-slots?date=${encodeURIComponent(params.date)}&duration_minutes=${encodeURIComponent(String(params.duration_minutes))}`;
@@ -110,5 +111,6 @@ export function buildAvailableSlotsUrl(params: {
   }
   if (params.exclude_booking_id) q += `&exclude_booking_id=${encodeURIComponent(params.exclude_booking_id)}`;
   if (params.exclude_group_booking_id) q += `&exclude_group_booking_id=${encodeURIComponent(params.exclude_group_booking_id)}`;
+  if (params.service_area_override) q += "&service_area_override=1";
   return q;
 }

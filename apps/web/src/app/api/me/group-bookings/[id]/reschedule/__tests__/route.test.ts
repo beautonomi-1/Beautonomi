@@ -64,7 +64,12 @@ describe("POST /api/me/group-bookings/[id]/reschedule", () => {
       from: vi.fn().mockReturnValue({
         insert: vi.fn().mockResolvedValue({ error: null }),
         select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+          eq: vi.fn(() => {
+            const result = Promise.resolve({ data: [], error: null });
+            return Object.assign(result, {
+              maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+            });
+          }),
         }),
       }),
     });
@@ -181,5 +186,66 @@ describe("POST /api/me/group-bookings/[id]/reschedule", () => {
     expect(res.status).toBe(403);
     expect(mockRescheduleGroupBooking).not.toHaveBeenCalled();
     expect(mockSendRescheduleNotification).not.toHaveBeenCalled();
+  });
+
+  it("rejects a new time inside the provider notice window", async () => {
+    mockGetGroupBooking.mockResolvedValue({
+      id: GROUP_ID,
+      scheduled_at: "2026-06-01T10:00:00.000Z",
+      provider_id: "prov-1",
+      status: "confirmed",
+      bookings: [
+        {
+          id: BOOKING_ID,
+          provider_id: "prov-1",
+          status: "confirmed",
+          created_at: "2026-01-01T10:00:00.000Z",
+          scheduled_at: "2026-06-01T10:00:00.000Z",
+          location_type: "at_salon",
+          location_id: "loc-1",
+        },
+      ],
+    });
+    mockIsPrimaryContact.mockResolvedValue(true);
+    mockGetSupabaseAdmin.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "provider_online_booking_settings") {
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { min_notice_minutes: 24 * 60, max_advance_days: 30 },
+                  error: null,
+                })),
+              })),
+            })),
+          };
+        }
+        return {
+          insert: vi.fn().mockResolvedValue({ error: null }),
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn(() => {
+              const result = Promise.resolve({ data: [], error: null });
+              return Object.assign(result, {
+                maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+              });
+            }),
+          }),
+        };
+      }),
+    });
+
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const { POST } = await import("../route");
+    const res = await POST(
+      new NextRequest(`http://localhost/api/me/group-bookings/${GROUP_ID}/reschedule`, {
+        method: "POST",
+        body: JSON.stringify({ new_datetime: soon }),
+      }),
+      { params: Promise.resolve({ id: GROUP_ID }) },
+    );
+
+    expect(res.status).toBe(409);
+    expect(mockRescheduleGroupBooking).not.toHaveBeenCalled();
   });
 });

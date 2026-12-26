@@ -10,7 +10,7 @@ import { assertProviderUserCanAccessBookingBranch } from "@/lib/provider-booking
 import { resolveTenantIdWithZaFallback } from "@/lib/tenant/resolve-tenant-from-db";
 import { bookingTenantMismatchResponse } from "@/lib/tenant/provider-matches-host";
 import { getTenantMoneyFormatter } from "@/lib/money/tenant-intl-format";
-import { addMoney } from "@beautonomi/utils";
+import { addMoney, computeDepositDue, isAwaitingDeposit, subtractMoney } from "@beautonomi/utils";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { isFeatureEnabledServer } from "@/lib/server/feature-flags";
@@ -85,6 +85,11 @@ export async function POST(
         provider_id, 
         customer_id,
         location_id,
+        status,
+        deposit_due_at,
+        deposit_required,
+        deposit_amount,
+        payment_option,
         additional_charges(id,amount,status,description),
         customers:users!bookings_customer_id_fkey(
           id, 
@@ -189,6 +194,34 @@ export async function POST(
       currency: linkCurrency,
     });
 
+    const effectivePaid = Math.max(
+      0,
+      subtractMoney(
+        Number(booking.total_paid ?? 0),
+        Number(booking.total_refunded ?? 0),
+        linkCurrency,
+      ),
+    );
+    const walletGiftCoverage = addMoney(
+      Number(booking.wallet_amount ?? 0),
+      Number(booking.gift_card_amount ?? 0),
+      linkCurrency,
+    );
+    const covered = Math.max(effectivePaid, walletGiftCoverage);
+    const depositDue = computeDepositDue({
+      paymentOption: (booking as { payment_option?: string | null }).payment_option,
+      depositRequired: (booking as { deposit_required?: boolean | null }).deposit_required,
+      depositAmount: (booking as { deposit_amount?: number | null }).deposit_amount,
+      covered,
+      outstanding: baseOutstanding,
+      currency: linkCurrency,
+    });
+    const requestDeposit =
+      baseOutstanding > 0 && isAwaitingDeposit(booking) && depositDue > 0.01;
+    const balanceAfterDeposit = requestDeposit
+      ? Math.max(0, subtractMoney(baseOutstanding, depositDue, linkCurrency))
+      : 0;
+
     // Nothing owed (base settled and no unpaid add-ons) → nothing to send.
     if (amountDue <= 0) {
       return errorResponse(
@@ -239,7 +272,7 @@ export async function POST(
     let linkAmount: number;
     if (baseOutstanding > 0) {
       paymentPath = `/bookings/${bookingId}/pay`;
-      linkAmount = baseOutstanding;
+      linkAmount = requestDeposit ? depositDue : baseOutstanding;
     } else if (singleCharge) {
       paymentPath = `/account-settings/bookings/${bookingId}/pay-additional/${singleCharge.id}`;
       linkAmount = Number(singleCharge.amount ?? 0);
@@ -252,11 +285,14 @@ export async function POST(
     // Create notification for customer (will be sent via OneSignal)
     try {
       const { insertNotification } = await import("@/lib/notifications/insert-notification");
+      const linkMessage = requestDeposit
+        ? `Pay ${formatMoney(linkAmount)} deposit for booking ${bookingRef}. ${formatMoney(balanceAfterDeposit)} is due at the visit. Open: ${paymentLink}`
+        : `Pay ${formatMoney(linkAmount)} for booking ${bookingRef}. Open: ${paymentLink}`;
       await insertNotification({
         user_id: booking.customer_id,
         type: "payment_link_sent",
-        title: "Payment Link Ready",
-        message: `Pay ${formatMoney(linkAmount)} for booking ${bookingRef}. Open: ${paymentLink}`,
+        title: requestDeposit ? "Deposit payment link" : "Payment Link Ready",
+        message: linkMessage,
         data: {
           booking_id: bookingId,
           booking_ref: bookingRef,
@@ -309,6 +345,9 @@ export async function POST(
               payment_method: "Paystack",
               booking_id: bookingId,
               payment_link: paymentLink,
+              ...(requestDeposit && balanceAfterDeposit > 0.01
+                ? { balance_after_deposit: formatMoney(balanceAfterDeposit) }
+                : {}),
             },
             channels,
             // In-app bell row inserted manually above; skip template auto-insert.

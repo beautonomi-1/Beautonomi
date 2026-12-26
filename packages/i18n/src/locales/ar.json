@@ -303,7 +303,9 @@
     "packageNoLineItems": "pacote detalhes will appear aqui when disponível.",
     "contextualHints": {
       "waitlistJoin": "الانضمام لا يحجز وقتاً. سنخبرك إذا توفر موعد."
-    }
+    },
+    "locationPermissionDenied": "هناك حاجة إلى الوصول إلى الموقع لاستخدام عنوانك الحالي. يمكنك البحث عن العنوان أو تثبيته بدلاً من ذلك.",
+    "selectTimeTitle": "اختر وقتًا"
   },
   "provider": {
     "dashboard": "لوحة التحكم",
@@ -960,7 +962,8 @@
           "businessVerified": "Business موثّق",
           "manualReviewBody": "Automated business verification is not available for your registration country. التواصل مع الدعم with your company registration documents for a manual review.",
           "reviewApproved": "Business تقييم approved",
-          "statusAfterReview": "حالة: {{status}} — we'll تحديث this after تقييم."
+          "statusAfterReview": "حالة: {{status}} — we'll تحديث this after تقييم.",
+          "underMinAge": "يتطلب التحقق من الهوية والظهور للعامة أن يكون عمرك 18 عامًا على الأقل. يمكنك متابعة إعداد نشاطك التجاري، ثم التحقق عند بلوغك 18 عامًا."
         },
         "serviceIdsPicker": {
           "empty": "لا خدمات متاح to include — إضافة a أساسي خدمة first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Thumela the irisidi",
           "stepReceiptDetail": "Vula the Iqembu irisidi to yabelana or Phrinta it.",
           "stepReceiptAction": "فتح receipt",
-          "createdCollectOnMachine": "Collect payment on the جهاز البطاقة when the guests arrive."
+          "createdCollectOnMachine": "Collect payment on the جهاز البطاقة when the guests arrive.",
+          "bookAnyway": "احجز على أي حال",
+          "overrideReasonPlaceholder": "سبب الحجز خارج منطقتك",
+          "timeAdjustedToAvailable": "تم تعديل الوقت إلى {{time}} — الفترة السابقة لم تكن متاحة.",
+          "openCreateBlocked": "تعذر فتح ورقة حجز المجموعة الجديدة. اضغط على حجز مجموعة جديد للمحاولة مرة أخرى.",
+          "overrideReasonRequiredReview": "أضف سببًا للحجز خارج منطقة خدمتك قبل المتابعة.",
+          "draftResumeTitle": "استئناف حجز المجموعة؟",
+          "draftResumeBody": "لديك حجز مجموعة غير مكتمل من وقت سابق.",
+          "draftResume": "استئناف",
+          "draftDiscard": "تجاهل",
+          "createInProgressTitle": "ما زال الإنشاء جاريًا",
+          "createInProgressBody": "محاولتك السابقة ما زالت قيد التشغيل. انتظر لحظة ثم اضغط تأكيد مرة أخرى.",
+          "createIncompleteTitle": "حجز المجموعة غير مكتمل",
+          "createIncompleteBody": "تركت محاولة سابقة هذه المجموعة غير مكتملة. افتحها من القائمة قبل إنشاء مجموعة أخرى."
         },
         "settingsIndex": {
           "title": "الإعدادات",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "حفظ دفع إعدادات",
           "saving": "جارٍ الحفظ…",
           "unsavedChanges": "You have unsaved changes",
-          "noShowFeeAmountHint": "يُخصم فقط مما دفعه العميل عبر الإنترنت، حتى هذا المبلغ."
+          "noShowFeeAmountHint": "يُخصم فقط مما دفعه العميل عبر الإنترنت، حتى هذا المبلغ.",
+          "depositHoldSection": "حجوزات العربون",
+          "depositHoldHours": "Hold unpaid حجوزات for (ساعات)",
+          "depositHoldHoursA11y": "Deposit hold ساعات"
         },
         "bookingsList": {
           "title": "الحجوزات",
@@ -3384,7 +3403,14 @@
           "statementRefund": "استرداد",
           "statementGrossPaid": "الإجمالي المدفوع",
           "statementNetPaid": "صافي المدفوع",
-          "statementBalanceDue": "الرصيد المستحق"
+          "statementBalanceDue": "الرصيد المستحق",
+          "depositHoldTitle": "في انتظار العربون: {{amount}} قبل {{deadline}}",
+          "depositHoldBody": "{{balance}} مستحق عند الزيارة.",
+          "depositHoldDeadlineFallback": "الموعد النهائي",
+          "depositHoldConfirmAnywayNote": "التأكيد دون دفع يُبقي العربون مستحقًا على الحجز.",
+          "depositHoldResendLink": "إعادة إرسال الرابط",
+          "depositHoldTakePayment": "Take دفع",
+          "depositHoldConfirmAnyway": "تأكيد anyway"
         },
         "operatingHoursSettings": {
           "title": "Operating ساعات",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "تاريخ الميلاد",
-            "hint": "مطلوب for age assurance. You must be at least 13 to use Beautonomi.",
+            "hint": "يجب أن يكون عمرك 18 عامًا على الأقل لإدراج نشاط تجاري. التحقق من الهوية والمدفوعات يتطلبان 18 عامًا فأكثر.",
             "day": "يوم",
             "month": "الشهر",
             "year": "السنة",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "جهاز Yoco",
             "paycloud_terminal": "جهاز البطاقة",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "دفع Link"
+            "payment_link": "دفع Link",
+            "cardMachine": "جهاز البطاقة"
           },
           "otherCategory": "أخرى",
           "uncategorized": "غير مصنف",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "جارٍ تحميل الفريق…",
           "staffRetryInline": "تعذر تحميل الفريق. اضغط لإعادة المحاولة",
           "staffRosterLoading": "يتم تحميل فريقك قبل تعيين الموظفين",
-          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "dueBeforeVisit": "كم المبلغ المستحق قبل الزيارة؟",
+          "dueNothing": "لا شيء",
+          "howWillTheyPay": "كيف سيدفعون ذلك؟",
+          "customDepositPlaceholder": "مبلغ عربون مخصص",
+          "recurringNoDeposit": "الزيارات المتكررة لا يمكنها استخدام حجوزات العربون.",
+          "bookAnyway": "احجز على أي حال",
+          "updateMyArea": "تحديث my area",
+          "overrideReasonPlaceholder": "سبب الحجز خارج منطقتك",
+          "retryValidate": "إعادة المحاولة",
+          "feeChanged": "{{current}} (المحسوب {{calculated}})",
+          "resetTravelFee": "إعادة تعيين",
+          "dueNowAtVisit": "{{now}} الآن · {{later}} عند الزيارة",
+          "overrideReasonRequired": "أضف سببًا للحجز خارج منطقة خدمتك.",
+          "feeOverrideReasonRequired": "إضافة a reason for changing the رسوم التنقل.",
+          "feeOverrideReasonPlaceholder": "Reason for changing the رسوم التنقل"
         },
         "expressBooking": {
           "invalidJson": "JSON غير صالح.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "We're reviewing your documents — this can take a few minutes if additional checks are running. You can continue setup; we'll notify you when verification is complete.",
           "inProgressReviewBody": "Your verification is being reviewed. We'll notify you once it's confirmed — no action needed.",
           "whyWeVerify": "Why we تحقق",
-          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely."
+          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely.",
+          "underMinAge": "يتطلب التحقق من الهوية والظهور للعامة أن يكون عمرك 18 عامًا على الأقل. يمكنك متابعة إعداد نشاطك التجاري، ثم التحقق عند بلوغك 18 عامًا."
         },
         "cancellationsReport": {
           "factsDefinitions": "Facts & تعريفات",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} طلبات منتجات ما زالت تحتاج إلى استلام أو توصيل.",
             "body_one": "طلب منتج واحد ما زال يحتاج إلى استلام أو توصيل."
           }
+        },
+        "depositHold": {
+          "title": "تحصيل العربون",
+          "body": "يجب على العميل دفع العربون قبل تأكيد هذا الحجز.",
+          "beforeJourneyTitle": "العربون لا يزال مستحقًا",
+          "beforeJourneyBody": "حصّل العربون المتبقي قبل بدء الرحلة."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "بدأت، لكنها لم تكتمل. اضغط إكمال مرة أخرى."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "إضافة وقت Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "يجب أن يتكون الهاتف من {{digits}} أرقام لـ {{country}} (الصفر الأول اختياري)",
           "accountSuspended": "Jou rekening is opgeskort. Kontak ondersteuning as jy glo dat dit 'n fout is.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar."
+          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar.",
+          "bookingLoginSubtitle": "سجّل الدخول أو أنشئ حسابًا لإكمال حجزك",
+          "backToBooking": "رجوع to my حجز",
+          "holdCountdown": "يتم الاحتفاظ بموعدك لحوالي {{minutes}} دقيقة",
+          "holdExpired": "ربما انتهت صلاحية حجزك — لا يزال بإمكانك تسجيل الدخول واختيار وقت جديد"
         },
         "cart": {
           "clearCartTitle": "مسح Cart",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "Awaiting دفع",
           "additionalChargeDeclined": "مرفوض",
           "calendarUpdatedTitle": "محدّث",
-          "calendarUpdatedBody": "تم تحديث هذا الحجز في التقويم الخاص بك."
+          "calendarUpdatedBody": "تم تحديث هذا الحجز في التقويم الخاص بك.",
+          "statusAwaitingDeposit": "في انتظار الإيداع",
+          "payDepositCta": "دفع العربون",
+          "payInFullCta": "الدفع بالكامل"
         },
         "groupBookingDetail": {
           "back": "رجوع",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "إعادة إرسال رابط الدفع",
           "cancelGroupSession": "إلغاء جلسة المجموعة",
           "cancelGroupSessionHint": "يفتح حجزك، حيث ترى استرداد المجموعة كلها قبل التأكيد.",
-          "askOrganizerToReschedule": "اسأل المنظّم إن كانت هذه الجلسة تحتاج موعدًا آخر."
+          "askOrganizerToReschedule": "اسأل المنظّم إن كانت هذه الجلسة تحتاج موعدًا آخر.",
+          "payNow": "ادفع الآن"
         },
         "announcements": {
           "retry": "إعادة المحاولة",
@@ -16799,7 +16860,10 @@
           "continueWithCount": "Continue with {{count}} خدمات",
           "changeServiceA11y": "Change خدمة",
           "stickySelectionMore": " +{{count}}",
-          "continueWithName": "المتابعة مع {{name}}"
+          "continueWithName": "المتابعة مع {{name}}",
+          "signInSavedAddresses": "هل لديك حساب؟ سجّل الدخول لاستخدام عناوينك المحفوظة.",
+          "signInForCurrentLocation": "تسجيل الدخول to use your الموقع الحالي",
+          "slotGoneAfterSignIn": "ذلك الوقت لم يعد متاحا. يرجى اختيار فتحة أخرى."
         },
         "identityVerificationBanner": {
           "requiredTitle": "تحقق من هويتك للحجز",
@@ -19010,7 +19074,8 @@
     "rescheduleCreditNote": "أي مبلغ دفعته عبر الإنترنت للحجز الأصلي يُخصم هنا. تدفع الفرق فقط.",
     "rescheduleCreditApplied": "دُفع على الحجز الأصلي",
     "rescheduleCreditSurplus": "المتبقي {{amount}} يبقى في محفظتك كرصيد.",
-    "stylistReceives": "يتلقى {{name}}"
+    "stylistReceives": "يتلقى {{name}}",
+    "leaveCheckoutMessageUnpaidBooking": "يظل حجزك محفوظًا حتى تقوم بالدفع، أو إلغائه، أو انتهاء نافذة الدفع غير المدفوعة."
   },
   "payments": {
     "pay": "دفع",
@@ -20070,7 +20135,8 @@
         "rescheduleCreditPaid": "دفعتك الأصلية تغطي هذا الحجز.",
         "rescheduleCreditIntro": "أي مبلغ دفعته عبر الإنترنت للحجز الأصلي يُخصم هنا. تدفع الفرق فقط.",
         "rescheduleCreditApplied": "دُفع على الحجز الأصلي",
-        "rescheduleCreditSurplus": "المتبقي {{amount}} يبقى في محفظتك كرصيد."
+        "rescheduleCreditSurplus": "المتبقي {{amount}} يبقى في محفظتك كرصيد.",
+        "leaveUnpaidConfirm": "ترك الخروج؟ سيظل حجزك غير المدفوع محجوزًا حتى تقوم بالدفع، أو إلغائه، أو انتهاء نافذة الدفع."
       },
       "addToWaitlist": {
         "enterName": "يرجى إدخال your اسم",
@@ -21769,7 +21835,11 @@
         "additionalChargeHighlightTitle": "دفعة إضافية مستحقة",
         "additionalChargeHighlightBody": "أضاف مزودك رسومًا إضافية على هذا الحجز.",
         "chargePaymentRetryTitle": "لم يكتمل الدفع",
-        "chargePaymentRetryBody": "راجع الرسوم أدناه وحاول الدفع مرة أخرى."
+        "chargePaymentRetryBody": "راجع الرسوم أدناه وحاول الدفع مرة أخرى.",
+        "payDepositCta": "دفع العربون",
+        "payInFullCta": "الدفع بالكامل",
+        "payDepositTitle": "ادفع عربون {{amount}} لتأمين حجزك",
+        "payDepositBy": "ادفع بحلول {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge غير موجود",
@@ -23556,7 +23626,8 @@
           "spotsAvailable": "Spots متاح",
           "subtotalParticipants": "Subtotal Participants",
           "subtotalProducts": "Subtotal منتجات",
-          "reviewAndCreateRemaining": "تقييم & إنشاء ({{count}} left)"
+          "reviewAndCreateRemaining": "تقييم & إنشاء ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "متغير",
@@ -24333,8 +24404,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Please assign staff for each خدمة",
             "selectClientAddress": "بحث and select the client's عنوان",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked وقت type محدّث",
@@ -24984,7 +25060,11 @@
             "giftCardApplied": "بطاقة هدايا applied",
             "paymentsRecorded": "دفعs recorded",
             "refunded": "مسترد",
-            "outstanding": "مستحق"
+            "outstanding": "مستحق",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "رسوم إضافية",
@@ -25344,6 +25424,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25458,18 @@
           "notifyClient": "Notify client",
           "notifyHint": "Send حجز confirmation",
           "cardMachine": "آلة البطاقة",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "اختيار a منتج and quantity",
@@ -25879,7 +25984,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Your اسم",
           "emailAddress": "عنوان البريد الإلكتروني",
-          "dateOfBirth": "تاريخ الميلاد"
+          "dateOfBirth": "تاريخ الميلاد",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "Your Photo",
@@ -27684,7 +27790,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Connecting...",
-            "disconnect": "قطع الاتصال"
+            "disconnect": "قطع الاتصال",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "تعذر load إلغاءlation policies",
@@ -28378,7 +28488,9 @@
             "noActiveTerminalSuffix": "so it becomes selectable at checkout.",
             "giftCards": "بطاقات الهدايا",
             "giftCardsDesc": "Allow عميلs to redeem platform بطاقة هداياs at your business.",
-            "subtitle": "Choose how customers can pay your business"
+            "subtitle": "Choose how customers can pay your business",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "حسابات الدفع",
@@ -33756,7 +33868,8 @@
         "weekdayFri": "F",
         "weekdaySat": "S",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "لا مواعيد scheduled"
@@ -34032,7 +34145,15 @@
         "overrideTitle": "Override رسوم التنقل",
         "overrideHint": "Use a custom fee instead of calculated",
         "customFeePlaceholder": "Custom رسوم التنقل",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "اختيار a rating (1–5 stars).",
@@ -34356,7 +34477,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Business تقييم approved",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "يتطلب التحقق من الهوية والظهور للعامة أن يكون عمرك 18 عامًا على الأقل. يمكنك متابعة إعداد نشاطك التجاري، ثم التحقق عند بلوغك 18 عامًا."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "إضافة a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34863,8 @@
         "no_show": "لا Show",
         "confirmed": "مؤكد",
         "waiting": "قيد الانتظار",
-        "checkedIn": "تم تسجيل الوصول"
+        "checkedIn": "تم تسجيل الوصول",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "تعذر load: {{errors}}",
@@ -37371,6 +37494,13 @@
         "retry": "تعذر تحميل كل الطلبات غير المدفوعة. حاول مرة أخرى.",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

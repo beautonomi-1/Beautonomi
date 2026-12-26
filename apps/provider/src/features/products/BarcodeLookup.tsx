@@ -1,4 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { setCoordinatorSheetVisible } from "@/lib/sheet-coordinator";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { View, Text, TextInput, TouchableOpacity, Modal } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,6 +30,19 @@ export function BarcodeLookupModal({ visible, onClose }: Props) {
   const [manualCode, setManualCode] = useState("");
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const lookupOpen = visible || scanOpen;
+  const overlayId = `barcode-lookup:${useId()}`;
+
+  useEffect(() => {
+    if (lookupOpen) setCoordinatorSheetVisible(overlayId, true);
+  }, [lookupOpen, overlayId]);
+  useAfterHide(lookupOpen, () => {
+    setCoordinatorSheetVisible(overlayId, false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible(overlayId, false);
+  }, [overlayId]);
+  useTrackedRestorableOverlay(overlayId, lookupOpen, onClose, () => {});
 
   const lookupCode = useCallback(
     async (rawCode: string) => {
@@ -52,7 +69,9 @@ export function BarcodeLookupModal({ visible, onClose }: Props) {
         setManualCode("");
         setScanOpen(false);
         onClose();
-        router.push(`/(app)/(tabs)/more/product-form?id=${productId}` as never);
+        navigateAfterSheetHidden(() => {
+          router.push(`/(app)/(tabs)/more/product-form?id=${productId}` as never);
+        });
       } finally {
         setLookupBusy(false);
       }

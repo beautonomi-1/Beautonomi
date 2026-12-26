@@ -9,6 +9,7 @@ vi.mock("@/lib/account/purge-user-message-files", () => ({
 }));
 
 function buildAdminClient(opts: {
+  brandClearError?: { message: string; code?: string } | null;
   clearError?: { message: string; code?: string } | null;
   deleteError?: { message: string; code?: string } | null;
   publicDeleteError?: { message: string; code?: string } | null;
@@ -18,6 +19,9 @@ function buildAdminClient(opts: {
   const admin = {
     rpc: vi.fn(async (name: string) => {
       calls.push(`rpc:${name}`);
+      if (name === "brand_clear_user_references") {
+        return { data: null, error: opts.brandClearError ?? null };
+      }
       if (name === "compliance_clear_user_references") {
         return { data: null, error: opts.clearError ?? null };
       }
@@ -110,6 +114,22 @@ describe("purgePlatformUserAccountFully", () => {
       message: "Database error deleting user",
       code: "AUTH_DELETE_DATABASE_ERROR",
     });
+  });
+
+  it("logs a brand cleanup error and still completes the wipe", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { admin } = buildAdminClient({
+      brandClearError: { message: "permission denied", code: "42501" },
+    });
+
+    const result = await purgePlatformUserAccountFully(admin as any, "user-id");
+
+    expect(result).toEqual({ ok: true, storage_attachments_removed: 2 });
+    expect(spy).toHaveBeenCalledWith(
+      "brand_clear_user_references failed (continuing)",
+      expect.objectContaining({ code: "42501" }),
+    );
+    spy.mockRestore();
   });
 
   it("stops before auth delete when diagnose reports blockers after cleanup", async () => {

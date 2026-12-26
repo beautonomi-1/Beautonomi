@@ -11,6 +11,8 @@ export type ProviderAtHomeAddressInput = {
   longitude?: number | null;
 };
 
+const OVERRIDABLE_RANGE_CODES = new Set(["OUTSIDE_SERVICE_AREA", "DISTANCE_LIMIT"]);
+
 export async function resolveProviderAtHomeTravel(
   supabase: SupabaseClient,
   providerId: string,
@@ -26,30 +28,42 @@ export async function resolveProviderAtHomeTravel(
     return { ok: false, errorCode: "VALIDATION_ERROR", reason: "Address coordinates are required." };
   }
 
-  const quote = await quoteAtHomeTravel(supabase, {
-    providerId,
-    serviceAddress: {
-      line1: address.line1 ?? "",
-      city: address.city ?? "",
-      state: address.state ?? "",
-      country: address.country ?? "",
-      postalCode: address.postal_code ?? "",
-      coordinates: { latitude: lat, longitude: lng },
-    },
-    serviceAreaOverride: options?.serviceAreaOverride === true,
-  });
+  const serviceAddress = {
+    line1: address.line1 ?? "",
+    city: address.city ?? "",
+    state: address.state ?? "",
+    country: address.country ?? "",
+    postalCode: address.postal_code ?? "",
+    coordinates: { latitude: lat, longitude: lng },
+  };
 
-  if (!quote.serviceable && !options?.serviceAreaOverride) {
+  const normal = await quoteAtHomeTravel(supabase, { providerId, serviceAddress });
+  if (normal.serviceable) {
+    return { ok: true, quote: normal, overrideApplied: false };
+  }
+
+  const errorCode = normal.errorCode ?? "OUTSIDE_SERVICE_AREA";
+  const failed = {
+    ok: false as const,
+    errorCode,
+    reason: normal.reason ?? "Address is outside service area",
+  };
+  if (!options?.serviceAreaOverride || !OVERRIDABLE_RANGE_CODES.has(errorCode)) {
+    return failed;
+  }
+
+  const overrideQuote = await quoteAtHomeTravel(supabase, {
+    providerId,
+    serviceAddress,
+    serviceAreaOverride: true,
+  });
+  if (!overrideQuote.serviceable) {
     return {
       ok: false,
-      errorCode: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
-      reason: quote.reason ?? "Address is outside service area",
+      errorCode: overrideQuote.errorCode ?? errorCode,
+      reason: overrideQuote.reason ?? failed.reason,
     };
   }
 
-  return {
-    ok: true,
-    quote,
-    overrideApplied: Boolean(options?.serviceAreaOverride && !quote.serviceable),
-  };
+  return { ok: true, quote: overrideQuote, overrideApplied: true };
 }

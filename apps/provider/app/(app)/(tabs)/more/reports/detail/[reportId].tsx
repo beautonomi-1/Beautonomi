@@ -73,6 +73,7 @@ import {
 import { shareReportAsCsv } from "@/lib/reportExportCsv";
 import { appendReportLocation } from "@/lib/reportLocationQuery";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const DATE_RANGE_KEYS: { labelKey: string; value: ReportDateRangeKey }[] = [
   { labelKey: "rangeToday", value: "today" },
@@ -196,7 +197,7 @@ export default function ReportDetailScreen() {
     try {
       await shareReportAsCsv(String(reportId), def?.title ?? rd("reportFallback"), data);
     } catch {
-      Alert.alert(rd("exportFailedTitle"), rd("exportFailedBody"));
+      alertAfterSheetsHidden(rd("exportFailedTitle"), rd("exportFailedBody"));
     }
   }, [data, def?.title, reportId, t]);
 

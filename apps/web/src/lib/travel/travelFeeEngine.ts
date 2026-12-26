@@ -276,6 +276,8 @@ export function findTier(
 export interface ComputeTravelFeeOptions {
   /** When set, use this distance (km) instead of haversine between baseLocation and client coordinates. */
   overrideDistanceKm?: number;
+  /** Provider book-anyway: compute fee beyond max radius / tier using last tier rules. */
+  ignoreServiceArea?: boolean;
 }
 
 /**
@@ -306,8 +308,20 @@ export function computeTravelFee(
   // Strategy: Zone-based
   if (rules.strategy === "zone" && rules.zones) {
     const zone = findZone(clientAddress, rules.zones);
-    
+
     if (!zone) {
+      if (options?.ignoreServiceArea) {
+        const fallbackFee = rules.minimumFee || rules.flatFee || 50;
+        breakdown.push({ label: "Estimated travel fee (outside zones)", amount: fallbackFee });
+        const travelTime = rules.baseTravelTimeMinutes || 30;
+        return {
+          fee: Math.min(fallbackFee, rules.maximumFee || Infinity),
+          travelTimeMinutes: Math.round(travelTime),
+          totalTravelTimeMinutes: Math.round(travelTime * 2),
+          withinServiceArea: true,
+          breakdown,
+        };
+      }
       return {
         fee: 0,
         travelTimeMinutes: 0,
@@ -352,7 +366,7 @@ export function computeTravelFee(
       : calculateDistance(baseLocation, clientAddress.coordinates);
   
   // Check if within max radius
-  if (rules.maxRadiusKm && distanceKm > rules.maxRadiusKm) {
+  if (!options?.ignoreServiceArea && rules.maxRadiusKm && distanceKm > rules.maxRadiusKm) {
     return {
       fee: 0,
       travelTimeMinutes: 0,
@@ -451,8 +465,16 @@ export function computeTravelFee(
   
   // Strategy: Tiered
   if (rules.strategy === "tiered" && rules.tiers) {
-    const tierResult = findTier(distanceKm, rules.tiers);
-    
+    const sortedTiers = [...rules.tiers].sort((a, b) => a.maxDistanceKm - b.maxDistanceKm);
+    let tierResult = findTier(distanceKm, sortedTiers);
+    if (
+      !tierResult &&
+      options?.ignoreServiceArea &&
+      sortedTiers.length > 0
+    ) {
+      tierResult = { tier: sortedTiers[sortedTiers.length - 1], index: sortedTiers.length - 1 };
+    }
+
     if (!tierResult) {
       return {
         fee: 0,

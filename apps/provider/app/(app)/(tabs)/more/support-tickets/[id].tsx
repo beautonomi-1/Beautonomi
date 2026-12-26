@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { View, Text, TextInput, RefreshControl, TouchableOpacity, ActivityIndicator, Platform, Alert, Linking, Image, AppState } from "react-native";
+import { View, Text, TextInput, RefreshControl, TouchableOpacity, ActivityIndicator, Platform, Image, AppState } from "react-native";
 import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef,
@@ -27,6 +27,7 @@ import { SUPPORT_TICKETS_API_PREFIX } from "@/lib/support-ticket-api";
 import { useTranslation } from "@beautonomi/i18n";
 import { LinkifiedMessageText } from "@/components/support/LinkifiedMessageText";
 import { streamProviderSupportAssistantReply } from "@/lib/support-assistant-stream";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 type Message = {
   id: string;
@@ -227,9 +228,9 @@ export default function SupportTicketDetailScreen() {
           },
         });
         if (result.handoff) {
-          Alert.alert(st("handoffTitle"), result.infoMessage ?? st("handoffBody"));
+          alertAfterSheetsHidden(st("handoffTitle"), result.infoMessage ?? st("handoffBody"));
         } else if (result.errorMessage && result.errorCode !== "IN_FLIGHT") {
-          Alert.alert(st("sendFailedTitle"), result.errorMessage);
+          alertAfterSheetsHidden(st("sendFailedTitle"), result.errorMessage);
         }
       } finally {
         assistantStreamingRef.current = false;
@@ -325,9 +326,9 @@ export default function SupportTicketDetailScreen() {
     try {
       await api.post(`${SUPPORT_TICKETS_API_PREFIX}/${id}/handoff`, {});
       await loadTicket();
-      Alert.alert(st("handoffTitle"), st("handoffBody"));
+      alertAfterSheetsHidden(st("handoffTitle"), st("handoffBody"));
     } catch (e) {
-      Alert.alert(st("sendFailedTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
+      alertAfterSheetsHidden(st("sendFailedTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
     }
   };
 
@@ -336,7 +337,7 @@ export default function SupportTicketDetailScreen() {
     try {
       const res = await api.post(`${SUPPORT_TICKETS_API_PREFIX}/${id}/assistant-resolve`, {});
       if (res.error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           st("sendFailedTitle"),
           typeof res.error === "string" ? res.error : res.error.message || st("sendReplyFallback"),
         );
@@ -344,7 +345,7 @@ export default function SupportTicketDetailScreen() {
       }
       await loadTicket();
     } catch (e) {
-      Alert.alert(st("sendFailedTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
+      alertAfterSheetsHidden(st("sendFailedTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
     }
   };
 
@@ -352,7 +353,7 @@ export default function SupportTicketDetailScreen() {
     const msg = reply.trim();
     if ((!msg && pendingAttachments.length === 0) || !id) return;
     if (isAssistantMode && pendingAttachments.length > 0) {
-      Alert.alert(st("uploadFailedTitle"), st("attachmentsAfterHuman"));
+      alertAfterSheetsHidden(st("uploadFailedTitle"), st("attachmentsAfterHuman"));
       return;
     }
     const attachmentsToSend = isAssistantMode ? [] : pendingAttachments;
@@ -384,7 +385,7 @@ export default function SupportTicketDetailScreen() {
       if (res.error) {
         const errMsg = typeof res.error === "string" ? res.error : (res.error?.message ?? st("sendReplyFallback"));
         setSending(false);
-        Alert.alert(st("sendFailedTitle"), errMsg);
+        alertAfterSheetsHidden(st("sendFailedTitle"), errMsg);
         return;
       }
       setReply("");
@@ -421,7 +422,7 @@ export default function SupportTicketDetailScreen() {
       trackSupportTicketReply(id);
       await loadTicket();
     } catch (e) {
-      Alert.alert(st("errorTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
+      alertAfterSheetsHidden(st("errorTitle"), e instanceof Error ? e.message : st("sendReplyFallback"));
     } finally {
       setSending(false);
     }
@@ -453,20 +454,20 @@ export default function SupportTicketDetailScreen() {
       ) as { data?: { attachments?: SupportAttachment[] }; error?: { message?: string } | string };
       if (res.error) {
         const msg = typeof res.error === "string" ? res.error : res.error.message || st("uploadFailedFallback");
-        Alert.alert(st("uploadFailedTitle"), msg);
+        alertAfterSheetsHidden(st("uploadFailedTitle"), msg);
         return;
       }
       const attachments = res.data?.attachments ?? [];
       setPendingAttachments((prev) => [...prev, ...attachments].slice(0, 6));
     } catch (e) {
-      Alert.alert(st("uploadFailedTitle"), e instanceof Error ? e.message : st("uploadFailedFallback"));
+      alertAfterSheetsHidden(st("uploadFailedTitle"), e instanceof Error ? e.message : st("uploadFailedFallback"));
     } finally {
       setUploadingAttachment(false);
     }
   };
 
   const openAttachment = (attachment: SupportAttachment) => {
-    Linking.openURL(attachment.url).catch(() => Alert.alert(st("openFailedTitle")));
+    openUrlAfterSheetsHidden(attachment.url).catch(() => alertAfterSheetsHidden(st("openFailedTitle")));
   };
 
   const submitCsat = async () => {
@@ -479,11 +480,11 @@ export default function SupportTicketDetailScreen() {
         comment: csatComment.trim() || null,
       }) as { error?: { message?: string } | string };
       if (res.error) {
-        Alert.alert(st("csatSubmitFailedTitle"), typeof res.error === "string" ? res.error : res.error.message || st("csatSubmitFailedFallback"));
+        alertAfterSheetsHidden(st("csatSubmitFailedTitle"), typeof res.error === "string" ? res.error : res.error.message || st("csatSubmitFailedFallback"));
         return;
       }
       invalidateSupportTicketsListCache();
-      Alert.alert(
+      alertAfterSheetsHidden(
         st("csatThanksTitle"),
         wasFirstSubmit
           ? st("csatSavedClosed")
@@ -493,7 +494,7 @@ export default function SupportTicketDetailScreen() {
       await loadTicket();
       setTimeout(() => scrollViewRef.current?.scrollTo({ y: 0, animated: true }), 200);
     } catch (e) {
-      Alert.alert(st("csatSubmitFailedTitle"), e instanceof Error ? e.message : st("csatSubmitFailedFallback"));
+      alertAfterSheetsHidden(st("csatSubmitFailedTitle"), e instanceof Error ? e.message : st("csatSubmitFailedFallback"));
     } finally {
       setSubmittingCsat(false);
     }
@@ -645,7 +646,7 @@ export default function SupportTicketDetailScreen() {
                       text={m.message || (isAssistant ? st("assistantTyping") : "")}
                       style={{ fontSize: 14, color: isOwn ? "#fff" : "#111827", lineHeight: 20 }}
                       linkStyle={isOwn ? { color: "#fff", textDecorationLine: "underline" } : undefined}
-                      onOpenError={() => Alert.alert(st("openFailedTitle"))}
+                      onOpenError={() => alertAfterSheetsHidden(st("openFailedTitle"))}
                     />
                     {attachments.length > 0 && (
                       <View style={{ marginTop: 8, gap: 6 }}>

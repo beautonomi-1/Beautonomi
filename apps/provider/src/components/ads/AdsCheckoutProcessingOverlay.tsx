@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { View, Text, Modal, StyleSheet } from "react-native";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import { setCoordinatorSheetHold, setCoordinatorSheetVisible } from "@/lib/sheet-coordinator";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Colors } from "@/constants/colors";
 import { BrandGlyphPulse } from "@/components/BrandGlyphPulse";
@@ -25,6 +27,22 @@ export function AdsCheckoutProcessingOverlay({
   title = "Please wait",
 }: AdsCheckoutProcessingOverlayProps) {
   const [showSlowPath, setShowSlowPath] = useState(false);
+  const overlayId = `checkout-processing-overlay:${useId()}`;
+
+  useEffect(() => {
+    if (visible) setCoordinatorSheetVisible(overlayId, true);
+    setCoordinatorSheetHold(overlayId, visible);
+  }, [overlayId, visible]);
+  useAfterHide(visible, () => {
+    setCoordinatorSheetVisible(overlayId, false);
+    setCoordinatorSheetHold(overlayId, false);
+  });
+  useEffect(() => {
+    return () => {
+      setCoordinatorSheetVisible(overlayId, false);
+      setCoordinatorSheetHold(overlayId, false);
+    };
+  }, [overlayId]);
 
   useEffect(() => {
     if (!visible) {

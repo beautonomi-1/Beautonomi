@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { subtractMoney } from "@beautonomi/utils";
 import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 import { getMapboxService } from "@/lib/mapbox/mapbox";
+import { haversineDistanceKm } from "@/lib/geo/distance";
+import type { TravelDistanceService } from "@/lib/travel/resolve-travel-origin";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isProviderPubliclyVisible } from "@/lib/providers/public-provider-visibility";
 import { computeTravelFee } from "@/lib/travel/travelFeeEngine";
@@ -122,14 +124,18 @@ export async function quoteAtHomeTravel(
     });
   }
 
-  let mapbox;
+  // Coordinates are already on the quote. If Mapbox cannot start, keep quoting
+  // with straight-line distance — the same fallback used when a route lookup fails.
+  let mapbox: TravelDistanceService;
   try {
     mapbox = await getMapboxService();
   } catch {
-    return empty({
-      errorCode: "SERVICE_UNAVAILABLE",
-      reason: "Address validation is temporarily unavailable. Please try again.",
-    });
+    mapbox = {
+      calculateDistance: (from, to) => haversineDistanceKm(from, to),
+      calculateRoute: async () => {
+        throw new Error("Mapbox is unavailable");
+      },
+    };
   }
 
   let providerLocations =
@@ -330,6 +336,7 @@ export async function quoteAtHomeTravel(
   const baseLocation = { latitude: origin.latitude, longitude: origin.longitude };
   const travelFeeResult = computeTravelFee(baseLocation, serviceAddress, travelFeeRules, {
     overrideDistanceKm: distanceKm,
+    ignoreServiceArea: serviceAreaOverride === true,
   });
 
   if (!serviceAreaOverride && !travelFeeResult.withinServiceArea) {

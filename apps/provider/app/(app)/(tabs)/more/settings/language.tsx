@@ -2,7 +2,7 @@
  * App language – choose from supported languages. Persists to AsyncStorage via changeLanguage.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -32,6 +32,7 @@ import {
   getRuntimeMarketHost,
   setRuntimeMarketHost,
 } from "@/config/public-env";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type MarketOption = { host: string; label: string };
 
@@ -117,7 +118,7 @@ export default function LanguageSettingsScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const { directionChanged } = await changeLanguage(code);
       setCurrentCode(code);
-      promptReloadIfDirectionChanged(directionChanged, Alert.alert, {
+      promptReloadIfDirectionChanged(directionChanged, alertAfterSheetsHidden, {
         title: ls("restartRequiredTitle"),
         body: ls("restartRequiredBody"),
         reload: ls("restartNow"),
@@ -125,7 +126,7 @@ export default function LanguageSettingsScreen() {
       if (API_LANGUAGE_CODES.has(code)) {
         const res = await api.post("/api/me/preferences", { language: code });
         if (res.error) {
-          Alert.alert(ls("syncNoteTitle"), ls("syncNoteBody"));
+          alertAfterSheetsHidden(ls("syncNoteTitle"), ls("syncNoteBody"));
         }
         refreshPreferences();
       }
@@ -145,7 +146,7 @@ export default function LanguageSettingsScreen() {
     } catch {
       // Non-fatal: bundle refreshes on next launch.
     }
-    Alert.alert(ls("marketUpdatedTitle"), ls("marketUpdatedBody", { host: normalized }));
+    alertAfterSheetsHidden(ls("marketUpdatedTitle"), ls("marketUpdatedBody", { host: normalized }));
   }, [currentMarketHost, refreshConfigBundle, ls]);
 
   return (

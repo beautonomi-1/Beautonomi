@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, TextInput, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, TextInput, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { useApi, useApiMutation } from "@/hooks/useApi";
@@ -17,6 +17,7 @@ import {
   sensitiveActionSubmitReady,
   userHasPassword,
 } from "@beautonomi/utils";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface AccountStatus {
   is_deactivated?: boolean;
@@ -77,22 +78,22 @@ export default function DeleteAccountInfoScreen() {
 
   const handleDeleteAccount = async () => {
     if (!authSecurityLoaded) {
-      Alert.alert(da("pleaseWaitTitle"), da("stillLoadingSecurity"));
+      alertAfterSheetsHidden(da("pleaseWaitTitle"), da("stillLoadingSecurity"));
       return;
     }
     if (hasPassword && !password.trim()) {
-      Alert.alert(da("passwordRequiredTitle"), da("passwordRequiredBody"));
+      alertAfterSheetsHidden(da("passwordRequiredTitle"), da("passwordRequiredBody"));
       return;
     }
     if (!hasPassword && !verificationNonce.trim()) {
-      Alert.alert(da("verificationRequiredTitle"), da("verificationRequiredBody"));
+      alertAfterSheetsHidden(da("verificationRequiredTitle"), da("verificationRequiredBody"));
       return;
     }
     if (!confirmOk) {
-      Alert.alert(da("confirmationRequiredTitle"), da("confirmationRequiredBody", { phrase: DELETE_PHRASE }));
+      alertAfterSheetsHidden(da("confirmationRequiredTitle"), da("confirmationRequiredBody", { phrase: DELETE_PHRASE }));
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       da("deleteConfirmTitle"),
       isProviderOwner ? da("deleteConfirmBodyOwner") : da("deleteConfirmBody"),
       [
@@ -107,13 +108,13 @@ export default function DeleteAccountInfoScreen() {
               reason: reason.trim() || "Deleted from mobile app",
             });
             if (result.error) {
-              Alert.alert(da("deleteFailedTitle"), result.error);
+              alertAfterSheetsHidden(da("deleteFailedTitle"), result.error);
               return;
             }
             const payload = result.data as { scheduled?: boolean; message?: string; grace_days?: number } | undefined;
             await signOut();
             const scheduled = payload?.scheduled === true;
-            Alert.alert(
+            alertAfterSheetsHidden(
               scheduled ? da("deletionScheduledTitle") : da("deletedTitle"),
               payload?.message ??
                 (scheduled
@@ -131,16 +132,16 @@ export default function DeleteAccountInfoScreen() {
 
   const requestVerificationCode = async () => {
     if (!canVerifyWithCode) {
-      Alert.alert(da("addContactMethodTitle"), otpDestination.codeSentMessage);
+      alertAfterSheetsHidden(da("addContactMethodTitle"), otpDestination.codeSentMessage);
       return;
     }
     setRequestingNonce(true);
     try {
       const { error: reauthError } = await supabase.auth.reauthenticate();
       if (reauthError) throw reauthError;
-      Alert.alert(t("provider.mobile.screens.loginSecurity.codeSentTitle"), otpDestination.codeSentMessage);
+      alertAfterSheetsHidden(t("provider.mobile.screens.loginSecurity.codeSentTitle"), otpDestination.codeSentMessage);
     } catch (e) {
-      Alert.alert(da("sendCodeFailedTitle"), e instanceof Error ? e.message : da("sendCodeFailedBody"));
+      alertAfterSheetsHidden(da("sendCodeFailedTitle"), e instanceof Error ? e.message : da("sendCodeFailedBody"));
     } finally {
       setRequestingNonce(false);
     }

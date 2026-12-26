@@ -1,7 +1,9 @@
 import {
   useEffect,
   useCallback,
+  useId,
   useRef,
+  useState,
   type ComponentType,
   type PropsWithChildren,
   type RefObject,
@@ -34,14 +36,22 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import { useFocusEffect } from "expo-router";
 import { useAfterHide } from "@/hooks/useAfterHide";
 import { scheduleBottomSheetReopenIfStillVisible } from "@/components/ui/bottomSheetScheduleReopen";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
 
 interface BottomSheetProps {
   visible: boolean;
   onClose: () => void;
   /** Fires after the modal finishes its dismiss animation (best-effort). */
   onModalHide?: () => void;
+  /** When set, registers open/close with the global sheet coordinator (modal collision avoidance). */
+  coordinatorId?: string;
   title?: string;
   subtitle?: string;
   children: React.ReactNode;
@@ -70,12 +80,21 @@ export function BottomSheet({
   showHandle = true,
   contentScrollRef,
   scrollEnabled = true,
+  coordinatorId,
 }: BottomSheetProps) {
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
+  const generatedCoordinatorId = useId();
+  const trackedCoordinatorId = coordinatorId ?? `bottom-sheet:${generatedCoordinatorId}`;
+  const [coordinatorHidden, setCoordinatorHidden] = useState(false);
+  const presented = visible && !coordinatorHidden;
   const wasVisibleRef = useRef(false);
-  const visibleRef = useRef(visible);
-  visibleRef.current = visible;
+  const presentedRef = useRef(presented);
+  presentedRef.current = presented;
+
+  useEffect(() => {
+    if (!visible) setCoordinatorHidden(false);
+  }, [visible]);
 
   // Initialize with a large enough value to be off-screen
   const translateY = useSharedValue(Dimensions.get("window").height * 2);
@@ -90,7 +109,7 @@ export function BottomSheet({
 
   const reopenIfStillVisible = useCallback(() => {
     scheduleBottomSheetReopenIfStillVisible(
-      () => visibleRef.current,
+      () => presentedRef.current,
       () => {
         translateY.value = withSpring(0, { damping: 20, stiffness: 90 });
         backdropOpacity.value = withTiming(1, { duration: 200 });
@@ -112,16 +131,47 @@ export function BottomSheet({
   }, [onClose, translateY, backdropOpacity, screenHeight, reopenIfStillVisible]);
 
   useEffect(() => {
-    const opening = visible && !wasVisibleRef.current;
-    wasVisibleRef.current = visible;
+    const opening = presented && !wasVisibleRef.current;
+    wasVisibleRef.current = presented;
     if (!opening) return;
     translateY.value = screenHeight;
     backdropOpacity.value = 0;
     translateY.value = withSpring(0, { damping: 20, stiffness: 90 });
     backdropOpacity.value = withTiming(1, { duration: 250 });
-  }, [visible, translateY, backdropOpacity, screenHeight]);
+  }, [presented, translateY, backdropOpacity, screenHeight]);
 
-  useAfterHide(visible, onModalHide);
+  const handleModalHide = useCallback(() => {
+    onModalHide?.();
+    setCoordinatorSheetVisible(trackedCoordinatorId, false);
+  }, [trackedCoordinatorId, onModalHide]);
+
+  useAfterHide(presented, handleModalHide);
+
+  useEffect(() => {
+    if (presented) setCoordinatorSheetVisible(trackedCoordinatorId, true);
+  }, [trackedCoordinatorId, presented]);
+
+  useEffect(() => {
+    return () => {
+      setCoordinatorSheetVisible(trackedCoordinatorId, false);
+    };
+  }, [trackedCoordinatorId]);
+
+  useEffect(() => {
+    if (coordinatorId) return;
+    restorePendingCoordinatorSheets([trackedCoordinatorId]);
+    return registerRestorableCoordinatorSheet({
+      id: trackedCoordinatorId,
+      isOpen: () => presentedRef.current,
+      hide: () => setCoordinatorHidden(true),
+      restore: () => setCoordinatorHidden(false),
+    });
+  }, [coordinatorId, trackedCoordinatorId]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!coordinatorId) restorePendingCoordinatorSheets([trackedCoordinatorId]);
+    }, [coordinatorId, trackedCoordinatorId]),
+  );
 
   const panGesture = Gesture.Pan()
     .onUpdate((e) => {
@@ -146,7 +196,7 @@ export function BottomSheet({
   }));
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={closeSheet}>
+    <Modal visible={presented} transparent animationType="none" onRequestClose={closeSheet}>
       <GestureRoot style={{ flex: 1 }}>
         <View style={{ flex: 1 }}>
           <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }, backdropAnimatedStyle]}>

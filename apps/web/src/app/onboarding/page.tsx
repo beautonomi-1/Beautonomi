@@ -17,6 +17,7 @@ import { OtpDigitInput } from "@/components/ui/otp-digit-input";
 import { isCompleteE164 } from "@/lib/phone";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import RoleGuard from "@/components/auth/RoleGuard";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
 import {
   normalizeSupabaseAuthPhone,
   normalizeSupabaseSmsOtpToken,
@@ -268,9 +269,9 @@ function Step2Photo({
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowed = ["image/jpeg", "image/png", "image/webp"];
-    if (!allowed.includes(file.type)) {
-      toast.error("Only JPEG, PNG, or WebP images are supported.");
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+    if (!mimeMatchesAllowed(file.type, file.name, allowed)) {
+      toast.error("Only JPEG, PNG, WebP, or HEIC images are supported.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -310,7 +311,7 @@ function Step2Photo({
         <input
           ref={inputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
           className="hidden"
           onChange={handleFileSelect}
         />

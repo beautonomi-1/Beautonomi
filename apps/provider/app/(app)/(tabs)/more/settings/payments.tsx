@@ -26,6 +26,7 @@ import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { usePaycloudFeatureEnabled } from "@/hooks/usePaycloudFeatureEnabled";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ─── types ─── */
 interface PaymentSettings {
@@ -46,6 +47,7 @@ interface PaymentSettings {
   tips_distribution: string;
   no_show_fee_enabled: boolean;
   no_show_fee_amount: number;
+  deposit_hold_hours: number;
 }
 
 /** GET /api/provider/settings/payments — camelCase fields from web API. */
@@ -65,6 +67,7 @@ type PaymentsSettingsApi = Partial<PaymentSettings> & {
   taxInclusive?: boolean;
   noShowFeeEnabled?: boolean;
   noShowFeeAmount?: number;
+  depositHoldHours?: number;
 };
 
 const DEFAULT_SETTINGS: PaymentSettings = {
@@ -85,6 +88,7 @@ const DEFAULT_SETTINGS: PaymentSettings = {
   tips_distribution: "staff",
   no_show_fee_enabled: false,
   no_show_fee_amount: 0,
+  deposit_hold_hours: 24,
 };
 
 const PRESET_OPTIONS = [10, 15, 20, 25, 30];
@@ -200,6 +204,7 @@ export default function PaymentSettingsScreen() {
         tax_inclusive: raw.taxInclusive ?? DEFAULT_SETTINGS.tax_inclusive,
         no_show_fee_enabled: raw.noShowFeeEnabled ?? DEFAULT_SETTINGS.no_show_fee_enabled,
         no_show_fee_amount: raw.noShowFeeAmount ?? DEFAULT_SETTINGS.no_show_fee_amount,
+        deposit_hold_hours: raw.depositHoldHours ?? DEFAULT_SETTINGS.deposit_hold_hours,
       });
     }
   }, [settings, yocoEnabled, paystackTerminalEnabled]);
@@ -243,16 +248,17 @@ export default function PaymentSettingsScreen() {
       tipsDistribution: form.tips_distribution,
       noShowFeeEnabled: form.no_show_fee_enabled,
       noShowFeeAmount: form.no_show_fee_amount,
+      depositHoldHours: form.deposit_hold_hours,
     };
     const { error } = await saveSettings(
       "/api/provider/settings/payments",
       payload,
     );
     if (error) {
-      Alert.alert(ps("errorTitle"), error);
+      alertAfterSheetsHidden(ps("errorTitle"), error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ps("savedTitle"), ps("savedBody"));
+      alertAfterSheetsHidden(ps("savedTitle"), ps("savedBody"));
       setHasChanges(false);
       refresh();
     }
@@ -433,6 +439,20 @@ export default function PaymentSettingsScreen() {
             />
           </View>
         </View>
+      </View>
+
+      <SectionHeader title={ps("depositHoldSection", { defaultValue: "Deposit holds" })} />
+      <View style={twStyle("mb-6 rounded-2xl border border-gray-100 bg-white px-4 py-3.5")}>
+        <Text style={twStyle("mb-1.5 text-sm font-medium text-gray-700")}>
+          {ps("depositHoldHours", { defaultValue: "Hold unpaid bookings for (hours)" })}
+        </Text>
+        <TextInput
+          style={twStyle("rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-900")}
+          keyboardType="number-pad"
+          value={String(form.deposit_hold_hours)}
+          onChangeText={(v) => update("deposit_hold_hours", Math.min(168, Math.max(1, Number(v) || 24)))}
+          accessibilityLabel={ps("depositHoldHoursA11y", { defaultValue: "Deposit hold hours" })}
+        />
       </View>
 
       {/* ─── Tax Settings ─── */}

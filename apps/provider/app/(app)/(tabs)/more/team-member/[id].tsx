@@ -2,16 +2,18 @@
  * Staff member detail – profile, quick actions (permissions, locations, schedule, etc.).
  * GET /api/provider/staff/[id], PATCH for inline edit, DELETE for removal.
  */
-import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useState, useCallback, useId, useMemo, useEffect, useRef } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   RefreshControl,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useApi, useApiMutation } from "@/hooks/useApi";
@@ -230,6 +232,22 @@ export default function TeamMemberDetailScreen() {
   const uploadStaffAvatar = useStaffAvatarUpload();
   const [scopeEditOpen, setScopeEditOpen] = useState(false);
   const [scopeForm, setScopeForm] = useState({ location_ids: [] as string[], service_ids: [] as string[] });
+  const teamMemberOverlayRestoreRef = useRef({ scopeEditOpen: false });
+  const teamMemberOverlaySnapshotRef = useRef(teamMemberOverlayRestoreRef.current);
+  teamMemberOverlaySnapshotRef.current = { scopeEditOpen };
+  const teamMemberOverlayId = `team-member-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    teamMemberOverlayId,
+    scopeEditOpen,
+    () => {
+      teamMemberOverlayRestoreRef.current = { ...teamMemberOverlaySnapshotRef.current };
+      setScopeEditOpen(false);
+    },
+    () => {
+      const snap = teamMemberOverlayRestoreRef.current;
+      setScopeEditOpen(snap.scopeEditOpen);
+    },
+  );
 
   const { data: access } = useApi<TeamAccessPayload>("/api/provider/team-access");
   const canManageTeam =
@@ -406,7 +424,7 @@ export default function TeamMemberDetailScreen() {
         ...(force ? { force: true } : {}),
       });
       if (errorCode === "FUTURE_BOOKINGS_CONFLICT" && !force) {
-        Alert.alert(tl("upcomingBookingsTitle"), tl("upcomingBookingsBody"), [
+        alertAfterSheetsHidden(tl("upcomingBookingsTitle"), tl("upcomingBookingsBody"), [
           { text: tl("cancel"), style: "cancel" },
           { text: tl("saveAnyway"), style: "destructive", onPress: () => void apply(true) },
         ]);
@@ -414,12 +432,12 @@ export default function TeamMemberDetailScreen() {
       }
       if (err) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(tm("errorTitle"), err);
+        alertAfterSheetsHidden(tm("errorTitle"), err);
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setScopeEditOpen(false);
         refresh();
-        Alert.alert(tm("updatedTitle"), tm("updatedBody"));
+        alertAfterSheetsHidden(tm("updatedTitle"), tm("updatedBody"));
       }
     };
     await apply();
@@ -451,7 +469,7 @@ export default function TeamMemberDetailScreen() {
       if (!url) return;
       const { error: err } = await updateStaff(`/api/provider/staff/${id}`, { avatar_url: url });
       if (err) {
-        Alert.alert(tm("errorTitle"), err);
+        alertAfterSheetsHidden(tm("errorTitle"), err);
         await refresh();
         return;
       }
@@ -471,7 +489,7 @@ export default function TeamMemberDetailScreen() {
         ...(reassignTo ? { reassign_to: reassignTo } : {}),
       });
       if (errorCode === "FUTURE_BOOKINGS_CONFLICT" && newActive === false && !reassignTo) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           t("web.provider.teamReassign.title"),
           t("web.provider.teamReassign.body", { name: member.name }),
           [
@@ -489,10 +507,10 @@ export default function TeamMemberDetailScreen() {
         );
         return;
       }
-      if (err) Alert.alert(tm("errorTitle"), err);
+      if (err) alertAfterSheetsHidden(tm("errorTitle"), err);
       else refresh();
     };
-    Alert.alert(
+    alertAfterSheetsHidden(
       newActive ? tm("activateMember") : tm("deactivateMember"),
       newActive
         ? tm("activateBody", { name: member.name })
@@ -516,7 +534,7 @@ export default function TeamMemberDetailScreen() {
         : `/api/provider/staff/${id}`;
       const { error: err, errorCode } = await deleteStaff(path, {});
       if (errorCode === "FUTURE_BOOKINGS_CONFLICT" && !reassignTo) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           t("web.provider.teamReassign.title"),
           t("web.provider.teamReassign.body", { name: member.name }),
           [
@@ -534,10 +552,13 @@ export default function TeamMemberDetailScreen() {
         );
         return;
       }
-      if (err) Alert.alert(tm("errorTitle"), err);
-      else router.back();
+      if (err) alertAfterSheetsHidden(tm("errorTitle"), err);
+      else {
+        cancelPendingCoordinatorRestore();
+        navigateAfterSheetHidden(() => router.back());
+      }
     };
-    Alert.alert(
+    alertAfterSheetsHidden(
       tm("removeTitle"),
       tm("removeBody", { name: member.name }),
       [
@@ -568,27 +589,27 @@ export default function TeamMemberDetailScreen() {
           ? (res.error.details as { join_url: string }).join_url
           : null;
       if (joinUrl) {
-        Alert.alert(tm("inviteLinkReady"), tm("inviteLinkBody", { url: joinUrl }));
+        alertAfterSheetsHidden(tm("inviteLinkReady"), tm("inviteLinkBody", { url: joinUrl }));
       } else {
-        Alert.alert(tm("errorTitle"), res.error.message ?? tm("inviteFailed"));
+        alertAfterSheetsHidden(tm("errorTitle"), res.error.message ?? tm("inviteFailed"));
       }
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const joinUrl = res.data?.join_url;
     if (joinUrl && !res.data?.channels?.email) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         tm("inviteLinkReady"),
         tm("inviteLinkBody", { url: joinUrl }),
       );
       return;
     }
-    Alert.alert(tm("inviteSentTitle"), tm("inviteSentBody", { email: member.email }));
+    alertAfterSheetsHidden(tm("inviteSentTitle"), tm("inviteSentBody", { email: member.email }));
   }, [id, member?.email, canManageTeam]);
 
   const handleRevokeInvite = useCallback(() => {
     if (!id || !canManageTeam) return;
-    Alert.alert(tm("revokeInviteTitle"), tm("revokeInviteBody", { name: member?.name ?? tm("thisTeamMember") }), [
+    alertAfterSheetsHidden(tm("revokeInviteTitle"), tm("revokeInviteBody", { name: member?.name ?? tm("thisTeamMember") }), [
       { text: tm("cancel"), style: "cancel" },
       {
         text: tm("revoke"),
@@ -596,11 +617,11 @@ export default function TeamMemberDetailScreen() {
         onPress: async () => {
           const res = await api.post(`/api/provider/staff/${id}/invite/revoke`, {});
           if (res.error) {
-            Alert.alert(tm("errorTitle"), res.error.message ?? tm("revokeFailed"));
+            alertAfterSheetsHidden(tm("errorTitle"), res.error.message ?? tm("revokeFailed"));
             return;
           }
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert(tm("inviteRevokedTitle"), tm("inviteRevokedBody"));
+          alertAfterSheetsHidden(tm("inviteRevokedTitle"), tm("inviteRevokedBody"));
         },
       },
     ]);
@@ -610,11 +631,11 @@ export default function TeamMemberDetailScreen() {
     if (!id || !canManageTeam) return;
     const { error: err } = await postAction(`/api/provider/staff/${id}/reset-password`, {});
     if (err) {
-      Alert.alert(tm("errorTitle"), err);
+      alertAfterSheetsHidden(tm("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(tm("resetSentTitle"), tm("resetSentBody"));
+    alertAfterSheetsHidden(tm("resetSentTitle"), tm("resetSentBody"));
   }, [id, postAction, canManageTeam]);
 
   if (loading && !member) {
@@ -880,11 +901,17 @@ export default function TeamMemberDetailScreen() {
                     return;
                   }
                   if (item.useId && id && item.route) {
-                    router.push(`${item.route}/${id}` as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push(`${item.route}/${id}` as never);
+                    });
                   } else if (item.passStaffId && id && item.route) {
-                    router.push(`${item.route}?${item.passStaffId}=${id}` as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push(`${item.route}?${item.passStaffId}=${id}` as never);
+                    });
                   } else if (item.route) {
-                    router.push(item.route as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push(item.route as never);
+                    });
                   }
                 }}
                 accessibilityLabel={tm(item.labelKey)}
@@ -940,7 +967,11 @@ export default function TeamMemberDetailScreen() {
             </Text>
           ) : null}
           <TouchableOpacity
-            onPress={() => router.push(`/(app)/(tabs)/more/staff-schedule?staffId=${id}` as never)}
+            onPress={() =>
+              navigateAfterSheetHidden(() => {
+                router.push(`/(app)/(tabs)/more/staff-schedule?staffId=${id}` as never);
+              })
+            }
             style={twStyle("mt-4 flex-row items-center justify-center rounded-xl bg-indigo-50 py-3")}
           >
             <Ionicons name="calendar-outline" size={16} color="#4f46e5" />
@@ -951,7 +982,13 @@ export default function TeamMemberDetailScreen() {
         <View style={twStyle("mx-4 mb-4 rounded-2xl border border-gray-100 bg-white p-4")}>
           <View style={twStyle("flex-row items-center justify-between")}>
             <Text style={twStyle("text-sm font-semibold text-gray-900")}>{tm("timeOffHistory")}</Text>
-            <TouchableOpacity onPress={() => router.push(`/(app)/(tabs)/more/days-off?staffId=${id}` as never)}>
+            <TouchableOpacity
+              onPress={() =>
+                navigateAfterSheetHidden(() => {
+                  router.push(`/(app)/(tabs)/more/days-off?staffId=${id}` as never);
+                })
+              }
+            >
               <Text style={twStyle("text-xs font-semibold text-indigo-600")}>{tm("manage")}</Text>
             </TouchableOpacity>
           </View>
@@ -982,7 +1019,11 @@ export default function TeamMemberDetailScreen() {
           {(bookings ?? []).slice(0, 5).map((booking) => (
             <TouchableOpacity
               key={booking.id}
-              onPress={() => router.push(`/(app)/(tabs)/more/bookings/${booking.id}` as never)}
+              onPress={() =>
+                navigateAfterSheetHidden(() => {
+                  router.push(`/(app)/(tabs)/more/bookings/${booking.id}` as never);
+                })
+              }
               style={twStyle("border-t border-gray-50 py-3")}
             >
               <View style={twStyle("flex-row items-center justify-between")}>

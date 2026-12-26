@@ -52,4 +52,10 @@ describe("customerStatusPillLabel", () => {
   it("uses short pill keys for confirmed", () => {
     expect(customerStatusPillLabel("confirmed", "confirmed", td)).toBe("statusPillConfirmed");
   });
+
+  it("labels a pending hold as awaiting deposit", () => {
+    expect(
+      customerStatusPillLabel("pending", "pending", td, "2026-12-25T10:00:00.000Z"),
+    ).toBe("statusAwaitingDeposit");
+  });
 });

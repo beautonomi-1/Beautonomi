@@ -5,6 +5,7 @@ import { Colors } from "@/constants/colors";
 import { APP_URL } from "@/config/public-env";
 import { pushInAppBrowser } from "@/lib/in-app-web";
 import { useTranslation } from "@beautonomi/i18n";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type WrongAppScreenProps = {
   /** "customer" | "admin" | any string */
@@ -65,13 +66,13 @@ export function WrongAppScreen({ portal, onSignOut }: WrongAppScreenProps) {
   const openCustomer = () => {
     const storeUrl = customerStoreUrl();
     if (canOpenCustomer) {
-      Linking.openURL(CUSTOMER_SCHEME).catch(() => {
-        if (storeUrl) Linking.openURL(storeUrl).catch(() => {});
+      openUrlAfterSheetsHidden(CUSTOMER_SCHEME).catch(() => {
+        if (storeUrl) openUrlAfterSheetsHidden(storeUrl).catch(() => {});
       });
       return;
     }
     if (storeUrl) {
-      Linking.openURL(storeUrl).catch(() => {});
+      openUrlAfterSheetsHidden(storeUrl).catch(() => {});
       return;
     }
     openWebCustomer();

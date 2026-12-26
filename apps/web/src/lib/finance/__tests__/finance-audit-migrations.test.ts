@@ -111,6 +111,29 @@ describe("finance audit migrations (static contract)", () => {
     expect(sql).not.toMatch(/EXECUTE USING/);
   });
 
+  it("10335 repairs stranded ledgers and recognizes subscription terms from payment metadata", () => {
+    const sql = readMigration("10335_finance_accuracy_repairs.sql");
+    expect(sql).toMatch(/ft\.metadata->>'term_start'/);
+    expect(sql).toMatch(/ft\.metadata->>'term_end'/);
+    expect(sql).toMatch(/recognition_basis', 'term_elapsed'/);
+    expect(sql).toMatch(/additional_charge_payment/);
+    expect(sql).toMatch(/list_online_booking_payments_missing_ledger\(\s*p_provider,\s*p_before,\s*p_limit,\s*NULL::uuid\s*\)/);
+    expect(sql).toMatch(/repair_stranded_online_booking_ledgers/);
+    expect(sql).toMatch(/repair_cash_residual_earnings_shortfall/);
+    expect(sql).toMatch(/catch_up_period_revenue_recognition/);
+    expect(sql).toMatch(/finance_remove_refund_ledger/);
+    expect(sql).toMatch(/commission_percentage_snapshot/);
+    expect(sql).toMatch(/is_active IS TRUE/);
+    expect(sql).toMatch(/posted_earnings <= 0/);
+    expect(sql).toMatch(/walk_in_additional_charge/);
+    expect(sql).toMatch(/l\.tenant_id = v_tenant_id OR l\.tenant_id IS NULL/);
+    expect(sql).toMatch(/IF v_fees > v_gross THEN/);
+    expect(sql).toMatch(/v_fees - v_gross/);
+    expect(sql).toMatch(/CREATE OR REPLACE FUNCTION public\._shadow_replay_finance_tx_row/);
+    expect(sql).toMatch(/ux_finance_transactions_source_payment_per_type/);
+    expect(sql).toMatch(/residual_added/);
+  });
+
   it("1017 widens service fee validation and no-ops cancellation snapshot when policy missing", () => {
     const sql = readMigration("1017_booking_fee_validation_and_policy_snapshot.sql");
     expect(sql).toMatch(/CREATE OR REPLACE FUNCTION validate_service_fee_calculation/i);

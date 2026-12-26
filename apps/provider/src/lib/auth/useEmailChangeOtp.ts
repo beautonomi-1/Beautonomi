@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert } from "react-native";
 import { api } from "@/lib/api-client";
 import { supabase } from "@/lib/supabase/client";
 import { getApiErrorMessage } from "@/lib/api-error";
@@ -10,6 +9,7 @@ import {
   SUPABASE_AUTH_OTP_LENGTH,
 } from "@/lib/supabase-sms-otp";
 import { isMailableEmail } from "@beautonomi/utils";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type EmailChangeStep = "enter_email" | "enter_otp" | null;
 
@@ -55,7 +55,7 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
   const sendCode = useCallback(async () => {
     const trimmed = newEmail.trim().toLowerCase();
     if (!trimmed || !isMailableEmail(trimmed)) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         options.errorTitle ?? "Error",
         options.strings?.invalidEmail ?? "Enter a valid email address.",
       );
@@ -72,7 +72,7 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
       if (emailConfirmedAt && confirmedEmail.toLowerCase() === trimmed) {
         const res = await api.post("/api/me/email/verify", { email: confirmedEmail });
         if (res.error) throw new Error(getApiErrorMessage(res.error, "Could not save verified email."));
-        Alert.alert(
+        alertAfterSheetsHidden(
           options.strings?.verifiedTitle ?? "Email verified",
           options.strings?.verifiedBody ?? "Your email address is verified.",
         );
@@ -88,7 +88,7 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
       setStep("enter_otp");
       setResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
     } catch (e) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         options.errorTitle ?? "Error",
         getApiErrorMessage(e, options.strings?.sendFailed ?? "Could not send verification code."),
       );
@@ -106,7 +106,7 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
       setOtpCode("");
       setResendCooldown(SUPABASE_EMAIL_OTP_RESEND_COOLDOWN_SECONDS);
     } catch (e) {
-      Alert.alert(options.errorTitle ?? "Error", getApiErrorMessage(e, "Could not resend code."));
+      alertAfterSheetsHidden(options.errorTitle ?? "Error", getApiErrorMessage(e, "Could not resend code."));
     } finally {
       setSending(false);
     }
@@ -116,7 +116,7 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
     async (otpOverride?: string) => {
       const token = normalizeSupabaseSmsOtpToken(otpOverride ?? otpCode);
       if (!pendingEmail || !isCompleteOtpForLength(token, otpLength)) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           options.errorTitle ?? "Error",
           options.strings?.enterOtp ?? `Enter the ${otpLength}-digit code from your email.`,
         );
@@ -134,14 +134,14 @@ export function useEmailChangeOtp(options: UseEmailChangeOtpOptions = {}) {
         if (res.error) {
           throw new Error(getApiErrorMessage(res.error, "Email verified but could not save. Please try again."));
         }
-        Alert.alert(
+        alertAfterSheetsHidden(
           options.strings?.verifiedTitle ?? "Email updated",
           options.strings?.verifiedBody ?? "Your email address has been verified and saved.",
         );
         options.onVerified?.(pendingEmail);
         reset();
       } catch (e) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           options.strings?.verifyFailedTitle ?? "Verification failed",
           getApiErrorMessage(e, options.strings?.verifyFailedBody ?? "Invalid or expired code."),
         );

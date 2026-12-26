@@ -136,6 +136,11 @@ interface BookingDetail {
   cancellation_reason?: string | null;
   payment_status?: string | null;
   payment_method?: string | null;
+  deposit_due_at?: string | null;
+  deposit_amount?: number | null;
+  travel_fee_quoted?: number | null;
+  service_area_override?: boolean | null;
+  service_area_override_reason?: string | null;
   is_group_booking?: boolean | null;
   package_id?: string | null;
   customer?: {
@@ -634,7 +639,11 @@ export function BookingDetailPage() {
               <dl className="grid gap-2 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-gray-500">Status</dt>
-                  <dd className="font-medium">{booking.status}</dd>
+                  <dd className="font-medium">
+                    {booking.status === "pending" && booking.deposit_due_at
+                      ? "awaiting deposit"
+                      : booking.status}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-gray-500">Location</dt>

@@ -118,6 +118,7 @@ export default function IdentityVerificationScreen() {
   const hasLoadedOnceRef = useRef(false);
 
   const {
+    status: ivStatus,
     legalDetails,
     legalDetailsErrors,
     setLegalDetails,
@@ -180,6 +181,17 @@ export default function IdentityVerificationScreen() {
   );
 
   useEffect(() => {
+    if (
+      ivStatus === "approved" ||
+      ivStatus === "rejected" ||
+      ivStatus === "pending_review" ||
+      ivStatus === "requires_retry"
+    ) {
+      void load({ silent: true });
+    }
+  }, [ivStatus, load]);
+
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
         void load({ silent: true });
@@ -222,7 +234,7 @@ export default function IdentityVerificationScreen() {
       } else {
         startPolling();
         void load({ silent: true });
-        void refreshIvStatus();
+        void refreshIvStatus(true);
       }
     } catch {
       Alert.alert(errTitle, iv("startVerificationFailed"));

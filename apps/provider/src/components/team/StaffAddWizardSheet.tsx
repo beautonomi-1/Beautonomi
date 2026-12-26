@@ -5,12 +5,9 @@ import {
   TouchableOpacity,
   TextInput,
   Switch,
-  Share,
-  Alert,
   ScrollView,
-  Platform,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -19,6 +16,7 @@ import { E164PhoneField } from "@/components/E164PhoneField";
 import { validateE164Phone } from "@/lib/phone-country-codes";
 import { twStyle } from "@/lib/twStyle";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
+import { alertAfterSheetsHidden, shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useRouter } from "expo-router";
 import { validateEmail } from "@/lib/validation";
 import { StaffPhotoField } from "@/components/team/StaffPhotoField";
@@ -149,16 +147,16 @@ export function StaffAddWizardSheet({
 
   async function submit() {
     if (staffLimit && !staffLimit.canProceed) {
-      Alert.alert(wl("limitBlocked"));
+      alertAfterSheetsHidden(wl("limitBlocked"));
       return;
     }
     if (!name.trim() || !email.trim()) {
-      Alert.alert(wl("nameEmailRequired"));
+      alertAfterSheetsHidden(wl("nameEmailRequired"));
       return;
     }
     const phoneErr = phone.trim() ? validateE164Phone(phone) : null;
     if (phoneErr) {
-      Alert.alert(phoneErr);
+      alertAfterSheetsHidden(phoneErr);
       return;
     }
     setSubmitting(true);
@@ -190,7 +188,7 @@ export function StaffAddWizardSheet({
       if (isPlanGateErrorCode(errorCode)) {
         showPlanGateAlert({ message: error, errorCode, router });
       } else {
-        Alert.alert(wl("createFailed"), error);
+        alertAfterSheetsHidden(wl("createFailed"), error);
       }
       return;
     }
@@ -216,22 +214,22 @@ export function StaffAddWizardSheet({
   function goToNextStep() {
     if (step === 0) {
       if (!name.trim()) {
-        Alert.alert(wl("nameEmailRequired"));
+        alertAfterSheetsHidden(wl("nameEmailRequired"));
         return;
       }
       const emailErr = validateEmail(email.trim(), true);
       if (emailErr) {
-        Alert.alert(wl("nameEmailRequired"));
+        alertAfterSheetsHidden(wl("nameEmailRequired"));
         return;
       }
       const phoneErr = phone.trim() ? validateE164Phone(phone) : null;
       if (phoneErr) {
-        Alert.alert(phoneErr);
+        alertAfterSheetsHidden(phoneErr);
         return;
       }
     }
     if (step === 2 && selectedLocationIds.length === 0 && locationIds.length > 0) {
-      Alert.alert(wl("selectBranch"));
+      alertAfterSheetsHidden(wl("selectBranch"));
       return;
     }
     setStep((s) => s + 1);
@@ -244,7 +242,7 @@ export function StaffAddWizardSheet({
 
   async function shareLink() {
     if (!ready?.joinUrl) return;
-    await Share.share({ message: ready.joinUrl });
+    await shareAfterSheetsHidden({ message: ready.joinUrl });
   }
 
   function toggleLocation(id: string) {
@@ -415,7 +413,7 @@ export function StaffAddWizardSheet({
           <Text style={twStyle("mb-1 text-sm font-medium text-gray-700")}>{wl("startDateOptional")}</Text>
           <TouchableOpacity
             style={twStyle("mb-2 rounded-xl border border-gray-200 bg-white px-4 py-3")}
-            onPress={() => setShowBookableDatePicker(true)}
+            onPress={() => setShowBookableDatePicker((v) => !v)}
           >
             <Text style={twStyle("text-base text-gray-900")}>
               {bookableFrom.trim() || wl("bookableNow")}
@@ -427,16 +425,15 @@ export function StaffAddWizardSheet({
             </TouchableOpacity>
           ) : null}
           {showBookableDatePicker ? (
-            <DateTimePicker
+            <AppDateTimePicker
               value={
                 bookableFrom.trim()
                   ? new Date(`${bookableFrom.trim()}T12:00:00`)
                   : new Date()
               }
               mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
+              onClose={() => setShowBookableDatePicker(false)}
               onChange={(_, selected) => {
-                setShowBookableDatePicker(Platform.OS === "ios");
                 if (selected) setBookableFrom(formatLocalYmd(selected));
               }}
             />

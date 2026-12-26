@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { View, Text, ScrollView, TouchableOpacity, Alert, Platform } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -28,6 +28,8 @@ import { pricingOptionsFromService } from "@/features/catalogue/types";
 import { listChildVariantsToTurnOff } from "@/features/catalogue/bookingTierSyncPreview";
 import { useTranslation } from "@beautonomi/i18n";
 import { defaultRebookReminderForNewOffering } from "@beautonomi/utils";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 
 function formatTurnOffNames(names: string[], andMoreLabel: string): string {
   if (names.length <= 5) return names.join(", ");
@@ -226,7 +228,7 @@ export default function ServiceFormScreen() {
         error?: string;
       };
       if (res.error) {
-        Alert.alert(sf("errorTitle"), res.error);
+        alertAfterSheetsHidden(sf("errorTitle"), res.error);
         return null;
       }
       await refreshCategories();
@@ -253,14 +255,19 @@ export default function ServiceFormScreen() {
       await refreshZones();
       const selected = zoneSelections.filter((z) => z.is_selected);
       if (selected.length === 0) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           sf("zonesRequiredTitle"),
           sf("zonesRequiredBody"),
           [
             { text: t("common.cancel"), style: "cancel" },
             {
               text: sf("openSettings"),
-              onPress: () => router.push("/(app)/(tabs)/more/settings/service-zones" as never),
+              onPress: () => {
+                cancelPendingCoordinatorRestore();
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/settings/service-zones" as never);
+                });
+              },
             },
           ],
         );
@@ -275,16 +282,16 @@ export default function ServiceFormScreen() {
     if (!serviceId) return;
     const { error } = await updateService(`/api/provider/services/${serviceId}`, { is_active: false });
     if (error) {
-      Alert.alert(sf("errorTitle"), error);
+      alertAfterSheetsHidden(sf("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.back();
+    navigateAfterSheetHidden(() => router.back());
   }, [serviceId, updateService, router, t]);
 
   const handleDelete = useCallback(() => {
     if (!serviceId) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       sf("deleteTitle"),
       sf("deleteBody", { name: form.name || sf("thisService") }),
       [
@@ -298,7 +305,7 @@ export default function ServiceFormScreen() {
               const cannotDelete =
                 /booking|foreign|constraint|referenced|in use|cannot be deleted|violates/i.test(error);
               if (cannotDelete) {
-                Alert.alert(
+                alertAfterSheetsHidden(
                   sf("cannotDeleteTitle"),
                   sf("cannotDeleteBody"),
                   [
@@ -307,11 +314,11 @@ export default function ServiceFormScreen() {
                   ],
                 );
               } else {
-                Alert.alert(sf("errorTitle"), error);
+                alertAfterSheetsHidden(sf("errorTitle"), error);
               }
             } else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              router.back();
+              navigateAfterSheetHidden(() => router.back());
             }
           },
         },
@@ -371,7 +378,7 @@ export default function ServiceFormScreen() {
         error?: string | null;
       };
       if (error) {
-        Alert.alert(sf("errorTitle"), error);
+        alertAfterSheetsHidden(sf("errorTitle"), error);
         return;
       }
       const sync = data?.variant_sync;
@@ -388,7 +395,7 @@ export default function ServiceFormScreen() {
         error?: string | null;
       };
       if (error) {
-        Alert.alert(sf("errorTitle"), error);
+        alertAfterSheetsHidden(sf("errorTitle"), error);
         return;
       }
       savedId = data?.id;
@@ -411,9 +418,15 @@ export default function ServiceFormScreen() {
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (variantSyncMessage) {
-      Alert.alert(sf("savedTitle"), variantSyncMessage, [{ text: t("common.ok"), onPress: () => router.back() }]);
+      alertAfterSheetsHidden(sf("savedTitle"), variantSyncMessage, [{
+        text: t("common.ok"),
+        onPress: () => {
+          cancelPendingCoordinatorRestore();
+          navigateAfterSheetHidden(() => router.back());
+        },
+      }]);
     } else {
-      router.back();
+      navigateAfterSheetHidden(() => router.back());
     }
   }, [
     form,
@@ -455,12 +468,12 @@ export default function ServiceFormScreen() {
 
     if (isEdit && serviceId && form.serviceType !== "variant") {
       if (allServicesLoading && allServices.length === 0) {
-        Alert.alert(sf("stillLoadingTitle"), sf("stillLoadingBody"));
+        alertAfterSheetsHidden(sf("stillLoadingTitle"), sf("stillLoadingBody"));
         return;
       }
 
       if (allServicesError && allServices.length === 0) {
-        Alert.alert(sf("couldNotCheckOptionsTitle"), sf("couldNotCheckOptionsBody"), [
+        alertAfterSheetsHidden(sf("couldNotCheckOptionsTitle"), sf("couldNotCheckOptionsBody"), [
           { text: sf("goBackFromSave"), style: "cancel" },
           {
             text: sf("saveAnyway"),
@@ -485,7 +498,7 @@ export default function ServiceFormScreen() {
           form.pricingOptions.length <= 1
             ? sf("turnOffOptionsBodyMainOnly", { names: namesText })
             : sf("turnOffOptionsBodyOthersStay", { names: namesText });
-        Alert.alert(sf("turnOffOptionsTitle"), body, [
+        alertAfterSheetsHidden(sf("turnOffOptionsTitle"), body, [
           { text: sf("keepThem"), style: "cancel" },
           {
             text: sf("turnOffAndSave"),
@@ -514,7 +527,7 @@ export default function ServiceFormScreen() {
   if (serviceId && loadingService && !service) {
     return (
       <ScreenContainer>
-        <ScreenHeader title={isEdit ? sf("editTitle") : sf("addTitle")} onBack={() => router.back()} />
+        <ScreenHeader title={isEdit ? sf("editTitle") : sf("addTitle")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <LoadingState message={sf("loading")} />
       </ScreenContainer>
     );
@@ -523,7 +536,7 @@ export default function ServiceFormScreen() {
   if (serviceId && serviceError && !service) {
     return (
       <ScreenContainer>
-        <ScreenHeader title={sf("editTitle")} onBack={() => router.back()} />
+        <ScreenHeader title={sf("editTitle")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 items-center justify-center p-6")}>
           <Text style={twStyle("text-center text-gray-600")}>{sf("notFound")}</Text>
         </View>
@@ -540,7 +553,7 @@ export default function ServiceFormScreen() {
             ? service?.title || service?.name || form.name || undefined
             : sf("addSubtitle")
         }
-        onBack={() => router.back()}
+        onBack={() => navigateAfterSheetHidden(() => router.back())}
       />
 
       <KeyboardAvoidingView

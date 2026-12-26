@@ -21,6 +21,7 @@ import { canOverrideDoubleBooking, checkActiveHoldOverlap } from "@/lib/bookings
 import { dateRangeBoundsUtc, wallClockPartsInTz } from "@/lib/dates/provider-tz";
 import { getProviderReportContext } from "@/lib/reports/provider-report-utils";
 import {
+  allocateGroupPackageDiscount,
   groupPackageTotal,
   groupProductLineTotal,
   validateAndPriceGroupPackage,
@@ -43,6 +44,7 @@ import { getTenantRegionConfig } from "@/lib/regions/config";
 import {
   createGroupParticipantChildBooking,
   notifyGroupParticipantBooking,
+  repairUnpaidProviderGroupChildTotals,
 } from "@/lib/bookings/create-group-participant-booking";
 import { createOrResolveShadowCustomer } from "@/lib/users/create-shadow-customer";
 import { sendBookingPaymentLink } from "@/lib/bookings/send-booking-payment-link";
@@ -268,6 +270,15 @@ export async function GET(request: NextRequest) {
       }
 
       const raw = data || [];
+      await Promise.all(
+        raw.map((row: { id?: string }) =>
+          row.id
+            ? repairUnpaidProviderGroupChildTotals(admin, row.id).catch((repairErr) => {
+                console.warn("[provider group list] unpaid total repair failed", repairErr);
+              })
+            : Promise.resolve(),
+        ),
+      );
       const serviceIds = [...new Set(raw.map((r: any) => r.service_id).filter(Boolean))];
       const staffIds = [...new Set(raw.map((r: any) => r.staff_id).filter(Boolean))];
       const [offeringsRes, staffRes] = await Promise.all([
@@ -554,6 +565,20 @@ export async function POST(request: NextRequest) {
       return errorResponse("scheduled_at is required", "VALIDATION_ERROR", 400);
     }
 
+    const { normalizeGroupClientRequestId, resolveGroupBookingCreateByClientRequestId } =
+      await import("@/lib/bookings/group-booking-create-idempotency");
+    const clientRequestId = normalizeGroupClientRequestId(body?.client_request_id);
+    const rawParticipantsEarly: unknown[] = Array.isArray(participants) ? participants : [];
+    if (clientRequestId) {
+      const existingResponse = await resolveGroupBookingCreateByClientRequestId(
+        admin,
+        providerId,
+        clientRequestId,
+        rawParticipantsEarly.length,
+      );
+      if (existingResponse) return existingResponse;
+    }
+
     // Commit-time availability check (same engine as single-booking create).
     // Only run when we have enough inputs to reason about; if staff/location
     // are missing we fall back to pending-creation (the provider can still
@@ -775,7 +800,7 @@ export async function POST(request: NextRequest) {
 
     const refNumber = await generateGroupBookingRef(admin);
 
-    const { data: groupBooking, error: gbError } = await admin
+    let { data: groupBooking, error: gbError } = await admin
       .from("group_bookings")
       .insert({
         provider_id: providerId,
@@ -806,20 +831,73 @@ export async function POST(request: NextRequest) {
         notes: notes || null,
         status: "confirmed",
         created_by: user.id,
+        ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
         ...(package_id ? { package_id } : {}),
       })
       .select()
       .single();
 
     if (gbError) {
-      if (gbError.code === "42P01" || gbError.message?.includes("does not exist")) {
+      const missingClientRequestId =
+        clientRequestId &&
+        (gbError.code === "42703" || /client_request_id/i.test(String(gbError.message ?? "")));
+      if (missingClientRequestId) {
+        const retryPayload = {
+          provider_id: providerId,
+          ref_number: refNumber,
+          title: title || "Group Session",
+          scheduled_at,
+          service_id: service_id || null,
+          staff_id: resolvedGroupStaffId,
+          location_id: location_type === "at_home" ? null : location_id || null,
+          location_type: location_type === "at_home" ? "at_home" : "at_salon",
+          address_line1: location_type === "at_home" ? address_line1 || null : null,
+          address_city: location_type === "at_home" ? address_city || null : null,
+          address_state: location_type === "at_home" ? address_state || null : null,
+          address_country: location_type === "at_home" ? address_country || null : null,
+          address_postal_code: location_type === "at_home" ? address_postal_code || null : null,
+          address_latitude:
+            location_type === "at_home" && address_latitude != null ? Number(address_latitude) : null,
+          address_longitude:
+            location_type === "at_home" && address_longitude != null
+              ? Number(address_longitude)
+              : null,
+          address_place_name: location_type === "at_home" ? address_place_name || null : null,
+          travel_fee: serverTravelFee,
+          products: normalizedProducts,
+          total_price: serverTotalPrice,
+          max_participants: normalizedMaxParticipants,
+          duration_minutes: duration_minutes || 60,
+          notes: notes || null,
+          status: "confirmed",
+          created_by: user.id,
+          ...(package_id ? { package_id } : {}),
+        };
+        const retry = await admin.from("group_bookings").insert(retryPayload).select().single();
+        if (retry.error) throw retry.error;
+        groupBooking = retry.data;
+        gbError = null;
+      } else if (gbError.code === "42P01" || gbError.message?.includes("does not exist")) {
         return errorResponse(
           "Group bookings table is not yet set up. Please run the database migrations.",
           "TABLE_NOT_FOUND",
           503
         );
+      } else if (clientRequestId && gbError.code === "23505") {
+        const raced = await resolveGroupBookingCreateByClientRequestId(
+          admin,
+          providerId,
+          clientRequestId,
+          rawParticipants.length,
+        );
+        if (raced) return raced;
+        throw gbError;
+      } else {
+        throw gbError;
       }
-      throw gbError;
+    }
+    if (!groupBooking) {
+      throw new Error("Failed to create group booking");
     }
 
     /** Non-fatal problems surfaced to the provider alongside the created group. */
@@ -881,6 +959,10 @@ export async function POST(request: NextRequest) {
       // below so it's never stranded on the group row uncollected.
       const wantsTravelFee = location_type === "at_home" && Number(serverTravelFee) > 0;
       let travelFeeApplied = false;
+      const packageDiscountShares = allocateGroupPackageDiscount(
+        participantsWithBookings.map((row: { price?: unknown }) => Math.max(0, Number(row.price) || 0)),
+        groupPackagePricing.packageDiscount,
+      );
       for (let idx = 0; idx < participantsWithBookings.length; idx++) {
         const p = participantsWithBookings[idx];
         if (p.booking_id) continue;
@@ -981,6 +1063,7 @@ export async function POST(request: NextRequest) {
               : Array.isArray(p.products)
                 ? p.products
                 : [],
+          discountAmount: packageDiscountShares[idx] ?? 0,
           includeSessionTravelFee: carriesTravelFee,
         });
         if ("error" in created) {

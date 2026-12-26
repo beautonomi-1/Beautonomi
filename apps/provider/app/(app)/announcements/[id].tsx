@@ -4,9 +4,9 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Linking,
   ActivityIndicator,
 } from "react-native";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { ExpoVideoPreview } from "@/components/ExpoVideoPreview";
@@ -103,7 +103,7 @@ export default function ProviderAnnouncementDetailScreen() {
 
   const handleAction = useCallback(() => {
     if (isExternalCta) {
-      void Linking.openURL(ctaUrl);
+      void openUrlAfterSheetsHidden(ctaUrl);
       return;
     }
     if (inAppTarget) router.push(inAppTarget as never);

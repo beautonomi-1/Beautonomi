@@ -34,7 +34,14 @@ import {
   type BookingFeeClearRow,
 } from "@/lib/bookings/provider-booking-platform-fee";
 import { z } from "zod";
-import { subtractMoney, addMoney, normalizeTipPercentPresets, roundCurrency } from "@beautonomi/utils";
+import {
+  subtractMoney,
+  addMoney,
+  normalizeTipPercentPresets,
+  roundCurrency,
+  computeDepositDue,
+  isAwaitingDeposit,
+} from "@beautonomi/utils";
 import {
   extractIdempotencyKey,
   lookupIdempotentResponse,
@@ -46,6 +53,7 @@ const payRemainingBodySchema = z.object({
   use_wallet: z.boolean().optional(),
   gift_card_code: z.string().optional(),
   tip_amount: z.number().nonnegative().optional(),
+  amount_type: z.enum(["deposit", "full"]).optional(),
 });
 
 function roundMoney(n: number, currency = "ZAR"): number {
@@ -85,7 +93,7 @@ export async function GET(
     const { data: booking, error: bookingError } = await supabase
       .from("bookings")
       .select(
-        "id, customer_id, provider_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, currency, tip_amount, platform_fee_amount, service_fee_amount",
+        "id, customer_id, provider_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, currency, tip_amount, platform_fee_amount, service_fee_amount, status, payment_option, deposit_required, deposit_amount, deposit_due_at",
       )
       .eq("id", bookingId)
       .eq("customer_id", user.id)
@@ -96,6 +104,20 @@ export async function GET(
     }
 
     const admin = getSupabaseAdmin();
+    const { repairUnpaidGroupTotalsForBooking } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    if (await repairUnpaidGroupTotalsForBooking(admin, bookingId).catch(() => false)) {
+      const { data: repaired } = await admin
+        .from("bookings")
+        .select(
+          "total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, tip_amount, platform_fee_amount, service_fee_amount",
+        )
+        .eq("id", bookingId)
+        .eq("customer_id", user.id)
+        .maybeSingle();
+      if (repaired) Object.assign(booking, repaired);
+    }
     const { data: bookingRowForClear } = await admin
       .from("bookings")
       .select(
@@ -145,8 +167,29 @@ export async function GET(
       (booking as { provider_id?: string | null }).provider_id,
     );
 
+    const totalPaidPreview = Number(booking.total_paid ?? 0);
+    const totalRefundedPreview = Number((booking as { total_refunded?: number }).total_refunded ?? 0);
+    const walletPreview = Number((booking as { wallet_amount?: number }).wallet_amount ?? 0);
+    const giftPreview = Number((booking as { gift_card_amount?: number }).gift_card_amount ?? 0);
+    const coveredPreview = Math.max(
+      Math.max(0, subtractMoney(totalPaidPreview, totalRefundedPreview, tipCurrency)),
+      addMoney(walletPreview, giftPreview, tipCurrency),
+    );
+    const depositDue = computeDepositDue({
+      paymentOption: (booking as { payment_option?: string | null }).payment_option,
+      depositRequired: (booking as { deposit_required?: boolean | null }).deposit_required,
+      depositAmount: (booking as { deposit_amount?: number | null }).deposit_amount,
+      covered: coveredPreview,
+      outstanding: remaining,
+      currency: tipCurrency,
+    });
+    const balanceAfterDeposit = Math.max(0, subtractMoney(remaining, depositDue, tipCurrency));
+
     return successResponse({
       remaining_balance: remaining,
+      deposit_due: depositDue,
+      deposit_due_at: (booking as { deposit_due_at?: string | null }).deposit_due_at ?? null,
+      balance_after_deposit: balanceAfterDeposit,
       currency: booking.currency,
       tips_enabled: tipsEnabled,
       tip_presets: tipPresets,
@@ -171,19 +214,22 @@ export async function POST(
   try {
     const idempotencyKey = extractIdempotencyKey(request);
     const { id: bookingId } = await params;
-    const idempotencyEndpoint = `me/bookings/${bookingId}/pay-remaining`;
     const { user } = await requireRoleInApi(["customer"], request);
+    const supabase = await getSupabaseServer(request);
+    const admin = getSupabaseAdmin();
+    const rawBody = await request.json().catch(() => ({}));
+    const parsedBody = payRemainingBodySchema.safeParse(rawBody);
+    const body = parsedBody.success ? parsedBody.data : {};
+    const idempotencyEndpoint =
+      body.amount_type === "deposit" || body.amount_type === "full"
+        ? `me/bookings/${bookingId}/pay-remaining:${body.amount_type}`
+        : `me/bookings/${bookingId}/pay-remaining`;
     if (idempotencyKey) {
       const cached = await lookupIdempotentResponse(idempotencyEndpoint, idempotencyKey, {
         userId: user.id,
       });
       if (cached) return cached.toResponse();
     }
-    const supabase = await getSupabaseServer(request);
-    const admin = getSupabaseAdmin();
-    const rawBody = await request.json().catch(() => ({}));
-    const parsedBody = payRemainingBodySchema.safeParse(rawBody);
-    const body = parsedBody.success ? parsedBody.data : {};
     const callbackFromClient =
       typeof body.callback_url === "string" ? body.callback_url.trim() : "";
     const useWallet = body.use_wallet === true;
@@ -193,7 +239,7 @@ export async function POST(
     const { data: booking, error: bookingError } = await admin
       .from("bookings")
       .select(
-        "id, customer_id, provider_id, booking_source, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_reference, currency, booking_number, ref_number, status, tenant_id, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, additional_charges:additional_charges(id, amount, status)",
+        "id, customer_id, provider_id, booking_source, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_reference, currency, booking_number, ref_number, status, tenant_id, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, deposit_due_at, payment_option, additional_charges:additional_charges(id, amount, status)",
       )
       .eq("id", bookingId)
       .eq("customer_id", user.id)
@@ -201,6 +247,21 @@ export async function POST(
 
     if (bookingError || !booking) {
       return notFoundResponse("Booking not found");
+    }
+
+    const { repairUnpaidGroupTotalsForBooking } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    if (await repairUnpaidGroupTotalsForBooking(admin, bookingId).catch(() => false)) {
+      const { data: repaired } = await admin
+        .from("bookings")
+        .select(
+          "id, customer_id, provider_id, booking_source, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_reference, currency, booking_number, ref_number, status, tenant_id, tip_amount, tax_amount, travel_fee, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, deposit_due_at, payment_option, additional_charges:additional_charges(id, amount, status)",
+        )
+        .eq("id", bookingId)
+        .eq("customer_id", user.id)
+        .maybeSingle();
+      if (repaired) Object.assign(booking, repaired);
     }
 
     const feeClear = await clearUncollectedProviderPortalPlatformFeeIfNeeded(
@@ -263,7 +324,6 @@ export async function POST(
       pendingWalletGiftAmount: pendingWalletGift,
       currency,
     });
-    const requestedTip = roundMoney(Number(body.tip_amount ?? 0), currency);
     const feeForTip = storedPlatformFeeAmount(booking as BookingFeeClearRow);
     const serviceTipBase = Math.max(
       0,
@@ -273,6 +333,24 @@ export async function POST(
         currency,
       ),
     );
+
+    const effectivePaidForDeposit = Math.max(0, subtractMoney(totalPaid, totalRefunded, currency));
+    const walletGiftCoverage = addMoney(walletAmount, giftCardAmount, currency);
+    const coveredForDeposit = Math.max(effectivePaidForDeposit, walletGiftCoverage);
+    const depositDue = computeDepositDue({
+      paymentOption: (booking as { payment_option?: string | null }).payment_option,
+      depositRequired: (booking as { deposit_required?: boolean | null }).deposit_required,
+      depositAmount: (booking as { deposit_amount?: number | null }).deposit_amount,
+      covered: coveredForDeposit,
+      outstanding: remaining,
+      currency,
+    });
+    const wantsDeposit =
+      body.amount_type === "deposit" ||
+      (body.amount_type === undefined && isAwaitingDeposit(booking));
+    const isDepositPayment = wantsDeposit && depositDue > 0;
+    // Deposit checkout is deposit-only. Tips belong on the later full-balance payment.
+    const requestedTip = isDepositPayment ? 0 : roundMoney(Number(body.tip_amount ?? 0), currency);
     const tipsEnabled =
       requestedTip > 0
         ? (
@@ -288,8 +366,15 @@ export async function POST(
     if (requestedTip > serviceTipBase + 0.01) {
       return errorResponse("Tip amount is too large for this booking", "VALIDATION_ERROR", 400);
     }
+    const storedIdempotencyEndpoint = `me/bookings/${bookingId}/pay-remaining:${isDepositPayment ? "deposit" : "full"}`;
+    const collectible = isDepositPayment ? depositDue : remaining;
+    const paymentOptionMeta = isDepositPayment
+      ? "deposit"
+      : String((booking as { payment_option?: string | null }).payment_option ?? "full");
+    const requiresDepositMeta =
+      isDepositPayment || Boolean((booking as { deposit_required?: boolean | null }).deposit_required);
 
-    if (remaining <= 0 && requestedTip <= 0) {
+    if (collectible <= 0 && requestedTip <= 0) {
       return errorResponse(
         "No remaining balance to pay",
         "NO_REMAINING_BALANCE",
@@ -316,7 +401,7 @@ export async function POST(
 
     let walletAmountApplied = 0;
     let giftCardAmountApplied = 0;
-    let paystackAmount = addMoney(remaining, requestedTip, currency);
+    let paystackAmount = addMoney(collectible, requestedTip, currency);
 
     if (useWallet || giftCardCode) {
       const applied = await applyCollectibleGiftAndWallet({
@@ -328,7 +413,7 @@ export async function POST(
         providerId,
         tenantId: (booking as { tenant_id?: string | null }).tenant_id ?? null,
         currency,
-        collectibleAmount: remaining,
+        collectibleAmount: collectible,
         useWallet,
         giftCardCode: giftCardCode || null,
         walletDescription: `Wallet spend (remaining balance) for booking ${bookingNumber}`,
@@ -378,12 +463,13 @@ export async function POST(
             taxAmount: Number((booking as { tax_amount?: number }).tax_amount ?? 0),
             travelFee: Number((booking as { travel_fee?: number }).travel_fee ?? 0),
             serviceFeeAmount: storedPlatformFeeAmount(booking as BookingFeeClearRow),
-            collectibleAmount: remaining,
+            collectibleAmount: collectible,
             walletAmountApplied,
             giftCardAmountApplied,
             idempotencyReference: reference,
-            settlementLabel: "Remaining balance (wallet/gift)",
+            settlementLabel: isDepositPayment ? "Deposit (wallet/gift)" : "Remaining balance (wallet/gift)",
             currency,
+            isDeposit: isDepositPayment,
           });
           await completeWalletGiftSyntheticPayments(admin, bookingId, { paymentLegSuffix });
           await syncBookingAfterPaystackSuccess(admin, bookingId, {
@@ -397,10 +483,12 @@ export async function POST(
             gift_card_amount_applied: giftCardAmountApplied,
             paystack_amount: 0,
             fully_settled: true,
-            message: "Remaining balance paid from wallet and gift card.",
+            message: isDepositPayment
+              ? "Deposit paid from wallet and gift card."
+              : "Remaining balance paid from wallet and gift card.",
           };
           if (idempotencyKey) {
-            await rememberIdempotentResponse(idempotencyEndpoint, idempotencyKey, {
+            await rememberIdempotentResponse(storedIdempotencyEndpoint, idempotencyKey, {
               status: 200,
               body: fullySettledBody,
               userId: user.id,
@@ -481,7 +569,9 @@ export async function POST(
         currency,
         reference,
         callbackUrl: remainingCallbackUrl,
-        lineItemName: `Booking ${bookingNumber || bookingId} — remaining balance`,
+        lineItemName: isDepositPayment
+          ? `Booking ${bookingNumber || bookingId} — deposit`
+          : `Booking ${bookingNumber || bookingId} — remaining balance`,
         metadata: {
           booking_id: bookingId,
           booking_number: bookingNumber,
@@ -491,7 +581,11 @@ export async function POST(
           wallet_amount_applied: walletAmountApplied,
           gift_card_amount_applied: giftCardAmountApplied,
           tip_amount: requestedTip,
-          balance_amount: remaining,
+          balance_amount: collectible,
+          payment_option: paymentOptionMeta,
+          requires_deposit: requiresDepositMeta,
+          is_deposit: isDepositPayment,
+          amount_type: isDepositPayment ? "deposit" : "full",
         },
       });
     } catch (initErr) {
@@ -541,13 +635,19 @@ export async function POST(
       payment_provider: onlineInit.provider,
       payment_provider_transaction_id: reference,
       payment_provider_response: onlineInit,
-      description: `Remaining balance for booking ${bookingNumber}`,
+      description: isDepositPayment
+        ? `Deposit for booking ${bookingNumber}`
+        : `Remaining balance for booking ${bookingNumber}`,
       metadata: {
         type: "booking_remaining",
         wallet_amount_applied: walletAmountApplied,
         gift_card_amount_applied: giftCardAmountApplied,
         tip_amount: requestedTip,
-        balance_amount: remaining,
+        balance_amount: collectible,
+        payment_option: paymentOptionMeta,
+        requires_deposit: requiresDepositMeta,
+        is_deposit: isDepositPayment,
+        amount_type: isDepositPayment ? "deposit" : "full",
       },
     });
     if (pendingInsertError) {
@@ -567,6 +667,15 @@ export async function POST(
       throw new Error(`Failed to record pending payment: ${pendingInsertError.message}`);
     }
 
+    // Keep the hold-expiry cron able to see this in-flight checkout.
+    await admin
+      .from("bookings")
+      .update({
+        payment_reference: reference,
+        payment_provider: onlineInit.provider,
+      })
+      .eq("id", bookingId);
+
     const payRemainingBody = {
       authorization_url: onlineInit.authorizationUrl ?? "",
       access_code: onlineInit.accessCode ?? "",
@@ -577,7 +686,7 @@ export async function POST(
       fully_settled: false,
     };
     if (idempotencyKey) {
-      await rememberIdempotentResponse(idempotencyEndpoint, idempotencyKey, {
+      await rememberIdempotentResponse(storedIdempotencyEndpoint, idempotencyKey, {
         status: 200,
         body: payRemainingBody,
         userId: user.id,

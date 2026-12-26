@@ -25,6 +25,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface BlockedTimeType {
   id: string;
@@ -92,7 +93,7 @@ export default function BlockedTimeScreen() {
   const handleSave = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      Alert.alert(bt("requiredTitle"), bt("requiredBody"));
+      alertAfterSheetsHidden(bt("requiredTitle"), bt("requiredBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -103,7 +104,7 @@ export default function BlockedTimeScreen() {
         color: color || undefined,
       });
       if (err) {
-        Alert.alert(bt("errorTitle"), err);
+        alertAfterSheetsHidden(bt("errorTitle"), err);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -117,7 +118,7 @@ export default function BlockedTimeScreen() {
       color: color || undefined,
     });
     if (err) {
-      Alert.alert(bt("errorTitle"), err);
+      alertAfterSheetsHidden(bt("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -126,7 +127,7 @@ export default function BlockedTimeScreen() {
   };
 
   const handleDelete = (row: BlockedTimeType) => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       bt("deleteTitle"),
       bt("deleteBody", { name: row.name }),
       [
@@ -136,7 +137,7 @@ export default function BlockedTimeScreen() {
           style: "destructive",
           onPress: async () => {
             const { error: err } = await deleteType(`/api/provider/blocked-time-types/${row.id}`);
-            if (err) Alert.alert(bt("errorTitle"), err);
+            if (err) alertAfterSheetsHidden(bt("errorTitle"), err);
             else refresh();
           },
         },

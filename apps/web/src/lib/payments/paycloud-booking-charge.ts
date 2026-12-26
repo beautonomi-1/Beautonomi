@@ -1,4 +1,4 @@
-import { roundCurrency, addMoney, subtractMoney } from "@beautonomi/utils";
+import { roundCurrency, addMoney, computeDepositDue } from "@beautonomi/utils";
 /** Deposit-aware charge amount for a booking (shared web/mobile semantics). */
 export function computePaycloudBookingChargeAmount(params: {
   outstanding: number;
@@ -19,17 +19,18 @@ export function computePaycloudBookingChargeAmount(params: {
   const unpaidAdditional = Math.max(0, Number(params.unpaidAdditionalCharges) || 0);
 
   const depositStillDue =
-    params.depositRequired &&
-    configuredDeposit > 0 &&
-    depositCovered + 0.01 < configuredDeposit &&
     unpaidAdditional <= 0.01
-      ? Math.min(subtractMoney(configuredDeposit, depositCovered, currency), fullOutstanding)
-      : null;
+      ? computeDepositDue({
+          paymentOption: params.depositRequired ? "deposit" : "full",
+          depositRequired: params.depositRequired,
+          depositAmount: configuredDeposit,
+          covered: depositCovered,
+          outstanding: fullOutstanding,
+          currency,
+        })
+      : 0;
 
-  const depositAmount =
-    depositStillDue != null && depositStillDue > 0.01
-      ? roundCurrency(depositStillDue, currency)
-      : null;
+  const depositAmount = depositStillDue > 0.01 ? roundCurrency(depositStillDue, currency) : null;
 
   const chargeAmount =
     depositAmount != null && depositAmount > 0.01 ? depositAmount : fullOutstanding;

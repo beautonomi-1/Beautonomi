@@ -303,7 +303,9 @@
     "packageNoLineItems": "pakket besonderhede will appear hier when beskikbaar.",
     "contextualHints": {
       "waitlistJoin": "Aansluit bespreek nie ’n tyd nie. Ons sal jou laat weet as een oopgaan."
-    }
+    },
+    "locationPermissionDenied": "Liggingtoegang is nodig om jou huidige adres te gebruik. Jy kan eerder die adres soek of vaspen.",
+    "selectTimeTitle": "Kies a tyd"
   },
   "provider": {
     "dashboard": "Dashboard",
@@ -960,7 +962,8 @@
           "businessVerified": "Besigheid geverifieer",
           "manualReviewBody": "Outomatiese besigheidsverifikasie is nie beskikbaar vir jou registrasieland nie. Kontak ondersteuning met jou maatskappyregistrasiedokumente vir 'n handmatige hersiening.",
           "reviewApproved": "Besigheid resensie goedgekeur",
-          "statusAfterReview": "Status: {{status}} — ons werk dit by na hersiening."
+          "statusAfterReview": "Status: {{status}} — ons werk dit by na hersiening.",
+          "underMinAge": "Identiteitsverifikasie en om regstreeks te gaan vereis dat jy minstens 18 is. Jy kan voortgaan om jou besigheid op te stel, en dan verifieer sodra jy 18 word."
         },
         "serviceIdsPicker": {
           "empty": "No dienste beskikbaar to include — voeg by a basic diens first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Stuur the kwitansie",
           "stepReceiptDetail": "Open the Groep kwitansie to deel or Druk it.",
           "stepReceiptAction": "Open kwitansie",
-          "createdCollectOnMachine": "Vorder betaling op die kaartmasjien wanneer die gaste aankom."
+          "createdCollectOnMachine": "Vorder betaling op die kaartmasjien wanneer die gaste aankom.",
+          "bookAnyway": "bespreek anyway",
+          "overrideReasonPlaceholder": "Rede vir bespreking buite jou gebied",
+          "timeAdjustedToAvailable": "Tyd aangepas na {{time}} — die vorige gleuf was nie beskikbaar nie.",
+          "openCreateBlocked": "Kon nie die nuwe groepbesprekingsblad oopmaak nie. Tik Nuwe groepbespreking om weer te probeer.",
+          "overrideReasonRequiredReview": "Voeg 'n rede by om buite jou diensgebied te bespreek voordat jy voortgaan.",
+          "draftResumeTitle": "Hervat groepbespreking?",
+          "draftResumeBody": "Jy het 'n onvoltooide groepbespreking van vroeër.",
+          "draftResume": "Hervat",
+          "draftDiscard": "Gooi weg",
+          "createInProgressTitle": "Steeds besig om te skep",
+          "createInProgressBody": "Jou vorige poging loop nog. Wag 'n oomblik en tik dan weer Bevestig.",
+          "createIncompleteTitle": "Groepbespreking onvolledig",
+          "createIncompleteBody": "'n Vorige poging het hierdie groep onvoltooid gelaat. Maak dit oop vanaf die lys voordat jy nog een skep."
         },
         "settingsIndex": {
           "title": "Instellings",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Stoor betaling instellings",
           "saving": "Stoor tans…",
           "unsavedChanges": "You have unstoord veranders",
-          "noShowFeeAmountHint": "Slegs geneem uit wat die kliënt reeds aanlyn betaal het, tot hierdie bedrag."
+          "noShowFeeAmountHint": "Slegs geneem uit wat die kliënt reeds aanlyn betaal het, tot hierdie bedrag.",
+          "depositHoldSection": "Deposito holds",
+          "depositHoldHours": "Hold onbetaal besprekings for (ure)",
+          "depositHoldHoursA11y": "Deposito hold ure"
         },
         "bookingsList": {
           "title": "Besprekings",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Terugbetaling",
           "statementGrossPaid": "Gross betaal",
           "statementNetPaid": "Net betaal",
-          "statementBalanceDue": "saldo verskuldig"
+          "statementBalanceDue": "saldo verskuldig",
+          "depositHoldTitle": "Awaiting Deposito: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is verskuldig at the visit.",
+          "depositHoldDeadlineFallback": "die sperdatum",
+          "depositHoldConfirmAnywayNote": "Bevestiging sonder betaling hou die deposito verskuldig op die bespreking.",
+          "depositHoldResendLink": "Restuur skakel",
+          "depositHoldTakePayment": "Take betaling",
+          "depositHoldConfirmAnyway": "Bevestig anyway"
         },
         "operatingHoursSettings": {
           "title": "Opegradering ure",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Geboortedatum",
-            "hint": "Vereis vir ouderdomversekering. Jy moet minstens 13 wees om Beautonomi te gebruik.",
+            "hint": "Vereis vir ouderdomversekering. Jy moet minstens 18 wees om Beautonomi te gebruik.",
             "day": "Dag",
             "month": "maand",
             "year": "jaar",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Yoco terminaal",
             "paycloud_terminal": "Kaartmasjien",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "betaling skakel"
+            "payment_link": "betaling skakel",
+            "cardMachine": "Kaartmasjien"
           },
           "otherCategory": "Ander",
           "uncategorized": "Ongekategoriseer",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Span laai…",
           "staffRetryInline": "Kon nie die span laai nie. Tik om weer te probeer",
           "staffRosterLoading": "Jou span laai voordat personeel toegewys kan word",
-          "resourcesHintAtHome": "Hierdie besoek is by die kliënt, dus word daar nie 'n salonkamer bespreek nie. Jy kan steeds toerusting, of 'n kamer as jy een wil hê, koppel."
+          "resourcesHintAtHome": "Hierdie besoek is by die kliënt, dus word daar nie 'n salonkamer bespreek nie. Jy kan steeds toerusting, of 'n kamer as jy een wil hê, koppel.",
+          "dueBeforeVisit": "Hoeveel is verskuldig voor die besoek?",
+          "dueNothing": "Niks",
+          "howWillTheyPay": "How will they betaal it?",
+          "customDepositPlaceholder": "Pasgemaak Deposito bedrag",
+          "recurringNoDeposit": "Herhalende besoeke kan nie deposito-houvas gebruik nie.",
+          "bookAnyway": "bespreek anyway",
+          "updateMyArea": "Dateer my area op",
+          "overrideReasonPlaceholder": "Rede vir bespreking buite jou gebied",
+          "retryValidate": "Probeer weer",
+          "feeChanged": "{{current}} (bereken {{calculated}})",
+          "resetTravelFee": "Stel terug",
+          "dueNowAtVisit": "{{now}} nou · {{later}} at the visit",
+          "overrideReasonRequired": "Voeg a Rede to bespreek outside your diens area. by.",
+          "feeOverrideReasonRequired": "Voeg a Rede for changing the reisfooi. by.",
+          "feeOverrideReasonPlaceholder": "Rede for changing the reisfooi"
         },
         "expressBooking": {
           "invalidJson": "Ongeldige JSON.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "Ons hersien jou dokumente — dit kan 'n paar minute neem as addisionele kontroles loop. Jy kan opstelling voortset; ons sal jou in kennis stel wanneer verifikasie voltooi is.",
           "inProgressReviewBody": "Jou verifikasie word hersien. Ons sal jou in kennis stel sodra dit bevestig is — geen aksie nodig nie.",
           "whyWeVerify": "Why we Verifieer",
-          "whyWeVerifyBody": "Identiteitsverifikasie help ons om bedrog te voorkom en aan regulatoriese vereistes te voldoen. Jou inligting word veilig verwerk."
+          "whyWeVerifyBody": "Identiteitsverifikasie help ons om bedrog te voorkom en aan regulatoriese vereistes te voldoen. Jou inligting word veilig verwerk.",
+          "underMinAge": "Identiteitsverifikasie en om regstreeks te gaan vereis dat jy minstens 18 is. Jy kan voortgaan om jou besigheid op te stel, en dan verifieer sodra jy 18 word."
         },
         "cancellationsReport": {
           "factsDefinitions": "Feite & definisies",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} produk bestellings still need Aflaai or Aflewering.",
             "body_one": "One produk bestelling still needs Aflaai or Aflewering."
           }
+        },
+        "depositHold": {
+          "title": "Collect Deposito",
+          "body": "Die kliënt moet die deposito betaal voordat hierdie bespreking bevestig word.",
+          "beforeJourneyTitle": "Deposito still verskuldig",
+          "beforeJourneyBody": "Vorder die uitstaande deposito in voordat jy die rit begin."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Begint, maar nie voltooi nie. Tik Voltooi weer."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Add Time Block",
@@ -15269,7 +15322,11 @@
           "phoneLengthHint": "Telefoon moet {{digits}} syfers wees vir {{country}} (voorste 0 is opsioneel)",
           "accountSuspended": "Jou rekening is opgeskort. Kontak ondersteuning as jy glo dat dit 'n fout is.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You deaktiveerd your rekening. meld aan weer to reaktiveer."
+          "accountDeactivated": "You deaktiveerd your rekening. meld aan weer to reaktiveer.",
+          "bookingLoginSubtitle": "meld aan or skep an rekening to voltooi your bespreking",
+          "backToBooking": "terug to my bespreking",
+          "holdCountdown": "Jou slot is held for Meer oor {{minutes}} min",
+          "holdExpired": "Jou terughouding het dalk verval – jy kan steeds aanmeld en 'n nuwe tyd kies"
         },
         "cart": {
           "clearCartTitle": "vee uit Mandjie",
@@ -16610,7 +16667,10 @@
           "additionalChargeAwaitingPayment": "Wag tans op betaling",
           "additionalChargeDeclined": "Geweier",
           "calendarUpdatedTitle": "Updatumd",
-          "calendarUpdatedBody": "This bespreking was dateer opd on your kalender."
+          "calendarUpdatedBody": "This bespreking was dateer opd on your kalender.",
+          "statusAwaitingDeposit": "Awaiting Deposito",
+          "payDepositCta": "Pay Deposito",
+          "payInFullCta": "Pay in vol"
         },
         "groupBookingDetail": {
           "back": "Terug",
@@ -16693,7 +16753,8 @@
           "resendPayLink": "Stuur betaalskakel weer",
           "cancelGroupSession": "Kanselleer die groepsessie",
           "cancelGroupSessionHint": "Maak jou bespreking oop, waar jy die terugbetaling vir die hele groep sien voordat jy bevestig.",
-          "askOrganizerToReschedule": "Vra die organiseerder of hierdie sessie 'n ander tyd nodig het."
+          "askOrganizerToReschedule": "Vra die organiseerder of hierdie sessie 'n ander tyd nodig het.",
+          "payNow": "Betaal nou"
         },
         "announcements": {
           "retry": "Probeer weer",
@@ -16804,7 +16865,10 @@
           "continueWithName": "gaan voort with {{name}}",
           "continueWithCount": "gaan voort with {{count}} dienste",
           "changeServiceA11y": "Verander diens",
-          "stickySelectionMore": " +{{count}}"
+          "stickySelectionMore": " +{{count}}",
+          "signInSavedAddresses": "Het jy 'n rekening? Meld aan om jou gestoorde adresse te gebruik.",
+          "signInForCurrentLocation": "meld aan to use your huidig ligging",
+          "slotGoneAfterSignIn": "Daardie tyd is nie meer beskikbaar nie. Kies asseblief 'n ander gleuf."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Verifieer your Identiteit to bespreek",
@@ -19010,7 +19074,8 @@
     "rescheduleCreditNote": "Enige bedrag wat jy reeds aanlyn vir die oorspronklike bespreking betaal het word hier toegepas. Jy betaal net die verskil.",
     "rescheduleCreditApplied": "Betaal op jou oorspronklike bespreking",
     "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet.",
-    "stylistReceives": "{{name}} ontvang"
+    "stylistReceives": "{{name}} ontvang",
+    "leaveCheckoutMessageUnpaidBooking": "Jou bespreking bly gestoor totdat jy betaal, dit kanselleer, of die onbetaalde betaalvenster eindig."
   },
   "payments": {
     "pay": "Betaal",
@@ -20070,7 +20135,8 @@
         "rescheduleCreditPaid": "Jou oorspronklike betaling dek hierdie bespreking.",
         "rescheduleCreditIntro": "Enige bedrag wat jy reeds aanlyn vir die oorspronklike bespreking betaal het word hier toegepas. Jy betaal net die verskil.",
         "rescheduleCreditApplied": "Betaal op jou oorspronklike bespreking",
-        "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet."
+        "rescheduleCreditSurplus": "Die oorblywende {{amount}} bly in jou beursie as krediet.",
+        "leaveUnpaidConfirm": "Verlaat betaalpunt? Jou onbetaalde bespreking sal gereserveer bly totdat jy betaal, dit kanselleer of die betaalvenster eindig."
       },
       "addToWaitlist": {
         "enterName": "Enter your naam asseblief",
@@ -21769,7 +21835,11 @@
         "additionalChargeHighlightTitle": "Bykomende betaling verskuldig",
         "additionalChargeHighlightBody": "Jou diensverskaffer het 'n ekstra heffing by hierdie bespreking gevoeg.",
         "chargePaymentRetryTitle": "Betaling nie voltooi nie",
-        "chargePaymentRetryBody": "Hersien die heffing hieronder en probeer weer betaal."
+        "chargePaymentRetryBody": "Hersien die heffing hieronder en probeer weer betaal.",
+        "payDepositCta": "Pay Deposito",
+        "payInFullCta": "Pay in vol",
+        "payDepositTitle": "Pay {{amount}} Deposito to secure your bespreking",
+        "payDepositBy": "Betaal teen {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional hef nie gevind nie",
@@ -23556,7 +23626,8 @@
           "spotsAvailable": "Spots beskikbaar",
           "subtotalParticipants": "subtotaal deelnemers",
           "subtotalProducts": "subtotaal produkte",
-          "reviewAndCreateRemaining": "resensie & skep ({{count}} left)"
+          "reviewAndCreateRemaining": "resensie & skep ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Variant",
@@ -24333,8 +24404,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Assign personeel for each diens asseblief",
             "selectClientAddress": "Soek and kies the kliënt's adres",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked tyd Tipe dateer opd",
@@ -24984,7 +25060,11 @@
             "giftCardApplied": "geskenkkaart applied",
             "paymentsRecorded": "betalings recorded",
             "refunded": "Terugbetaal",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Bykomende heffings",
@@ -25344,6 +25424,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25458,18 @@
           "notifyClient": "Notify kliënt",
           "notifyHint": "Stuur Besprekingsbevestiging",
           "cardMachine": "Kaartmasjien",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Kies 'n produk and hoeveelheid",
@@ -25879,7 +25984,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Jou Naam",
           "emailAddress": "E-posadres",
-          "dateOfBirth": "Geboortedatum"
+          "dateOfBirth": "Geboortedatum",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "Jou foto",
@@ -27684,7 +27790,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Koppeling...",
-            "disconnect": "Khipha"
+            "disconnect": "Khipha",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "Kon nie laai kanselleerlation beleide nie",
@@ -28378,7 +28488,9 @@
             "noActiveTerminalSuffix": "so it becomes kiesable at afhandeling.",
             "giftCards": "geskenkkaarte",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Kies how kliënte can betaal your Besigheid"
+            "subtitle": "Kies how kliënte can betaal your Besigheid",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Rekenings",
@@ -33756,7 +33868,8 @@
         "weekdayFri": "F",
         "weekdaySat": "s",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No afsprake geskeduleer"
@@ -34032,7 +34145,15 @@
         "overrideTitle": "Override reisfooi",
         "overrideHint": "Use a Pasgemaak fooi instead of calculated",
         "customFeePlaceholder": "Pasgemaak reisfooi",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Kies a gradering (1–5 stars).",
@@ -34356,7 +34477,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Besigheid resensie goedgekeur",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Identiteitsverifikasie en om regstreeks te gaan vereis dat jy minstens 18 is. Jy kan voortgaan om jou besigheid op te stel, en dan verifieer sodra jy 18 word."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34863,8 @@
         "no_show": "No wys",
         "confirmed": "Bevestiged",
         "waiting": "Wag tans",
-        "checkedIn": "Gekontroleer in"
+        "checkedIn": "Gekontroleer in",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "Kon nie laai: {{errors}} nie",
@@ -37371,6 +37494,13 @@
         "viewAll": "Sien alles",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

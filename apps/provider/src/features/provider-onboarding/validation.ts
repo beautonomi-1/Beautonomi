@@ -35,7 +35,7 @@ export function validateStep(
         errors.push("Date of birth is required");
       } else {
         const dobError = validateLegalDobParts(parseLegalDobIso(formData.date_of_birth), {
-          minAge: 13,
+          minAge: 18,
         });
         if (dobError) errors.push(dobError);
       }

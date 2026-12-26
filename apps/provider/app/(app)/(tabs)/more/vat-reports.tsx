@@ -9,7 +9,6 @@ import {
   Text,
   TouchableOpacity,
   Alert,
-  Share,
   Platform,
   ScrollView,
   RefreshControl,
@@ -27,6 +26,7 @@ import { twStyle } from "@/lib/twStyle";
 import { formatCurrency } from "@/lib/format";
 import { getTenantLocaleTag } from "@/lib/locale";
 import { useResponsive } from "@/hooks/useResponsive";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 interface VATTransaction {
   id: string;
@@ -171,7 +171,7 @@ export function VATReportsContent({ embedded = false }: { embedded?: boolean } =
         { period_start: report.period_start, period_end: report.period_end }
       );
       if (err) {
-        Alert.alert(vr("errorTitle"), err);
+        alertAfterSheetsHidden(vr("errorTitle"), err);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -182,7 +182,7 @@ export function VATReportsContent({ embedded = false }: { embedded?: boolean } =
 
   const confirmMarkAsRemitted = useCallback(
     (report: VATReport) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         vr("markRemittedTitle"),
         vr("markRemittedBody", { period: report.period_label }),
         [
@@ -220,7 +220,7 @@ export function VATReportsContent({ embedded = false }: { embedded?: boolean } =
       ];
       const csv = rows.map((r) => r.map(quote).join(",")).join("\n");
       const filename = `vat-report-${report.period_start}-${report.period_end}.csv`;
-      Share.share({
+      shareAfterSheetsHidden({
         message: csv,
         title: filename,
         ...(Platform.OS === "ios" && { url: undefined }),

@@ -5,8 +5,8 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
 } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -91,7 +91,7 @@ export function ContentReportSheet({
   const handleSubmit = useCallback(async () => {
     if (!targetId) return;
     if (!selectedReason) {
-      Alert.alert(tr("selectReasonTitle"), tr("selectReasonBody"));
+      alertAfterSheetsHidden(tr("selectReasonTitle"), tr("selectReasonBody"));
       return;
     }
 
@@ -106,17 +106,17 @@ export function ContentReportSheet({
 
       if (res.error) {
         haptic.error();
-        Alert.alert(t("common.error"), res.error.message || tr("submitError"));
+        alertAfterSheetsHidden(t("common.error"), res.error.message || tr("submitError"));
         return;
       }
 
       haptic.success();
       trackContentReportSubmitted(targetType);
       handleClose();
-      Alert.alert(tr("submittedTitle"), tr("submittedBody"));
+      alertAfterSheetsHidden(tr("submittedTitle"), tr("submittedBody"));
     } catch {
       haptic.error();
-      Alert.alert(t("common.error"), tr("submitError"));
+      alertAfterSheetsHidden(t("common.error"), tr("submitError"));
     } finally {
       setSubmitting(false);
     }

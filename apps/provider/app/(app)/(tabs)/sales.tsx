@@ -4,13 +4,17 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
   ActivityIndicator,
   DeviceEventEmitter,
-  Linking,
-  Share,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden, openUrlAfterSheetsHidden, shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useFromTransactionsHub, useProviderStackBack } from "@/lib/provider-tab-navigation";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -410,6 +414,58 @@ export default function SalesScreen() {
     reference?: string | null;
     expectedAmount: number;
   } | null>(null);
+  const salesOverlayOpen =
+    checkoutStep !== "idle" ||
+    !!paystackTerminalPrompt ||
+    barcodeScanOpen;
+  const salesOverlayOpenRef = useRef(false);
+  salesOverlayOpenRef.current = salesOverlayOpen;
+  const salesOverlayRestoreRef = useRef({
+    checkoutStep: "idle" as CheckoutStep,
+    paystackTerminalPrompt: null as typeof paystackTerminalPrompt,
+    barcodeScanOpen: false,
+  });
+  const salesOverlaySnapshotRef = useRef(salesOverlayRestoreRef.current);
+  salesOverlaySnapshotRef.current = {
+    checkoutStep,
+    paystackTerminalPrompt,
+    barcodeScanOpen,
+  };
+
+  useEffect(() => {
+    if (salesOverlayOpen) setCoordinatorSheetVisible("sales-overlay", true);
+  }, [salesOverlayOpen]);
+  useAfterHide(salesOverlayOpen, () => {
+    setCoordinatorSheetVisible("sales-overlay", false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("sales-overlay", false);
+  }, []);
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: "sales-overlay",
+      isOpen: () => salesOverlayOpenRef.current,
+      hide: () => {
+        salesOverlayRestoreRef.current = { ...salesOverlaySnapshotRef.current };
+        setCheckoutStep("idle");
+        setPaystackTerminalPrompt(null);
+        setBarcodeScanOpen(false);
+      },
+      restore: () => {
+        const snap = salesOverlayRestoreRef.current;
+        setCheckoutStep(snap.checkoutStep);
+        setPaystackTerminalPrompt(snap.paystackTerminalPrompt);
+        setBarcodeScanOpen(snap.barcodeScanOpen);
+      },
+    });
+    restorePendingCoordinatorSheets(["sales-overlay"]);
+    return unregister;
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets(["sales-overlay"]);
+    }, []),
+  );
 
   const {
     data: metrics,
@@ -564,7 +620,7 @@ export default function SalesScreen() {
       );
       setVariantLoadingId(null);
       if (res.error) {
-        Alert.alert(sl("couldNotLoadOptions"), res.error.message);
+        alertAfterSheetsHidden(sl("couldNotLoadOptions"), res.error.message);
         return;
       }
       rows = parseServiceVariantsPayload(res.data);
@@ -641,7 +697,7 @@ export default function SalesScreen() {
   function addSimpleProductToCart(product: ProductItem) {
     const max = maxSellableUnits(product as PosProductItem, null);
     if (max <= 0) {
-      Alert.alert(sl("outOfStockTitle"), sl("outOfStockNamed", { name: product.name }));
+      alertAfterSheetsHidden(sl("outOfStockTitle"), sl("outOfStockNamed", { name: product.name }));
       return;
     }
     const unit = Number(product.retail_price ?? 0);
@@ -677,7 +733,7 @@ export default function SalesScreen() {
   function addProductVariantToCart(product: ProductItem, variant: ProductVariantRow) {
     const max = maxSellableUnits(product as PosProductItem, variant as never);
     if (max <= 0) {
-      Alert.alert(sl("outOfStockTitle"), sl("outOfStockVariant"));
+      alertAfterSheetsHidden(sl("outOfStockTitle"), sl("outOfStockVariant"));
       return;
     }
     const unit = Number(variant.retail_price ?? 0);
@@ -723,7 +779,7 @@ export default function SalesScreen() {
   function applyPosBarcodeResolve(resolved: ReturnType<typeof resolveBarcodeForPosSale>) {
     if (resolved.action === "error") {
       setBarcodeLookupError(resolved.message);
-      Alert.alert(sl("barcodeLookupTitle"), resolved.message);
+      alertAfterSheetsHidden(sl("barcodeLookupTitle"), resolved.message);
       return;
     }
     setBarcodeLookupError(null);
@@ -755,7 +811,7 @@ export default function SalesScreen() {
           res.error.message ?? sl("lookupFailed"),
         );
         setBarcodeLookupError(message);
-        Alert.alert(sl("barcodeLookupTitle"), message);
+        alertAfterSheetsHidden(sl("barcodeLookupTitle"), message);
         return;
       }
       applyPosBarcodeResolve(
@@ -853,11 +909,11 @@ export default function SalesScreen() {
     });
     const { data, error } = await createSale(payload);
     if (error) {
-      Alert.alert(sl("errorTitle"), error);
+      alertAfterSheetsHidden(sl("errorTitle"), error);
       return;
     }
     if (!data?.id) {
-      Alert.alert(sl("errorTitle"), sl("receiptUnavailable"));
+      alertAfterSheetsHidden(sl("errorTitle"), sl("receiptUnavailable"));
       return;
     }
     cardMachinePendingSaleIdRef.current = null;
@@ -887,11 +943,11 @@ export default function SalesScreen() {
         }),
       );
       if (error) {
-        Alert.alert(sl("errorTitle"), error);
+        alertAfterSheetsHidden(sl("errorTitle"), error);
         return;
       }
       if (!data?.id) {
-        Alert.alert(sl("errorTitle"), sl("couldNotPreparePaystack"));
+        alertAfterSheetsHidden(sl("errorTitle"), sl("couldNotPreparePaystack"));
         return;
       }
       const payEntity =
@@ -919,12 +975,12 @@ export default function SalesScreen() {
         { timeout: 120_000 },
       );
       if (res.error) {
-        Alert.alert(sl("paystackTerminalTitle"), res.error.message ?? sl("paystackPrepareFailed"));
+        alertAfterSheetsHidden(sl("paystackTerminalTitle"), res.error.message ?? sl("paystackPrepareFailed"));
         return;
       }
       const terminal = res.data?.terminal;
       if (!terminal?.terminal_code) {
-        Alert.alert(sl("paystackTerminalTitle"), sl("paystackNoTerminal"));
+        alertAfterSheetsHidden(sl("paystackTerminalTitle"), sl("paystackNoTerminal"));
         return;
       }
       setPaystackTerminalPrompt({
@@ -936,7 +992,7 @@ export default function SalesScreen() {
       refreshSales();
       refreshMetrics();
     } catch (err) {
-      Alert.alert(sl("paystackTerminalTitle"), err instanceof Error ? err.message : sl("paystackPrepareFailed"));
+      alertAfterSheetsHidden(sl("paystackTerminalTitle"), err instanceof Error ? err.message : sl("paystackPrepareFailed"));
     } finally {
       setPreparingPaystackTerminal(false);
     }
@@ -970,11 +1026,11 @@ export default function SalesScreen() {
           }),
         );
         if (error) {
-          Alert.alert(sl("errorTitle"), error);
+          alertAfterSheetsHidden(sl("errorTitle"), error);
           return;
         }
         if (!data?.id) {
-          Alert.alert(sl("errorTitle"), sl("couldNotPrepareCardSale"));
+          alertAfterSheetsHidden(sl("errorTitle"), sl("couldNotPrepareCardSale"));
           return;
         }
         saleId = data.id;
@@ -993,7 +1049,7 @@ export default function SalesScreen() {
   function finalizeCardMachineSale() {
     const saleId = cardMachinePendingSaleIdRef.current ?? cardMachineLinkedSaleId;
     if (!saleId) {
-      Alert.alert(sl("errorTitle"), sl("couldNotFinalizeCardSale"));
+      alertAfterSheetsHidden(sl("errorTitle"), sl("couldNotFinalizeCardSale"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1701,7 +1757,7 @@ export default function SalesScreen() {
                 receiptData.saleId,
                 receiptData.saleNumber,
               ).catch((e) =>
-                Alert.alert(sl("shareTitle"), e instanceof Error ? e.message : sl("shareFailed")),
+                alertAfterSheetsHidden(sl("shareTitle"), e instanceof Error ? e.message : sl("shareFailed")),
               );
             }}
             fullWidth
@@ -1718,7 +1774,7 @@ export default function SalesScreen() {
                 title: pt("salesScreen.receiptTitle", undefined, "Receipt"),
                 label: sl("receiptLabel"),
               }).catch((e) =>
-                Alert.alert(
+                alertAfterSheetsHidden(
                   sl("receiptTitle"),
                   e instanceof Error ? e.message : sl("receiptDownloadFailed"),
                 ),
@@ -1750,7 +1806,7 @@ export default function SalesScreen() {
         rightAction={
           <TouchableOpacity
             style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: Colors.gray[100] }}
-            onPress={() => router.push("/(app)/(tabs)/more/finance" as never)}
+            onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/finance" as never))}
             accessibilityLabel={sl("financeReportsA11y")}
             accessibilityRole="button"
           >
@@ -1761,7 +1817,7 @@ export default function SalesScreen() {
 
       {adsSelfServeAvailable ? (
         <TouchableOpacity
-          onPress={() => router.push("/(app)/(tabs)/more/settings/ads" as never)}
+          onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/ads" as never))}
           style={{
             marginTop: 12,
             paddingVertical: 14,
@@ -1963,7 +2019,7 @@ export default function SalesScreen() {
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TouchableOpacity
                 onPress={() => {
-                  void Share.share({
+                  void shareAfterSheetsHidden({
                     title: sl("paystackTerminalTitle"),
                     message: paystackTerminalPrompt.link
                       ? sl("paystackShareWithLink", {
@@ -1988,7 +2044,7 @@ export default function SalesScreen() {
               </TouchableOpacity>
               {paystackTerminalPrompt.link ? (
                 <TouchableOpacity
-                  onPress={() => void Linking.openURL(paystackTerminalPrompt.link || "")}
+                  onPress={() => void openUrlAfterSheetsHidden(paystackTerminalPrompt.link || "")}
                   style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: "#16a34a", paddingVertical: 12 }}
                 >
                   <Text style={{ textAlign: "center", fontWeight: "700", color: "#15803d" }}>{sl("openLink")}</Text>

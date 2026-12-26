@@ -1,9 +1,11 @@
 import { addMoney, multiplyMoney } from "@beautonomi/utils";
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Redirect, useRouter } from "expo-router";
 import { useProviderStackBack } from "@/lib/provider-tab-navigation";
-import { View, Text, TouchableOpacity, Alert, Share, ScrollView, RefreshControl } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useApi, useApiPost, MONEY_SURFACE_STALE_TIME_MS, MONEY_SURFACE_TIMEOUT_MS } from "@/hooks/useApi";
@@ -39,7 +41,6 @@ interface Transaction {
   notes: string | null;
   transaction_type?: string;
 }
-
 
 const TYPE_FILTER_KEYS = [
   { labelKey: "filterAll", value: "all" },
@@ -131,6 +132,20 @@ export function TransactionsContent({
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectedTxn, setSelectedTxn] = useState<Transaction | null>(null);
+  const txnOverlayRestoreRef = useRef<Transaction | null>(null);
+  const txnOverlaySnapshotRef = useRef(selectedTxn);
+  txnOverlaySnapshotRef.current = selectedTxn;
+  useRestorableScreenOverlay(
+    "transactions-overlay",
+    selectedTxn != null,
+    () => {
+      txnOverlayRestoreRef.current = txnOverlaySnapshotRef.current;
+      setSelectedTxn(null);
+    },
+    () => {
+      setSelectedTxn(txnOverlayRestoreRef.current);
+    },
+  );
   const [listLimit, setListLimit] = useState(50);
   const MAX_LIST_LIMIT = 500;
 
@@ -248,25 +263,25 @@ export function TransactionsContent({
       ...(locationId ? { location_id: locationId } : {}),
     });
     if (error) {
-      Alert.alert(tx("exportFailed"), error);
+      alertAfterSheetsHidden(tx("exportFailed"), error);
       return;
     }
     const reportTitle = data?.filename ?? tx("reportTitle");
     if (data?.csv) {
-      await Share.share({
+      await shareAfterSheetsHidden({
         title: reportTitle,
         message: data.truncated
           ? `${reportTitle}\n\n${data.csv}\n\n${tx("exportCappedNote")}`
           : `${reportTitle}\n\n${data.csv}`,
       });
     } else if (data?.url) {
-      await Share.share({
+      await shareAfterSheetsHidden({
         message: tx("shareUrlMessage", { period }),
         url: data.url,
       });
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(tx("exportedTitle"), tx("exportedBody"));
+      alertAfterSheetsHidden(tx("exportedTitle"), tx("exportedBody"));
     }
   }
 
@@ -565,7 +580,9 @@ export function TransactionsContent({
                 <TouchableOpacity
                   onPress={() => {
                     setSelectedTxn(null);
-                    router.push("/(app)/(tabs)/more/card-machines" as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/card-machines" as never);
+                    });
                   }}
                   style={twStyle("mb-3 self-end")}
                 >
@@ -594,7 +611,7 @@ export function TransactionsContent({
             <TouchableOpacity
               style={twStyle("flex-row items-center justify-center rounded-xl bg-gray-100 py-3")}
               onPress={async () => {
-                await Share.share({
+                await shareAfterSheetsHidden({
                   message: tx("shareMessage", {
                     description: selectedTxn.description,
                     amount: formatCurrency(selectedTxn.amount),

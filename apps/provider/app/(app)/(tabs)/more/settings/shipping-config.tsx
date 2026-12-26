@@ -26,6 +26,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ShippingConfig {
   offers_delivery: boolean;
@@ -106,11 +107,11 @@ export default function ShippingConfigScreen() {
     });
     setSaving(false);
     if (res.error) {
-      Alert.alert(sh("errorTitle"), res.error.message);
+      alertAfterSheetsHidden(sh("errorTitle"), res.error.message);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(sh("savedTitle"), sh("savedBody"));
+    alertAfterSheetsHidden(sh("savedTitle"), sh("savedBody"));
   }, [config]);
 
   if (loading && !data) {

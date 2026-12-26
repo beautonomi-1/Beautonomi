@@ -467,6 +467,13 @@ export function CompliancePurgePage() {
         </Link>{" "}
         (search <code className="rounded bg-amber-100/80 px-1">compliance_purge</code>), not in the table below.
       </p>
+      <p className="mt-2 text-amber-900/90">
+        Clearing a whole tenant? Run{" "}
+        <Link className="underline" to={adminSpaTo("/admin/control-plane/tenant-reset")}>
+          Tenant reset
+        </Link>{" "}
+        first. Purging accounts first can leave ledger rows with no provider or booking.
+      </p>
       {providerLookupTenantId ? (
         <p className="mt-2 font-mono text-xs text-amber-900">
           Last loaded provider tenant: {providerLookupTenantId}

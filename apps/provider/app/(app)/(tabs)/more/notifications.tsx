@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { View, Text, Alert, ActivityIndicator } from "react-native";
+import { View, Text, ActivityIndicator } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import {
@@ -25,6 +25,7 @@ import {
 } from "@/components/SwipeableNotificationRow";
 import { formatTimeAgo } from "@/lib/format";
 import { navigateFromProviderNotification } from "@/lib/provider-notification-navigation";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
 
@@ -301,7 +302,7 @@ export default function NotificationsScreen() {
       mutate(previous);
       resetNotificationUnreadBias();
       await refreshCount();
-      Alert.alert(ns("errorTitle"), error);
+      alertAfterSheetsHidden(ns("errorTitle"), error);
     } else {
       const body = (data as { total_unread?: number; data?: { total_unread?: number } } | undefined) ?? {};
       const serverNotifUnread =
@@ -318,7 +319,10 @@ export default function NotificationsScreen() {
 
   const navigateToNotification = useCallback(
     (notif: Notification): boolean => {
-      return navigateFromProviderNotification(router, notif);
+      navigateAfterSheetHidden(() => {
+        navigateFromProviderNotification(router, notif);
+      });
+      return true;
     },
     [router],
   );
@@ -368,7 +372,7 @@ export default function NotificationsScreen() {
       );
       if (error) {
         if (wasUnread) adjustUnreadCount(1);
-        Alert.alert(ns("errorTitle"), error);
+        alertAfterSheetsHidden(ns("errorTitle"), error);
       } else if (notifications) {
         const updated = notifications.filter((n) => n.id !== notif.id);
         mutate(updated);

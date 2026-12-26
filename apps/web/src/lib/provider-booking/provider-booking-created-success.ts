@@ -12,6 +12,9 @@ export type ProviderBookingCreatedSuccessInput = {
   /** After create with terminal payment method — detail page opens collect sheet. */
   postCreateCollect?: "paycloud" | "yoco" | null;
   cardChargeAmount?: number;
+  depositDueAt?: string | null;
+  depositAmount?: number | null;
+  depositDueLabel?: string | null;
 };
 
 export type ProviderBookingCreatedSuccessModel = {
@@ -65,6 +68,11 @@ export function isPendingPaymentBlocked(
   return false;
 }
 
+function isAwaitingDepositSuccess(input: ProviderBookingCreatedSuccessInput): boolean {
+  const lifecycle = resolveBookingLifecycleStatus({ status: input.status, dbStatus: input.dbStatus });
+  return lifecycle === "pending" && Boolean(input.depositDueAt?.trim());
+}
+
 export function buildProviderBookingCreatedSuccessModel(
   input: ProviderBookingCreatedSuccessInput,
 ): ProviderBookingCreatedSuccessModel {
@@ -74,11 +82,28 @@ export function buildProviderBookingCreatedSuccessModel(
     input.dbStatus,
     input.paymentStatus,
   );
+  const awaitingDeposit = isAwaitingDepositSuccess(input);
   const clientLabel = (input.clientName ?? "").trim() || (input.isWalkIn ? "Walk-in client" : "Client");
   const summaryLines: string[] = [clientLabel];
   if (input.date?.trim()) summaryLines.push(input.date.trim());
   if (input.time?.trim()) summaryLines.push(input.time.trim());
   if (input.bookingNumber?.trim()) summaryLines.push(`Ref ${input.bookingNumber.trim()}`);
+
+  if (awaitingDeposit) {
+    const deadline = input.depositDueLabel?.trim() || input.depositDueAt?.trim() || "the deadline";
+    return {
+      title: "Booking created",
+      subtitle: "The client must pay the deposit before this appointment is confirmed.",
+      bannerTitle: "Awaiting deposit",
+      bannerBody: `Collect or send the deposit link. The slot is held until ${deadline}.`,
+      bannerTone: "amber",
+      showConfirmCta: false,
+      showReviewCta: true,
+      showViewCta: false,
+      confirmBlockedReason: "Confirm after the deposit is paid or collect it from booking details.",
+      summaryLines,
+    };
+  }
 
   if (pendingPayment) {
     return {

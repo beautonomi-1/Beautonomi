@@ -50,6 +50,7 @@ import {
   bookingCalendarEndFromStart,
   isChargeOutstanding,
   statusToneColors,
+  computeDepositDue,
   type BookingDisplayTone,
 } from "@beautonomi/utils";
 import { BookingStatementCard } from "@/components/booking/BookingStatementCard";
@@ -349,6 +350,7 @@ export default function BookingDetailScreen() {
   const [qrSecondsLeft, setQrSecondsLeft] = useState<number | null>(null);
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [payRemainingLoading, setPayRemainingLoading] = useState(false);
+  const [payAmountType, setPayAmountType] = useState<"deposit" | "full">("deposit");
   const [payRemainingUseWallet, setPayRemainingUseWallet] = useState(false);
   const [payRemainingTipAmount, setPayRemainingTipAmount] = useState(0);
   const [payRemainingGiftCode, setPayRemainingGiftCode] = useState("");
@@ -1274,6 +1276,29 @@ export default function BookingDetailScreen() {
   // (`needsPayment`), so we never render two pay buttons at once.
   const showPayRemaining = canPayOnline;
   const isFullyUnpaid = booking?.payment_status === "pending";
+  const depositStillDue = computeDepositDue({
+    paymentOption: (booking as { payment_option?: string | null } | null)?.payment_option,
+    depositRequired: (booking as { deposit_required?: boolean | null } | null)?.deposit_required,
+    depositAmount: Number((booking as { deposit_amount?: number | null } | null)?.deposit_amount ?? 0),
+    covered: Math.max(
+      Math.max(
+        0,
+        Number((booking as { total_paid?: number | null } | null)?.total_paid ?? 0) -
+          Number((booking as { total_refunded?: number | null } | null)?.total_refunded ?? 0),
+      ),
+      Number((booking as { wallet_amount?: number | null } | null)?.wallet_amount ?? 0) +
+        Number((booking as { gift_card_amount?: number | null } | null)?.gift_card_amount ?? 0),
+    ),
+    outstanding: typeof (booking as { outstanding_balance?: number } | null)?.outstanding_balance === "number"
+      ? Number((booking as { outstanding_balance?: number }).outstanding_balance)
+      : Math.max(
+          0,
+          Number((booking as { total_amount?: number | null } | null)?.total_amount ?? 0) -
+            Number((booking as { total_paid?: number | null } | null)?.total_paid ?? 0),
+        ),
+    currency: booking?.currency,
+  });
+  const showDepositPayChoice = Boolean(booking) && depositStillDue > 0.01;
 
   const [payRemainingTipPreview, setPayRemainingTipPreview] = useState<{
     tips_enabled: boolean;
@@ -1337,7 +1362,7 @@ export default function BookingDetailScreen() {
     payRemainingTipCurrency,
   ]);
 
-  const handlePayRemaining = async () => {
+  const handlePayRemaining = async (amountType?: "deposit" | "full") => {
     if (!id || !booking) return;
     haptic.light();
     setPayRemainingLoading(true);
@@ -1361,7 +1386,13 @@ export default function BookingDetailScreen() {
           `/account-settings/bookings/${encodeURIComponent(id)}/payment-callback`,
         ),
         use_wallet: payRemainingUseWallet,
-        tip_amount: payRemainingTipAmount,
+        tip_amount:
+          (amountType ?? (showDepositPayChoice ? payAmountType : "full")) === "deposit"
+            ? 0
+            : payRemainingTipAmount,
+        amount_type:
+          amountType ??
+          (showDepositPayChoice ? payAmountType : "full"),
         ...(payRemainingGiftCode.trim()
           ? { gift_card_code: payRemainingGiftCode.trim().toUpperCase() }
           : {}),
@@ -1475,10 +1506,16 @@ export default function BookingDetailScreen() {
           const checkData = (check.data ?? null) as
             | { payment_status?: string; outstanding_balance?: number }
             | null;
+          const depositSatisfied =
+            showDepositPayChoice &&
+            (checkData?.payment_status === "partially_paid" ||
+              checkData?.payment_status === "paid");
           if (
             checkData?.payment_status === "paid" ||
+            depositSatisfied ||
             (typeof checkData?.outstanding_balance === "number" &&
-              checkData.outstanding_balance <= 0)
+              checkData.outstanding_balance <= 0 &&
+              !showDepositPayChoice)
           ) {
             cleared = true;
             break;
@@ -1512,7 +1549,8 @@ export default function BookingDetailScreen() {
     router.setParams({ action: "" });
     if (!showPayRemaining) return;
     setActiveTab("receipt");
-    void handlePayRemaining();
+    if (showDepositPayChoice) return;
+    void handlePayRemaining("full");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- handlePayRemaining is recreated each render; ref guard runs it once
   }, [actionParam, booking, id, showPayRemaining]);
 
@@ -1785,6 +1823,9 @@ export default function BookingDetailScreen() {
     outstandingBalance: _bookingOutstanding,
     lifecycleHint: ((booking as { lifecycle_hint?: CustomerLifecycleHint }).lifecycle_hint ??
       null) as CustomerLifecycleHint,
+    depositDueAt: showDepositPayChoice
+      ? (booking as { deposit_due_at?: string | null }).deposit_due_at
+      : null,
   });
   const paymentDisplay = getBookingPaymentDisplay({
     paymentStatus: booking.payment_status,
@@ -3512,7 +3553,7 @@ export default function BookingDetailScreen() {
                   giftCode: payRemainingGiftCode,
                   onGiftCode: setPayRemainingGiftCode,
                 })}
-                {payRemainingTipPreview?.tips_enabled && payRemainingTipPreview.service_tip_base > 0 ? (
+                {payRemainingTipPreview?.tips_enabled && payRemainingTipPreview.service_tip_base > 0 && !showDepositPayChoice ? (
                   <View style={{ marginBottom: 12 }}>
                     <Text style={{ fontSize: 14, fontWeight: "600", color: Colors.gray[900], marginBottom: 8 }}>
                       {bd("payRemainingTipTitle")}
@@ -3600,8 +3641,54 @@ export default function BookingDetailScreen() {
                     ) : null}
                   </View>
                 ) : null}
+                {showDepositPayChoice ? (
+                  <View style={{ gap: 8, marginBottom: 12 }}>
+                    <Pressable
+                      onPress={() => {
+                        setPayAmountType("deposit");
+                        void handlePayRemaining("deposit");
+                      }}
+                      disabled={payRemainingLoading}
+                      style={{ backgroundColor: Colors.primary, paddingVertical: 16, borderRadius: 12, alignItems: "center" }}
+                      accessibilityRole="button"
+                      accessibilityLabel={bd("payDepositCta")}
+                    >
+                      {payRemainingLoading && payAmountType === "deposit" ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <Text style={{ color: Colors.white, fontWeight: "600", fontSize: 16 }}>
+                          {bd("payDepositCta")}
+                        </Text>
+                      )}
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        setPayAmountType("full");
+                        void handlePayRemaining("full");
+                      }}
+                      disabled={payRemainingLoading}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: Colors.primary,
+                        paddingVertical: 16,
+                        borderRadius: 12,
+                        alignItems: "center",
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={bd("payInFullCta")}
+                    >
+                      {payRemainingLoading && payAmountType === "full" ? (
+                        <ActivityIndicator size="small" color={Colors.primary} />
+                      ) : (
+                        <Text style={{ color: Colors.primary, fontWeight: "600", fontSize: 16 }}>
+                          {bd("payInFullCta")}
+                        </Text>
+                      )}
+                    </Pressable>
+                  </View>
+                ) : (
                 <Pressable
-                  onPress={handlePayRemaining}
+                  onPress={() => void handlePayRemaining("full")}
                   disabled={payRemainingLoading}
                   style={{ backgroundColor: Colors.primary, paddingVertical: 16, borderRadius: 12, alignItems: "center", marginBottom: 12 }}
                   accessibilityRole="button"
@@ -3615,6 +3702,7 @@ export default function BookingDetailScreen() {
                     </Text>
                   )}
                 </Pressable>
+                )}
               </>
             )}
             {(focusParam === "additional_charge" || chargeIdParam !== "") &&
@@ -3841,7 +3929,14 @@ export default function BookingDetailScreen() {
                   color: booking.status === "confirmed" ? "#15803d" : booking.status === "cancelled" || booking.status === "no_show" ? "#B91C1C" : booking.status === "completed" ? "#1D4ED8" : booking.status === "in_progress" || booking.status === "started" ? "#7C3AED" : booking.status === "waiting" || booking.status === "checked_in" ? "#0369A1" : "#B45309",
                 }}
               >
-                {customerStatusPillLabel(String(booking.status), _effectiveStatus, bd)}
+                {customerStatusPillLabel(
+                  String(booking.status),
+                  _effectiveStatus,
+                  bd,
+                  showDepositPayChoice
+                    ? (booking as { deposit_due_at?: string | null }).deposit_due_at
+                    : null,
+                )}
               </Text>
             </View>
           </View>

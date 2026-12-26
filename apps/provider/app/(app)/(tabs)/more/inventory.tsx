@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,8 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { StockAdjustSheet } from "@/features/products/StockAdjustSheet";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import type { ProductItem } from "@/features/products/types";
 import { Colors } from "@/constants/colors";
 import { formatCurrency } from "@/lib/format";
@@ -62,6 +64,18 @@ export function InventoryContent() {
   const { screenPadding } = useResponsive();
   const [refreshing, setRefreshing] = useState(false);
   const [adjustProduct, setAdjustProduct] = useState<ProductItem | null>(null);
+  const inventoryAdjustRestoreRef = useRef<ProductItem | null>(null);
+  useRestorableScreenOverlay(
+    "inventory-overlay",
+    !!adjustProduct,
+    () => {
+      inventoryAdjustRestoreRef.current = adjustProduct;
+      setAdjustProduct(null);
+    },
+    () => {
+      if (inventoryAdjustRestoreRef.current) setAdjustProduct(inventoryAdjustRestoreRef.current);
+    },
+  );
 
   const { data, loading, error, refresh } = useApi<InventoryResponse>(
     "/api/provider/reports/products/inventory"
@@ -86,7 +100,7 @@ export function InventoryContent() {
   const openAdjust = useCallback(
     (p: InventoryProduct) => {
       if (p.has_variants) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           inv("variantsTitle"),
           inv("variantsBody"),
           [
@@ -94,7 +108,9 @@ export function InventoryContent() {
             {
               text: inv("openEditor"),
               onPress: () =>
-                router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: p.id } } as never),
+                navigateAfterSheetHidden(() => {
+                  router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: p.id } } as never);
+                }),
             },
           ]
         );

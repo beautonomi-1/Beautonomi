@@ -6,7 +6,6 @@ import {
   Switch,
   Alert,
   TouchableOpacity,
-  Share,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import QRCode from "react-native-qrcode-svg";
@@ -24,6 +23,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { twStyle } from "@/lib/twStyle";
 import { buildBookingIframeSnippet } from "@beautonomi/utils";
 import { APP_URL } from "@/config/public-env";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 interface BookingLink {
   id: string;
@@ -73,11 +73,11 @@ export default function BookingLinkScreen() {
 
   async function handleSave() {
     if (!slug.trim()) {
-      Alert.alert(bl("requiredTitle"), bl("slugRequired"));
+      alertAfterSheetsHidden(bl("requiredTitle"), bl("slugRequired"));
       return;
     }
     if (!/^[a-z0-9-]+$/.test(slug)) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bl("invalidTitle"),
         bl("slugInvalid")
       );
@@ -88,7 +88,7 @@ export default function BookingLinkScreen() {
       is_active: isActive,
     });
     if (error) {
-      Alert.alert(bl("errorTitle"), error);
+      alertAfterSheetsHidden(bl("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -106,7 +106,7 @@ export default function BookingLinkScreen() {
   async function handleShare() {
     if (!link?.url) return;
     try {
-      await Share.share({
+      await shareAfterSheetsHidden({
         message: bl("shareMessage", { name: link.business_name, url: link.url }),
         url: link.url,
       });
@@ -365,7 +365,7 @@ export default function BookingLinkScreen() {
 
       <TouchableOpacity
         style={twStyle("mt-4 flex-row items-center justify-center rounded-2xl border border-indigo-100 bg-white py-4")}
-        onPress={() => router.push("/(app)/(tabs)/more/express-booking" as never)}
+        onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/express-booking" as never))}
         accessibilityLabel={bl("expressLinksA11y")}
         accessibilityRole="button"
       >

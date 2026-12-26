@@ -1,8 +1,9 @@
 /**
  * Per-staff notification settings — GET/PATCH /api/provider/staff/[id]/notifications (owner-only PATCH).
  */
-import { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, Switch, TouchableOpacity, Alert, Modal, FlatList } from "react-native";
+import { useCallback, useEffect, useId, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { View, Text, ScrollView, Switch, TouchableOpacity, Modal, FlatList } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
@@ -17,6 +18,7 @@ import { twStyle } from "@/lib/twStyle";
 import { useRouter } from "expo-router";
 import { showPlanGateAlert } from "@/lib/plan-gate";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface StaffNotificationSettings {
   emailEnabled: boolean;
@@ -81,6 +83,13 @@ export default function StaffNotificationSettingsScreen() {
 
   const [local, setLocal] = useState<StaffNotificationSettings>(DEFAULT_SETTINGS);
   const [reminderModal, setReminderModal] = useState(false);
+  const staffNotificationsOverlayId = `staff-notifications-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    staffNotificationsOverlayId,
+    reminderModal,
+    () => setReminderModal(false),
+    () => setReminderModal(true),
+  );
 
   useEffect(() => {
     if (data && typeof data === "object") {
@@ -109,7 +118,7 @@ export default function StaffNotificationSettingsScreen() {
   const toggle = useCallback(
     (key: keyof StaffNotificationSettings, value: boolean) => {
       if (!canEdit) {
-        Alert.alert(sn("viewOnlyTitle"), sn("viewOnlyBody"));
+        alertAfterSheetsHidden(sn("viewOnlyTitle"), sn("viewOnlyBody"));
         return;
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

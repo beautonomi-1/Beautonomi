@@ -85,3 +85,39 @@ export function filterPublicSlotsByMinNotice(
   const cutoff = new Date(Date.now() + minNoticeMinutes * 60 * 1000);
   return slots.filter((s) => new Date(s.start) >= cutoff);
 }
+
+export type PublicOnlineBookingWindowViolation = {
+  code: "MIN_NOTICE_NOT_MET" | "MAX_ADVANCE_EXCEEDED";
+  message: string;
+};
+
+/** Reject a public slot that breaks the provider's notice or advance window. */
+export async function publicOnlineBookingWindowViolation(
+  supabase: SupabaseClient,
+  providerId: string,
+  startAt: Date,
+): Promise<PublicOnlineBookingWindowViolation | null> {
+  if (!Number.isFinite(startAt.getTime())) {
+    return { code: "MIN_NOTICE_NOT_MET", message: "Invalid appointment time." };
+  }
+  const windows = await loadEffectiveOnlineBookingWindows(supabase, providerId);
+  if (windows.minNoticeMinutes > 0) {
+    const cutoffMs = Date.now() + windows.minNoticeMinutes * 60 * 1000;
+    if (startAt.getTime() < cutoffMs) {
+      return {
+        code: "MIN_NOTICE_NOT_MET",
+        message: `This provider requires at least ${windows.minNoticeMinutes} minutes' notice. Please choose a later time.`,
+      };
+    }
+  }
+  if (windows.maxAdvanceDays >= 1) {
+    const ceilingMs = Date.now() + windows.maxAdvanceDays * 24 * 60 * 60 * 1000;
+    if (startAt.getTime() > ceilingMs) {
+      return {
+        code: "MAX_ADVANCE_EXCEEDED",
+        message: `This provider only accepts bookings up to ${windows.maxAdvanceDays} days ahead. Please choose an earlier date.`,
+      };
+    }
+  }
+  return null;
+}

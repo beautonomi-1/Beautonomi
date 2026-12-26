@@ -6,7 +6,6 @@ import {
   TextInput,
   Alert,
   FlatList,
-  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -29,6 +28,7 @@ import {
   providerPayoutRailUsesStripeConnect,
   type ProviderPayoutRail,
 } from "@/lib/payments/providerPayoutRail";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 interface PayoutAccount {
   id: string;
@@ -124,12 +124,12 @@ export default function PayoutAccountsScreen() {
       const result = await api.post<{ url: string }>("/api/provider/stripe-connect/onboard", {});
       const url = result.data?.url;
       if (url) {
-        await Linking.openURL(url);
+        await openUrlAfterSheetsHidden(url);
       } else {
-        Alert.alert(pa("errorTitle"), pa("stripeConnectFailed"));
+        alertAfterSheetsHidden(pa("errorTitle"), pa("stripeConnectFailed"));
       }
     } catch {
-      Alert.alert(pa("errorTitle"), pa("stripeConnectFailed"));
+      alertAfterSheetsHidden(pa("errorTitle"), pa("stripeConnectFailed"));
     } finally {
       setConnectingStripe(false);
     }
@@ -148,11 +148,11 @@ export default function PayoutAccountsScreen() {
     const accountNumber = form.account_number.trim();
     const bankCode = form.bank_code.trim();
     if (accountNumber.length < 8 || accountNumber.length > 20) {
-      Alert.alert(pa("invalidTitle"), pa("invalidAccountLength"));
+      alertAfterSheetsHidden(pa("invalidTitle"), pa("invalidAccountLength"));
       return;
     }
     if (!bankCode) {
-      Alert.alert(pa("invalidTitle"), pa("selectBankRequired"));
+      alertAfterSheetsHidden(pa("invalidTitle"), pa("selectBankRequired"));
       return;
     }
     setVerifyError(null);
@@ -215,7 +215,7 @@ export default function PayoutAccountsScreen() {
       !form.bank_code.trim() ||
       !form.account_name.trim()
     ) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pa("requiredTitle"),
         showVerifyAccountButton
           ? pa("requiredBodyVerify")
@@ -224,7 +224,7 @@ export default function PayoutAccountsScreen() {
       return;
     }
     if (accountNumber.length < 8 || accountNumber.length > 20 || !/^\d+$/.test(accountNumber)) {
-      Alert.alert(pa("invalidTitle"), pa("invalidAccountDigits"));
+      alertAfterSheetsHidden(pa("invalidTitle"), pa("invalidAccountDigits"));
       return;
     }
     const selectedBank = banks.find((b) => b.code === form.bank_code);
@@ -256,7 +256,7 @@ export default function PayoutAccountsScreen() {
     );
     if (alreadySaved) {
       await finishAddSuccess();
-      Alert.alert(
+      alertAfterSheetsHidden(
         pa("accountSavedTitle"),
         pa("accountSavedBody"),
       );
@@ -264,7 +264,7 @@ export default function PayoutAccountsScreen() {
     }
 
     if (errorCode === "PAYOUT_ACCOUNT_ALREADY_EXISTS") {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pa("alreadySavedTitle"),
         error ||
           pa("alreadySavedBody"),
@@ -272,7 +272,7 @@ export default function PayoutAccountsScreen() {
       return;
     }
 
-    Alert.alert(
+    alertAfterSheetsHidden(
       pa("couldNotSaveTitle"),
       error ||
         pa("couldNotSaveBody"),
@@ -285,7 +285,7 @@ export default function PayoutAccountsScreen() {
       `/api/provider/payout-accounts/${account.id}`,
       { is_primary: true }
     );
-    if (error) Alert.alert(pa("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(pa("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       refresh();
@@ -297,7 +297,7 @@ export default function PayoutAccountsScreen() {
       `/api/provider/payout-accounts/${account.id}`,
       { active: !account.active }
     );
-    if (error) Alert.alert(pa("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(pa("errorTitle"), error);
     else refresh();
   }
 
@@ -305,13 +305,13 @@ export default function PayoutAccountsScreen() {
     const otherActiveCount =
       accounts?.filter((candidate) => candidate.id !== account.id && candidate.active).length ?? 0;
     if (primaryAccount?.id === account.id && otherActiveCount === 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pa("cannotDeleteTitle"),
         pa("cannotDeleteBody")
       );
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       pa("removeTitle"),
       pa("removeBody", { last4: account.account_number_last4 }),
       [
@@ -323,7 +323,7 @@ export default function PayoutAccountsScreen() {
             const { error } = await deleteAccount(
               `/api/provider/payout-accounts/${account.id}`
             );
-            if (error) Alert.alert(pa("errorTitle"), error);
+            if (error) alertAfterSheetsHidden(pa("errorTitle"), error);
             else refresh();
           },
         },

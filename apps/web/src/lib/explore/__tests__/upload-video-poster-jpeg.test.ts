@@ -37,4 +37,21 @@ describe("uploadExploreVideoPosterJpeg", () => {
     );
     vi.unstubAllGlobals();
   });
+
+  it("does not treat a signed slot without a PUT URL as a successful poster upload", async () => {
+    const post = vi.fn(async () => ({ data: { path: "explore/p/frame.jpg", signed_url: null } }));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await uploadExploreVideoPosterJpeg(
+      { post } as never,
+      new Blob(["jpeg"]),
+      720,
+      1280,
+    );
+
+    expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });

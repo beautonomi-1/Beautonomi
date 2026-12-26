@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View, Text, TouchableOpacity, Platform, ActionSheetIOS, Modal, Pressable } from "react-native";
+import { useRef, useState } from "react";
+import { View, Text, TouchableOpacity, Platform, Modal, Pressable } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,6 +12,9 @@ import { ProviderNotificationsDropdown } from "@/components/ProviderNotification
 import { useProvider } from "@/providers/ProviderContext";
 import { useNotificationsCount } from "@/providers/NotificationsCountContext";
 import { isProviderChatThreadPath } from "@/lib/provider-chat-routes";
+import { actionSheetAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 
 const QUICK_ACTION_ITEMS: { label: string; route: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { label: "New Appointment", route: "/(app)/(tabs)/bookings/new", icon: "calendar-outline" },
@@ -29,6 +32,24 @@ export function AppHeader() {
   const showLocationSwitcher = (provider?.locations?.length ?? 0) > 0;
   const [quickActionsVisible, setQuickActionsVisible] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const headerOverlayOpen = quickActionsVisible || notificationsOpen;
+  const headerOverlayRestoreRef = useRef({ quickActionsVisible: false, notificationsOpen: false });
+  const headerOverlaySnapshotRef = useRef(headerOverlayRestoreRef.current);
+  headerOverlaySnapshotRef.current = { quickActionsVisible, notificationsOpen };
+  useRestorableScreenOverlay(
+    "app-header-overlay",
+    headerOverlayOpen,
+    () => {
+      headerOverlayRestoreRef.current = { ...headerOverlaySnapshotRef.current };
+      setQuickActionsVisible(false);
+      setNotificationsOpen(false);
+    },
+    () => {
+      const snap = headerOverlayRestoreRef.current;
+      setQuickActionsVisible(snap.quickActionsVisible);
+      setNotificationsOpen(snap.notificationsOpen);
+    },
+  );
   // Bell badge counts only notification rows — the dropdown it opens contains
   // only notifications, so "Mark all read" must always clear this badge. Chat
   // unreads keep their own badge on the Chats tab; the OS icon badge still
@@ -45,13 +66,16 @@ export function AppHeader() {
 
   function openQuickActions() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (Platform.OS === "ios" && !Platform.isPad && ActionSheetIOS.showActionSheetWithOptions) {
+    if (Platform.OS === "ios" && !Platform.isPad) {
       const options = ["Cancel", ...QUICK_ACTION_ITEMS.map((i) => i.label)];
-      ActionSheetIOS.showActionSheetWithOptions(
+      actionSheetAfterSheetsHidden(
         { options, cancelButtonIndex: 0 },
         (buttonIndex) => {
           if (buttonIndex > 0 && buttonIndex <= QUICK_ACTION_ITEMS.length) {
-            router.push(QUICK_ACTION_ITEMS[buttonIndex - 1].route as never);
+            cancelPendingCoordinatorRestore();
+            navigateAfterSheetHidden(() => {
+              router.push(QUICK_ACTION_ITEMS[buttonIndex - 1].route as never);
+            });
           }
         }
       );
@@ -66,7 +90,9 @@ export function AppHeader() {
 
   function pickQuickAction(route: string) {
     closeQuickActions();
-    router.push(route as never);
+    navigateAfterSheetHidden(() => {
+      router.push(route as never);
+    });
   }
 
   return (
@@ -93,7 +119,9 @@ export function AppHeader() {
           <TouchableOpacity
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/dashboard" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/dashboard" as never);
+              });
             }}
             hitSlop={hitSlop}
             accessibilityLabel="Beautonomi logo, go to dashboard"
@@ -109,7 +137,9 @@ export function AppHeader() {
           <TouchableOpacity
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/search" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/search" as never);
+              });
             }}
             hitSlop={hitSlop}
             accessibilityLabel="Search clients, appointments, services"
@@ -174,7 +204,11 @@ export function AppHeader() {
       <ProviderNotificationsDropdown
         visible={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
-        onSeeAll={() => router.push("/(app)/(tabs)/more/notifications" as never)}
+        onSeeAll={() => {
+          navigateAfterSheetHidden(() => {
+            router.push("/(app)/(tabs)/more/notifications" as never);
+          });
+        }}
       />
 
       <Modal

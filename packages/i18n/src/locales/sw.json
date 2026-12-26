@@ -303,7 +303,9 @@
     "packageNoLineItems": "pacote detalhes will appear aqui when disponível.",
     "contextualHints": {
       "waitlistJoin": "S’inscrire ne réserve pas un créneau. Nous vous préviendrons si l’un se libère."
-    }
+    },
+    "locationPermissionDenied": "Idhini ya kufikia eneo inahitajika ili kutumia anwani yako ya sasa. Unaweza kutafuta au kubandika anwani badala yake.",
+    "selectTimeTitle": "Chagua saa"
   },
   "provider": {
     "dashboard": "Dashibodi",
@@ -960,7 +962,8 @@
           "businessVerified": "Business imethibitishwa",
           "manualReviewBody": "Automated business verification is not available for your registration country. Wasiliana na msaada with your company registration documents for a manual review.",
           "reviewApproved": "Business tathmini approved",
-          "statusAfterReview": "Status: {{status}} — we'll update this after review."
+          "statusAfterReview": "Status: {{status}} — we'll update this after review.",
+          "underMinAge": "Uthibitisho wa utambulisho na kuingia hewani vinahitaji uwe na angalau miaka 18. Unaweza kuendelea kuweka biashara yako, kisha uthibitishe utakapofikisha miaka 18."
         },
         "serviceIdsPicker": {
           "empty": "No services available to include — add a basic service first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Send the receipt",
           "stepReceiptDetail": "Open the group receipt to share or print it.",
           "stepReceiptAction": "Open receipt",
-          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive."
+          "createdCollectOnMachine": "Collect payment on the card machine when the guests arrive.",
+          "bookAnyway": "Book anyway",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
+          "timeAdjustedToAvailable": "Muda umerekebishwa kuwa {{time}} — nafasi ya awali haikupatikana.",
+          "openCreateBlocked": "Imeshindwa kufungua karatasi ya uhifadhi mpya wa kikundi. Gusa Uhifadhi mpya wa kikundi ili ujaribu tena.",
+          "overrideReasonRequiredReview": "Ongeza sababu ya kuhifadhi nje ya eneo lako la huduma kabla ya kuendelea.",
+          "draftResumeTitle": "Endelea na uhifadhi wa kikundi?",
+          "draftResumeBody": "Una uhifadhi wa kikundi ambao haujakamilika kutoka awali.",
+          "draftResume": "Endelea",
+          "draftDiscard": "Tupa",
+          "createInProgressTitle": "Bado inaundwa",
+          "createInProgressBody": "Jaribio lako la awali bado linaendelea. Subiri kidogo, kisha gusa Thibitisha tena.",
+          "createIncompleteTitle": "Uhifadhi wa kikundi haujakamilika",
+          "createIncompleteBody": "Jaribio la awali liliacha kikundi hiki bila kukamilika. Kifungue kutoka kwenye orodha kabla ya kuunda kingine."
         },
         "settingsIndex": {
           "title": "Mipangilio",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Hifadhi Malipo Mipangilio",
           "saving": "Inahifadhi…",
           "unsavedChanges": "You have unsaved changes",
-          "noShowFeeAmountHint": "Taken only from what the client has already paid online, up to this amount."
+          "noShowFeeAmountHint": "Taken only from what the client has already paid online, up to this amount.",
+          "depositHoldSection": "Deposit holds",
+          "depositHoldHours": "Hold unpaid bookings for (hours)",
+          "depositHoldHoursA11y": "Deposit hold hours"
         },
         "bookingsList": {
           "title": "Uhifadhi",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Refund",
           "statementGrossPaid": "Gross paid",
           "statementNetPaid": "Net paid",
-          "statementBalanceDue": "Balance due"
+          "statementBalanceDue": "Balance due",
+          "depositHoldTitle": "Awaiting deposit: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is due at the visit.",
+          "depositHoldDeadlineFallback": "the deadline",
+          "depositHoldConfirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+          "depositHoldResendLink": "Resend link",
+          "depositHoldTakePayment": "Take payment",
+          "depositHoldConfirmAnyway": "Confirm anyway"
         },
         "operatingHoursSettings": {
           "title": "Operating Saa",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Tarehe ya kuzaliwa",
-            "hint": "Required for age assurance. You must be at least 13 to use Beautonomi.",
+            "hint": "Required for age assurance. You must be at least 18 to use Beautonomi.",
             "day": "Siku",
             "month": "Mwezi",
             "year": "Mwaka",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Kituo cha Yoco",
             "paycloud_terminal": "Mashine ya kadi",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "Malipo Link"
+            "payment_link": "Malipo Link",
+            "cardMachine": "Card machine"
           },
           "otherCategory": "Nyingine",
           "uncategorized": "Haina kategoria",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Inapakia timu…",
           "staffRetryInline": "Imeshindwa kupakia timu. Gusa ujaribu tena",
           "staffRosterLoading": "Inapakia timu yako kabla ya kuwagawia wafanyakazi",
-          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one."
+          "resourcesHintAtHome": "This visit is at the client, so a salon room is not held. You can still attach equipment, or a room if you want one.",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "howWillTheyPay": "How will they pay it?",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds.",
+          "bookAnyway": "Book anyway",
+          "updateMyArea": "Update my area",
+          "overrideReasonPlaceholder": "Reason for booking outside your area",
+          "retryValidate": "Retry",
+          "feeChanged": "{{current}} (calculated {{calculated}})",
+          "resetTravelFee": "Reset",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "overrideReasonRequired": "Add a reason to book outside your service area.",
+          "feeOverrideReasonRequired": "Add a reason for changing the travel fee.",
+          "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
         },
         "expressBooking": {
           "invalidJson": "JSON si sahihi.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "We're reviewing your documents — this can take a few minutes if additional checks are running. You can continue setup; we'll notify you when verification is complete.",
           "inProgressReviewBody": "Your verification is being reviewed. We'll notify you once it's confirmed — no action needed.",
           "whyWeVerify": "Why we verify",
-          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely."
+          "whyWeVerifyBody": "Identity verification helps us prevent fraud and meet regulatory requirements. Your information is processed securely.",
+          "underMinAge": "Uthibitisho wa utambulisho na kuingia hewani vinahitaji uwe na angalau miaka 18. Unaweza kuendelea kuweka biashara yako, kisha uthibitishe utakapofikisha miaka 18."
         },
         "cancellationsReport": {
           "factsDefinitions": "Facts & definitions",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} product orders still need pickup or delivery.",
             "body_one": "One product order still needs pickup or delivery."
           }
+        },
+        "depositHold": {
+          "title": "Collect deposit",
+          "body": "The client must pay the deposit before this booking is confirmed.",
+          "beforeJourneyTitle": "Deposit still due",
+          "beforeJourneyBody": "Collect the outstanding deposit before you start the journey."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not completed. Tap Complete again."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Ongeza Muda Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "Simu inapaswa kuwa na tarakimu {{digits}} kwa {{country}} (sifuri ya mbele si lazima)",
           "accountSuspended": "Jou rekening is opgeskort. Kontak ondersteuning as jy glo dat dit 'n fout is.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar."
+          "accountDeactivated": "You desactivard your cuenta. iniciar sesión de nuevo to reactivar.",
+          "bookingLoginSubtitle": "Ingia au ufungue akaunti ili ukamilishe kuhifadhi",
+          "backToBooking": "Rudi to my uhifadhi",
+          "holdCountdown": "Nafasi yako inashikiliwa kwa takriban dakika {{minutes}}",
+          "holdExpired": "Huenda muda wako wa kushikilia umeisha - bado unaweza kuingia na kuchagua wakati mpya"
         },
         "cart": {
           "clearCartTitle": "Futa Cart",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "Awaiting malipo",
           "additionalChargeDeclined": "Imekataliwa",
           "calendarUpdatedTitle": "Updated",
-          "calendarUpdatedBody": "Uhifadhi huu ulisasishwa kwenye kalenda yako."
+          "calendarUpdatedBody": "Uhifadhi huu ulisasishwa kwenye kalenda yako.",
+          "statusAwaitingDeposit": "Inasubiri amana",
+          "payDepositCta": "Lipa depositi",
+          "payInFullCta": "Lipa kamili"
         },
         "groupBookingDetail": {
           "back": "Rudi",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "Tuma tena kiungo cha malipo",
           "cancelGroupSession": "Ghairi kipindi cha kikundi",
           "cancelGroupSessionHint": "Inafungua uhifadhi wako, ambapo unaona marejesho ya kikundi chote kabla ya kuthibitisha.",
-          "askOrganizerToReschedule": "Muulize mpangaji ikiwa kipindi hiki kinahitaji muda mwingine."
+          "askOrganizerToReschedule": "Muulize mpangaji ikiwa kipindi hiki kinahitaji muda mwingine.",
+          "payNow": "Lipa sasa"
         },
         "announcements": {
           "retry": "Jaribu tena",
@@ -16799,7 +16860,10 @@
           "continueWithCount": "Continue with {{count}} huduma",
           "changeServiceA11y": "Change huduma",
           "stickySelectionMore": " +{{count}}",
-          "continueWithName": "Endelea na {{name}}"
+          "continueWithName": "Endelea na {{name}}",
+          "signInSavedAddresses": "Je, una akaunti? Ingia ili kutumia anwani ulizohifadhi.",
+          "signInForCurrentLocation": "Ingia to use your eneo la sasa",
+          "slotGoneAfterSignIn": "Wakati huo haupatikani tena. Tafadhali chagua nafasi nyingine."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Thibitisha utambulisho wako ili kuweka nafasi",
@@ -19010,7 +19074,8 @@
     "rescheduleCreditNote": "Kiasi chochote ulicholipa mtandaoni kwa uhifadhi wa awali kinatumika hapa. Unalipa tofauti pekee.",
     "rescheduleCreditApplied": "Imelipwa kwenye uhifadhi wa awali",
     "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio.",
-    "stylistReceives": "{{name}} anapokea"
+    "stylistReceives": "{{name}} anapokea",
+    "leaveCheckoutMessageUnpaidBooking": "Nafasi yako itaendelea kuhifadhiwa hadi ulipe, ughairi au dirisha la malipo ambalo halijalipwa liishe."
   },
   "payments": {
     "pay": "Pay",
@@ -20070,7 +20135,8 @@
         "rescheduleCreditPaid": "Malipo yako ya awali yanatosha kwa uhifadhi huu.",
         "rescheduleCreditIntro": "Kiasi chochote ulicholipa mtandaoni kwa uhifadhi wa awali kinatumika hapa. Unalipa tofauti pekee.",
         "rescheduleCreditApplied": "Imelipwa kwenye uhifadhi wa awali",
-        "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio."
+        "rescheduleCreditSurplus": "Kilichobaki {{amount}} kinabaki kwenye pochi yako kama salio.",
+        "leaveUnpaidConfirm": "Ungependa kuondoka kwenye malipo? Uhifadhi wako ambao haujalipwa hautahifadhiwa hadi ulipe, ughairi au dirisha la kulipa liishe."
       },
       "addToWaitlist": {
         "enterName": "Tafadhali weka your jina",
@@ -21769,7 +21835,11 @@
         "additionalChargeHighlightTitle": "Malipo ya ziada yanahitajika",
         "additionalChargeHighlightBody": "Mtoa huduma wako ameongeza malipo ya ziada kwenye uhifadhi huu.",
         "chargePaymentRetryTitle": "Malipo hayajakamilika",
-        "chargePaymentRetryBody": "Kagua malipo hapa chini na ujaribu kulipa tena."
+        "chargePaymentRetryBody": "Kagua malipo hapa chini na ujaribu kulipa tena.",
+        "payDepositCta": "Lipa depositi",
+        "payInFullCta": "Lipa kamili",
+        "payDepositTitle": "Lipa {{amount}} amana ili kuhifadhi nafasi yako",
+        "payDepositBy": "Lipa kwa {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional charge haijapatikana",
@@ -23556,7 +23626,8 @@
           "spotsAvailable": "Spots Inapatikana",
           "subtotalParticipants": "Subtotal Participants",
           "subtotalProducts": "Subtotal Bidhaa",
-          "reviewAndCreateRemaining": "Tathmini & unda ({{count}} left)"
+          "reviewAndCreateRemaining": "Tathmini & unda ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Tofauti",
@@ -24333,8 +24404,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Please assign staff for each huduma",
             "selectClientAddress": "Tafuta and select the client's anwani",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked muda type imesasishwa",
@@ -24984,7 +25060,11 @@
             "giftCardApplied": "Kadi ya zawadi applied",
             "paymentsRecorded": "Malipos recorded",
             "refunded": "Imerejeshwa",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Ada za ziada",
@@ -25344,6 +25424,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25458,18 @@
           "notifyClient": "Notify client",
           "notifyHint": "Send uhifadhi confirmation",
           "cardMachine": "Mashine ya kadi",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Chagua a bidhaa and quantity",
@@ -25879,7 +25984,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Your Jina",
           "emailAddress": "Anwani ya barua pepe",
-          "dateOfBirth": "Tarehe ya kuzaliwa"
+          "dateOfBirth": "Tarehe ya kuzaliwa",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "Your Photo",
@@ -27684,7 +27790,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Connecting...",
-            "disconnect": "Tenganisha"
+            "disconnect": "Tenganisha",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "Imeshindwa load ghairilation policies",
@@ -28378,7 +28488,9 @@
             "noActiveTerminalSuffix": "so it becomes selectable at checkout.",
             "giftCards": "Kadi za zawadi",
             "giftCardsDesc": "Allow mtejas to redeem platform kadi ya zawadis at your business.",
-            "subtitle": "Choose how customers can pay your business"
+            "subtitle": "Choose how customers can pay your business",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Akaunti za malipo",
@@ -33756,7 +33868,8 @@
         "weekdayFri": "F",
         "weekdaySat": "S",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "Hapana miadi scheduled"
@@ -34032,7 +34145,15 @@
         "overrideTitle": "Override ada ya usafiri",
         "overrideHint": "Use a custom fee instead of calculated",
         "customFeePlaceholder": "Custom ada ya usafiri",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Chagua a rating (1–5 stars).",
@@ -34356,7 +34477,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Business tathmini approved",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Uthibitisho wa utambulisho na kuingia hewani vinahitaji uwe na angalau miaka 18. Unaweza kuendelea kuweka biashara yako, kisha uthibitishe utakapofikisha miaka 18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Ongeza a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34863,8 @@
         "no_show": "Hapana Show",
         "confirmed": "Imethibitishwa",
         "waiting": "Waiting",
-        "checkedIn": "Checked in"
+        "checkedIn": "Checked in",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "Imeshindwa load: {{errors}}",
@@ -37371,6 +37494,13 @@
         "viewAll": "Tazama zote",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

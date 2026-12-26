@@ -1176,6 +1176,19 @@ export class ProviderApiClient implements ProviderApi {
         deposit_percentage: (data as any).deposit_percentage || null,
         deposit_amount: (data as any).deposit_amount || null,
         payment_option: (data as any).payment_option || "full",
+        ...((data as any).hold_until_deposit === true
+          ? { hold_until_deposit: true }
+          : {}),
+        ...((data as any).travel_fee_override != null
+          ? { travel_fee_override: (data as any).travel_fee_override }
+          : {}),
+        ...((data as any).service_area_override === true
+          ? { service_area_override: true }
+          : {}),
+        ...(typeof (data as any).service_area_override_reason === "string" &&
+        String((data as any).service_area_override_reason).trim()
+          ? { service_area_override_reason: String((data as any).service_area_override_reason).trim() }
+          : {}),
         ...((data as any).waitlist_entry_id
           ? { waitlist_entry_id: (data as any).waitlist_entry_id }
           : {}),
@@ -5113,6 +5126,14 @@ export class ProviderApiClient implements ProviderApi {
       address_latitude: booking.address_latitude,
       address_longitude: booking.address_longitude,
       travel_fee: booking.travel_fee,
+      travel_fee_quoted: booking.travel_fee_quoted,
+      travel_fee_override_reason: booking.travel_fee_override_reason,
+      service_area_override: booking.service_area_override,
+      service_area_override_reason: booking.service_area_override_reason,
+      deposit_due_at: booking.deposit_due_at,
+      deposit_amount: booking.deposit_amount,
+      deposit_required: booking.deposit_required,
+      payment_option: booking.payment_option,
       current_stage: booking.current_stage,
       estimated_arrival: booking.estimated_arrival,
       arrival_otp: booking.arrival_otp,

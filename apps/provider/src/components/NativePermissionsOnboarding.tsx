@@ -29,6 +29,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { useAuth } from "@/providers/AuthProvider";
 import { confirmUseDifferentAccount } from "@/lib/confirm-use-different-account";
 import { useNativePermissionsOnboardingGate } from "@/providers/NativePermissionsOnboardingProvider";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { Colors } from "@/constants/colors";
 import {
   openAppNotificationSettings,
@@ -373,6 +374,14 @@ export function NativePermissionsOnboarding() {
 
   const visible =
     Platform.OS !== "web" && gate.phase === "needs_onboarding" && !!session?.access_token;
+  const [overlaySuppressed, setOverlaySuppressed] = useState(false);
+  const overlayVisible = visible && !overlaySuppressed;
+  useTrackedRestorableOverlay(
+    "native-permissions-onboarding",
+    overlayVisible,
+    () => setOverlaySuppressed(true),
+    () => setOverlaySuppressed(false),
+  );
 
   const handleModalBack = useCallback(() => {
     if (stepIndex === 0) {
@@ -424,7 +433,7 @@ export function NativePermissionsOnboarding() {
     }
   }, [finish, user?.id, t]);
 
-  if (!visible) return null;
+  if (!overlayVisible) return null;
 
   const step = STEPS[stepIndex];
   const progress = ((stepIndex + 1) / STEPS.length) * 100;

@@ -10,7 +10,10 @@ export type BookingCreateErrorCode =
   | "SUBSCRIPTION_LIMIT_EXCEEDED"
   | "VALIDATION_ERROR"
   | "FORBIDDEN"
-  | "INSUFFICIENT_STOCK";
+  | "INSUFFICIENT_STOCK"
+  | "OUTSIDE_SERVICE_AREA"
+  | "DISTANCE_LIMIT"
+  | "SERVICE_UNAVAILABLE";
 
 export function mapBookingCreateError(
   error: string | null | undefined,
@@ -50,6 +53,17 @@ export function mapBookingCreateError(
     case "FORBIDDEN":
       return {
         message: error || "You do not have permission to create this booking.",
+        returnToTimePicker: false,
+      };
+    case "OUTSIDE_SERVICE_AREA":
+    case "DISTANCE_LIMIT":
+      return {
+        message: error || "This address is outside your service area.",
+        returnToTimePicker: false,
+      };
+    case "SERVICE_UNAVAILABLE":
+      return {
+        message: error || "Travel pricing is temporarily unavailable. Try again shortly.",
         returnToTimePicker: false,
       };
     default:

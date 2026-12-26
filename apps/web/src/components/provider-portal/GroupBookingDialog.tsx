@@ -48,7 +48,7 @@ import type {
 } from "@/lib/provider-portal/types";
 import type { AppointmentService, AppointmentProduct } from "@/components/appointments/types";
 import { calculateBookingPricing } from "@/components/appointments/pricing";
-import { addMoney, effectiveTravelFee, manualCardCollectOptionLabel, multiplyMoney } from "@beautonomi/utils";
+import { addMoney, computeCatalogPackageServiceDiscount, effectiveTravelFee, manualCardCollectOptionLabel, multiplyMoney } from "@beautonomi/utils";
 import { providerApi } from "@/lib/provider-portal/api";
 import {
   filterStaffForServiceColumns,
@@ -324,6 +324,14 @@ export function GroupBookingDialog({
     address_longitude: undefined as number | undefined,
     address_place_name: "",
     travel_fee: 0,
+  });
+  const [atHomeRange, setAtHomeRange] = useState({
+    errorCode: null as string | null,
+    reason: null as string | null,
+    overrideQuoteFee: null as number | null,
+    settingsRoute: null as string | null,
+    serviceAreaOverride: false,
+    serviceAreaOverrideReason: "",
   });
 
   // ─── Availability toggle ──────────────────────────────────────────────
@@ -739,6 +747,9 @@ export function GroupBookingDialog({
             fullAddress?: string;
           };
           reason?: string;
+          errorCode?: string;
+          settingsRoute?: string;
+          overrideQuote?: { travelFee?: number; distanceKm?: number };
         };
       }>("/api/location/validate", {
         address: addressString,
@@ -746,9 +757,33 @@ export function GroupBookingDialog({
       });
 
       if (!res.data?.valid) {
-        toast.error(res.data?.reason || t("web.provider.portal.groupBookingDialog.addressOutsideZones"));
+        const overridable =
+          res.data.errorCode === "OUTSIDE_SERVICE_AREA" || res.data.errorCode === "DISTANCE_LIMIT";
+        setAtHomeRange({
+          errorCode: res.data.errorCode ?? null,
+          reason: res.data.reason ?? null,
+          overrideQuoteFee:
+            overridable && typeof res.data.overrideQuote?.travelFee === "number"
+              ? res.data.overrideQuote.travelFee
+              : null,
+          settingsRoute: res.data.settingsRoute ?? null,
+          serviceAreaOverride: false,
+          serviceAreaOverrideReason: "",
+        });
+        if (!overridable) {
+          toast.error(res.data?.reason || t("web.provider.portal.groupBookingDialog.addressOutsideZones"));
+        }
         return;
       }
+
+      setAtHomeRange({
+        errorCode: null,
+        reason: null,
+        overrideQuoteFee: null,
+        settingsRoute: null,
+        serviceAreaOverride: false,
+        serviceAreaOverrideReason: "",
+      });
 
       setFormData(prev => ({
         ...prev,
@@ -821,17 +856,27 @@ export function GroupBookingDialog({
     })),
   [participants]);
 
+  const packageDiscount = useMemo(() => {
+    const pkg = packages.find((row) => row.id === selectedPackageId);
+    if (!pkg) return 0;
+    const servicesSubtotal = participants.reduce(
+      (sum, p) => addMoney(sum, addMoney(p.price, p.addons.reduce((s, a) => addMoney(s, a.price), 0))),
+      0,
+    );
+    return computeCatalogPackageServiceDiscount(pkg, servicesSubtotal);
+  }, [packages, selectedPackageId, participants]);
+
   const pricing = useMemo(() =>
     calculateBookingPricing(
       participantServices,
       groupProducts,
       effectiveTravelFee(formData.location_type, formData.travel_fee),
-      0,
+      packageDiscount,
       0,
       0,
       0,
     ),
-  [participantServices, groupProducts, formData.travel_fee, formData.location_type]);
+  [participantServices, groupProducts, formData.travel_fee, formData.location_type, packageDiscount]);
 
   const totalDuration = useMemo(() =>
     Math.max(formData.duration_minutes, ...participants.map(p =>
@@ -1031,6 +1076,12 @@ export function GroupBookingDialog({
         address_longitude: formData.location_type === "at_home" ? formData.address_longitude : undefined,
         address_place_name: formData.location_type === "at_home" ? formData.address_place_name : undefined,
         travel_fee: formData.location_type === "at_home" ? formData.travel_fee : 0,
+        ...(formData.location_type === "at_home" && atHomeRange.serviceAreaOverride
+          ? {
+              service_area_override: true,
+              service_area_override_reason: atHomeRange.serviceAreaOverrideReason.trim() || undefined,
+            }
+          : {}),
         products: groupProducts.map((p) => ({
           product_id: p.productId,
           product_name: p.productName,
@@ -1129,15 +1180,31 @@ export function GroupBookingDialog({
         } else if (methodToMark && createdId) {
           try {
             const { fetcher } = await import("@/lib/http/fetcher");
+            const markKey =
+              typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                ? crypto.randomUUID()
+                : `${createdId}-${Date.now()}`;
             await fetcher.post(
               `/api/provider/group-bookings/${createdId}?action=mark_paid`,
-              { payment_method: methodToMark },
+              {
+                payment_method: methodToMark,
+                ...(methodToMark === "card"
+                  ? { reference: `group-portal-${createdId}-${markKey}` }
+                  : {}),
+              },
+              methodToMark === "card"
+                ? { headers: { "Idempotency-Key": markKey } }
+                : undefined,
             );
             toast.success(t("web.provider.portal.groupBookingDialog.createdAndMarkedPaid"));
           } catch (markErr) {
-            toast.error(
-              t("web.provider.portal.groupBookingDialog.createdPaymentNotRecorded", { detail: markErr instanceof Error ? markErr.message : t("web.provider.portal.groupBookingDialog.unknownError") }),
-            );
+            if (markErr instanceof FetchError && markErr.code === "ALREADY_PAID") {
+              toast.success(t("web.provider.portal.groupBookingDialog.createdAndMarkedPaid"));
+            } else {
+              toast.error(
+                t("web.provider.portal.groupBookingDialog.createdPaymentNotRecorded", { detail: markErr instanceof Error ? markErr.message : t("web.provider.portal.groupBookingDialog.unknownError") }),
+              );
+            }
           }
         } else {
           toast.success(t("web.provider.portal.groupBookingDialog.groupCreated"));
@@ -1342,6 +1409,66 @@ export function GroupBookingDialog({
                         <Loader2 className="h-3 w-3 animate-spin" /> {t("web.provider.portal.groupBookingDialog.calculatingTravelFee")}
                       </p>
                     )}
+                    {atHomeRange.reason && !atHomeRange.serviceAreaOverride ? (
+                      <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                        <p>{atHomeRange.reason}</p>
+                        {atHomeRange.overrideQuoteFee != null ? (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {atHomeRange.settingsRoute ? (
+                              <Button type="button" variant="outline" size="sm" asChild className="h-8">
+                                <Link href={atHomeRange.settingsRoute}>{t("web.provider.atHomeAddress.updateMyArea")}</Link>
+                              </Button>
+                            ) : null}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              className="h-8"
+                              onClick={() => {
+                                setAtHomeRange((prev) => ({
+                                  ...prev,
+                                  serviceAreaOverride: true,
+                                }));
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  travel_fee: Math.max(0, atHomeRange.overrideQuoteFee ?? prev.travel_fee),
+                                }));
+                              }}
+                            >
+                              {t("web.provider.atHomeAddress.bookAnyway")}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {atHomeRange.serviceAreaOverride ? (
+                      <div className="mt-2 space-y-2">
+                        <Input
+                          value={atHomeRange.serviceAreaOverrideReason}
+                          onChange={(e) =>
+                            setAtHomeRange((prev) => ({ ...prev, serviceAreaOverrideReason: e.target.value }))
+                          }
+                          placeholder={t("web.provider.atHomeAddress.overrideReasonPlaceholder")}
+                          className="h-9 bg-amber-50"
+                        />
+                        <div>
+                          <Label className="text-xs text-gray-500">{t("web.provider.portal.groupBookingDialog.travelFeeAuto")}</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={formData.travel_fee}
+                            onChange={(e) =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                travel_fee: Math.max(0, Number(e.target.value) || 0),
+                              }))
+                            }
+                            className="mt-1 h-10"
+                          />
+                        </div>
+                      </div>
+                    ) : null}
                     {formData.address_latitude != null && formData.address_longitude != null && (
                       <p className="mt-1 text-[11px] text-blue-700">
                         {t("web.provider.portal.groupBookingDialog.pinSaved", { lat: formData.address_latitude.toFixed(5), lng: formData.address_longitude.toFixed(5) })}
@@ -2197,6 +2324,12 @@ export function GroupBookingDialog({
                     <span>{formatMoney(formData.travel_fee)}</span>
                   </div>
                 )}
+                {packageDiscount > 0 && (
+                  <div className="flex justify-between text-xs text-gray-500">
+                    <span>{t("web.provider.portal.groupBookingDialog.packageDiscount")}</span>
+                    <span>{formatMoney(-packageDiscount)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between pt-1 border-t border-gray-200">
                   <div className="text-xs text-gray-600 font-medium">{t("web.provider.portal.groupBookingDialog.total")}</div>
                   <div className="text-lg font-semibold text-gray-900">{formatMoney(pricing.totalAmount)}</div>
@@ -2237,6 +2370,12 @@ export function GroupBookingDialog({
                   <p className="text-xs text-gray-400">
                     {t("web.provider.portal.groupBookingDialog.reviewSpotsStill", { count: formData.max_participants - participants.length })}
                   </p>
+                )}
+                {packageDiscount > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">{t("web.provider.portal.groupBookingDialog.packageDiscount")}</span>
+                    <span className="font-semibold text-gray-900">{formatMoney(-packageDiscount)}</span>
+                  </div>
                 )}
                 <div className="flex items-center justify-between border-t border-gray-100 pt-2 mt-2">
                   <span className="text-base font-bold text-gray-900">{t("web.provider.portal.groupBookingDialog.total")}</span>

@@ -9,6 +9,7 @@ import { requireRoleInApi, successResponse, errorResponse, handleApiError } from
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { resolveVerificationPolicy } from "@/lib/verification/verification-policy";
 import { loadProviderVerificationState } from "@/lib/verification/provider-verification-state";
+import { isKnownUnderMinAge } from "@/lib/provider/provider-onboarding-age";
 import {
   verificationPlanProgress,
   VERIFICATION_STEP_LABELS,
@@ -90,14 +91,15 @@ export async function GET(request: NextRequest) {
 
     const { data: identityUser } = await supabase
       .from("users")
-      .select("identity_verified, identity_verification_status")
+      .select("identity_verified, identity_verification_status, date_of_birth")
       .eq("id", identityUserId)
       .maybeSingle();
 
     const { searchParams } = new URL(request.url);
     const env = searchParams.get("environment") ?? "production";
     const policy = await resolveVerificationPolicy(providerTenantId, env);
-    const verificationState = await loadProviderVerificationState(providerId);
+    const reconcileNow = searchParams.get("reconcile") === "1";
+    const verificationState = await loadProviderVerificationState(providerId, { reconcileNow });
 
     const sumsubAvailable = policy.sumsubEnabled;
     const diditAvailable = policy.diditEnabled;
@@ -250,6 +252,11 @@ export async function GET(request: NextRequest) {
       payee_entity: verificationState?.entity ?? null,
       person_kyc_status: verificationState?.personKycStatus ?? null,
       business_kyb_status: verificationState?.businessKybStatus ?? null,
+      min_age: policy.minAge,
+      owner_meets_min_age: !isKnownUnderMinAge(
+        (identityUser as { date_of_birth?: string | null } | null)?.date_of_birth ?? null,
+        policy.minAge,
+      ),
     });
   } catch (error) {
     return handleApiError(error as Error, "Failed to get verification status");

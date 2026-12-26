@@ -19,6 +19,30 @@ function withProviderSettingsTable(client: { from?: (table: string) => unknown }
         insert: vi.fn(async () => ({ data: null, error: null })),
       };
     }
+    if (table === "provider_staff") {
+      const ownerStaff = { id: "staff-owner-1", is_service_provider: true, avatar_url: null, mobile_ready: true };
+      const chain: Record<string, unknown> = {};
+      chain.select = vi.fn(() => chain);
+      chain.eq = vi.fn(() => chain);
+      chain.in = vi.fn(() => chain);
+      chain.limit = vi.fn(() => chain);
+      chain.maybeSingle = vi.fn(async () => ({ data: ownerStaff, error: null }));
+      chain.update = vi.fn(() => chain);
+      chain.insert = vi.fn(async () => ({ error: null }));
+      chain.then = (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+        Promise.resolve({ data: [ownerStaff], error: null }).then(resolve);
+      return chain;
+    }
+    if (table === "staff_services") {
+      return { upsert: vi.fn(async () => ({ error: null })) };
+    }
+    if (table === "staff_schedules") {
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(async () => ({ count: 1, error: null })),
+        })),
+      };
+    }
     return originalFrom(table);
   };
   marked.__settingsPatched = true;
@@ -232,7 +256,17 @@ describe("POST /api/provider/onboarding verification hold", () => {
           };
         }
         if (table === "users") {
-          return { update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })) };
+          return {
+            select: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({
+                  data: { date_of_birth: "1990-06-15" },
+                  error: null,
+                })),
+              })),
+            })),
+            update: vi.fn(() => ({ eq: vi.fn(async () => ({ error: null })) })),
+          };
         }
         if (table === "provider_locations") {
           return {
@@ -300,6 +334,7 @@ describe("POST /api/provider/onboarding verification hold", () => {
       body: JSON.stringify({
         business_name: "Verify Hold Salon",
         business_type: "salon",
+        date_of_birth: "1990-06-15",
         address: {
           line1: "1 Main",
           city: "Cape Town",

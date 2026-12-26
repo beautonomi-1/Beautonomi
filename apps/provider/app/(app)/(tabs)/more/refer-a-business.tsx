@@ -2,7 +2,7 @@
  * Refer another business to Beautonomi (provider referral pipeline).
  */
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, TextInput, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { api } from "@/lib/api-client";
@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type ReferralRow = {
   id: string;
@@ -55,11 +56,11 @@ export default function ReferABusinessScreen() {
 
   const submit = async () => {
     if (!businessName.trim()) {
-      Alert.alert(rb("businessNameRequired"));
+      alertAfterSheetsHidden(rb("businessNameRequired"));
       return;
     }
     if (!email.trim() && !phone.trim()) {
-      Alert.alert(rb("emailOrPhoneRequired"));
+      alertAfterSheetsHidden(rb("emailOrPhoneRequired"));
       return;
     }
     setSubmitting(true);
@@ -70,13 +71,13 @@ export default function ReferABusinessScreen() {
     });
     setSubmitting(false);
     if (res.error) {
-      Alert.alert(rb("submitFailed"), res.error.message);
+      alertAfterSheetsHidden(rb("submitFailed"), res.error.message);
       return;
     }
     setBusinessName("");
     setEmail("");
     setPhone("");
-    Alert.alert(rb("thankYou"), rb("pipelineHint"));
+    alertAfterSheetsHidden(rb("thankYou"), rb("pipelineHint"));
     void load();
   };
 

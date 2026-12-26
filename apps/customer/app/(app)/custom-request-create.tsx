@@ -21,6 +21,7 @@ import { useAtHomeAddressPrefill } from "@/hooks/useAtHomeAddressPrefill";
 import { resolveDefaultCountryName } from "@/lib/market-country";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { Ionicons } from "@expo/vector-icons";
+import { pushCustomerLogin } from "@/lib/guest-browse-policy";
 
 type GlobalCategory = { id: string; name: string };
 type AvailabilitySlot = { start: string; end?: string; is_available?: boolean; staff_id?: string | null };
@@ -36,6 +37,8 @@ const ALLOWED_IMAGE_MIME_TYPES: ReadonlyArray<string> = [
   "image/png",
   "image/webp",
   "image/gif",
+  "image/heic",
+  "image/heif",
 ];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGE_COUNT = 6;
@@ -56,6 +59,10 @@ function inferMimeTypeFromName(name: string | undefined | null): string | null {
       return "image/webp";
     case "gif":
       return "image/gif";
+    case "heic":
+      return "image/heic";
+    case "heif":
+      return "image/heif";
     default:
       return null;
   }
@@ -106,7 +113,10 @@ export default function CustomRequestCreateScreen() {
     },
     [t],
   );
-  const { provider_id } = useLocalSearchParams<{ provider_id: string }>();
+  const { provider_id, provider_name } = useLocalSearchParams<{
+    provider_id: string;
+    provider_name?: string;
+  }>();
   const { user } = useAuth();
   const { contentPadding, contentMaxWidth, isTablet } = useResponsive();
   const constraint = (isTablet || Platform.OS === "web") ? { maxWidth: Math.min(500, contentMaxWidth), alignSelf: "center" as const, width: "100%" as const } : {};
@@ -571,9 +581,50 @@ export default function CustomRequestCreateScreen() {
   };
 
   if (!user) {
+    const returnTo =
+      provider_id
+        ? `/(app)/custom-request-create?provider_id=${encodeURIComponent(provider_id)}${
+            provider_name ? `&provider_name=${encodeURIComponent(provider_name)}` : ""
+          }`
+        : "/(app)/custom-request-create";
     return (
       <View style={{ flex: 1, backgroundColor: Colors.white, alignItems: "center", justifyContent: "center", padding: 24 }}>
-        <Text style={{ color: Colors.gray[600] }}>{cr("loginPrompt")}</Text>
+        <Text style={{ color: Colors.gray[600], textAlign: "center", marginBottom: 20 }}>{cr("loginPrompt")}</Text>
+        <TouchableOpacity
+          onPress={() => pushCustomerLogin(returnTo)}
+          style={{
+            backgroundColor: Colors.primary,
+            borderRadius: 12,
+            paddingVertical: 14,
+            paddingHorizontal: 24,
+            width: "100%",
+            maxWidth: 320,
+            alignItems: "center",
+            marginBottom: 12,
+          }}
+        >
+          <Text style={{ color: "#fff", fontWeight: "700" }}>{t("auth.login")}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() =>
+            router.push({
+              pathname: "/(auth)/signup",
+              params: { return_to: returnTo },
+            } as never)
+          }
+          style={{
+            borderRadius: 12,
+            paddingVertical: 14,
+            paddingHorizontal: 24,
+            width: "100%",
+            maxWidth: 320,
+            alignItems: "center",
+            borderWidth: 1.5,
+            borderColor: Colors.primary,
+          }}
+        >
+          <Text style={{ color: Colors.primary, fontWeight: "700" }}>{t("auth.signup")}</Text>
+        </TouchableOpacity>
       </View>
     );
   }

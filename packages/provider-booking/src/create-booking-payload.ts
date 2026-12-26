@@ -5,6 +5,13 @@ import {
   type RawProductLineInput,
   type RawServiceLineInput,
 } from "./map-create-booking-lines";
+import {
+  collectHowFromLegacyPayment,
+  resolveCreatePaymentPlan,
+  type CollectHow,
+  type DueBeforeVisit,
+  terminalMethodFromPaymentMethod,
+} from "./create-payment-plan";
 
 export function resolveCreateBookingDepositFlags(
   collectDeposit: boolean,
@@ -86,6 +93,15 @@ export interface BuildCreateBookingPayloadInput {
   sendNotification: boolean;
   collectDeposit: boolean;
   depositPercentage?: number;
+  dueBeforeVisit?: DueBeforeVisit;
+  collectHow?: CollectHow | null;
+  holdUntilDeposit?: boolean;
+  depositAmountOverride?: number;
+  serviceAreaOverride?: boolean;
+  serviceAreaOverrideReason?: string;
+  travelFeeOverrideAmount?: number;
+  travelFeeOverrideReason?: string;
+  allowOverrideSlot?: boolean;
   referralSourceId?: string | null;
   selectedPackageId?: string | null;
   discountCode?: string;
@@ -100,8 +116,32 @@ export interface BuildCreateBookingPayloadInput {
   defaultStatus?: string;
 }
 
+function resolvePaymentFields(input: BuildCreateBookingPayloadInput) {
+  const due: DueBeforeVisit =
+    input.dueBeforeVisit ?? (input.collectDeposit ? "deposit" : "nothing");
+  const depositAmount =
+    input.depositAmountOverride ??
+    (due === "deposit"
+      ? resolveDepositChargeAmount(input.totalAmount, true, input.depositPercentage ?? 50)
+      : 0);
+  const how =
+    input.collectHow ??
+    (input.paymentMethod === "pay_later" ? null : collectHowFromLegacyPayment(input.paymentMethod));
+  const plan = resolveCreatePaymentPlan({
+    due,
+    how,
+    total: input.totalAmount,
+    depositAmount,
+    terminalMethod: terminalMethodFromPaymentMethod(input.paymentMethod),
+    canHold: input.holdUntilDeposit ?? (due === "deposit" && how === "link"),
+    currency: "ZAR",
+  });
+  return { plan, depositAmount };
+}
+
 /** Builds the raw provider create-booking payload (parity-tested against sidebar). */
 export function buildCreateBookingRawPayload(input: BuildCreateBookingPayloadInput): Record<string, unknown> {
+  const { plan, depositAmount } = resolvePaymentFields(input);
   const payload: Record<string, unknown> = {
     client_name: input.clientName.trim(),
     client_id: input.clientId?.trim() || undefined,
@@ -128,7 +168,7 @@ export function buildCreateBookingRawPayload(input: BuildCreateBookingPayloadInp
     services: mapCreateBookingServiceLines(input.selectedServices, input.staffId),
     products: mapCreateBookingProductLines(input.selectedProducts),
     booking_source: input.appointmentKind === "walk_in" ? "walk_in" : "provider",
-    payment_method: input.paymentMethod,
+    payment_method: plan.paymentMethod,
     send_notification: input.sendNotification,
     referral_source_id: input.referralSourceId || null,
     package_id: input.selectedPackageId || null,
@@ -141,10 +181,35 @@ export function buildCreateBookingRawPayload(input: BuildCreateBookingPayloadInp
     payload.provider_form_responses = input.intakeResponses;
   }
 
-  Object.assign(
-    payload,
-    resolveCreateBookingDepositFlags(input.collectDeposit, input.totalAmount, input.depositPercentage),
-  );
+  if (plan.paymentOption === "deposit" && depositAmount > 0) {
+    payload.deposit_required = true;
+    payload.deposit_amount = depositAmount;
+    payload.payment_option = "deposit";
+    if (input.depositPercentage) payload.deposit_percentage = input.depositPercentage;
+  } else if (plan.paymentOption === "full" && plan.dueNow > 0.01) {
+    payload.payment_option = "full";
+  }
+
+  if (plan.holdUntilDeposit) {
+    payload.hold_until_deposit = true;
+  }
+
+  if (input.allowOverrideSlot) {
+    payload.allow_override_slot = true;
+  }
+  if (input.serviceAreaOverride) {
+    payload.service_area_override = true;
+    if (input.serviceAreaOverrideReason?.trim()) {
+      payload.service_area_override_reason = input.serviceAreaOverrideReason.trim();
+    }
+  }
+  if (input.travelFeeOverrideAmount != null && Number.isFinite(input.travelFeeOverrideAmount)) {
+    payload.travel_fee_override = { amount: input.travelFeeOverrideAmount };
+    if (input.travelFeeOverrideReason?.trim()) {
+      (payload.travel_fee_override as { reason?: string }).reason =
+        input.travelFeeOverrideReason.trim();
+    }
+  }
 
   if (input.appointmentKind === "at_home" && input.atHomeAddress) {
     const addr = input.atHomeAddress;

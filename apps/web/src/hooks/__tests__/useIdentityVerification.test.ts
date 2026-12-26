@@ -254,4 +254,33 @@ describe("useIdentityVerification", () => {
     expect(result.current.launchNonce).toBe(2);
     expect(result.current.sessionUrl).toBe("https://verify.didit.me/session/reused");
   });
+
+  it("reconciles immediately after SDK return", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(statusResponse("not_started"))
+      .mockResolvedValue(statusResponse("approved"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() =>
+      useIdentityVerification({ persona: "provider", pollIntervalMs: 60_000 }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      result.current.onSdkReturn();
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("approved");
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/provider/identity-verification/status?reconcile=1",
+      { credentials: "include" },
+    );
+  });
 });

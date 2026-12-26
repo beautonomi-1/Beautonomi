@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Share, Linking, Alert } from "react-native";
+import { useCallback, useEffect, useId, useState } from "react";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden, openUrlAfterSheetsHidden, shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { useTranslation } from "@beautonomi/i18n";
@@ -53,6 +54,7 @@ export function PaystackTerminalCollectSheet({
   customerReference?: string | null;
 }) {
   const { t } = useTranslation();
+  const overlayId = `paystack-terminal-collect:${useId()}`;
   const pt = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.components.paystackTerminalCollect.${key}`, opts) as string,
@@ -116,11 +118,11 @@ export function PaystackTerminalCollectSheet({
 
   const onCopy = async (value: string, label: string) => {
     await Clipboard.setStringAsync(value);
-    Alert.alert(pt("copiedTitle"), pt("copiedBody", { label }));
+    alertAfterSheetsHidden(pt("copiedTitle"), pt("copiedBody", { label }));
   };
 
   const onShare = () => {
-    void Share.share({
+    void shareAfterSheetsHidden({
       title: pt("title"),
       message: link
         ? pt("shareWithLink", { amount: amountLabel, link })
@@ -130,7 +132,12 @@ export function PaystackTerminalCollectSheet({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={pt("title")}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      coordinatorId={overlayId}
+      title={pt("title")}
+    >
       {loading ? (
         <View style={twStyle("py-8 items-center")}>
           <ActivityIndicator color="#16a34a" />
@@ -199,7 +206,7 @@ export function PaystackTerminalCollectSheet({
                 <Text style={twStyle("text-center font-semibold text-gray-700")}>{pt("copyLink")}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => void Linking.openURL(link)}
+                onPress={() => void openUrlAfterSheetsHidden(link)}
                 style={twStyle("flex-1 rounded-xl border border-gray-300 px-3 py-3")}
               >
                 <Text style={twStyle("text-center font-semibold text-gray-700")}>{pt("openLink")}</Text>

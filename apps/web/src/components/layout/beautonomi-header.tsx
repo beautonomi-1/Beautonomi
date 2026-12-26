@@ -45,6 +45,7 @@ import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { shouldInterpret } from "@beautonomi/utils";
 import { TypingPlaceholder } from "@/components/search/typing-placeholder";
 import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
+import { useUserLocation } from "@/hooks/useUserLocation";
 
 interface Category {
   id: string;
@@ -79,7 +80,7 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
   const showExploreNav = useExploreNavVisible();
   const isExplorePage = pathname?.startsWith(EXPLORE_CUSTOMER_WEB_PATH);
   const nlEnabled = useFeatureFlag("search.natural_language");
-  const nlSamples = useNlSearchSamples();
+  const { location: storedLocation } = useUserLocation();
   
   // Get active category from URL if not provided
   const urlCategory = searchParams.get("category") || "all";
@@ -91,6 +92,11 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
   const [isAddressMenuOpenMobile, setIsAddressMenuOpenMobile] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<{ latitude: number; longitude: number; address: string } | null>(null);
+  const nlSamples = useNlSearchSamples({
+    enabled: nlEnabled,
+    lat: selectedLocation?.latitude ?? storedLocation?.latitude,
+    lng: selectedLocation?.longitude ?? storedLocation?.longitude,
+  });
   const [isAddressDialogOpen, setIsAddressDialogOpen] = useState(false);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1305,7 +1311,8 @@ const BeautonomiHeader: React.FC<BeautonomiHeaderProps> = ({
           {nlEnabled && !searchQuery.trim() ? (
             <TypingPlaceholder
               samples={nlSamples}
-              active
+              active={isSearchOpen}
+              paused={suggestions.length > 0}
               className="ps-8 pe-14 md:pe-16 text-base md:text-base"
             />
           ) : null}

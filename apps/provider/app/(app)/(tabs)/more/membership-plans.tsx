@@ -1,5 +1,6 @@
 import { multiplyMoney, addMoney } from "@beautonomi/utils";
 import { useState, useCallback, useMemo } from "react";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
@@ -151,7 +152,7 @@ export default function MembershipPlansScreen() {
 
   async function handleSave() {
     if (!form.name.trim() || !form.priceMonthly) {
-      Alert.alert(mp("requiredTitle"), mp("requiredBody"));
+      alertAfterSheetsHidden(mp("requiredTitle"), mp("requiredBody"));
       return;
     }
 
@@ -169,10 +170,10 @@ export default function MembershipPlansScreen() {
         `/api/provider/membership-plans/${editing.id}`,
         payload
       );
-      if (error) { Alert.alert(mp("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(mp("errorTitle"), error); return; }
     } else {
       const { error } = await createPlan(payload);
-      if (error) { Alert.alert(mp("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(mp("errorTitle"), error); return; }
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -186,19 +187,19 @@ export default function MembershipPlansScreen() {
     const { error } = await updatePlan(`/api/provider/membership-plans/${plan.id}`, {
       is_active: !plan.is_active,
     });
-    if (error) Alert.alert(mp("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(mp("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(plan: MembershipPlan) {
-    Alert.alert(mp("deleteTitle"), mp("deleteBody", { name: plan.name }), [
+    alertAfterSheetsHidden(mp("deleteTitle"), mp("deleteBody", { name: plan.name }), [
       { text: mp("cancel"), style: "cancel" },
       {
         text: mp("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deletePlan(`/api/provider/membership-plans/${plan.id}`);
-          if (error) Alert.alert(mp("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(mp("errorTitle"), error);
           else {
             setShowDetail(null);
             refresh();
@@ -217,7 +218,7 @@ export default function MembershipPlansScreen() {
       is_active: false,
       benefits: plan.benefits,
     });
-    if (error) Alert.alert(mp("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(mp("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowDetail(null);
@@ -251,7 +252,9 @@ export default function MembershipPlansScreen() {
           style={[twStyle("flex-1"), { marginEnd: 8 }]}
           activeOpacity={0.75}
           onPress={() =>
-            router.push("/(app)/(tabs)/more/membership-subscribers" as never)
+            navigateAfterSheetHidden(() => {
+              router.push("/(app)/(tabs)/more/membership-subscribers" as never);
+            })
           }
           accessibilityRole="button"
           accessibilityLabel={mp("viewSubscribersA11y")}
@@ -385,11 +388,15 @@ export default function MembershipPlansScreen() {
             <TouchableOpacity
               style={twStyle("mb-3 flex-row items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 py-3")}
               onPress={() => {
+                const planId = showDetail.id;
+                const planName = showDetail.name;
                 setShowDetail(null);
-                router.push({
-                  pathname: "/(app)/(tabs)/more/membership-subscribers",
-                  params: { planId: showDetail.id, planName: showDetail.name },
-                } as never);
+                navigateAfterSheetHidden(() => {
+                  router.push({
+                    pathname: "/(app)/(tabs)/more/membership-subscribers",
+                    params: { planId, planName },
+                  } as never);
+                });
               }}
               accessibilityRole="button"
               accessibilityLabel={mp("viewMembersA11y")}

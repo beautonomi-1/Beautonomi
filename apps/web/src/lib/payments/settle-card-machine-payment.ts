@@ -36,6 +36,7 @@ import { rollbackCollectibleSplitLeg } from "@/lib/bookings/rollback-collectible
 import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 import { notifyTerminalCaptureOnAlreadyPaidBooking } from "@/lib/payments/terminal-capture-on-paid-notify";
 import { addMoney, isChargeOutstanding, roundCurrency, subtractMoney } from "@beautonomi/utils";
+import { depositSettlementProviderData } from "@/lib/bookings/deposit-payment-marker";
 
 /** Provider-collected card-machine rails that share settle/reverse semantics. */
 export type CardMachinePaymentProvider = "paycloud" | "yoco";
@@ -485,7 +486,7 @@ async function settleBookingPayment(
   const { data: bookingLoaded } = await supabase
     .from("bookings")
     .select(
-      "id, booking_number, booking_source, payment_status, payment_reference, tenant_id, currency, status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, additional_charges(id, amount, status, description, currency)",
+      "id, booking_number, booking_source, payment_status, payment_reference, tenant_id, currency, status, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, payment_option, additional_charges(id, amount, status, description, currency)",
     )
     .eq("id", bookingId)
     .eq("provider_id", input.providerId)
@@ -529,6 +530,7 @@ async function settleBookingPayment(
       currency,
     });
     basePaymentAmount = roundCurrency(paymentAmount, currency);
+    const depositMarker = depositSettlementProviderData(booking, basePaymentAmount);
     const { error } = await supabase.from("booking_payments").insert({
       booking_id: bookingId,
       tenant_id: booking.tenant_id,
@@ -544,6 +546,7 @@ async function settleBookingPayment(
           ? { merchant_order_no: input.merchantReference ?? null }
           : {}),
         payment_id: input.paymentId,
+        ...(depositMarker ?? {}),
       },
       status: "completed",
       notes: `${PROVIDER_LABEL[input.paymentProvider]} payment - ${providerPaymentId}`,

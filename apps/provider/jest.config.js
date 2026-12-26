@@ -11,6 +11,11 @@ const expoModulesCore = path.dirname(
     paths: [path.dirname(require.resolve("expo/package.json", { paths: [__dirname] }))],
   }),
 );
+// expo-font imports expo-asset, but pnpm does not nest that package beside
+// expo-font. Jest then fails suites that load @expo/vector-icons.
+const expoAsset = path.dirname(
+  require.resolve("expo-asset/package.json", { paths: [__dirname] }),
+);
 
 /** @type {import('jest').Config} */
 module.exports = {
@@ -37,6 +42,7 @@ module.exports = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^expo-modules-core$": expoModulesCore,
+    "^expo-asset$": expoAsset,
   },
   // @sentry/core 10.76+ exposes an ESM build on the react-native export condition.
   // jest-expo already compiles @sentry/react-native; the shared core package must be too.

@@ -860,8 +860,12 @@ export default function ProductCheckoutScreen() {
         total,
         currency: fb,
         items: itemsSummary,
-        status: "success",
-        subtitle: pc("orderPlacedNoEmailBody", { orderNumber: String(order.order_number) }),
+        status: "pending",
+        subtitle: pc(
+          "orderCreatedPayPendingBody",
+          { orderNumber: String(order.order_number) },
+          `Order #${order.order_number} was created. Add an email to your account, then complete payment from My Orders.`,
+        ),
       });
       return;
     }

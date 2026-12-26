@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, TouchableOpacity, Alert, RefreshControl, DeviceEventEmitter } from "react-native";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl, DeviceEventEmitter } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +16,9 @@ import { displayRetailPriceMin, effectiveStockQuantity } from "@/lib/product-inv
 import { Colors } from "@/constants/colors";
 import type { ProductItem, StockMovement } from "@/features/products/types";
 import { StockAdjustSheet } from "@/features/products/StockAdjustSheet";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { variantLabel } from "@/features/products/cartItem";
 import {
   PROVIDER_PRODUCTS_CATALOG_CHANGED,
@@ -47,6 +50,22 @@ export default function ProductDetailScreen() {
   const router = useRouter();
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const productDetailOverlayRestoreRef = useRef({ adjustOpen: false, menuOpen: false });
+  const productDetailOverlayId = `product-detail-overlay:${useId()}`;
+  useRestorableScreenOverlay(
+    productDetailOverlayId,
+    adjustOpen || menuOpen,
+    () => {
+      productDetailOverlayRestoreRef.current = { adjustOpen, menuOpen };
+      setAdjustOpen(false);
+      setMenuOpen(false);
+    },
+    () => {
+      const snap = productDetailOverlayRestoreRef.current;
+      setAdjustOpen(snap.adjustOpen);
+      setMenuOpen(snap.menuOpen);
+    },
+  );
   const [carouselIndex, setCarouselIndex] = useState(0);
 
   const { data: product, loading, error, refresh } = useApi<ProductItem>(
@@ -71,7 +90,7 @@ export default function ProductDetailScreen() {
 
   const handleDelete = () => {
     if (!product) return;
-    Alert.alert(pd("deleteTitle"), pd("deleteConfirm", { name: product.name }), [
+    alertAfterSheetsHidden(pd("deleteTitle"), pd("deleteConfirm", { name: product.name }), [
       { text: t("common.cancel") as string, style: "cancel" },
       {
         text: t("common.delete") as string,
@@ -79,23 +98,25 @@ export default function ProductDetailScreen() {
         onPress: async () => {
           const { error: err } = await deleteProduct(`/api/provider/products/${product.id}`);
           if (err?.includes("booking")) {
-            Alert.alert(pd("cannotDeleteTitle"), pd("cannotDeleteBody"), [
+            alertAfterSheetsHidden(pd("cannotDeleteTitle"), pd("cannotDeleteBody"), [
               { text: t("common.cancel") as string, style: "cancel" },
               {
                 text: pd("archive"),
                 onPress: async () => {
                   await deleteProduct(`/api/provider/products/${product.id}?archive=true`);
                   emitProviderProductsCatalogChanged();
-                  router.back();
+                  cancelPendingCoordinatorRestore();
+                  navigateAfterSheetHidden(() => router.back());
                 },
               },
             ]);
             return;
           }
-          if (err) Alert.alert(pd("errorTitle"), err);
+          if (err) alertAfterSheetsHidden(pd("errorTitle"), err);
           else {
             emitProviderProductsCatalogChanged();
-            router.back();
+            cancelPendingCoordinatorRestore();
+            navigateAfterSheetHidden(() => router.back());
           }
         },
       },
@@ -140,7 +161,7 @@ export default function ProductDetailScreen() {
         title={product.name}
         showBack
         rightAction={
-          <TouchableOpacity onPress={() => router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: product.id } } as never)}>
+          <TouchableOpacity onPress={() => navigateAfterSheetHidden(() => { router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: product.id } } as never); })}>
             <Text style={{ color: "#6366f1", fontWeight: "600" }}>{t("common.edit") as string}</Text>
           </TouchableOpacity>
         }

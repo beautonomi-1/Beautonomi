@@ -18,12 +18,13 @@
  * shows success; live deliveries always include `event_id`.
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { verifyDiditWebhookSignature } from "@/lib/identity-verification/provider/didit-provider";
 import { handleVerificationWebhook } from "@/lib/identity-verification/identity-verification-service";
 import type { DiditWebhookPayload } from "@/lib/identity-verification/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** Session-level webhook events we act on. Others are acknowledged and ignored. */
 const SESSION_EVENT_TYPES = new Set(["status.updated", "data.updated"]);
@@ -111,16 +112,21 @@ export async function POST(request: NextRequest) {
 
   // Return 2xx immediately — heavy processing runs after the response is queued.
   // Didit times out the delivery after 5 seconds and expects a fast 2xx.
-  const responsePromise = NextResponse.json({ received: true }, { status: 200 });
-
-  handleVerificationWebhook(
-    payload,
-    rawBodyBuffer,
-    eventId,
-    sigResult.variant,
-  ).catch((err) => {
-    console.error("[webhook/didit] processing error:", err);
+  // `after()` keeps the isolate alive on Vercel so a dropped fire-and-forget
+  // promise cannot leave the session unverified until the 15-minute cron.
+  // The callback must return the promise: `after()` only waits for what it returns.
+  after(async () => {
+    try {
+      await handleVerificationWebhook(
+        payload,
+        rawBodyBuffer,
+        eventId,
+        sigResult.variant,
+      );
+    } catch (err) {
+      console.error("[webhook/didit] processing error:", err);
+    }
   });
 
-  return responsePromise;
+  return NextResponse.json({ received: true }, { status: 200 });
 }

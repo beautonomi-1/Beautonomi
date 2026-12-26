@@ -499,3 +499,23 @@
     margin-top: 0.25rem;
   }
 }
+
+@keyframes nl-search-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.nl-search-caret {
+  animation: nl-search-caret 1s step-end infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-search-caret {
+    animation: none;
+    opacity: 0;
+  }
+}

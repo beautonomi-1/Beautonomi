@@ -21,7 +21,16 @@ import { translatePublicCategoryLabel, useTranslation } from "@beautonomi/i18n";
 import { APP_URL } from "@/config/public-env";
 import { Colors } from "@/constants/colors";
 import { haptic } from "@/lib/haptics";
-import { getApiErrorMessage, getBookingHoldSlotUnavailableMessage } from "@/lib/api-error";
+import { getApiErrorCode, getApiErrorMessage, getBookingHoldSlotUnavailableMessage } from "@/lib/api-error";
+import { isAuthRequiredApiError } from "@/lib/customer-auth-routing";
+import {
+  clearBookDraft,
+  saveBookDraft,
+  takeBookDraft,
+  type BookDraftState,
+} from "@/lib/book-draft";
+import * as Location from "expo-location";
+import { ensureForegroundLocationPermission, PERMISSION_COPY } from "@/lib/native-permissions";
 import {
   isProviderUnavailableError,
   reportProviderUnavailable,
@@ -580,6 +589,7 @@ export default function BookScreen() {
     package_currency: packageCurrencyParam,
     package_discount: packageDiscountParam,
     hold_id: holdIdParam,
+    resume: resumeParam,
     rebook_offer: rebookOfferParam,
   } = useLocalSearchParams<{
     slug: string | string[];
@@ -616,6 +626,7 @@ export default function BookScreen() {
     package_discount?: string;
     /** When returning from checkout to change time — exclude this hold from availability (same as web). */
     hold_id?: string | string[];
+    resume?: string | string[];
     rebook_offer?: string | string[];
   }>();
   const slugFromParam =
@@ -628,6 +639,15 @@ export default function BookScreen() {
   // the public API now resolves UUIDs in the [slug] route segment.
   const providerIdParam = typeof provider_id === "string" ? provider_id : "";
   const slug = slugFromParam || providerIdParam;
+  const resumeFromAuth = useMemo(() => {
+    const raw =
+      typeof resumeParam === "string"
+        ? resumeParam
+        : Array.isArray(resumeParam)
+          ? resumeParam[0]
+          : "";
+    return raw === "1";
+  }, [resumeParam]);
   const holdIdFromRoute =
     typeof holdIdParam === "string"
       ? holdIdParam.trim()
@@ -777,6 +797,70 @@ export default function BookScreen() {
 
   const handleUseCurrentLocationForAtHome = useCallback(async () => {
     haptic.light();
+    if (!user) {
+      if (!provider?.slug) return;
+      try {
+        const allowed = await ensureForegroundLocationPermission(PERMISSION_COPY.locationNearby);
+        if (!allowed) {
+          Alert.alert(t("common.error"), t("booking.locationPermissionDenied"));
+          return;
+        }
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const { latitude, longitude } = loc.coords;
+        const res = await api.post<{
+          serviceable?: boolean;
+          travelFee?: number;
+          distanceKm?: number;
+          travelTimeMinutes?: number;
+          travelBufferMinutes?: number;
+          quoteToken?: string | null;
+          reason?: string;
+          errorCode?: string;
+          address?: {
+            line1?: string;
+            city?: string;
+            country?: string;
+            postal_code?: string;
+            state?: string;
+          };
+        }>(`/api/public/providers/${encodeURIComponent(provider.slug)}/travel-quote`, {
+          latitude,
+          longitude,
+        });
+        const data = res.data;
+        if (res.error || !data?.serviceable || typeof data.travelFee !== "number") {
+          Alert.alert(
+            t("common.error"),
+            data?.reason ?? (res.error as { message?: string })?.message ?? t("booking.travelFeePreview.errorGeneric"),
+          );
+          return;
+        }
+        const addr = data.address;
+        applyAtHomePlaceFromPrefill({
+          latitude,
+          longitude,
+          address: {
+            line1: addr?.line1 ?? "",
+            line2: "",
+            city: addr?.city ?? "",
+            state: addr?.state,
+            country: addr?.country ?? getShopCountryIsoForForms(),
+            postal_code: addr?.postal_code,
+          },
+        });
+        setTravelFeePreview({
+          status: "success",
+          travelFee: data.travelFee,
+          distanceKm: data.distanceKm,
+          travelTimeMinutes: data.travelTimeMinutes,
+          travelBufferMinutes: data.travelBufferMinutes,
+          quoteToken: data.quoteToken ?? null,
+        });
+      } catch (e) {
+        Alert.alert(t("common.error"), getApiErrorMessage(e as Error, t("booking.travelFeePreview.errorGeneric")));
+      }
+      return;
+    }
     const result = await prefillFromCurrentLocation();
     if (!result) {
       if (atHomePrefillState.status === "error") {
@@ -785,7 +869,14 @@ export default function BookScreen() {
       return;
     }
     applyAtHomePlaceFromPrefill(result);
-  }, [prefillFromCurrentLocation, atHomePrefillState, t, applyAtHomePlaceFromPrefill]);
+  }, [
+    user,
+    provider?.slug,
+    prefillFromCurrentLocation,
+    atHomePrefillState,
+    t,
+    applyAtHomePlaceFromPrefill,
+  ]);
 
   const [addressPickerVisible, setAddressPickerVisible] = useState(false);
   const [travelFeePreview, setTravelFeePreview] = useState<TravelFeePreview>({ status: "idle" });
@@ -802,6 +893,11 @@ export default function BookScreen() {
   const loadSlotsCounterRef = useRef(0);
 
   const [creatingHold, setCreatingHold] = useState(false);
+  const [requireAuthBeforeTime, setRequireAuthBeforeTime] = useState(false);
+  const draftRestoredRef = useRef(false);
+  const pendingSlotRecheckRef = useRef<AvailabilitySlot | null>(null);
+  const pendingStaffIdRef = useRef<string | null>(null);
+  const skipRoutePrefillRef = useRef(false);
   const [addonsList, setAddonsList] = useState<{ id: string; title?: string; name?: string; price: number; duration_minutes?: number; currency?: string; is_recommended?: boolean }[]>([]);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const invalidateDownstreamFromServiceChange = useCallback(() => {
@@ -868,8 +964,33 @@ export default function BookScreen() {
 
   // Week navigation for date picker
   const [weekOffset, setWeekOffset] = useState(0);
-  const maxAdvanceDays = PUBLIC_BOOKING_MAX_ADVANCE_DAYS;
+  const [maxAdvanceDays, setMaxAdvanceDays] = useState(PUBLIC_BOOKING_MAX_ADVANCE_DAYS);
   const [slotClockTick, setSlotClockTick] = useState(0);
+
+  useEffect(() => {
+    if (!slug || !provider?.id) return;
+    let cancelled = false;
+    api
+      .get<{ require_auth_step?: string; max_advance_days?: number }>(
+        `/api/public/providers/${encodeURIComponent(slug)}/online-booking-settings`,
+      )
+      .then((res) => {
+        if (cancelled) return;
+        setRequireAuthBeforeTime(
+          !res.error && res.data?.require_auth_step === "before_time_selection",
+        );
+        const advance = Number(res.data?.max_advance_days);
+        if (!res.error && Number.isFinite(advance) && advance >= 1) {
+          setMaxAdvanceDays(Math.floor(advance));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRequireAuthBeforeTime(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, provider?.id]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -1534,6 +1655,7 @@ export default function BookScreen() {
   }, [loading, packageIdForCheckout, activePackage, selectedServices.length, step]);
 
   useEffect(() => {
+    if (skipRoutePrefillRef.current) return;
     if (!dateParam?.trim()) return;
     const d = coerceSelectedDate(dateParam.trim());
     if (d) setSelectedDate(d);
@@ -2149,6 +2271,143 @@ export default function BookScreen() {
     t,
   ]);
 
+  const buildBookResumeReturnTo = useCallback(
+    (providerSlug: string) =>
+      `/(app)/book?slug=${encodeURIComponent(providerSlug)}&resume=1`,
+    [],
+  );
+
+  const buildBookDraft = useCallback((): BookDraftState => {
+    if (!provider?.slug) {
+      throw new Error("provider slug missing");
+    }
+    return {
+      slug: provider.slug,
+      step,
+      locationType,
+      selectedLocationId: selectedLocation?.id ?? null,
+      selectedServices: selectedServices.map((s) => ({ ...s })),
+      selectedVariantId: selectedVariant?.id ?? null,
+      selectedStaffId: selectedStaff?.id ?? null,
+      selectedDateIso: selectedDate ? selectedDate.toISOString() : null,
+      selectedSlot,
+      selectedAddonIds: [...selectedAddonIds],
+      atHomeAddress: { ...atHomeAddress },
+      atHomeCoords: atHomeCoords ? { ...atHomeCoords } : null,
+      atHomeShowArrivalDetails,
+      packageIdForCheckout,
+      activePackage: activePackage ? { ...activePackage } : null,
+      selectedPackageProducts: selectedPackageProducts.map((p) => ({ ...p })),
+      excludeHoldIdForSlots,
+    };
+  }, [
+    provider?.slug,
+    step,
+    locationType,
+    selectedLocation?.id,
+    selectedServices,
+    selectedVariant?.id,
+    selectedStaff?.id,
+    selectedDate,
+    selectedSlot,
+    selectedAddonIds,
+    atHomeAddress,
+    atHomeCoords,
+    atHomeShowArrivalDetails,
+    packageIdForCheckout,
+    activePackage,
+    selectedPackageProducts,
+    excludeHoldIdForSlots,
+  ]);
+
+  const openBookSignInForResume = useCallback(() => {
+    if (!provider?.slug) return;
+    try {
+      saveBookDraft(buildBookDraft());
+    } catch {
+      // ignore — login still useful without draft
+    }
+    pushCustomerLogin(buildBookResumeReturnTo(provider.slug));
+  }, [provider?.slug, buildBookDraft, buildBookResumeReturnTo]);
+
+  const proceedToDateStep = useCallback(() => {
+    if (requireAuthBeforeTime && !user) {
+      openBookSignInForResume();
+      return;
+    }
+    haptic.medium();
+    setStep("date");
+  }, [requireAuthBeforeTime, user, openBookSignInForResume]);
+
+  useEffect(() => {
+    if (!provider || !slug || !resumeFromAuth || draftRestoredRef.current || loading) return;
+    draftRestoredRef.current = true;
+    router.setParams({ resume: "" });
+    const draft = takeBookDraft(slug);
+    if (!draft) return;
+
+    skipRoutePrefillRef.current = true;
+    setStep(draft.step);
+    setLocationType(draft.locationType);
+    setSelectedServices(draft.selectedServices);
+    setSelectedAddonIds(draft.selectedAddonIds);
+    setAtHomeAddress(draft.atHomeAddress);
+    setAtHomeCoords(draft.atHomeCoords);
+    setAtHomeShowArrivalDetails(draft.atHomeShowArrivalDetails);
+    setPackageIdForCheckout(draft.packageIdForCheckout);
+    setActivePackage(draft.activePackage);
+    setSelectedPackageProducts(draft.selectedPackageProducts);
+    setExcludeHoldIdForSlots(draft.excludeHoldIdForSlots);
+    if (draft.selectedLocationId && provider.locations) {
+      const loc = provider.locations.find((l) => l.id === draft.selectedLocationId) ?? null;
+      setSelectedLocation(loc);
+    }
+    if (draft.selectedDateIso) {
+      const d = new Date(draft.selectedDateIso);
+      if (!Number.isNaN(d.getTime())) setSelectedDate(d);
+    }
+    if (draft.selectedStaffId) {
+      pendingStaffIdRef.current = draft.selectedStaffId;
+    }
+    if (draft.selectedSlot) {
+      pendingSlotRecheckRef.current = draft.selectedSlot;
+    }
+  }, [provider, slug, resumeFromAuth, loading]);
+
+  useEffect(() => {
+    const staffId = pendingStaffIdRef.current;
+    if (!staffId) return;
+    if (staff.length === 0 && staffId !== ANY_STAFF_BOOKING_ID) return;
+    pendingStaffIdRef.current = null;
+    if (staffId === ANY_STAFF_BOOKING_ID) {
+      setSelectedStaff(anyStaffMember);
+      return;
+    }
+    const match = staff.find((s) => s.id === staffId);
+    setSelectedStaff(match ?? anyStaffMember);
+  }, [staff, anyStaffMember]);
+
+  useEffect(() => {
+    const wanted = pendingSlotRecheckRef.current;
+    if (!wanted || !selectedDay || loadingSlots) return;
+    if (slots.length === 0 && !slotLoadError) return;
+    pendingSlotRecheckRef.current = null;
+    const still = slots.find(
+      (s) => s.start === wanted.start && s.is_available !== false && isSlotStartStillSelectable(s.start),
+    );
+    if (still) {
+      setSelectedSlot(still);
+      return;
+    }
+    setSelectedSlot(null);
+    setStep("time");
+    Alert.alert(
+      t("booking.selectTimeTitle"),
+      bf("slotGoneAfterSignIn"),
+      [{ text: t("common.ok") }],
+    );
+  }, [slots, loadingSlots, selectedDay, slotLoadError, t, bf]);
+
   const createHold = useCallback(async () => {
     const servicesForHold = selectedServices.length > 0
       ? selectedServices
@@ -2346,6 +2605,12 @@ export default function BookScreen() {
       const holdData = (res.data ?? {}) as { hold_id?: string; id?: string };
       const holdId = holdData.hold_id ?? holdData.id;
       if (res.error || !holdId) {
+        const code = getApiErrorCode(res.error);
+        if (!user && (code === "CAPTCHA_REQUIRED" || isAuthRequiredApiError(res.error))) {
+          saveBookDraft(buildBookDraft());
+          pushCustomerLogin(buildBookResumeReturnTo(provider.slug));
+          return;
+        }
         setError(
           getBookingHoldSlotUnavailableMessage(res.error, t("booking.failedToReserveSlot"), t),
         );
@@ -2430,6 +2695,14 @@ export default function BookScreen() {
       } catch {
         // ignore
       }
+      if (!user?.id) {
+        saveBookDraft(buildBookDraft());
+        const q = new URLSearchParams({ hold_id: holdId });
+        if (reschedule_booking_id) q.set("reschedule_booking_id", reschedule_booking_id);
+        pushCustomerLogin(`/(app)/book/continue?${q.toString()}`);
+        return;
+      }
+      clearBookDraft();
       router.replace({ pathname: "/(app)/book-checkout", params });
     } catch (e) {
       setError(getApiErrorMessage(e as Error, t("booking.failedToCreateBooking")));
@@ -2437,7 +2710,7 @@ export default function BookScreen() {
     setCreatingHold(false);
   }
 // eslint-disable-next-line react-hooks/exhaustive-deps
-}, [provider, selectedService, selectedServices, selectedStaff, selectedSlot, locationType, atHomeAddress, atHomeCoords, atHomePlaceConfirmed, effectiveOfferingId, effectiveDuration, selectedLocation, selectedVariant, reschedule_booking_id, campaign_id, provider_id, selectedAddonIds, effectivePromoFromRoute, effectiveGiftCardFromRoute, productsParam, packageIdForCheckout, selectedPackageProducts, slug, t, user?.id, referralCodeFromRoute]);
+}, [provider, selectedService, selectedServices, selectedStaff, selectedSlot, locationType, atHomeAddress, atHomeCoords, atHomePlaceConfirmed, effectiveOfferingId, effectiveDuration, selectedLocation, selectedVariant, reschedule_booking_id, campaign_id, provider_id, selectedAddonIds, effectivePromoFromRoute, effectiveGiftCardFromRoute, productsParam, packageIdForCheckout, selectedPackageProducts, slug, t, user?.id, referralCodeFromRoute, buildBookDraft, buildBookResumeReturnTo]);
 
   const goBack = useCallback(() => {
     haptic.light();
@@ -3274,6 +3547,26 @@ export default function BookScreen() {
                 )}
                 {locationType === "at_home" && (
                   <View style={{ marginTop: 8 }}>
+                    {!user ? (
+                      <Pressable
+                        onPress={() => {
+                          haptic.light();
+                          openBookSignInForResume();
+                        }}
+                        style={{
+                          marginBottom: 12,
+                          padding: 14,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: "#E5E7EB",
+                          backgroundColor: "#F9FAFB",
+                        }}
+                      >
+                        <Text style={{ fontSize: 14, fontWeight: "600", color: "#111827" }}>
+                          {bf("signInSavedAddresses")}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     {!atHomePlaceConfirmed ? (
                     <>
                     {user && savedAddressesLoading && (
@@ -3881,11 +4174,18 @@ export default function BookScreen() {
                         onPress={() =>
                           user
                             ? joinWaitlist()
-                            : pushCustomerLogin(
-                                slug
-                                  ? `/(app)/book?slug=${encodeURIComponent(slug)}`
-                                  : "/(app)/book",
-                              )
+                            : (() => {
+                                if (provider?.slug) {
+                                  try {
+                                    saveBookDraft(buildBookDraft());
+                                  } catch {
+                                    // non-blocking
+                                  }
+                                  pushCustomerLogin(buildBookResumeReturnTo(provider.slug));
+                                } else {
+                                  pushCustomerLogin("/(app)/book");
+                                }
+                              })()
                         }
                         disabled={waitlistJoining}
                         style={{
@@ -4370,7 +4670,7 @@ export default function BookScreen() {
               borderTopWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#fff",
             }}>
               <TouchableOpacity
-                onPress={() => { haptic.medium(); setStep("date"); }}
+                onPress={() => proceedToDateStep()}
                 disabled={!selectedStaff}
                 style={{
                   backgroundColor: selectedStaff ? Colors.primary : "#D1D5DB",

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useTranslation } from "@beautonomi/i18n";
-import { View, Text, TextInput, TouchableOpacity, Switch, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Switch } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -8,6 +8,7 @@ import { Colors } from "@/constants/colors";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { twStyle } from "@/lib/twStyle";
 import type { AdvancedPricingRule } from "./types";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 const DAY_LABEL_KEYS = ["dayMonday","dayTuesday","dayWednesday","dayThursday","dayFriday","daySaturday","daySunday"];
@@ -178,7 +179,7 @@ export function AdvancedPricingRulesEditor({
     if (invalid.length > 0) {
       const message = ap("incompleteBody");
       setValidationError(message);
-      Alert.alert(ap("incompleteTitle"), message);
+      alertAfterSheetsHidden(ap("incompleteTitle"), message);
       return;
     }
     onSave(rules);

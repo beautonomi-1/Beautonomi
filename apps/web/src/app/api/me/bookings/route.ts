@@ -152,6 +152,44 @@ export async function GET(request: NextRequest) {
       throw error;
     }
     const filteredBookings = data || [];
+    const groupIds = [
+      ...new Set(
+        filteredBookings
+          .map((booking: { group_booking_id?: string | null }) => booking.group_booking_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    ];
+    if (groupIds.length > 0) {
+      const { repairUnpaidProviderGroupChildTotals } = await import(
+        "@/lib/bookings/create-group-participant-booking"
+      );
+      await Promise.all(
+        groupIds.map((groupId) =>
+          repairUnpaidProviderGroupChildTotals(supabase, groupId).catch((repairErr) => {
+            console.warn("[me bookings] group total repair failed", repairErr);
+          }),
+        ),
+      );
+      const bookingIds = filteredBookings
+        .filter((booking: { group_booking_id?: string | null }) => booking.group_booking_id)
+        .map((booking: { id?: string }) => booking.id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0);
+      if (bookingIds.length > 0) {
+        const { data: repairedRows } = await supabase
+          .from("bookings")
+          .select(
+            "id, subtotal, discount_amount, tax_amount, total_amount, booking_services(id, offering_id, staff_id, duration_minutes, scheduled_end_at, price, guest_name), booking_products(id, product_id, quantity, unit_price, total_price)",
+          )
+          .in("id", bookingIds);
+        const repairedById = new Map(
+          (repairedRows ?? []).map((row) => [String((row as { id: string }).id), row as Record<string, unknown>]),
+        );
+        for (const booking of filteredBookings as Array<Record<string, unknown>>) {
+          const repaired = repairedById.get(String(booking.id ?? ""));
+          if (repaired) Object.assign(booking, repaired);
+        }
+      }
+    }
     const providerSettingsCache = new Map<string, ReturnType<typeof mapProviderSettingsFromRow>>();
 
     const providerIds = [

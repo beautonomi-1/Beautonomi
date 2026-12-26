@@ -6,11 +6,9 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Alert,
   TextInput,
-  Platform,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
@@ -26,6 +24,7 @@ import { Colors } from "@/constants/colors";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { formatCurrency } from "@/lib/format";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 interface Promotion {
   id: string;
   code: string;
@@ -200,24 +199,24 @@ export function PromotionsContent() {
   const handleCreate = useCallback(async () => {
     const trimmedCode = code.trim().toUpperCase();
     if (!trimmedCode) {
-      Alert.alert(pr("requiredTitle"), pr("enterCode"));
+      alertAfterSheetsHidden(pr("requiredTitle"), pr("enterCode"));
       return;
     }
     const numValue = parseFloat(value.replace(/,/g, "."));
     if (Number.isNaN(numValue)) {
-      Alert.alert(pr("invalidTitle"), pr("invalidValue"));
+      alertAfterSheetsHidden(pr("invalidTitle"), pr("invalidValue"));
       return;
     }
     if (promoType === "percentage" && (numValue < 0 || numValue > 100)) {
-      Alert.alert(pr("invalidTitle"), pr("percentageRange"));
+      alertAfterSheetsHidden(pr("invalidTitle"), pr("percentageRange"));
       return;
     }
     if (promoType === "fixed_amount" && numValue <= 0) {
-      Alert.alert(pr("invalidTitle"), pr("fixedAmount"));
+      alertAfterSheetsHidden(pr("invalidTitle"), pr("fixedAmount"));
       return;
     }
     if (!noEndDate && endDate && startDate && endDate <= startDate) {
-      Alert.alert(pr("errorTitle"), pr("endAfterStart"));
+      alertAfterSheetsHidden(pr("errorTitle"), pr("endAfterStart"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -228,7 +227,7 @@ export function PromotionsContent() {
       ...buildPayload(),
     });
     if (err) {
-      Alert.alert(pr("errorTitle"), err);
+      alertAfterSheetsHidden(pr("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -255,7 +254,7 @@ export function PromotionsContent() {
       setTogglingId(p.id);
       try {
         const { error: err } = await patchPromo(`/api/provider/promotions/${p.id}`, { is_active: !p.is_active });
-        if (err) Alert.alert(pr("errorTitle"), err);
+        if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
         else refresh();
       } finally {
         setTogglingId(null);
@@ -266,7 +265,7 @@ export function PromotionsContent() {
 
   const handleDelete = useCallback(
     (p: Promotion) => {
-      Alert.alert(pr("deleteTitle"), pr("deleteBody", { code: p.code }), [
+      alertAfterSheetsHidden(pr("deleteTitle"), pr("deleteBody", { code: p.code }), [
         { text: pr("cancel"), style: "cancel" },
         {
           text: pr("delete"),
@@ -274,7 +273,7 @@ export function PromotionsContent() {
           onPress: () => {
             deletePromo(`/api/provider/promotions/${p.id}`, {}).then(({ error: err }) => {
               if (err) {
-                Alert.alert(
+                alertAfterSheetsHidden(
                   pr("errorTitle"),
                   err.includes("used") ? pr("deleteBlocked") : err,
                 );
@@ -295,7 +294,7 @@ export function PromotionsContent() {
         const { error: err } = await patchPromo(`/api/provider/promotions/${p.id}`, {
           public_on_profile: !(p.public_on_profile ?? true),
         });
-        if (err) Alert.alert(pr("errorTitle"), err);
+        if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
         else refresh();
       } finally {
         setTogglingId(null);
@@ -323,7 +322,7 @@ export function PromotionsContent() {
   const saveDetail = useCallback(async () => {
     if (!detailPromo) return;
     if (!noEndDate && endDate && startDate && endDate <= startDate) {
-      Alert.alert(pr("errorTitle"), pr("endAfterStart"));
+      alertAfterSheetsHidden(pr("errorTitle"), pr("endAfterStart"));
       return;
     }
     setSavingDetail(true);
@@ -333,10 +332,10 @@ export function PromotionsContent() {
         buildPayload(false),
       );
       if (err) {
-        Alert.alert(pr("errorTitle"), err);
+        alertAfterSheetsHidden(pr("errorTitle"), err);
         return;
       }
-      Alert.alert(pr("savedOk"));
+      alertAfterSheetsHidden(pr("savedOk"));
       setDetailPromo(null);
       refresh();
     } finally {
@@ -531,7 +530,7 @@ export function PromotionsContent() {
         {pr("startsOn")}
       </Text>
       <TouchableOpacity
-        onPress={() => setShowStartPicker(true)}
+        onPress={() => setShowStartPicker((v) => !v)}
         style={{
           marginBottom: 12,
           borderRadius: 12,
@@ -544,12 +543,11 @@ export function PromotionsContent() {
         <Text style={{ color: Colors.gray[900] }}>{startDate}</Text>
       </TouchableOpacity>
       {showStartPicker ? (
-        <DateTimePicker
+        <AppDateTimePicker
           value={ymdToDate(startDate)}
           mode="date"
-          display={Platform.OS === "ios" ? "spinner" : "default"}
+          onClose={() => setShowStartPicker(false)}
           onChange={(_, d) => {
-            setShowStartPicker(Platform.OS === "ios");
             if (d) setStartDate(localYmd(d));
           }}
         />
@@ -558,7 +556,7 @@ export function PromotionsContent() {
         {pr("endsOn")}
       </Text>
       <TouchableOpacity
-        onPress={() => !noEndDate && setShowEndPicker(true)}
+        onPress={() => !noEndDate && setShowEndPicker((v) => !v)}
         disabled={noEndDate}
         style={{
           marginBottom: 8,
@@ -573,12 +571,11 @@ export function PromotionsContent() {
         <Text style={{ color: Colors.gray[900] }}>{noEndDate ? pr("noEndDate") : endDate}</Text>
       </TouchableOpacity>
       {showEndPicker && !noEndDate ? (
-        <DateTimePicker
+        <AppDateTimePicker
           value={ymdToDate(endDate)}
           mode="date"
-          display={Platform.OS === "ios" ? "spinner" : "default"}
+          onClose={() => setShowEndPicker(false)}
           onChange={(_, d) => {
-            setShowEndPicker(Platform.OS === "ios");
             if (d) setEndDate(localYmd(d));
           }}
         />
@@ -951,7 +948,7 @@ export function PromotionsContent() {
             <TouchableOpacity
               onPress={async () => {
                 await Clipboard.setStringAsync(detailPromo.code);
-                Alert.alert(pr("copied"));
+                alertAfterSheetsHidden(pr("copied"));
               }}
               style={{ marginBottom: 16, flexDirection: "row", alignItems: "center" }}
             >

@@ -3,7 +3,7 @@
  * Calls POST /api/me/deactivate with password (and optional reason), then signs out.
  */
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TextInput, ScrollView, Alert, Platform, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, ScrollView, Platform, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
@@ -23,6 +23,7 @@ import {
   sensitiveActionSubmitReady,
   userHasPassword,
 } from "@beautonomi/utils";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type AuthSecurityState = {
   has_password: boolean;
@@ -83,22 +84,22 @@ export default function SettingsDeactivateAccountScreen() {
     const pwd = password.trim();
     const nonce = verificationNonce.trim();
     if (!authSecurityLoaded) {
-      Alert.alert(da("requiredTitle"), da("stillLoading"));
+      alertAfterSheetsHidden(da("requiredTitle"), da("stillLoading"));
       return;
     }
     if (hasPassword && !pwd) {
-      Alert.alert(da("requiredTitle"), da("enterPassword"));
+      alertAfterSheetsHidden(da("requiredTitle"), da("enterPassword"));
       return;
     }
     if (!hasPassword && !nonce) {
-      Alert.alert(da("requiredTitle"), da("enterCode"));
+      alertAfterSheetsHidden(da("requiredTitle"), da("enterCode"));
       return;
     }
 
     if (Platform.OS !== "web") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       da("confirmTitle"),
       da("confirmBody"),
       [
@@ -115,7 +116,7 @@ export default function SettingsDeactivateAccountScreen() {
                 reason: reason.trim() || null,
               }) as { data?: unknown; error?: { message?: string } };
               if (res.error) {
-                Alert.alert(da("errorTitle"), res.error.message ?? da("deactivateFailed"));
+                alertAfterSheetsHidden(da("errorTitle"), res.error.message ?? da("deactivateFailed"));
                 setLoading(false);
                 return;
               }
@@ -123,7 +124,7 @@ export default function SettingsDeactivateAccountScreen() {
               router.replace("/(auth)/login?deactivated=1" as never);
             } catch (e) {
               const msg = e instanceof Error ? e.message : da("deactivateFailedRetry");
-              Alert.alert(da("errorTitle"), msg);
+              alertAfterSheetsHidden(da("errorTitle"), msg);
             } finally {
               setLoading(false);
             }
@@ -135,16 +136,16 @@ export default function SettingsDeactivateAccountScreen() {
 
   const requestVerificationCode = useCallback(async () => {
     if (!canVerifyWithCode) {
-      Alert.alert(da("addContactTitle"), otpDestination.codeSentMessage);
+      alertAfterSheetsHidden(da("addContactTitle"), otpDestination.codeSentMessage);
       return;
     }
     setRequestingNonce(true);
     try {
       const { error } = await supabase.auth.reauthenticate();
       if (error) throw error;
-      Alert.alert(da("codeSentTitle"), otpDestination.codeSentMessage);
+      alertAfterSheetsHidden(da("codeSentTitle"), otpDestination.codeSentMessage);
     } catch (e) {
-      Alert.alert(da("errorTitle"), getApiErrorMessage(e, da("sendCodeFailed")));
+      alertAfterSheetsHidden(da("errorTitle"), getApiErrorMessage(e, da("sendCodeFailed")));
     } finally {
       setRequestingNonce(false);
     }

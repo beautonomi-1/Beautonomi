@@ -28,6 +28,7 @@ import { Colors } from "@/constants/colors";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type TranslateFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -36,7 +37,7 @@ function alertApiError(title: string, message: string, errorCode: string | null,
     showPlanGateAlert({ title, message, errorCode, router: router ?? undefined });
     return;
   }
-  Alert.alert(title, message);
+  alertAfterSheetsHidden(title, message);
 }
 
 interface RecurringAppointment {
@@ -292,28 +293,28 @@ export default function RecurringAppointmentsScreen() {
     // points at the exact field.
     const hhmm = editTime.trim();
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) {
-      Alert.alert(ra("invalidTimeTitle"), ra("invalidTimeBody"));
+      alertAfterSheetsHidden(ra("invalidTimeTitle"), ra("invalidTimeBody"));
       return;
     }
     if (!editNoEnd) {
       const endTrim = editEnd.trim();
       if (!endTrim) {
-        Alert.alert(ra("endDateTitle"), ra("endDateOrNoEnd"));
+        alertAfterSheetsHidden(ra("endDateTitle"), ra("endDateOrNoEnd"));
         return;
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(endTrim)) {
-        Alert.alert(ra("invalidEndDateTitle"), ra("invalidEndDateFormat"));
+        alertAfterSheetsHidden(ra("invalidEndDateTitle"), ra("invalidEndDateFormat"));
         return;
       }
       const parsed = new Date(`${endTrim}T00:00:00Z`);
       if (!Number.isFinite(parsed.getTime())) {
-        Alert.alert(ra("invalidEndDateTitle"), ra("invalidEndDateValue"));
+        alertAfterSheetsHidden(ra("invalidEndDateTitle"), ra("invalidEndDateValue"));
         return;
       }
       // end must not be before start_date
       const startStr = String(viewItem.start_date || "").slice(0, 10);
       if (startStr && endTrim < startStr) {
-        Alert.alert(ra("endBeforeStartTitle"), ra("endBeforeStartBody"));
+        alertAfterSheetsHidden(ra("endBeforeStartTitle"), ra("endBeforeStartBody"));
         return;
       }
     }
@@ -381,7 +382,7 @@ export default function RecurringAppointmentsScreen() {
 
   const handleDelete = useCallback(
     (item: RecurringAppointment) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ra("deleteTitle"),
         ra("deleteBody", { name: item.customer?.full_name ?? ra("thisClient") }),
         [

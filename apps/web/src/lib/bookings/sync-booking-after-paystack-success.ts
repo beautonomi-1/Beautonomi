@@ -1,4 +1,4 @@
-import { subtractMoney, addMoney } from "@beautonomi/utils";
+import { subtractMoney, addMoney, computeDepositDue, isAwaitingDeposit } from "@beautonomi/utils";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAppointmentSettingsFromDB } from "@/lib/provider-portal/appointment-settings";
 
@@ -31,7 +31,7 @@ export async function syncBookingAfterPaystackSuccess(
   const { data: row, error } = await admin
     .from("bookings")
     .select(
-      "id, status, provider_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_date, paid_at, confirmed_at, cancelled_at",
+      "id, status, provider_id, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_date, paid_at, confirmed_at, cancelled_at, deposit_due_at, deposit_amount, deposit_required, payment_option, tenant_id",
     )
     .eq("id", bookingId)
     .maybeSingle();
@@ -74,10 +74,24 @@ export async function syncBookingAfterPaystackSuccess(
   const walletAmount = Number((row as Record<string, unknown>).wallet_amount ?? 0);
   const giftCardAmount = Number((row as Record<string, unknown>).gift_card_amount ?? 0);
   const totalAmount = Number((row as Record<string, unknown>).total_amount ?? 0);
-  const effectivePaid = Math.max(0, subtractMoney(totalPaid, totalRefunded));
-  const walletGiftCoverage = addMoney(walletAmount, giftCardAmount);
+  const currency = (row as { currency?: string | null }).currency ?? undefined;
+  const effectivePaid = Math.max(0, subtractMoney(totalPaid, totalRefunded, currency));
+  const walletGiftCoverage = addMoney(walletAmount, giftCardAmount, currency);
   const coverage = Math.max(effectivePaid, walletGiftCoverage);
   const isFullyCovered = totalAmount > 0 && coverage >= totalAmount - 0.01; // 1-cent tolerance for rounding
+
+  const outstanding = Math.max(0, subtractMoney(totalAmount, coverage, currency));
+  const depositDueNow = computeDepositDue({
+    paymentOption: (row as { payment_option?: string | null }).payment_option,
+    depositRequired: (row as { deposit_required?: boolean | null }).deposit_required,
+    depositAmount: (row as { deposit_amount?: number | null }).deposit_amount,
+    covered: coverage,
+    outstanding,
+    currency,
+  });
+  const awaitingDepositHold = isAwaitingDeposit(row);
+  const depositHoldBlocksConfirm = awaitingDepositHold && depositDueNow > 0.01;
+  const depositJustCovered = awaitingDepositHold && depositDueNow <= 0.01;
 
   const hasCoverage = coverage > 0.005;
   const hasRecordedPayment = hasCoverage || ps === "partially_paid" || isFullyCovered;
@@ -108,7 +122,7 @@ export async function syncBookingAfterPaystackSuccess(
 
   // Target lifecycle status after this successful charge.
   let targetStatus: "confirmed" | "pending" | null = null;
-  if (shouldAutoConfirm) {
+  if (shouldAutoConfirm && !depositHoldBlocksConfirm) {
     if (row.status !== "confirmed" && row.status !== "completed") {
       targetStatus = "confirmed";
       if (!row.confirmed_at) {
@@ -179,6 +193,23 @@ export async function syncBookingAfterPaystackSuccess(
         "[syncBookingAfterPaystackSuccess] deferred confirmation notifications failed",
         bookingId,
         notifyErr,
+      );
+    }
+  }
+
+  if (depositJustCovered) {
+    try {
+      const { notifyDepositConfirmed } = await import("@/lib/notifications/notification-service");
+      const { customerBookingChannels } = await import(
+        "@/lib/notifications/customer-booking-channels"
+      );
+      const tenantId = (row.tenant_id as string | null) ?? null;
+      await notifyDepositConfirmed(bookingId, await customerBookingChannels(tenantId));
+    } catch (depositNotifyErr) {
+      console.warn(
+        "[syncBookingAfterPaystackSuccess] deposit confirmation notification failed",
+        bookingId,
+        depositNotifyErr,
       );
     }
   }

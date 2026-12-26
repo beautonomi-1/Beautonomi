@@ -171,13 +171,15 @@ jobs:
     name: Build Web App
     needs: [typecheck, lint]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key' }}
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       VITE_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co' }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key' }}
+      NODE_OPTIONS: --max-old-space-size=8192
+      TURBO_CONCURRENCY: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -209,11 +211,19 @@ jobs:
             ${{ runner.os }}-web-${{ hashFiles('pnpm-lock.yaml', 'turbo.json') }}-
             ${{ runner.os }}-web-
 
+      - name: Add swap and report memory
+        run: |
+          sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -m
+
       - name: Build admin SPA (artifacts copied into web via next-build)
         run: pnpm turbo run build --filter=admin-web
 
       - name: Build web (turbo)
-        run: pnpm turbo run build --filter=web
+        run: pnpm turbo run build --filter=web --concurrency=1
 
       - name: Check bundle size budget
         run: pnpm --filter web check-bundle

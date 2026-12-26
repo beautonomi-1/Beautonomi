@@ -303,7 +303,9 @@
     "packageNoLineItems": "xipaketi vuxokoxoko will appear laha when ya kumeka.",
     "contextualHints": {
       "waitlistJoin": "Ku nghena a ku veki nkarhi. Hi ta ku tivisa loko wu pfula."
-    }
+    },
+    "locationPermissionDenied": "Ku nghena eka ndhawu swa laveka ku tirhisa adirese ya wena ya sweswi. U nga ha lavisisa kumbe u pin adirese ematshan’weni ya sweswo.",
+    "selectTimeTitle": "Hlawula a nkarhi"
   },
   "provider": {
     "dashboard": "Dashboard",
@@ -960,7 +962,8 @@
           "businessVerified": "Bindzu yi tiyisisiwile",
           "manualReviewBody": "Ku tiyisisa bindzuri hi ku tisungulela a ku kumeki eka tiko ra wena leri u tsarisiweke kona. Tihlanganisa na nseketelo na switokoxana swa wena swa ku tsarisa khamphani ku kambetwa hi ku tala.",
           "reviewApproved": "Bindzu xihlawulekisi yi pfumeriwile",
-          "statusAfterReview": "Xiyimo: {{status}} — hi ta pfuxeta endzhaku ka ndzavisiso."
+          "statusAfterReview": "Xiyimo: {{status}} — hi ta pfuxeta endzhaku ka ndzavisiso.",
+          "underMinAge": "Ntiyiso wa vutitivisi ni ku ya eka xiviri swi lava leswaku u va ni malembe ya 18. U nga ya emahlweni ku lulamisa bindzu ra wena, kutani u tiyisisa loko u fika malembe ya 18."
         },
         "serviceIdsPicker": {
           "empty": "No vukorhokeri ya kumeka to include — engetela a basic vukorhokeri first.",
@@ -2463,7 +2466,20 @@
           "step_receipt": "Rhumela the risiti",
           "stepReceiptDetail": "Pfula the Ntlawa risiti to avelana or Pirinta it.",
           "stepReceiptAction": "Pfula risiti",
-          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika."
+          "createdCollectOnMachine": "Thola inkokhelo emshinini wamakhadi lapho izivakashi zifika.",
+          "bookAnyway": "buka anyway",
+          "overrideReasonPlaceholder": "Xivangelo xo bhuka ehandle ka ndhawu ya wena",
+          "timeAdjustedToAvailable": "Nkarhi wu lulamisiwile eka {{time}} — ndhawu ya khale a yi nga kumeki.",
+          "openCreateBlocked": "A swi kotanga ku pfula phepha lerintshwa ra ku bhuka ntlawa. Tinya Ku bhuka ntlawa ku ringeta nakambe.",
+          "overrideReasonRequiredReview": "Nghenisa xivangelo xo bhuka ehandle ka ndhawu ya wena ya vukorhokeri u nga si ya emahlweni.",
+          "draftResumeTitle": "Ya emahlweni na ku bhuka ntlawa?",
+          "draftResumeBody": "U na ku bhuka ntlawa loku nga hetisekangiki ku suka khale.",
+          "draftResume": "Ya emahlweni",
+          "draftDiscard": "Cukumeta",
+          "createInProgressTitle": "Ka ha endliwa",
+          "createInProgressBody": "Xiringeto xa wena xa khale xa ha tirha. Yima nyana, kutani u tinya Tiyisisa nakambe.",
+          "createIncompleteTitle": "Ku bhuka ntlawa a ku hetisekanga",
+          "createIncompleteBody": "Xiringeto xa khale xi siye ntlawa lowu wu nga hetisekangiki. Wu pfula eka nxaxamelo u nga si endla wun'wana."
         },
         "settingsIndex": {
           "title": "Swilunghiselelo",
@@ -2730,7 +2746,10 @@
           "savePaymentSettings": "Hlayisa xihakelo swilunghiselelo",
           "saving": "Yi hlayisa…",
           "unsavedChanges": "You have unhlayisad cincas",
-          "noShowFeeAmountHint": "Yi tekiwa ntsena eka leswi muxavi a swi hakeleke eka inthanete, ku fika eka mpimo lowu."
+          "noShowFeeAmountHint": "Yi tekiwa ntsena eka leswi muxavi a swi hakeleke eka inthanete, ku fika eka mpimo lowu.",
+          "depositHoldSection": "Diphositi holds",
+          "depositHoldHours": "Hold a yi hakeleriwanga ku buka for (tiawara)",
+          "depositHoldHoursA11y": "Diphositi hold tiawara"
         },
         "bookingsList": {
           "title": "Ku buka",
@@ -3384,7 +3403,14 @@
           "statementRefund": "Nxavo",
           "statementGrossPaid": "Gross yi hakeleriwile",
           "statementNetPaid": "Net yi hakeleriwile",
-          "statementBalanceDue": "ntshwa lexi faneleke"
+          "statementBalanceDue": "ntshwa lexi faneleke",
+          "depositHoldTitle": "Awaiting Diphositi: {{amount}} by {{deadline}}",
+          "depositHoldBody": "{{balance}} is lexi faneleke at the visit.",
+          "depositHoldDeadlineFallback": "siku ro hetelela",
+          "depositHoldConfirmAnywayNote": "Ku tiyisisa handle ko hakela ku siya deposit yi ri karhi yi laveka eka booking.",
+          "depositHoldResendLink": "Rerhumela xihlanganisi",
+          "depositHoldTakePayment": "Take xihakelo",
+          "depositHoldConfirmAnyway": "Tiyisisa anyway"
         },
         "operatingHoursSettings": {
           "title": "Opempimo tiawara",
@@ -4746,7 +4772,7 @@
           },
           "dob": {
             "label": "Siku ra ku velekiwa",
-            "hint": "Swi laveka ku tiyisisa malembe. U fanele u va hansi ku tlula 13 u tirhisa Beautonomi.",
+            "hint": "Swi laveka ku tiyisisa malembe. U fanele u va hansi ku tlula 18 u tirhisa Beautonomi.",
             "day": "Siku",
             "month": "n'hweti",
             "year": "lembe",
@@ -5252,7 +5278,8 @@
             "yoco_pos": "Yoco theminali",
             "paycloud_terminal": "Muchini wa khadi",
             "paystack_terminal": "Paystack Terminal",
-            "payment_link": "xihakelo xihlanganisi"
+            "payment_link": "xihakelo xihlanganisi",
+            "cardMachine": "Muchini wa khadi"
           },
           "otherCategory": "Swin'wana",
           "uncategorized": "Leswi nga hlawuriwangiki",
@@ -5587,7 +5614,22 @@
           "loadingTeam": "Ntlawa ya layicha…",
           "staffRetryInline": "Ntlawa a yi layichanga. Tshikelela ku ringeta nakambe",
           "staffRosterLoading": "Ntlawa ya wena ya layicha ku nga si va tirhi va nyikiwa",
-          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna."
+          "resourcesHintAtHome": "Lokhu kuvakasha kusekhasimendeni, ngakho ayibekwa igumbi lesalon. Usengakwazi ukufaka imishini, noma igumbi uma ulifuna.",
+          "dueBeforeVisit": "I mali muni leyi faneleke ku hakeriwa emahlweni ka ku endzela?",
+          "dueNothing": "A ku na nchumu",
+          "howWillTheyPay": "How will they hakela it?",
+          "customDepositPlaceholder": "Xo tiendlela Diphositi mpimo",
+          "recurringNoDeposit": "Ku endzela loku phindhiwaka a ku nge tirhisi ku khoma ka deposit.",
+          "bookAnyway": "buka anyway",
+          "updateMyArea": "Pfuxa my area",
+          "overrideReasonPlaceholder": "Xivangelo xo bhuka ehandle ka ndhawu ya wena",
+          "retryValidate": "Ringa nakambe",
+          "feeChanged": "{{current}} (yi hlayiwile {{calculated}})",
+          "resetTravelFee": "Veka leswi",
+          "dueNowAtVisit": "{{now}} sweswi · {{later}} at the visit",
+          "overrideReasonRequired": "Engetela a Xivangelo to buka outside your vukorhokeri area.",
+          "feeOverrideReasonRequired": "Engetela a Xivangelo for changing the xihakelo xa rendzo.",
+          "feeOverrideReasonPlaceholder": "Xivangelo for changing the xihakelo xa rendzo"
         },
         "expressBooking": {
           "invalidJson": "JSON. yo nga tirhiki.",
@@ -9560,7 +9602,8 @@
           "pendingReviewBody": "Hi kambela switokoxana swa wena — leswi swi nga teka timinete tin'wana loko ku ri na swikambelo swo engetela. U nga ha ya emahlweni u veka; hi ta ku tivisa loko ku tiyisisa ku heta.",
           "inProgressReviewBody": "Ku tiyisisa ka wena swi ri karhi swi langutiwa. Hi ta ku tivisa loko swi tiyisisiwile — a swi laveki ku endla nchumu.",
           "whyWeVerify": "Why we Tiyisisa",
-          "whyWeVerifyBody": "ntiyiso wa vutitivisi mpfunos us prevent fraud and meet regulatory requirements. Your rungula is processed securely."
+          "whyWeVerifyBody": "ntiyiso wa vutitivisi mpfunos us prevent fraud and meet regulatory requirements. Your rungula is processed securely.",
+          "underMinAge": "Ntiyiso wa vutitivisi ni ku ya eka xiviri swi lava leswaku u va ni malembe ya 18. U nga ya emahlweni ku lulamisa bindzu ra wena, kutani u tiyisisa loko u fika malembe ya 18."
         },
         "cancellationsReport": {
           "factsDefinitions": "Facts & definitions",
@@ -13593,7 +13636,16 @@
             "body": "{{count}} xitirhisiwa tiodara still need Ku teka or Ku tisiwa.",
             "body_one": "One xitirhisiwa odara still needs Ku teka or Ku tisiwa."
           }
+        },
+        "depositHold": {
+          "title": "Collect Diphositi",
+          "body": "Mutirhi u fanele ku hakela deposit emahlweni ka loko booking leyi yi tiyisisiwa.",
+          "beforeJourneyTitle": "Diphositi still lexi faneleke",
+          "beforeJourneyBody": "Hlengeleta deposit leyi saleke emahlweni ka loko u sungula riendzo."
         }
+      },
+      "bookingsList": {
+        "closeOutStartedRetryComplete": "Started, but not yi herile. Tap herisa nakambe."
       }
     },
     "moreTab": {
@@ -13822,7 +13874,8 @@
         "resetA11y": "Reset all preferences to defaults",
         "reset": "Reset to Defaults",
         "decreaseA11y": "Decrease {{label}}",
-        "increaseA11y": "Increase {{label}}"
+        "increaseA11y": "Increase {{label}}",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "timeBlockSheet": {
         "title": "Add Time Block",
@@ -15264,7 +15317,11 @@
           "phoneLengthHint": "Telefoon moet {{digits}} syfers wees vir {{country}} (voorste 0 is opsioneel)",
           "accountSuspended": "Akhawunti ya wena yi yimisiwile. Tihlanganisi na nseketelo loko u tshemba leswaku leswi i xihoxo.",
           "accountDeletionScheduled": "Jou rekening is geskeduleer vir permanente verwydering. Gaan jou e-pos na vir 'n skakel om te kanselleer, of kontak ondersteuning.",
-          "accountDeactivated": "You pfalad your akhawunti. ngena nakambe to repfula."
+          "accountDeactivated": "You pfalad your akhawunti. ngena nakambe to repfula.",
+          "bookingLoginSubtitle": "ngena or tumbuluxa an akhawunti to herisa your ku buka",
+          "backToBooking": "endzhaku to my ku buka",
+          "holdCountdown": "slot is held for Hi {{minutes}} min ya wena",
+          "holdExpired": "Ku khoma ka wena ku nga ha va ku hundze nkarhi — wa ha kota ku nghena u hlawula nkarhi wuntshwa"
         },
         "cart": {
           "clearCartTitle": "sula Ngola",
@@ -16605,7 +16662,10 @@
           "additionalChargeAwaitingPayment": "Yi yimele xihakelo",
           "additionalChargeDeclined": "Yi aleleriwile",
           "calendarUpdatedTitle": "Upsikud",
-          "calendarUpdatedBody": "This ku buka was pfuxad on your khalendara."
+          "calendarUpdatedBody": "This ku buka was pfuxad on your khalendara.",
+          "statusAwaitingDeposit": "Awaiting Diphositi",
+          "payDepositCta": "Pay Diphositi",
+          "payInFullCta": "Pay in yi tele"
         },
         "groupBookingDetail": {
           "back": "Endzhaku",
@@ -16688,7 +16748,8 @@
           "resendPayLink": "Rhumela nakambe hlanganiso yo hakela",
           "cancelGroupSession": "Khansela nhlengeletano ya ntlawa",
           "cancelGroupSessionHint": "Yi pfula buku ya wena, laha u vonaka mbuyiselo wa ntlawa hinkwawo u nga si tiyisisa.",
-          "askOrganizerToReschedule": "Vutisa muhleli loko nhlengeletano leyi yi lava nkarhi wuntshwa."
+          "askOrganizerToReschedule": "Vutisa muhleli loko nhlengeletano leyi yi lava nkarhi wuntshwa.",
+          "payNow": "Hakela sweswi"
         },
         "announcements": {
           "retry": "Ringa nakambe",
@@ -16799,7 +16860,10 @@
           "continueWithName": "yana emahlweni with {{name}}",
           "continueWithCount": "yana emahlweni with {{count}} vukorhokeri",
           "changeServiceA11y": "Cinca vukorhokeri",
-          "stickySelectionMore": " +{{count}}"
+          "stickySelectionMore": " +{{count}}",
+          "signInSavedAddresses": "Xana u na akhawunti? Nghena ku tirhisa tiadirese ta wena leti hlayisiweke.",
+          "signInForCurrentLocation": "ngena to use your xa sweswi ndhawu",
+          "slotGoneAfterSignIn": "Nkarhi wolowo a wa ha kumeki. Hi kombela u hlawula slot yin'wana."
         },
         "identityVerificationBanner": {
           "requiredTitle": "Tiyisisa your Vutitivisi to buka",
@@ -19010,7 +19074,8 @@
     "rescheduleCreditNote": "Mali yihi na yihi leyi u yi hakeleke hi inthanete eka buku yo sungula yi tirhisiwa laha. U hakela ku hambana ntsena.",
     "rescheduleCreditApplied": "Yi hakeriwe eka buku ya wena yo sungula",
     "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti.",
-    "stylistReceives": "{{name}} u amukela"
+    "stylistReceives": "{{name}} u amukela",
+    "leaveCheckoutMessageUnpaidBooking": "Buku ya wena yi tshama yi hlayisiwile ku kondza u hakela, u yi khansela, kutani fasitere ro xava leri nga hakeriwangiki ri hela."
   },
   "payments": {
     "pay": "Hakela",
@@ -20070,7 +20135,8 @@
         "rescheduleCreditPaid": "Hakelo ya wena yo sungula yi katsa buku leri.",
         "rescheduleCreditIntro": "Mali yihi na yihi leyi u yi hakeleke hi inthanete eka buku yo sungula yi tirhisiwa laha. U hakela ku hambana ntsena.",
         "rescheduleCreditApplied": "Yi hakeriwe eka buku ya wena yo sungula",
-        "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti."
+        "rescheduleCreditSurplus": "Leswi saleke swa {{amount}} swi tshama eka xikhwama xa wena tanihi xikweleti.",
+        "leaveUnpaidConfirm": "Ku tshika ku xava? Buku ya wena leyi nga hakeriwangiki yi ta tshama yi hlayisiwile ku kondza u hakela, u yi khansela, kutani fasitere ro xava ri hela."
       },
       "addToWaitlist": {
         "enterName": "Enter your vito",
@@ -21769,7 +21835,11 @@
         "additionalChargeHighlightTitle": "Hakelo yo engetela ya laveka",
         "additionalChargeHighlightBody": "Muphakeli wa wena u engetele hakelo yo engetela eka booking leyi.",
         "chargePaymentRetryTitle": "Hakelo a yi hetisekanga",
-        "chargePaymentRetryBody": "Languta hakelo laha hansi kutani u ringeta ku hakela nakambe."
+        "chargePaymentRetryBody": "Languta hakelo laha hansi kutani u ringeta ku hakela nakambe.",
+        "payDepositCta": "Pay Diphositi",
+        "payInFullCta": "Pay in yi tele",
+        "payDepositTitle": "Pay {{amount}} Diphositi to secure your ku buka",
+        "payDepositBy": "Hakela hi {{when}}"
       },
       "payAdditionalCharge": {
         "notFound": "Additional hakelisa a xi kumiwi",
@@ -23556,7 +23626,8 @@
           "spotsAvailable": "Spots ya kumeka",
           "subtotalParticipants": "nhlayo-ntsongo vatirhi",
           "subtotalProducts": "nhlayo-ntsongo switirhisiwa",
-          "reviewAndCreateRemaining": "xihlawulekisi & tumbuluxa ({{count}} left)"
+          "reviewAndCreateRemaining": "xihlawulekisi & tumbuluxa ({{count}} left)",
+          "packageDiscount": "Package discount"
         },
         "newSaleDialog": {
           "variantFallback": "Xiyenge",
@@ -24333,8 +24404,13 @@
             "repeatCountMin": "Repeat count must be at least 2 visits.",
             "assignStaffEach": "Assign vatirhi for each vukorhokeri",
             "selectClientAddress": "Lavisisa and hlawula the muxavi's adirese",
-            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate."
-          }
+            "chooseAddressSuggestion": "Choose an address from the search suggestions so the map pin and travel distance are accurate.",
+            "overrideReasonRequired": "Add a reason to book outside your service area.",
+            "feeOverrideReasonRequired": "Add a reason for changing the travel fee."
+          },
+          "createAndSendLink": "Create and send {{amount}} link",
+          "createAndCharge": "Create and charge {{amount}}",
+          "createReceived": "Create, {{amount}} received"
         },
         "blockedTimeTypeDialog": {
           "updated": "Blocked nkarhi Muxaka pfuxad",
@@ -24984,7 +25060,11 @@
             "giftCardApplied": "khadi ra nyiko applied",
             "paymentsRecorded": "swihakelo recorded",
             "refunded": "Yi tlheriseriwile",
-            "outstanding": "Outstanding"
+            "outstanding": "Outstanding",
+            "travelQuoted": "Quoted travel fee",
+            "travelOverrideReason": "Travel fee override",
+            "serviceAreaOverride": "Outside service area",
+            "serviceAreaOverrideYes": "Booked outside the usual area"
           },
           "charges": {
             "title": "Swihakelo swo engetela",
@@ -25344,6 +25424,20 @@
             "cancel": "Cancel",
             "noteSaved": "Note saved",
             "noteSaveFailed": "Could not save note"
+          },
+          "depositHold": {
+            "title": "Awaiting deposit: {{amount}} by {{deadline}}",
+            "body": "{{balance}} is due at the visit.",
+            "confirmAnywayNote": "Confirming without payment keeps the deposit owed on the booking.",
+            "resendLink": "Resend link",
+            "takePayment": "Take payment",
+            "confirmAnyway": "Confirm anyway",
+            "deadlineFallback": "the deadline",
+            "linkSent": "Payment link sent",
+            "linkFailed": "Could not send payment link",
+            "confirmed": "Booking confirmed",
+            "confirmFailed": "Could not confirm booking",
+            "statementAside": "Deposit due: {{amount}} by {{deadline}}"
           }
         },
         "createPayment": {
@@ -25364,7 +25458,18 @@
           "notifyClient": "Notify muxavi",
           "notifyHint": "Rhumela Ntiyiso wa ku buka",
           "cardMachine": "Muchini wa makhadi",
-          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront."
+          "depositPolicyHint": "Your payment settings require a {{percent}}% deposit when collecting upfront.",
+          "sendLink": "Send link",
+          "dueBeforeVisit": "How much is due before the visit?",
+          "dueNothing": "Nothing",
+          "dueDeposit": "Deposit",
+          "dueFull": "Full amount",
+          "howWillTheyPay": "How will they pay it?",
+          "depositAmount": "Deposit amount",
+          "customDepositPlaceholder": "Custom deposit amount",
+          "dueNowAtVisit": "{{now}} now · {{later}} at the visit",
+          "heldUntil": "Held until {{until}}",
+          "recurringNoDeposit": "Repeating visits cannot use deposit holds."
         },
         "productPicker": {
           "selectProductAndQty": "Hlawula xitirhisiwa and ntlhano",
@@ -25879,7 +25984,8 @@
           "ownerContactBody": "We verify both your email and mobile number to protect your account.",
           "yourName": "Vito ya wena",
           "emailAddress": "Adirese ya imeyili",
-          "dateOfBirth": "Siku ra ku velekiwa"
+          "dateOfBirth": "Siku ra ku velekiwa",
+          "dateOfBirthHint": "You must be at least 18 to list a business. Identity verification and payouts require 18+."
         },
         "photos": {
           "yourPhoto": "xifaniso ya wena",
@@ -27684,7 +27790,11 @@
             "howStep2": "You can view and manage appointments from your calendar app",
             "howStep3": "Changes made in your calendar can sync back (two-way only)",
             "connecting": "Hlanganisaing...",
-            "disconnect": "Khipha"
+            "disconnect": "Khipha",
+            "appleNotSupportedOption": "Apple Calendar (not supported yet)",
+            "appleNotSupported": "Apple Calendar sync is not supported yet. Bookings are not pushed to this calendar.",
+            "appleUseFeedLink": "Use a calendar feed link to see your bookings in Apple Calendar instead.",
+            "openCalendarLinks": "Open calendar links"
           },
           "cancellation-policies": {
             "failedToLoadCancellationPolicies": "Swi tsandzile ku loyida khanselalation tipholisi",
@@ -28378,7 +28488,9 @@
             "noActiveTerminalSuffix": "so it becomes hlawulaable at ku hakela.",
             "giftCards": "tikhadi ta nyiko",
             "giftCardsDesc": "Allow customers to redeem platform gift cards at your business.",
-            "subtitle": "Hlawula how vaxavi can hakela your Bindzu"
+            "subtitle": "Hlawula how vaxavi can hakela your Bindzu",
+            "depositHoldHours": "Hold unpaid bookings for (hours)",
+            "depositHoldHoursHelp": "How long to keep a slot while waiting for a deposit (1–168 hours)."
           },
           "payout-accounts": {
             "payoutAccounts": "Payout Akhawuntis",
@@ -33756,7 +33868,8 @@
         "weekdayFri": "F",
         "weekdaySat": "s",
         "am": "AM",
-        "pm": "PM"
+        "pm": "PM",
+        "statusAwaitingDeposit": "Awaiting deposit"
       },
       "calendarList": {
         "noAppointmentsScheduled": "No minkarhi yi hleriwile"
@@ -34032,7 +34145,15 @@
         "overrideTitle": "Override xihakelo xa rendzo",
         "overrideHint": "Use a Xo tiendlela xihakelo instead of calculated",
         "customFeePlaceholder": "Xo tiendlela xihakelo xa rendzo",
-        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees."
+        "chooseSuggestionOrPin": "Choose a suggestion or pin the address on the map so city, area, postal code, and GPS stay in sync for travel fees.",
+        "bookAnyway": "Book anyway",
+        "updateMyArea": "Update my area",
+        "overrideReasonPlaceholder": "Reason for booking outside your area",
+        "feeChanged": "{{current}} (calculated {{calculated}})",
+        "retryValidate": "Retry",
+        "resetTravelFee": "Reset to calculated",
+        "travelFeeLabel": "Travel fee",
+        "feeOverrideReasonPlaceholder": "Reason for changing the travel fee"
       },
       "postCompletion": {
         "selectRating": "Hlawula a mpimo (1–5 stars).",
@@ -34356,7 +34477,8 @@
         "manualUploadHint": "Upload identity documents from this screen when manual verification is enabled.",
         "manualBusinessReview": "Automated business verification is not available for your registration country. Email support with your company registration documents, or ask an admin to complete a manual business review.",
         "businessReviewApproved": "Bindzu xihlawulekisi yi pfumeriwile",
-        "statusAfterReview": "Status: {{status}} — our team will update this after review."
+        "statusAfterReview": "Status: {{status}} — our team will update this after review.",
+        "underMinAge": "Ntiyiso wa vutitivisi ni ku ya eka xiviri swi lava leswaku u va ni malembe ya 18. U nga ya emahlweni ku lulamisa bindzu ra wena, kutani u tiyisisa loko u fika malembe ya 18."
       },
       "bookingDateTimePicker": {
         "schedulingHint": "Add a service or product first so we can calculate duration and show available times.",
@@ -34741,7 +34863,8 @@
         "no_show": "No kombisa",
         "confirmed": "Tiyisisaed",
         "waiting": "Yi yimile",
-        "checkedIn": "Ku Kambisisa Eka"
+        "checkedIn": "Ku Kambisisa Eka",
+        "awaitingDeposit": "Awaiting deposit"
       },
       "clientsPage": {
         "loadPartialFailed": "Swi tsandzile ku loyida: {{errors}}",
@@ -37371,6 +37494,13 @@
         "viewAll": "Languta hinkwaswo",
         "summary_one": "1 order awaiting payment",
         "summary_other": "{{count}} orders awaiting payment"
+      }
+    },
+    "account": {
+      "bookings": {
+        "detail": {
+          "statusAwaitingDeposit": "Awaiting deposit"
+        }
       }
     }
   },

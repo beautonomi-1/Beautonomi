@@ -4,6 +4,8 @@ import {
   hasSupabaseStorageServiceRole,
 } from "@/lib/supabase/storage-service-client";
 import { errorResponse, successResponse } from "@/lib/supabase/api-helpers";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 const ALLOWED_TYPES = [
   "image/jpeg",
@@ -11,6 +13,8 @@ const ALLOWED_TYPES = [
   "image/png",
   "image/webp",
   "image/gif",
+  "image/heic",
+  "image/heif",
 ] as const;
 const MAX_FILES = 6;
 const MAX_BYTES_PER_FILE = 5 * 1024 * 1024;
@@ -66,10 +70,9 @@ export async function uploadCustomRequestAttachments(
         400,
       );
     }
-    const mime = (file.type || "").toLowerCase();
-    if (!ALLOWED_TYPES.includes(mime as (typeof ALLOWED_TYPES)[number])) {
+    if (!mimeMatchesAllowed(file.type, file.name, ALLOWED_TYPES)) {
       return errorResponse(
-        `Invalid file type: ${displayName}. Allowed types: JPEG, PNG, WebP, GIF`,
+        `Invalid file type: ${displayName}. Allowed types: JPEG, PNG, WebP, GIF, HEIC`,
         "UNSUPPORTED_FILE_TYPE",
         400,
       );
@@ -96,7 +99,7 @@ export async function uploadCustomRequestAttachments(
       const { error: createError } = await storageClient.storage.createBucket(BUCKET_NAME, {
         public: true,
         fileSizeLimit: MAX_BYTES_PER_FILE,
-        allowedMimeTypes: [...ALLOWED_TYPES],
+        allowedMimeTypes: ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"],
       });
 
       if (createError) {
@@ -121,19 +124,18 @@ export async function uploadCustomRequestAttachments(
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     const displayName = safeFilename(file);
+    const arrayBuffer = await file.arrayBuffer();
+    const normalized = await normalizeImageUploadBuffer(Buffer.from(arrayBuffer), file.type, file.name);
     const fileExtFromName = displayName.includes(".")
       ? displayName.split(".").pop()?.toLowerCase()
       : undefined;
-    const fileExt = extensionFromMime(file.type, fileExtFromName || "jpg");
+    const fileExt = normalized.ext || extensionFromMime(normalized.mime, fileExtFromName || "jpg");
     const fileName = `${userId}/${timestamp}-${i}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
 
     const { error: uploadError } = await storageClient.storage
       .from(BUCKET_NAME)
-      .upload(fileName, buffer, {
-        contentType: file.type,
+      .upload(fileName, normalized.buffer, {
+        contentType: normalized.mime,
         cacheControl: "3600",
         upsert: false,
       });

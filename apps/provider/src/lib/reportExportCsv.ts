@@ -2,7 +2,8 @@
  * Build CSV from arbitrary report JSON for mobile share (Excel / Google Sheets).
  */
 import * as FileSystem from "expo-file-system/legacy";
-import { Platform, Share } from "react-native";
+import { Platform } from "react-native";
+import { shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function escapeCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -514,7 +515,7 @@ export async function shareReportAsCsv(
   const name = `beautonomi_report_${safe}_${new Date().toISOString().slice(0, 10)}.csv`;
   const base = FileSystem.cacheDirectory;
   if (!base && Platform.OS !== "web") {
-    await Share.share({ title: displayTitle, message: `${displayTitle}\n\n${csv.slice(0, 12_000)}` });
+    await shareAfterSheetsHidden({ title: displayTitle, message: `${displayTitle}\n\n${csv.slice(0, 12_000)}` });
     return;
   }
   const uri = `${base ?? ""}${name}`;
@@ -522,14 +523,14 @@ export async function shareReportAsCsv(
   await FileSystem.writeAsStringAsync(uri, "\uFEFF" + csv);
 
   if (Platform.OS === "web") {
-    await Share.share({
+    await shareAfterSheetsHidden({
       title: displayTitle,
       message: csv.length > 12_000 ? `${displayTitle} — use the mobile app to share a .csv file.` : `${displayTitle}\n\n${csv}`,
     });
     return;
   }
 
-  await Share.share({
+  await shareAfterSheetsHidden({
     title: displayTitle,
     url: uri,
     message: `${displayTitle} (CSV)`,

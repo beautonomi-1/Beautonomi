@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { openAppSettings, PERMISSION_COPY } from "@/lib/native-permissions";
 import { useAfterHide } from "@/hooks/useAfterHide";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 const MIN_RECORD_MS = 450;
 const REBIND_GRACE_MS = 500;
@@ -105,6 +106,8 @@ export function ExploreCameraCaptureSheet({
     t(`provider.mobile.screens.explorePosts.${key}`, opts) as string;
 
   const cameraRef = useRef<CameraView>(null);
+  const overlayId = `explore-camera-capture:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
   const recordPromiseRef = useRef<Promise<{ uri: string } | undefined> | null>(null);
   const recordStartedAtRef = useRef(0);
   const finishingRef = useRef(false);

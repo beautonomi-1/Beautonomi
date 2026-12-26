@@ -17,6 +17,7 @@ import { useTranslation, buildCancellationPolicyLines, cancellationRequiresAck }
 import type { CancellationPolicyView } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
 import { haptic } from "@/lib/haptics";
+import { clearBookDraft } from "@/lib/book-draft";
 import { groupGuestsServiceSubtotal } from "@/lib/group-booking-checkout-subtotal";
 import { Skeleton } from "@/components/Skeleton";
 import { PaymentProcessingOverlay } from "@/components/payment/PaymentProcessingOverlay";
@@ -884,7 +885,7 @@ export default function BookCheckoutScreen() {
     pickRouteParam(routePackageId)?.trim() ||
     pickRouteParam(routePrimaryPackageId)?.trim() ||
     undefined;
-  const { user, refreshSession } = useAuth();
+  const { user, loading: authLoading, refreshSession } = useAuth();
   const [hold, setHold] = useState<HoldData | null>(null);
   const holdRef = useRef<HoldData | null>(null);
   holdRef.current = hold;
@@ -926,6 +927,7 @@ export default function BookCheckoutScreen() {
     paidConsumedRedirectRef.current = bookingId;
     setConsumedResumeBookingId(null);
     setError(null);
+    clearBookDraft();
     router.replace({ pathname: "/(app)/booking-detail", params: { id: bookingId } });
   }, []);
   /** Tracks whether the initial hold load has completed — suppresses the focus re-check on first mount. */
@@ -939,22 +941,33 @@ export default function BookCheckoutScreen() {
    */
   useFocusEffect(
     useCallback(() => {
-      if (!holdLoadedRef.current || !normalizedHoldId || bookingConfirmedData || consuming) return;
+      if (authLoading || !holdLoadedRef.current || !normalizedHoldId || bookingConfirmedData || consuming)
+        return;
       (async () => {
         try {
+          const { getAccessToken } = await import("@/lib/api-client");
+          await getAccessToken();
           const res = await api.get<{
             hold_status?: string;
             checkout_resumable?: boolean;
             booking_id?: string;
           }>(`/api/public/booking-holds/${normalizedHoldId}`, { timeout: 10_000 });
           if (res.error) {
-            // API returns HTTP 410 (HOLD_INACTIVE) when the hold is no longer active.
             const httpStatus = getHttpErrorStatus(res.error);
             const errCode = (res.error as { code?: string })?.code ?? "";
+            if (httpStatus === 401 || errCode === "AUTH_REQUIRED") {
+              if (!user) {
+                router.replace({
+                  pathname: "/(auth)/login",
+                  params: { return_to: bookContinueReturnTo },
+                });
+              }
+              return;
+            }
             if (httpStatus === 410 || httpStatus === 404 || errCode === "HOLD_INACTIVE") {
+              setConsumedResumeBookingId(null);
               setError(t("checkout.holdExpiredFallback"));
             }
-            // Other errors (network, timeout) are non-blocking
           } else if (res.data) {
             const holdStatusVal = (res.data as { hold_status?: string }).hold_status;
             const resumable =
@@ -975,7 +988,16 @@ export default function BookCheckoutScreen() {
           // Non-blocking — don't interrupt checkout on network error
         }
       })();
-    }, [normalizedHoldId, bookingConfirmedData, consuming, t, openPaidConsumedBooking])
+    }, [
+      authLoading,
+      normalizedHoldId,
+      bookingConfirmedData,
+      consuming,
+      t,
+      openPaidConsumedBooking,
+      user,
+      bookContinueReturnTo,
+    ])
   );
   /** Cancel an unpaid resumed checkout: the server asks the gateway first and only releases an unpaid booking. */
   const handleAbandonCheckout = useCallback(async () => {
@@ -1244,17 +1266,29 @@ export default function BookCheckoutScreen() {
       setLoading(false);
       return;
     }
+    if (authLoading) return;
 
     let cancelled = false;
 
     const load = async () => {
       try {
+        const { getAccessToken } = await import("@/lib/api-client");
+        await getAccessToken();
         const res = await api.get<HoldData>(`/api/public/booking-holds/${normalizedHoldId}`, {
           timeout: 120_000,
         });
         if (cancelled) return;
 
         if (res.error) {
+          const errCode = (res.error as { code?: string })?.code ?? "";
+          const httpStatus = getHttpErrorStatus(res.error);
+          if (httpStatus === 401 || errCode === "AUTH_REQUIRED") {
+            router.replace({
+              pathname: "/(auth)/login",
+              params: { return_to: bookContinueReturnTo },
+            });
+            return;
+          }
           throw new Error(
             (res.error as { message?: string })?.message || tRef.current("checkout.invalidOrExpiredHold"),
           );
@@ -1403,7 +1437,14 @@ export default function BookCheckoutScreen() {
       cancelled = true;
       if (holdRef.current) setLoading(false);
     };
-  }, [normalizedHoldId, routeProviderName, routeProviderThumbnail, openPaidConsumedBooking]);
+  }, [
+    normalizedHoldId,
+    routeProviderName,
+    routeProviderThumbnail,
+    openPaidConsumedBooking,
+    authLoading,
+    bookContinueReturnTo,
+  ]);
 
   const checkoutTrackedRef = useRef(false);
   const productPrefillFromLinkAppliedRef = useRef(false);
@@ -3239,12 +3280,13 @@ export default function BookCheckoutScreen() {
                 maxAttempts: 1,
               });
             }
+            if (bookingId) {
+              setConsumedResumeBookingId(bookingId);
+              setError(null);
+            }
             Alert.alert(
-              t("checkout.paymentCancelledTitle", "Payment cancelled"),
-              t(
-                "checkout.paymentCancelledBody",
-                "You cancelled the payment. Your booking has not been confirmed."
-              )
+              t("checkout.paymentNotCompletedTitle", "Payment not completed"),
+              `${t("checkout.paymentNotCompletedBody")}${t("checkout.paymentCancelledBookingSaved")}`
             );
             return;
           }
@@ -3254,7 +3296,8 @@ export default function BookCheckoutScreen() {
             setProcessingStep(undefined);
             if (!returnedPaymentReference) {
               if (bookingId) {
-                navigateToBooking(bookingId, routeRescheduleBookingId ?? undefined, "pending_payment");
+                setConsumedResumeBookingId(bookingId);
+                setError(null);
               } else {
                 Alert.alert(
                   t("checkout.paymentPendingPollTitle"),
@@ -3289,12 +3332,13 @@ export default function BookCheckoutScreen() {
                   maxAttempts: 1,
                 });
               }
+              if (bookingId) {
+                setConsumedResumeBookingId(bookingId);
+                setError(null);
+              }
               Alert.alert(
-                t("checkout.paymentCancelledTitle", "Payment cancelled"),
-                t(
-                  "checkout.paymentCancelledBody",
-                  "You cancelled the payment. Your booking has not been confirmed."
-                )
+                t("checkout.paymentNotCompletedTitle", "Payment not completed"),
+                `${t("checkout.paymentNotCompletedBody")}${t("checkout.paymentCancelledBookingSaved")}`
               );
               return;
             }
@@ -3366,12 +3410,7 @@ export default function BookCheckoutScreen() {
           }
           if (bookingId) {
             setConsumedResumeBookingId(bookingId);
-            setError(
-              t(
-                "checkout.paymentNotCompletedBody",
-                "You can try again below — your slot is still reserved while payment is outstanding.",
-              ),
-            );
+            setError(null);
           } else {
             Alert.alert(
               t("checkout.paymentPendingPollTitle"),
@@ -3403,6 +3442,13 @@ export default function BookCheckoutScreen() {
           routeRescheduleBookingId ?? undefined,
           confirmedBookingStatus
         );
+      } else if (
+        bookingId &&
+        paymentMethod !== "cash" &&
+        paymentMethod !== "giftcard"
+      ) {
+        setConsumedResumeBookingId(bookingId);
+        setError(null);
       } else {
         if (selectedCardId && !useNewCard && savedCards.length > 0) refreshCards();
         trackBookingConfirmed(bookingId ?? hold_id, paymentMethod, total);
@@ -3655,7 +3701,13 @@ export default function BookCheckoutScreen() {
         >
           <TouchableOpacity
             onPress={() => {
-              Alert.alert(t("checkout.leaveCheckoutTitle"), t("checkout.leaveCheckoutMessage"), [
+              const leaveBody = consumedResumeBookingId
+                ? t(
+                    "checkout.leaveCheckoutMessageUnpaidBooking",
+                    "Your booking is saved until you pay, cancel it, or the unpaid checkout window ends.",
+                  )
+                : t("checkout.leaveCheckoutMessage");
+              Alert.alert(t("checkout.leaveCheckoutTitle"), leaveBody, [
                 { text: t("checkout.stay"), style: "cancel" },
                 { text: t("checkout.leave"), style: "destructive", onPress: () => router.back() },
               ]);
@@ -6344,7 +6396,7 @@ export default function BookCheckoutScreen() {
                 <Text style={{ color: "#B91C1C", fontSize: 13, lineHeight: 18 }}>{error}</Text>
               </View>
             ) : null}
-            {consumedResumeBookingId && !error ? (
+            {consumedResumeBookingId ? (
               <View
                 style={{
                   backgroundColor: "#FFFBEB",

@@ -34,6 +34,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { sharePayrollFile } from "@/lib/open-payroll-file";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PayRunItem {
   id: string;
@@ -215,7 +216,7 @@ export default function PayRunDetailScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const { error: err } = await patchItem(`/api/provider/pay-runs/${id}`, payload);
     if (err) {
-      Alert.alert(pr("errorTitle"), err);
+      alertAfterSheetsHidden(pr("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -225,7 +226,7 @@ export default function PayRunDetailScreen() {
 
   const handleApprove = useCallback(() => {
     if (!data || data.status !== "draft" || !canManagePayroll) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       pr("approveTitle"),
       pr("approveBody"),
       [
@@ -236,7 +237,7 @@ export default function PayRunDetailScreen() {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             const { error: err } = await approveRun(`/api/provider/pay-runs/${data.id}/approve`, {});
             if (err) {
-              Alert.alert(pr("errorTitle"), err);
+              alertAfterSheetsHidden(pr("errorTitle"), err);
               return;
             }
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -249,7 +250,7 @@ export default function PayRunDetailScreen() {
 
   const handleMarkPaid = useCallback(() => {
     if (!data || data.status !== "approved" || !canManagePayroll) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       pr("markPaidTitle"),
       pr("markPaidBody"),
       [
@@ -260,7 +261,7 @@ export default function PayRunDetailScreen() {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             const { error: err } = await markPaidRun(`/api/provider/pay-runs/${data.id}/mark-paid`, {});
             if (err) {
-              Alert.alert(pr("errorTitle"), err);
+              alertAfterSheetsHidden(pr("errorTitle"), err);
               return;
             }
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -512,7 +513,7 @@ export default function PayRunDetailScreen() {
                       `payslip-${item.id.slice(0, 8)}.html`,
                       "text/html",
                     ).then((err) => {
-                      if (err) Alert.alert(pr("payslip", { defaultValue: "Payslip" }), err);
+                      if (err) alertAfterSheetsHidden(pr("payslip", { defaultValue: "Payslip" }), err);
                     });
                   }}
                   style={twStyle("mt-3 self-start rounded-lg border border-gray-300 px-3 py-2")}
@@ -546,7 +547,7 @@ export default function PayRunDetailScreen() {
                 `emp201-${data.pay_period_start}-${data.pay_period_end}.csv`,
                 "text/csv",
               ).then((err) => {
-                if (err) Alert.alert(pr("emp201", { defaultValue: "EMP201" }), err);
+                if (err) alertAfterSheetsHidden(pr("emp201", { defaultValue: "EMP201" }), err);
               });
             }}
             style={twStyle("mt-2 flex-row items-center justify-center rounded-xl border border-gray-300 bg-white py-3.5")}

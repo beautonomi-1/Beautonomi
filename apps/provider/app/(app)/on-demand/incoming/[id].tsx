@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { View, Text, TouchableOpacity, Alert, AppState } from "react-native";
+import { View, Text, TouchableOpacity, AppState } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useFeatureFlag, useModuleConfig } from "@/providers/ConfigBundleProvider";
@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type OnDemandRequest = {
   id: string;
@@ -101,20 +102,20 @@ export default function OnDemandIncomingScreen() {
       {}
     );
     if (res.error) {
-      Alert.alert(od("acceptFailedTitle"), typeof res.error === "string" ? res.error : od("tryAgain"));
+      alertAfterSheetsHidden(od("acceptFailedTitle"), typeof res.error === "string" ? res.error : od("tryAgain"));
       return;
     }
     const payload = (res.data ?? {}) as { booking_id?: string };
     if (payload.booking_id) {
       router.replace(`/(app)/(tabs)/bookings/${payload.booking_id}` as never);
     } else {
-      Alert.alert(od("acceptedTitle"), od("acceptedBody"));
+      alertAfterSheetsHidden(od("acceptedTitle"), od("acceptedBody"));
       router.back();
     }
   };
 
   const handleDecline = () => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       od("declineTitle"),
       od("declineBody"),
       [
@@ -129,7 +130,7 @@ export default function OnDemandIncomingScreen() {
               {}
             );
             if (res.error) {
-              Alert.alert(od("declineFailedTitle"), typeof res.error === "string" ? res.error : od("tryAgain"));
+              alertAfterSheetsHidden(od("declineFailedTitle"), typeof res.error === "string" ? res.error : od("tryAgain"));
             } else {
               router.back();
             }
