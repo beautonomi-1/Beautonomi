@@ -84,7 +84,7 @@ if [ -s "$WORK/fail-0.txt" ]; then
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     prefix="${f%%_*}"
-    if [ "$prefix" -gt "$max_retry" ] && grep -q "CREATE OR REPLACE FUNCTION update_booking_payment_status" "$f"; then
+    if [ "$prefix" -gt "$max_retry" ] && grep -Eq "CREATE OR REPLACE FUNCTION update_booking_payment_status|ALTER FUNCTION public.update_booking_payment_status" "$f"; then
       printf '%s\n' "$f" >> "$WORK/reapply.txt"
     fi
   done < "$WORK/order.txt"

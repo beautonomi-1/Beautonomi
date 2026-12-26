@@ -213,11 +213,17 @@ jobs:
 
       - name: Add swap and report memory
         run: |
-          sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          # ubuntu-latest already mounts an active /swapfile. Rewriting that path
+          # fails with "Text file busy", so add extra swap beside the default.
+          sudo mkdir -p /mnt
+          if ! swapon --show=NAME --noheadings | grep -qx /mnt/ci-swapfile; then
+            sudo dd if=/dev/zero of=/mnt/ci-swapfile bs=1M count=8192 status=none
+            sudo chmod 600 /mnt/ci-swapfile
+            sudo mkswap /mnt/ci-swapfile
+            sudo swapon /mnt/ci-swapfile
+          fi
           free -m
+          swapon --show
 
       - name: Build admin SPA (artifacts copied into web via next-build)
         run: pnpm turbo run build --filter=admin-web
