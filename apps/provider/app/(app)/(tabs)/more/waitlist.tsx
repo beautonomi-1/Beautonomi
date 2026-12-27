@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
@@ -6,7 +8,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   TextInput,
-  Alert,
   Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -138,7 +139,7 @@ function alertWaitlistActionError(
       : looksLikePermission
         ? wl("quickBookPermissionTitle")
         : wl("quickBookFailedTitle");
-  Alert.alert(title, err);
+  alertAfterSheetsHidden(title, err);
 }
 
 export default function WaitlistScreen() {
@@ -160,6 +161,26 @@ export default function WaitlistScreen() {
   const [addPhone, setAddPhone] = useState("");
   const [addEmail, setAddEmail] = useState("");
   const [addNotes, setAddNotes] = useState("");
+  const waitlistOverlayRestoreRef = useRef({
+    selected: null as WaitlistEntry | null,
+    addOpen: false,
+  });
+  const waitlistOverlaySnapshotRef = useRef(waitlistOverlayRestoreRef.current);
+  waitlistOverlaySnapshotRef.current = { selected, addOpen };
+  useRestorableScreenOverlay(
+    "waitlist-overlay",
+    !!selected || addOpen,
+    () => {
+      waitlistOverlayRestoreRef.current = { ...waitlistOverlaySnapshotRef.current };
+      setSelected(null);
+      setAddOpen(false);
+    },
+    () => {
+      const snap = waitlistOverlayRestoreRef.current;
+      setSelected(snap.selected);
+      setAddOpen(snap.addOpen);
+    },
+  );
   const [addPreferredDate, setAddPreferredDate] = useState("");
   const [addServiceId, setAddServiceId] = useState<string | null>(null);
   const [addStaffId, setAddStaffId] = useState<string | null>(null);
@@ -216,7 +237,7 @@ export default function WaitlistScreen() {
     async (entryId: string, status: (typeof STATUS_OPTIONS)[number]) => {
       const { error: err } = await patchWaitlist(`/api/provider/waitlist/${entryId}`, { status });
       if (err) {
-        Alert.alert(wl("updateFailed"), err);
+        alertAfterSheetsHidden(wl("updateFailed"), err);
         return;
       }
       await refresh();
@@ -232,7 +253,7 @@ export default function WaitlistScreen() {
         alertWaitlistActionError("notify", err, wl);
         return;
       }
-      Alert.alert(t("provider.waitlistScreen.notifySentTitle"), t("provider.waitlistScreen.notifyQueued"));
+      alertAfterSheetsHidden(t("provider.waitlistScreen.notifySentTitle"), t("provider.waitlistScreen.notifyQueued"));
       await refresh();
     },
     [postNotify, refresh, t],
@@ -241,11 +262,11 @@ export default function WaitlistScreen() {
   const quickBook = useCallback(
     async (entry: WaitlistEntry) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(qbDate)) {
-        Alert.alert(wl("dateTitle"), wl("dateFormatHint"));
+        alertAfterSheetsHidden(wl("dateTitle"), wl("dateFormatHint"));
         return;
       }
       if (!/^\d{2}:\d{2}$/.test(qbTime)) {
-        Alert.alert(wl("timeTitle"), wl("timeFormatHint"));
+        alertAfterSheetsHidden(wl("timeTitle"), wl("timeFormatHint"));
         return;
       }
       const body: { date: string; time: string; staff_id?: string } = { date: qbDate, time: qbTime };
@@ -255,7 +276,7 @@ export default function WaitlistScreen() {
         alertWaitlistActionError("quickBook", err, wl);
         return;
       }
-      Alert.alert(t("provider.waitlistScreen.quickBookSuccessTitle"), t("provider.waitlistScreen.quickBookSuccessHint"));
+      alertAfterSheetsHidden(t("provider.waitlistScreen.quickBookSuccessTitle"), t("provider.waitlistScreen.quickBookSuccessHint"));
       setSelected(null);
       await refresh();
     },
@@ -264,7 +285,7 @@ export default function WaitlistScreen() {
 
   const removeEntry = useCallback(
     (entry: WaitlistEntry) => {
-      Alert.alert(t("provider.waitlistScreen.deleteConfirmTitle"), t("provider.waitlistScreen.deleteConfirmMessage"), [
+      alertAfterSheetsHidden(t("provider.waitlistScreen.deleteConfirmTitle"), t("provider.waitlistScreen.deleteConfirmMessage"), [
         { text: t("common.cancel") as string, style: "cancel" },
         {
           text: t("common.delete") as string,
@@ -272,7 +293,7 @@ export default function WaitlistScreen() {
           onPress: async () => {
             const { error: err } = await deleteWaitlist(`/api/provider/waitlist/${entry.id}`);
             if (err) {
-              Alert.alert(wl("errorTitle"), err);
+              alertAfterSheetsHidden(wl("errorTitle"), err);
               return;
             }
             setSelected(null);
@@ -297,7 +318,9 @@ export default function WaitlistScreen() {
       q.set("walk_in", "true");
       q.set("waitlist_entry_id", entry.id);
       setSelected(null);
-      router.push(`/(app)/(tabs)/bookings/new?${q.toString()}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/bookings/new?${q.toString()}` as never);
+      });
     },
     [router],
   );
@@ -305,7 +328,7 @@ export default function WaitlistScreen() {
   const submitAddWalkIn = useCallback(async () => {
     const name = addName.trim();
     if (!name) {
-      Alert.alert("", t("provider.waitlistScreen.validationName"));
+      alertAfterSheetsHidden("", t("provider.waitlistScreen.validationName"));
       return;
     }
     const body: Record<string, unknown> = {
@@ -324,11 +347,11 @@ export default function WaitlistScreen() {
 
     const { error: err } = await postWaitlist(body);
     if (err) {
-      Alert.alert(wl("errorTitle"), err);
+      alertAfterSheetsHidden(wl("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(t("provider.waitlistScreen.addSuccess"), t("provider.waitlistScreen.addSuccessHint"));
+    alertAfterSheetsHidden(t("provider.waitlistScreen.addSuccess"), t("provider.waitlistScreen.addSuccessHint"));
     setAddOpen(false);
     setAddName("");
     setAddPhone("");
@@ -419,7 +442,9 @@ export default function WaitlistScreen() {
             <TouchableOpacity
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push("/(app)/(tabs)/more/settings/waitlist-settings" as never);
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/settings/waitlist-settings" as never);
+                });
               }}
               style={{ height: 44, width: 44, alignItems: "center", justifyContent: "center" }}
               accessibilityRole="button"
@@ -719,7 +744,9 @@ export default function WaitlistScreen() {
                 onPress={() => {
                   const bookingId = selected.booking_id;
                   setSelected(null);
-                  router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+                  });
                 }}
                 fullWidth
               />

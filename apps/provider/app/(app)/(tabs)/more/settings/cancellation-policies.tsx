@@ -24,6 +24,7 @@ import { formatCurrency } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface CancellationPolicy {
   id: string;
@@ -167,19 +168,19 @@ export default function CancellationPoliciesScreen() {
         payload,
       );
       if (error) {
-        Alert.alert(cp("errorTitle"), error);
+        alertAfterSheetsHidden(cp("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(cp("updatedTitle"), cp("updatedBody"));
+      alertAfterSheetsHidden(cp("updatedTitle"), cp("updatedBody"));
     } else {
       const { error } = await createPolicy(payload);
       if (error) {
-        Alert.alert(cp("errorTitle"), error);
+        alertAfterSheetsHidden(cp("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(cp("createdTitle"), cp("createdBody"));
+      alertAfterSheetsHidden(cp("createdTitle"), cp("createdBody"));
     }
     setSheetVisible(false);
     refresh();
@@ -192,7 +193,7 @@ export default function CancellationPoliciesScreen() {
       {},
     );
     if (error) {
-      Alert.alert(cp("errorTitle"), error);
+      alertAfterSheetsHidden(cp("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -200,7 +201,7 @@ export default function CancellationPoliciesScreen() {
   }
 
   function handleDelete(policy: CancellationPolicy) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       cp("deleteTitle"),
       cp("deleteBody", { name: policy.name }),
       [
@@ -214,7 +215,7 @@ export default function CancellationPoliciesScreen() {
               `/api/provider/cancellation-policies/${policy.id}`,
             );
             if (error) {
-              Alert.alert(cp("errorTitle"), error);
+              alertAfterSheetsHidden(cp("errorTitle"), error);
             } else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               refresh();

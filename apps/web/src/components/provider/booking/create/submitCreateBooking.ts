@@ -10,6 +10,7 @@ import {
   buildCreateBookingRawPayload,
 } from "@beautonomi/provider-booking";
 import type { CreatePaymentMethod } from "./CreatePaymentSection";
+import type { CollectHow, DueBeforeVisit } from "@beautonomi/provider-booking";
 import type { AppointmentKindValue } from "./AppointmentKindSelector";
 import { effectiveAtHomeTravelFee, type AtHomeAddressValue } from "./AtHomeAddressSection";
 import type { RecurrencePattern } from "./RecurrenceSection";
@@ -51,7 +52,12 @@ export type SubmitCreateBookingInput = {
   paymentMethod: CreatePaymentMethod;
   sendNotification: boolean;
   collectDeposit: boolean;
+  dueBeforeVisit?: DueBeforeVisit;
+  collectHow?: CollectHow | null;
   depositPercentage?: number;
+  depositAmountOverride?: number;
+  holdUntilDeposit?: boolean;
+  allowOverrideSlot?: boolean;
   intakeResponses: Record<string, Record<string, unknown>>;
   subtotal: number;
   travelFee: number;
@@ -91,7 +97,16 @@ export async function submitCreateBooking(
     paymentMethod: input.paymentMethod,
     sendNotification: input.sendNotification,
     collectDeposit: input.collectDeposit,
+    dueBeforeVisit: input.dueBeforeVisit,
+    collectHow: input.collectHow,
+    holdUntilDeposit: input.holdUntilDeposit,
+    depositAmountOverride: input.depositAmountOverride,
     depositPercentage: input.depositPercentage,
+    serviceAreaOverride: input.atHomeAddress.serviceAreaOverride,
+    serviceAreaOverrideReason: input.atHomeAddress.serviceAreaOverrideReason,
+    travelFeeOverrideAmount: input.atHomeAddress.travelFeeOverride,
+    travelFeeOverrideReason: input.atHomeAddress.travelFeeOverrideReason,
+    allowOverrideSlot: input.allowOverrideSlot,
     referralSourceId: input.referralSourceId,
     selectedPackageId: input.selectedPackageId,
     discountCode: input.discountCode,
@@ -117,7 +132,7 @@ export async function submitCreateBooking(
   const cardChargeTotal = resolveCreateBookingCardChargeTotal(
     input.paymentMethod,
     input.totalAmount,
-    input.collectDeposit,
+    input.dueBeforeVisit === "deposit" || input.collectDeposit,
     input.depositPercentage,
   );
 
@@ -209,6 +224,8 @@ export async function submitCreateBooking(
     sendNotification: input.sendNotification,
     postCreateCollect: resolvePostCreateCollectMethod(input.paymentMethod, cardChargeTotal),
     cardChargeAmount: cardChargeTotal,
+    depositDueAt: (created as { deposit_due_at?: string | null }).deposit_due_at ?? null,
+    depositAmount: (created as { deposit_amount?: number | null }).deposit_amount ?? null,
   };
 
   return { appointment: created, successPayload, warnings };

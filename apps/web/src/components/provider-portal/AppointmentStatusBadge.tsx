@@ -4,12 +4,25 @@ import React from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@beautonomi/i18n";
+import { isAwaitingDeposit } from "@beautonomi/utils";
 import type { Appointment } from "@/lib/provider-portal/types";
 
 const STATUS_NS = "web.provider.appointmentStatusBadge";
 
-export function AppointmentStatusBadge({ status }: { status: Appointment["status"] }) {
+export function AppointmentStatusBadge({
+  status,
+  dbStatus,
+  depositDueAt,
+}: {
+  status: Appointment["status"];
+  dbStatus?: string | null;
+  depositDueAt?: string | null;
+}) {
   const { t } = useTranslation();
+  const awaitingDeposit = isAwaitingDeposit({
+    status: String(dbStatus ?? status ?? ""),
+    deposit_due_at: depositDueAt ?? null,
+  });
   const variants: Record<string, string> = {
     pending: "bg-amber-100 text-amber-800 border-amber-200",
     pending_payment: "bg-amber-100 text-amber-800 border-amber-200",
@@ -52,7 +65,9 @@ export function AppointmentStatusBadge({ status }: { status: Appointment["status
     cancelled: t(`${STATUS_NS}.cancelled`),
     no_show: t(`${STATUS_NS}.no_show`),
   };
-  const label = labelByStatus[status] ?? status.charAt(0).toUpperCase() + status.slice(1);
+  const label = awaitingDeposit
+    ? t(`${STATUS_NS}.awaitingDeposit`)
+    : (labelByStatus[status] ?? status.charAt(0).toUpperCase() + status.slice(1));
 
   return (
     <Badge

@@ -140,8 +140,11 @@ export function useIdentityVerification(
     }
   }, []);
 
-  const fetchStatus = useCallback(async (): Promise<NormalizedVerificationStatus> => {
-    const res = await fetch(STATUS_ENDPOINT[persona], { credentials: "include" });
+  const fetchStatus = useCallback(async (reconcileNow = false): Promise<NormalizedVerificationStatus> => {
+    const endpoint = reconcileNow
+      ? `${STATUS_ENDPOINT[persona]}?reconcile=1`
+      : STATUS_ENDPOINT[persona];
+    const res = await fetch(endpoint, { credentials: "include" });
     if (!res.ok) throw new Error(`Status fetch failed: ${res.status}`);
     const json = await res.json() as StatusEnvelope;
     return json.data?.status ?? json.status ?? "not_started";
@@ -179,13 +182,10 @@ export function useIdentityVerification(
       return attempts >= MAX_POLL_ATTEMPTS;
     };
 
-    // Show optimistic "checking" — don't unlock gates until webhook confirms
-    stopPolling();
-    pollAttemptsRef.current = 0;
-    pollingRef.current = setInterval(async () => {
+    const pollOnce = async () => {
       pollAttemptsRef.current++;
       try {
-        const s = await fetchStatus();
+        const s = await fetchStatus(true);
         setStatus(s);
         if (shouldStop(s, pollAttemptsRef.current)) {
           stopPolling();
@@ -193,6 +193,14 @@ export function useIdentityVerification(
       } catch {
         if (pollAttemptsRef.current >= MAX_REVIEW_POLL_ATTEMPTS) stopPolling();
       }
+    };
+
+    // Reconcile immediately after SDK return, then keep polling until webhook confirms.
+    stopPolling();
+    pollAttemptsRef.current = 0;
+    void pollOnce();
+    pollingRef.current = setInterval(() => {
+      void pollOnce();
     }, pollIntervalMs);
   }, [fetchStatus, pollIntervalMs, stopPolling]);
 

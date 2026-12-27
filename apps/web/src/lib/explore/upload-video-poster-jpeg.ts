@@ -20,16 +20,14 @@ export async function uploadExploreVideoPosterJpeg(
     mime_type: "image/jpeg",
   });
   const slot = (slotRes as { data?: { path: string; signed_url?: string | null } })?.data;
-  if (!slot?.path) return null;
+  if (!slot?.path || !slot.signed_url) return null;
 
-  if (slot.signed_url) {
-    const put = await fetch(slot.signed_url, {
-      method: "PUT",
-      body: jpeg,
-      headers: { "Content-Type": "image/jpeg" },
-    });
-    if (!put.ok) return null;
-  }
+  const put = await fetch(slot.signed_url, {
+    method: "PUT",
+    body: jpeg,
+    headers: { "Content-Type": "image/jpeg" },
+  });
+  if (!put.ok) return null;
 
   return { display_path: slot.path, width, height };
 }

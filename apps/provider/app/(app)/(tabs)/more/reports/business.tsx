@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Share,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,6 +25,7 @@ import { twStyle } from "@/lib/twStyle";
 import { ReportResponsiveStatRow } from "@/components/reports/ReportResponsiveStatRow";
 import { ActiveLocationChip } from "@/components/reports/ActiveLocationChip";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 interface BusinessReport {
   revenue: {
@@ -210,10 +210,10 @@ export default function BusinessReportScreen() {
       br("exportAvgLedger", { amount: formatCurrency(report.clients.avg_booking_value) }),
     ].filter(Boolean);
     try {
-      await Share.share({ message: lines.join("\n"), title: br("exportTitle") });
+      await shareAfterSheetsHidden({ message: lines.join("\n"), title: br("exportTitle") });
     } catch (err) {
       console.error("Failed to share business report:", err);
-      Alert.alert(br("exportFailedTitle"), br("exportFailedBody"));
+      alertAfterSheetsHidden(br("exportFailedTitle"), br("exportFailedBody"));
     }
   }
 

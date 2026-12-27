@@ -54,14 +54,17 @@ async function runJob() {
         .maybeSingle();
       const { buffer, width, height } = await processExploreDisplayJpeg(buf, prov?.business_name);
       const displayPath = `explore/${row.provider_id}/display-backfill-${Date.now()}.jpg`;
-      await supabase.storage.from("explore-posts").upload(displayPath, buffer, {
+      const { error: uploadError } = await supabase.storage.from("explore-posts").upload(displayPath, buffer, {
         contentType: "image/jpeg",
         cacheControl: "31536000",
         upsert: false,
       });
+      if (uploadError) {
+        throw new Error(uploadError.message ?? "Failed to upload backfill display image");
+      }
       meta[0] = { ...(meta[0] ?? { kind: "image" }), kind: "image", display_path: displayPath, width, height };
       const denorm = denormalizeFirstSlideFromMeta(row.media_urls as string[], meta);
-      await supabase
+      const { error: updateError } = await supabase
         .from("explore_posts")
         .update({
           media_meta: meta,
@@ -70,6 +73,9 @@ async function runJob() {
           media_height: denorm.media_height,
         })
         .eq("id", row.id);
+      if (updateError) {
+        throw new Error(updateError.message ?? "Failed to save backfill display path");
+      }
       photoBackfilled += 1;
     } catch (err) {
       console.warn("[explore-media-backfill] photo", row.id, err);

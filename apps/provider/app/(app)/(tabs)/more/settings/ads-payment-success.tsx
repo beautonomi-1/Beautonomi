@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Text, TouchableOpacity, View, Alert } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -13,6 +13,7 @@ import {
 import { downloadPdf } from "@/lib/pdf-file";
 import { getDefaultMoneyLocale } from "@beautonomi/utils";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Auto-return delay so the user lands back in the app like the booking success flow. */
 const AUTO_RETURN_MS = 3200;
@@ -110,7 +111,7 @@ export default function AdsPaymentSuccessScreen() {
 
   const downloadReceipt = useCallback(async () => {
     if (!orderId) {
-      Alert.alert(ads("receiptUnavailableTitle"), ads("receiptUnavailableBody"));
+      alertAfterSheetsHidden(ads("receiptUnavailableTitle"), ads("receiptUnavailableBody"));
       return;
     }
     setDownloadingReceipt(true);

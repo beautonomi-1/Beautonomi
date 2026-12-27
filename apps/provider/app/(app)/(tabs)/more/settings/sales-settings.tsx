@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, Alert, Switch } from "react-native";
+import { View, Text, TextInput, Switch } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
 import { useApi, useApiMutation } from "@/hooks/useApi";
@@ -9,6 +9,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface TipSettings { tips_enabled: boolean }
 interface TaxSettings { tax_rate_percent: number; is_vat_registered: boolean; vat_number: string | null }
@@ -60,7 +61,7 @@ export default function SalesSettingsScreen() {
 
   async function handleSaveTips() {
     const { error } = await saveTips("/api/provider/settings/sales/tips", { tips_enabled: tipsEnabled });
-    if (error) Alert.alert(ss("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(ss("errorTitle"), error);
     else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); refreshTips(); }
   }
 
@@ -69,7 +70,7 @@ export default function SalesSettingsScreen() {
     if (vatRegistered) payload.vat_number = vatNumber.trim();
     else payload.tax_rate_percent = Number(taxRate) || 0;
     const { error } = await saveTaxes("/api/provider/settings/sales/taxes", payload);
-    if (error) Alert.alert(ss("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(ss("errorTitle"), error);
     else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); refreshTaxes(); }
   }
 
@@ -80,7 +81,7 @@ export default function SalesSettingsScreen() {
       receipt_header: receiptHeader.trim() || null,
       receipt_footer: receiptFooter.trim() || null,
     });
-    if (error) Alert.alert(ss("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(ss("errorTitle"), error);
     else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); refreshReceipt(); }
   }
 

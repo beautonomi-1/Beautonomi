@@ -26,6 +26,7 @@ import { formatCurrency } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
 import { getTenantDefaultCurrency } from "@/lib/config-bundle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type AddonType = "service" | "product" | "upgrade";
 
@@ -155,12 +156,12 @@ export default function ServiceAddonsScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(sa("requiredTitle"), sa("nameRequired"));
+      alertAfterSheetsHidden(sa("requiredTitle"), sa("nameRequired"));
       return;
     }
     const price = parseFloat(form.price);
     if (isNaN(price) || price < 0) {
-      Alert.alert(sa("invalidTitle"), sa("invalidPrice"));
+      alertAfterSheetsHidden(sa("invalidTitle"), sa("invalidPrice"));
       return;
     }
 
@@ -179,10 +180,10 @@ export default function ServiceAddonsScreen() {
 
     if (editingAddon) {
       const { error } = await updateAddon(`/api/provider/addons/${editingAddon.id}`, payload);
-      if (error) { Alert.alert(sa("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(sa("errorTitle"), error); return; }
     } else {
       const { error } = await createAddon(payload);
-      if (error) { Alert.alert(sa("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(sa("errorTitle"), error); return; }
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowForm(false);
@@ -190,14 +191,14 @@ export default function ServiceAddonsScreen() {
   }
 
   function handleDelete(addon: ServiceAddon) {
-    Alert.alert(sa("deleteTitle"), sa("deleteBody", { name: addon.name }), [
+    alertAfterSheetsHidden(sa("deleteTitle"), sa("deleteBody", { name: addon.name }), [
       { text: sa("cancel"), style: "cancel" },
       {
         text: sa("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deleteAddon(`/api/provider/addons/${addon.id}`);
-          if (error) Alert.alert(sa("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(sa("errorTitle"), error);
           else { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); refresh(); }
         },
       },

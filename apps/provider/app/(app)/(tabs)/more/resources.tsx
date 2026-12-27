@@ -25,6 +25,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { Colors } from "@/constants/colors";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ResourceGroup {
   id: string;
@@ -188,7 +189,7 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(rs("requiredTitle"), rs("nameRequired"));
+      alertAfterSheetsHidden(rs("requiredTitle"), rs("nameRequired"));
       return;
     }
     const payload = {
@@ -202,13 +203,13 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
     };
     if (editing) {
       const { error } = await updateResource(`/api/provider/resources/${editing.id}`, payload);
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     } else {
       const { error } = await createResource({
         ...payload,
         ...(selectedLocationId ? { location_id: selectedLocationId } : {}),
       });
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowForm(false);
@@ -216,14 +217,14 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
   }
 
   function handleDelete(res: Resource) {
-    Alert.alert(rs("deleteResourceTitle"), rs("deleteResourceBody", { name: res.name }), [
+    alertAfterSheetsHidden(rs("deleteResourceTitle"), rs("deleteResourceBody", { name: res.name }), [
       { text: rs("cancel"), style: "cancel" },
       {
         text: rs("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deleteResource(`/api/provider/resources/${res.id}`);
-          if (error) Alert.alert(rs("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(rs("errorTitle"), error);
           else refresh();
         },
       },
@@ -244,16 +245,16 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
 
   async function handleSaveGroup() {
     if (!groupForm.name.trim()) {
-      Alert.alert(rs("requiredTitle"), rs("groupNameRequired"));
+      alertAfterSheetsHidden(rs("requiredTitle"), rs("groupNameRequired"));
       return;
     }
     const payload = { name: groupForm.name.trim(), color: groupForm.color };
     if (editingGroup) {
       const { error } = await updateGroup(`/api/provider/resource-groups/${editingGroup.id}`, payload);
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     } else {
       const { error } = await createGroup(payload);
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowGroupForm(false);
@@ -261,14 +262,14 @@ export default function ResourcesScreen({ embedded }: { embedded?: boolean } = {
   }
 
   function handleDeleteGroup(group: ResourceGroup) {
-    Alert.alert(rs("deleteGroupTitle"), rs("deleteGroupBody", { name: group.name }), [
+    alertAfterSheetsHidden(rs("deleteGroupTitle"), rs("deleteGroupBody", { name: group.name }), [
       { text: rs("cancel"), style: "cancel" },
       {
         text: rs("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deleteGroup(`/api/provider/resource-groups/${group.id}`);
-          if (error) Alert.alert(rs("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(rs("errorTitle"), error);
           else refreshGroups();
         },
       },

@@ -11,7 +11,7 @@
  * error instead of silently dead-ending.
  */
 import { useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,6 +22,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useResponsive } from "@/hooks/useResponsive";
 import { twStyle } from "@/lib/twStyle";
 import { APP_URL } from "@/config/public-env";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type Integration = {
   id: string;
@@ -65,7 +66,7 @@ export default function MarketingIntegrationsScreen() {
   const openIntegration = async (item: Integration) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (!APP_URL) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         mi("setupUnavailableTitle"),
         mi("setupUnavailableBody")
       );
@@ -74,7 +75,7 @@ export default function MarketingIntegrationsScreen() {
     try {
       pushInAppBrowser(router, `${APP_URL.replace(/\/$/, "")}${item.path}`, item.title);
     } catch (e) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         mi("openFailedTitle"),
         e instanceof Error ? e.message : mi("openFailedBody")
       );

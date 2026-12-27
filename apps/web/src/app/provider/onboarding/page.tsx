@@ -30,6 +30,7 @@ import {
   travelFeesStepVisible,
   type WizardStepKey,
 } from "./onboarding-helpers";
+import { maxIsoDateForMinAge } from "@/lib/provider/provider-onboarding-age";
 import { suggestZonesForOnboardingAddress } from "./suggest-zones-client";
 import {
   ONBOARDING_BTN_BACK,
@@ -794,7 +795,7 @@ export default function ProviderOnboarding() {
           errors.push(t("web.provider.onboarding.validation.dobRequired"));
         } else {
           const dobError = validateLegalDobParts(parseLegalDobIso(formData.date_of_birth), {
-            minAge: 13,
+            minAge: 18,
           });
           if (dobError) errors.push(dobError);
         }
@@ -1860,11 +1861,15 @@ function Step2Identity({
           <Input
             id="date_of_birth"
             type="date"
+            max={maxIsoDateForMinAge(18)}
             value={data.date_of_birth?.slice(0, 10) || ""}
             onChange={(e) => updateData({ date_of_birth: e.target.value || undefined })}
             className="h-14 rounded-xl border-slate-200 text-base shadow-sm focus-visible:border-slate-900 focus-visible:ring-1 focus-visible:ring-slate-900 transition-all"
             required
           />
+          <p className="mt-2 text-xs leading-5 text-slate-500">
+            {t("web.provider.onboarding.identity.dateOfBirthHint")}
+          </p>
         </div>
 
         {/* Email with OTP verification */}
@@ -2345,7 +2350,7 @@ function Step8Photos({
             <Input
               ref={thumbnailInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
               onChange={handleThumbnailSelect}
               className="hidden"
               id="thumbnail-upload"
@@ -2422,7 +2427,7 @@ function Step8Photos({
             <Input
               ref={avatarInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
               onChange={handleAvatarSelect}
               className="hidden"
               id="avatar-upload"
@@ -2470,7 +2475,7 @@ function Step8Photos({
         <Input
           ref={galleryInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
           multiple
           onChange={handleGallerySelect}
           className="hidden"

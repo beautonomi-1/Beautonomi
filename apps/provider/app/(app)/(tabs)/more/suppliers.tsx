@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   TextInput,
   Alert,
-  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -27,6 +26,7 @@ import { validateE164Phone } from "@/lib/phone-country-codes";
 import { useRouter } from "expo-router";
 import { pushInAppBrowser } from "@/lib/in-app-web";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 interface Supplier {
   id: string;
@@ -200,13 +200,13 @@ export default function SuppliersScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(s("requiredTitle"), s("nameRequired"));
+      alertAfterSheetsHidden(s("requiredTitle"), s("nameRequired"));
       return;
     }
     if (form.phone.trim()) {
       const pe = validateE164Phone(form.phone);
       if (pe) {
-        Alert.alert(s("invalidPhoneTitle"), pe);
+        alertAfterSheetsHidden(s("invalidPhoneTitle"), pe);
         return;
       }
     }
@@ -217,13 +217,13 @@ export default function SuppliersScreen() {
         form
       );
       if (error) {
-        Alert.alert(s("errorTitle"), error);
+        alertAfterSheetsHidden(s("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createSupplier(form);
       if (error) {
-        Alert.alert(s("errorTitle"), error);
+        alertAfterSheetsHidden(s("errorTitle"), error);
         return;
       }
     }
@@ -235,7 +235,7 @@ export default function SuppliersScreen() {
   }
 
   function handleDelete(supplier: Supplier) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       s("deleteTitle"),
       s("deleteBody", { name: supplier.name }),
       [
@@ -248,7 +248,7 @@ export default function SuppliersScreen() {
               `/api/provider/suppliers/${supplier.id}`
             );
             if (error) {
-              Alert.alert(s("errorTitle"), error);
+              alertAfterSheetsHidden(s("errorTitle"), error);
               return;
             }
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -262,14 +262,14 @@ export default function SuppliersScreen() {
   }
 
   function handleCall(phone: string) {
-    Linking.openURL(`tel:${phone}`).catch(() =>
-      Alert.alert(s("errorTitle"), s("dialerError"))
+    openUrlAfterSheetsHidden(`tel:${phone}`).catch(() =>
+      alertAfterSheetsHidden(s("errorTitle"), s("dialerError"))
     );
   }
 
   function handleEmail(email: string) {
-    Linking.openURL(`mailto:${email}`).catch(() =>
-      Alert.alert(s("errorTitle"), s("emailClientError"))
+    openUrlAfterSheetsHidden(`mailto:${email}`).catch(() =>
+      alertAfterSheetsHidden(s("errorTitle"), s("emailClientError"))
     );
   }
 

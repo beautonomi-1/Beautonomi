@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
-import { Alert } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/providers/AuthProvider";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type BlockedUserRow = {
   id: string;
@@ -77,7 +77,7 @@ export function useUserBlocks() {
       try {
         const res = await api.post<{ user_id?: string }>("/api/me/blocks", body);
         if (res.error) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             t("customer.mobile.screens.authLogin.errorTitle"),
             res.error.message || t("customer.blockUser.errorBody"),
           );
@@ -87,7 +87,7 @@ export function useUserBlocks() {
         options.onBlocked?.();
         return true;
       } catch {
-        Alert.alert(
+        alertAfterSheetsHidden(
           t("customer.mobile.screens.authLogin.errorTitle"),
           t("customer.blockUser.errorBody"),
         );
@@ -106,7 +106,7 @@ export function useUserBlocks() {
       try {
         const res = await api.delete(`/api/me/blocks/${encodeURIComponent(userId)}`);
         if (res.error) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             t("customer.mobile.screens.authLogin.errorTitle"),
             res.error.message || t("customer.blockUser.unblockErrorBody"),
           );
@@ -115,7 +115,7 @@ export function useUserBlocks() {
         setBlockedUsers((prev) => prev.filter((b) => b.user_id !== userId));
         return true;
       } catch {
-        Alert.alert(
+        alertAfterSheetsHidden(
           t("customer.mobile.screens.authLogin.errorTitle"),
           t("customer.blockUser.unblockErrorBody"),
         );
@@ -129,7 +129,7 @@ export function useUserBlocks() {
 
   const confirmBlockUser = useCallback(
     (options: BlockOptions & { displayName?: string }) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         t("customer.blockUser.confirmTitle"),
         t("customer.blockUser.confirmBody", {
           name: options.displayName || t("customer.blockUser.defaultName"),

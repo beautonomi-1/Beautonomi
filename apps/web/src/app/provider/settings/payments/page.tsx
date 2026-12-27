@@ -18,6 +18,7 @@ import {
 type PaymentSettingsResponse = {
   requiresDeposit?: boolean;
   depositPercentage?: number;
+  depositHoldHours?: number;
   noShowFeeEnabled?: boolean;
   noShowFeeAmount?: number;
   acceptCash: boolean;
@@ -50,6 +51,7 @@ export default function ProviderPaymentMethodsPage() {
   const [giftCardsEnabled, setGiftCardsEnabled] = useState(false);
   const [requiresDeposit, setRequiresDeposit] = useState(false);
   const [depositPercentage, setDepositPercentage] = useState(0);
+  const [depositHoldHours, setDepositHoldHours] = useState(24);
   const [noShowFeeEnabled, setNoShowFeeEnabled] = useState(false);
   const [noShowFeeAmount, setNoShowFeeAmount] = useState(0);
   const [bookingProtectionDirty, setBookingProtectionDirty] = useState(false);
@@ -79,6 +81,7 @@ export default function ProviderPaymentMethodsPage() {
       setGiftCardsEnabled(Boolean(giftCardResponse.data?.enabled));
       setRequiresDeposit(Boolean(data?.requiresDeposit));
       setDepositPercentage(Number(data?.depositPercentage ?? 0));
+      setDepositHoldHours(Number(data?.depositHoldHours ?? 24));
       setNoShowFeeEnabled(Boolean(data?.noShowFeeEnabled));
       setNoShowFeeAmount(Number(data?.noShowFeeAmount ?? 0));
       setBookingProtectionDirty(false);
@@ -107,6 +110,7 @@ toast.error(error?.message || t("web.provider.settings.pages.payments.loadFailed
             ? {
                 requiresDeposit,
                 depositPercentage,
+                depositHoldHours,
                 noShowFeeEnabled,
                 noShowFeeAmount,
               }
@@ -153,6 +157,30 @@ toast.error(error?.message || t("web.provider.settings.pages.payments.saveFailed
               setBookingProtectionDirty(true);
             }}
           />
+        )}
+      </SectionCard>
+      <SectionCard title={t("web.provider.settings.pages.payments.depositHoldHours")}>
+        {isLoading || isConfigLoading ? null : (
+          <div className="space-y-2 max-w-xs">
+            <Label htmlFor="deposit-hold-hours">
+              {t("web.provider.settings.pages.payments.depositHoldHours")}
+            </Label>
+            <input
+              id="deposit-hold-hours"
+              type="number"
+              min={1}
+              max={168}
+              className="w-full border rounded-md px-3 py-2 text-sm"
+              value={depositHoldHours}
+              onChange={(e) => {
+                setDepositHoldHours(Number(e.target.value) || 24);
+                setBookingProtectionDirty(true);
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("web.provider.settings.pages.payments.depositHoldHoursHelp")}
+            </p>
+          </div>
         )}
       </SectionCard>
       <SectionCard>

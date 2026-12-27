@@ -10,6 +10,7 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { parseCoordinateParams } from "@/lib/travel/parse-coordinate-params";
 
 export const maxDuration = 30;
 
@@ -54,19 +55,25 @@ export async function GET(request: NextRequest) {
 
     const travelBufferRaw = sp.get("travel_buffer");
     let resolvedTravelBuffer = travelBufferRaw;
+    const serviceAreaOverride = sp.get("service_area_override") === "1";
+    let travelQuoteCode: string | undefined;
     if (mode === "mobile") {
-      const lat = Number(sp.get("latitude"));
-      const lng = Number(sp.get("longitude"));
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        const quote = await calculateTravelFeeForHold(supabaseAdmin, providerId, {
-          latitude: lat,
-          longitude: lng,
-          line1: sp.get("address_line1") ?? undefined,
-          city: sp.get("city") ?? undefined,
-          country: sp.get("country") ?? undefined,
-          postal_code: sp.get("postal_code") ?? undefined,
-        });
-        if (!quote.withinServiceArea) {
+      const coords = parseCoordinateParams(sp.get("latitude"), sp.get("longitude"));
+      if (coords) {
+        const quote = await calculateTravelFeeForHold(
+          supabaseAdmin,
+          providerId,
+          {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            line1: sp.get("address_line1") ?? undefined,
+            city: sp.get("city") ?? undefined,
+            country: sp.get("country") ?? undefined,
+            postal_code: sp.get("postal_code") ?? undefined,
+          },
+          { serviceAreaOverride },
+        );
+        if (!quote.withinServiceArea && !serviceAreaOverride) {
           return successResponse({
             date: dateStr,
             slots: [] as string[],
@@ -74,6 +81,9 @@ export async function GET(request: NextRequest) {
             provider_timezone: null as string | null,
             travel_quote_code: quote.errorCode ?? "OUTSIDE_SERVICE_AREA",
           });
+        }
+        if (!quote.withinServiceArea) {
+          travelQuoteCode = quote.errorCode ?? "OUTSIDE_SERVICE_AREA";
         }
         if (quote.bufferMinutes != null) resolvedTravelBuffer = String(quote.bufferMinutes);
       }
@@ -127,6 +137,7 @@ export async function GET(request: NextRequest) {
         reason ? { time, available, reason } : { time, available },
       ),
       provider_timezone: providerTimeZone,
+      ...(travelQuoteCode ? { travel_quote_code: travelQuoteCode } : {}),
     });
   } catch (error) {
     return handleApiError(error, "Failed to get available slots");

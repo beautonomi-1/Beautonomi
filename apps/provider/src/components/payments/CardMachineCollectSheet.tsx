@@ -1,7 +1,7 @@
 /**
  * Mobile: unified card-machine collect (Yoco + PayCloud) with saved defaults.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
@@ -9,6 +9,7 @@ import { YocoPaymentSheet } from "@/components/YocoPaymentSheet";
 import { PayCloudPaymentSheet } from "@/components/payments/PayCloudPaymentSheet";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { api } from "@/lib/api-client";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { twStyle } from "@/lib/twStyle";
 import { selectDefaultMachine, toMinorUnits, type CardMachine } from "@beautonomi/utils";
 import type { PayCloudEntityType } from "@/hooks/usePayCloud";
@@ -32,6 +33,7 @@ export type CardMachineCollectSheetProps = {
   description?: string;
   onSuccess?: () => void;
   onYocoSuccess?: (result: { reference: string }) => void;
+  onModalHide?: () => void;
 };
 
 export function CardMachineCollectSheet({
@@ -53,8 +55,10 @@ export function CardMachineCollectSheet({
   description,
   onSuccess,
   onYocoSuccess,
+  onModalHide,
 }: CardMachineCollectSheetProps) {
   const { t } = useTranslation();
+  const overlayId = `card-machine-collect:${useId()}`;
   const cm = (key: string, opts?: Record<string, unknown>) =>
     t(`provider.mobile.screens.cardMachineCollect.${key}`, opts) as string;
   const router = useRouter();
@@ -224,7 +228,13 @@ export function CardMachineCollectSheet({
   }
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={cm("title")}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={cm("title")}
+      coordinatorId={overlayId}
+      onModalHide={onModalHide}
+    >
       {loading ? (
         <ActivityIndicator style={twStyle("my-6")} />
       ) : loadFailed ? (
@@ -271,7 +281,9 @@ export function CardMachineCollectSheet({
                 style={twStyle("py-3 rounded-xl bg-gray-900 items-center")}
                 onPress={() => {
                   onClose();
-                  router.push("/(app)/(tabs)/more/card-machines" as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push("/(app)/(tabs)/more/card-machines" as never);
+                  });
                 }}
               >
                 <Text style={twStyle("font-medium text-white")}>{cm("setUp")}</Text>

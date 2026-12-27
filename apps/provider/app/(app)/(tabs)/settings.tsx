@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { useAuth } from "@/providers/AuthProvider";
@@ -8,6 +8,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ProviderProfile {
   id: string;
@@ -29,7 +30,7 @@ export default function SettingsScreen() {
   const { data: profile, loading, error, refresh } = useApi<ProviderProfile>("/api/provider/profile");
 
   const handleSignOut = () => {
-    Alert.alert(si("signOutTitle"), si("signOutBody"), [
+    alertAfterSheetsHidden(si("signOutTitle"), si("signOutBody"), [
       { text: t("common.cancel") as string, style: "cancel" },
       {
         text: t("common.signOut") as string,

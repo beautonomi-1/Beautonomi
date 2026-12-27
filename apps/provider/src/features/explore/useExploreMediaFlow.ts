@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useReducer, useRef } from "react";
-import { Alert } from "react-native";
 import {
   buildLibraryBatchFromPicks,
   exploreMediaFlowReducer,
@@ -14,6 +13,7 @@ import { validatePickedAssetForExplore } from "@/lib/explore-picked-asset";
 import { launchImageLibraryWithPermission } from "@/lib/native-permissions";
 import { PERMISSION_COPY } from "@/lib/native-permissions";
 import { mapCameraCaptureToAsset, mapPickerAsset } from "@/lib/explore-picked-asset";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type Options = {
   caps: ExploreUploadCaps;
@@ -72,7 +72,7 @@ export function useExploreMediaFlow({
   const openCamera = useCallback(
     (target: MediaFlowTarget) => {
       if (isMediaFlowBusy(stateRef.current)) {
-        Alert.alert(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
+        alertAfterSheetsHidden(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
         return;
       }
       if (slotsLeft(target) <= 0) return;
@@ -84,7 +84,7 @@ export function useExploreMediaFlow({
   const openLibrary = useCallback(
     (target: MediaFlowTarget) => {
       if (isMediaFlowBusy(stateRef.current)) {
-        Alert.alert(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
+        alertAfterSheetsHidden(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
         return;
       }
       if (slotsLeft(target) <= 0) return;
@@ -130,7 +130,7 @@ export function useExploreMediaFlow({
         accepted.push(asset);
       }
       if (skipped > 0) {
-        Alert.alert(ep("uploadFailedTitle"), ep("mediaSkippedTooLarge", { count: skipped }));
+        alertAfterSheetsHidden(ep("uploadFailedTitle"), ep("mediaSkippedTooLarge", { count: skipped }));
       }
       if (accepted.length === 0) {
         dispatch({ type: "PICK_CANCELLED" });
@@ -147,7 +147,7 @@ export function useExploreMediaFlow({
     async (capture: CameraCapturePayload): Promise<boolean> => {
       const v = await validatePickedAssetForExplore(mapCameraCaptureToAsset(capture), caps);
       if (!v.ok) {
-        Alert.alert(ep("uploadFailedTitle"), ep("mediaSkippedTooLarge", { count: 1 }));
+        alertAfterSheetsHidden(ep("uploadFailedTitle"), ep("mediaSkippedTooLarge", { count: 1 }));
         return false;
       }
       dispatch({ type: "CAPTURED", capture });

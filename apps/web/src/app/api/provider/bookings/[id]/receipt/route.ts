@@ -188,6 +188,83 @@ export async function GET(
       if (scopeGate.allowed === false) return scopeGate.response;
     }
 
+    const { repairUnpaidGroupTotalsForBooking } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    if (await repairUnpaidGroupTotalsForBooking(supabaseAdmin, id).catch(() => false)) {
+      const reloaded = await supabaseAdmin
+        .from("bookings")
+        .select(
+          `
+        *,
+        customers:users!bookings_customer_id_fkey(id, full_name, email, phone),
+        locations:provider_locations(id, name, address_line1, address_line2, city, state, postal_code),
+        providers:providers!bookings_provider_id_fkey(id, business_name, user_id, phone, receipt_prefix, receipt_next_number, receipt_header, receipt_footer),
+        service_packages:package_id(id, name),
+        group_bookings!bookings_group_booking_id_fkey(ref_number),
+        booking_services(
+          id,
+          offering_id,
+          staff_id,
+          duration_minutes,
+          price,
+          guest_name,
+          tax_snapshot,
+          offerings:offerings!booking_services_offering_id_fkey(id, title),
+          staff:provider_staff(id, name)
+        ),
+        booking_products(
+          id,
+          product_id,
+          product_variant_id,
+          quantity,
+          unit_price,
+          total_price,
+          products:products!booking_products_product_id_fkey(id, name, retail_price),
+          product_variant:product_variants(id, option_values)
+        ),
+        booking_addons(
+          id,
+          addon_id,
+          addon_name,
+          quantity,
+          price
+        ),
+        booking_payments(
+          id,
+          amount,
+          payment_method,
+          payment_provider,
+          payment_provider_data,
+          payment_provider_id,
+          status,
+          created_at
+        ),
+        additional_charges(
+          id,
+          description,
+          amount,
+          currency,
+          status,
+          refunded_amount,
+          requested_at,
+          paid_at
+        ),
+        custom_offer:custom_offers!bookings_custom_offer_id_fkey(
+          id,
+          notes,
+          request:custom_requests(
+            id,
+            description
+          )
+        )
+      `,
+        )
+        .eq("id", id)
+        .maybeSingle();
+      if (reloaded.data) Object.assign(booking as object, reloaded.data);
+    }
+
     const b = booking as any;
     const tenantRegion = b.tenant_id
       ? await getTenantRegionConfig(b.tenant_id as string)

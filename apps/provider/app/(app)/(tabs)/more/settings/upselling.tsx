@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, Switch, TouchableOpacity, Alert } from "react-native";
+import { View, Text, Switch, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -12,6 +12,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Matches GET/PATCH `/api/provider/settings/sales/upselling` (`successResponse` body). */
 interface UpsellingSettings {
@@ -44,7 +45,7 @@ export default function UpsellingScreen() {
       upselling_enabled: enabled,
     });
     if (error) {
-      Alert.alert(us("errorTitle"), error);
+      alertAfterSheetsHidden(us("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

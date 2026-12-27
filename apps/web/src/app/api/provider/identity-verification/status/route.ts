@@ -27,14 +27,16 @@ export async function GET(request: NextRequest) {
       .maybeSingle();
     const providerId = (providerRow as { id?: string } | null)?.id ?? null;
 
+    const reconcileNow = request.nextUrl.searchParams.get("reconcile") === "1";
     const status = await resolveEffectiveVerificationDisplayStatus(
       user.id,
       "provider",
       providerId,
+      { reconcileNow },
     );
 
     const verificationState = providerId
-      ? await loadProviderVerificationState(providerId)
+      ? await loadProviderVerificationState(providerId, { reconcileNow })
       : null;
 
     return successResponse({

@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import type { ExploreTextOverlay } from "@/lib/explore/media-types";
+import { decodeExploreImageInput } from "@/lib/explore/decode-explore-image";
 
 const DISPLAY_MAX = 1200;
 const JPEG_QUALITY = 80;
@@ -16,16 +17,18 @@ export async function processExploreDisplayJpeg(
   options?: ProcessExploreDisplayJpegOptions,
 ): Promise<{ buffer: Buffer; width: number; height: number }> {
   sharp.cache(false);
-  const base = sharp(input, { failOn: "none" }).rotate();
-  const meta = await base.metadata();
-  const resized = base.resize(DISPLAY_MAX, DISPLAY_MAX, {
-    fit: "inside",
-    withoutEnlargement: true,
-  });
+  const decoded = await decodeExploreImageInput(input);
+  // Resolve the resized pixels first: pipeline metadata() still reports source size.
+  const { data: resizedBuffer, info } = await sharp(decoded, { failOn: "none" })
+    .rotate()
+    .resize(DISPLAY_MAX, DISPLAY_MAX, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .toBuffer({ resolveWithObject: true });
 
-  const outMetaPre = await resized.metadata();
-  const outW = outMetaPre.width ?? DISPLAY_MAX;
-  const outH = outMetaPre.height ?? DISPLAY_MAX;
+  const outW = info.width || DISPLAY_MAX;
+  const outH = info.height || DISPLAY_MAX;
 
   const composites: { input: Buffer; left?: number; top?: number }[] = [];
 
@@ -38,38 +41,34 @@ export async function processExploreDisplayJpeg(
     }
   }
 
-  const w = meta.width ?? DISPLAY_MAX;
-  const h = meta.height ?? DISPLAY_MAX;
   const markText = providerName?.trim()
     ? `Beautonomi · ${providerName.trim().slice(0, 40)}`
     : "Beautonomi";
 
   if (!options?.skipProviderMark) {
     try {
-      const svg = `<svg width="${outW}" height="40">
-      <rect x="8" y="8" width="${Math.max(0, outW - 16)}" height="28" rx="6" fill="rgba(0,0,0,0.45)"/>
-      <text x="16" y="28" font-family="Arial,sans-serif" font-size="14" fill="white">${escapeXml(markText)}</text>
+      const markH = Math.min(40, outH);
+      const svg = `<svg width="${outW}" height="${markH}">
+      <rect x="8" y="8" width="${Math.max(0, outW - 16)}" height="${Math.max(0, markH - 12)}" rx="6" fill="rgba(0,0,0,0.45)"/>
+      <text x="16" y="${Math.max(14, markH - 12)}" font-family="Arial,sans-serif" font-size="14" fill="white">${escapeXml(markText)}</text>
     </svg>`;
-      composites.push({ input: Buffer.from(svg), left: 0, top: Math.max(0, outH - 40) });
+      composites.push({ input: Buffer.from(svg), left: 0, top: Math.max(0, outH - markH) });
     } catch {
       // watermark optional
     }
   }
 
-  let pipeline = resized;
+  let pipeline = sharp(resizedBuffer);
   if (composites.length) {
     pipeline = pipeline.composite(composites);
   }
-
-  void w;
-  void h;
 
   const buffer = await pipeline.jpeg({ quality: JPEG_QUALITY, mozjpeg: true }).toBuffer();
   const outMeta = await sharp(buffer).metadata();
   return {
     buffer,
-    width: outMeta.width ?? DISPLAY_MAX,
-    height: outMeta.height ?? DISPLAY_MAX,
+    width: outMeta.width ?? outW,
+    height: outMeta.height ?? outH,
   };
 }
 

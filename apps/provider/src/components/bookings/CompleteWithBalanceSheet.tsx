@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Colors } from "@/constants/colors";
@@ -18,11 +18,20 @@ type Props = {
   submitting?: boolean;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
+  onModalHide?: () => void;
 };
 
 /** Reason is mandatory: the server rejects allow_unpaid without one (BALANCE_DUE_REASON_REQUIRED). */
-export function CompleteWithBalanceSheet({ visible, labels, submitting, onCancel, onConfirm }: Props) {
+export function CompleteWithBalanceSheet({
+  visible,
+  labels,
+  submitting,
+  onCancel,
+  onConfirm,
+  onModalHide,
+}: Props) {
   const [reason, setReason] = useState("");
+  const overlayId = `group-complete-unpaid:${useId()}`;
   useEffect(() => {
     if (visible) setReason("");
   }, [visible]);
@@ -33,6 +42,8 @@ export function CompleteWithBalanceSheet({ visible, labels, submitting, onCancel
     <BottomSheet
       visible={visible}
       onClose={onCancel}
+      onModalHide={onModalHide}
+      coordinatorId={overlayId}
       title={labels.title}
       snapHeight="half"
       footer={

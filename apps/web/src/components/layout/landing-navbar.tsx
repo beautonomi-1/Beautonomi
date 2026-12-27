@@ -19,6 +19,7 @@ import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { shouldInterpret } from "@beautonomi/utils";
 import { TypingPlaceholder } from "@/components/search/typing-placeholder";
 import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
+import { useUserLocation } from "@/hooks/useUserLocation";
 
 const LandingNavbar = () => {
   const { t } = useTranslation();
@@ -31,7 +32,12 @@ const LandingNavbar = () => {
   const { user, signOut } = useAuth();
   const userDropdownRef = useRef<HTMLDivElement>(null);
   const nlEnabled = useFeatureFlag("search.natural_language");
-  const nlSamples = useNlSearchSamples();
+  const { location: userLocation } = useUserLocation();
+  const nlSamples = useNlSearchSamples({
+    enabled: nlEnabled,
+    lat: userLocation?.latitude,
+    lng: userLocation?.longitude,
+  });
 
   const handleSearch = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

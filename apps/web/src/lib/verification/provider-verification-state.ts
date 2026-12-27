@@ -3,7 +3,11 @@
  */
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { getVerificationStatus, getBusinessVerificationStatus } from "@/lib/identity-verification/identity-verification-service";
+import {
+  getVerificationStatus,
+  getBusinessVerificationStatus,
+  type VerificationStatusQueryOptions,
+} from "@/lib/identity-verification/identity-verification-service";
 import type { NormalizedVerificationStatus } from "@/lib/identity-verification/types";
 import { resolveVerificationPolicy } from "@/lib/verification/verification-policy";
 import {
@@ -73,6 +77,7 @@ export async function loadProviderPayeeEntity(
 
 export async function loadProviderVerificationState(
   providerId: string,
+  options?: VerificationStatusQueryOptions,
 ): Promise<ProviderVerificationState | null> {
   const supabase = getSupabaseAdmin();
   const { data: providerRow } = await supabase
@@ -95,8 +100,12 @@ export async function loadProviderVerificationState(
 
   const [sessionPersonKycStatus, businessKybStatus, manualRow, legacyPersonRow, legacyKycRow] =
     await Promise.all([
-      getVerificationStatus(ownerUserId, "provider", providerId, "user"),
-      getBusinessVerificationStatus(providerId),
+      options
+        ? getVerificationStatus(ownerUserId, "provider", providerId, "user", options)
+        : getVerificationStatus(ownerUserId, "provider", providerId, "user"),
+      options
+        ? getBusinessVerificationStatus(providerId, options)
+        : getBusinessVerificationStatus(providerId),
       supabase
         .from("user_verifications")
         .select("status")

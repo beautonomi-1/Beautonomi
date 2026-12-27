@@ -37,10 +37,11 @@ export async function GET(
           scheduled_start_at,
           duration_minutes,
           offering:offerings(title, duration_minutes)
-        ).order(scheduled_start_at, { ascending: true })
+        )
       `
       )
-      .eq("id", bookingId);
+      .eq("id", bookingId)
+      .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true });
 
     const { data: booking, error } = await ((auth.user as { role?: string }).role === "customer"
       ? query.eq("customer_id", auth.user.id)

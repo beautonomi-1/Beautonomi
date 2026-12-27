@@ -36,6 +36,7 @@ export async function calculateTravelFeeForHold(
   supabase: SupabaseClient,
   providerId: string,
   address: HoldAddressInput,
+  options?: { serviceAreaOverride?: boolean },
 ): Promise<TravelFeeForHoldResult> {
   const quote = await quoteAtHomeTravel(supabase, {
     providerId,
@@ -47,6 +48,7 @@ export async function calculateTravelFeeForHold(
       postalCode: address.postal_code || "",
       coordinates: { latitude: address.latitude, longitude: address.longitude },
     },
+    serviceAreaOverride: options?.serviceAreaOverride === true,
   });
 
   return {

@@ -31,6 +31,7 @@ import { Colors } from "@/constants/colors";
 import { normalizePackagesList, normalizeProductsList } from "@/lib/unpack-provider-api";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PackageItem {
   id: string;
@@ -268,15 +269,15 @@ export default function PackagesScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(pk("requiredTitle"), pk("nameRequired"));
+      alertAfterSheetsHidden(pk("requiredTitle"), pk("nameRequired"));
       return;
     }
     if (!form.price || Number(form.price) <= 0) {
-      Alert.alert(pk("requiredTitle"), pk("priceRequired"));
+      alertAfterSheetsHidden(pk("requiredTitle"), pk("priceRequired"));
       return;
     }
     if (form.items.length === 0) {
-      Alert.alert(pk("requiredTitle"), pk("itemsRequired"));
+      alertAfterSheetsHidden(pk("requiredTitle"), pk("itemsRequired"));
       return;
     }
     const missingVariant = form.items.find((item) => {
@@ -285,7 +286,7 @@ export default function PackagesScreen() {
       return Boolean(product?.has_variants && (product.variants?.length ?? 0) > 0 && !item.product_variant_id);
     });
     if (missingVariant) {
-      Alert.alert(pk("variantRequiredTitle"), pk("variantRequiredBody"));
+      alertAfterSheetsHidden(pk("variantRequiredTitle"), pk("variantRequiredBody"));
       return;
     }
 
@@ -306,10 +307,10 @@ export default function PackagesScreen() {
 
     if (editingPkg) {
       const { error } = await updatePkg(`/api/provider/packages/${editingPkg.id}`, payload);
-      if (error) { Alert.alert(pk("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(pk("errorTitle"), error); return; }
     } else {
       const { error } = await createPackage(payload);
-      if (error) { Alert.alert(pk("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(pk("errorTitle"), error); return; }
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -320,14 +321,14 @@ export default function PackagesScreen() {
   }
 
   function handleDelete(pkg: ServicePackage) {
-    Alert.alert(pk("deleteTitle"), pk("deleteBody", { name: pkg.name }), [
+    alertAfterSheetsHidden(pk("deleteTitle"), pk("deleteBody", { name: pkg.name }), [
       { text: pk("cancel"), style: "cancel" },
       {
         text: pk("delete"),
         style: "destructive",
         onPress: async () => {
           const { error } = await deletePkg(`/api/provider/packages/${pkg.id}`);
-          if (error) Alert.alert(pk("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(pk("errorTitle"), error);
           else refreshPackages();
         },
       },

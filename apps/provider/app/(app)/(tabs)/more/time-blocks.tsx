@@ -5,13 +5,12 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Alert,
   TextInput,
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import { format, startOfMonth, endOfMonth, addMonths } from "date-fns";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useBusinessToday } from "@/hooks/useBusinessToday";
@@ -31,6 +30,7 @@ import { twStyle } from "@/lib/twStyle";
 import { useCalendarScopeLock } from "@/hooks/useCalendarScopeLock";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface TimeBlock {
   id: string;
@@ -265,7 +265,7 @@ export function TimeBlocksContent() {
         is_active: true,
       });
       if (typeErr || !createdType) {
-        Alert.alert(tb("couldntAddType"), typeErr || tb("tryAgain"));
+        alertAfterSheetsHidden(tb("couldntAddType"), typeErr || tb("tryAgain"));
         return;
       }
       typeId = createdType.id;
@@ -274,12 +274,12 @@ export function TimeBlocksContent() {
     const selectedType = activeTypes.find((type) => type.id === typeId);
     const trimmed = name.trim() || typedName || selectedType?.name || "";
     if (!trimmed) {
-      Alert.alert(tb("requiredTitle"), tb("nameOrTypeRequired"));
+      alertAfterSheetsHidden(tb("requiredTitle"), tb("nameOrTypeRequired"));
       return;
     }
     const dateStr = format(blockDate, "yyyy-MM-dd");
     if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-      Alert.alert(tb("invalidTimesTitle"), tb("invalidTimesBody"));
+      alertAfterSheetsHidden(tb("invalidTimesTitle"), tb("invalidTimesBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -301,7 +301,7 @@ export function TimeBlocksContent() {
       ? await patchBlock(`/api/provider/time-blocks/${editingBlock.id}`, payload)
       : await postBlock("/api/provider/time-blocks", payload);
     if (err) {
-      Alert.alert(tb("errorTitle"), err);
+      alertAfterSheetsHidden(tb("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -315,12 +315,12 @@ export function TimeBlocksContent() {
     const { error: err } = await patchBlock(`/api/provider/time-blocks/${block.id}`, {
       is_active: block.is_active === false,
     });
-    if (err) Alert.alert(tb("errorTitle"), err);
+    if (err) alertAfterSheetsHidden(tb("errorTitle"), err);
     else refresh();
   };
 
   const handleDelete = (block: TimeBlock) => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       tb("deleteBlockTitle"),
       tb("deleteBlockBody", {
         name: block.name,
@@ -336,7 +336,7 @@ export function TimeBlocksContent() {
           onPress: async () => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             const { error: err } = await deleteBlock(`/api/provider/time-blocks/${block.id}`, {});
-            if (err) Alert.alert(tb("errorTitle"), err);
+            if (err) alertAfterSheetsHidden(tb("errorTitle"), err);
             else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               refresh();
@@ -368,7 +368,7 @@ export function TimeBlocksContent() {
   const handleSaveType = async () => {
     const trimmed = typeName.trim();
     if (!trimmed) {
-      Alert.alert(tb("requiredTitle"), tb("typeNameRequired"));
+      alertAfterSheetsHidden(tb("requiredTitle"), tb("typeNameRequired"));
       return;
     }
     const payload = {
@@ -381,7 +381,7 @@ export function TimeBlocksContent() {
       ? await patchType(`/api/provider/blocked-time-types/${editingType.id}`, payload)
       : await postType("/api/provider/blocked-time-types", payload);
     if (err) {
-      Alert.alert(tb("errorTitle"), err);
+      alertAfterSheetsHidden(tb("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -394,12 +394,12 @@ export function TimeBlocksContent() {
     const { error: err } = await patchType(`/api/provider/blocked-time-types/${type.id}`, {
       is_active: type.is_active === false,
     });
-    if (err) Alert.alert(tb("errorTitle"), err);
+    if (err) alertAfterSheetsHidden(tb("errorTitle"), err);
     else refreshTypes();
   };
 
   const handleDeleteType = (type: BlockedTimeType) => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       tb("deleteTypeTitle"),
       tb("deleteTypeBody", { name: type.name }),
       [
@@ -409,7 +409,7 @@ export function TimeBlocksContent() {
           style: "destructive",
           onPress: async () => {
             const { error: err } = await deleteType(`/api/provider/blocked-time-types/${type.id}`, {});
-            if (err) Alert.alert(tb("errorTitle"), err);
+            if (err) alertAfterSheetsHidden(tb("errorTitle"), err);
             else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               refreshTypes();
@@ -818,7 +818,7 @@ export function TimeBlocksContent() {
         <TouchableOpacity
           onPress={() => setActivePicker((p) => (p === "date" ? null : "date"))}
           style={twStyle(
-            `mb-${activePicker === "date" && Platform.OS === "ios" ? "0" : "4"} flex-row items-center rounded-xl border ${
+            `mb-${activePicker === "date" ? "0" : "4"} flex-row items-center rounded-xl border ${
               activePicker === "date" ? "border-indigo-400 bg-indigo-50" : "border-gray-200 bg-gray-50"
             } px-4 py-3`,
           )}
@@ -830,36 +830,25 @@ export function TimeBlocksContent() {
             {format(blockDate, "EEE, d MMM yyyy")}
           </Text>
         </TouchableOpacity>
-        {activePicker === "date" &&
-          (Platform.OS === "ios" ? (
-            <View style={twStyle("mb-4 rounded-xl border border-gray-200 bg-white")}>
-              <DateTimePicker
+        {activePicker === "date" && (
+            <View style={Platform.OS === "ios" ? twStyle("mb-4 rounded-xl border border-gray-200 bg-white") : undefined}>
+              <AppDateTimePicker
                 value={blockDate}
                 mode="date"
-                display="spinner"
+                onClose={() => setActivePicker(null)}
                 onChange={(_: any, d?: Date) => {
                   if (d) setBlockDate(d);
                 }}
               />
-              <PickerDoneBar onDone={() => setActivePicker(null)} />
+              {Platform.OS === "ios" ? <PickerDoneBar onDone={() => setActivePicker(null)} /> : null}
             </View>
-          ) : (
-            <DateTimePicker
-              value={blockDate}
-              mode="date"
-              display="default"
-              onChange={(_: any, d?: Date) => {
-                setActivePicker(null);
-                if (d) setBlockDate(d);
-              }}
-            />
-          ))}
+          )}
 
         <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{tb("startTime")}</Text>
         <TouchableOpacity
           onPress={() => setActivePicker((p) => (p === "start" ? null : "start"))}
           style={twStyle(
-            `mb-${activePicker === "start" && Platform.OS === "ios" ? "0" : "4"} flex-row items-center rounded-xl border ${
+            `mb-${activePicker === "start" ? "0" : "4"} flex-row items-center rounded-xl border ${
               activePicker === "start" ? "border-indigo-400 bg-indigo-50" : "border-gray-200 bg-gray-50"
             } px-4 py-3`,
           )}
@@ -869,13 +858,12 @@ export function TimeBlocksContent() {
           <Ionicons name="time-outline" size={20} color="#6b7280" />
           <Text style={twStyle("ms-2 text-base text-gray-900")}>{formatTimeLabel(startTime, tb)}</Text>
         </TouchableOpacity>
-        {activePicker === "start" &&
-          (Platform.OS === "ios" ? (
-            <View style={twStyle("mb-4 rounded-xl border border-gray-200 bg-white")}>
-              <DateTimePicker
+        {activePicker === "start" && (
+            <View style={Platform.OS === "ios" ? twStyle("mb-4 rounded-xl border border-gray-200 bg-white") : undefined}>
+              <AppDateTimePicker
                 value={new Date(`2000-01-01T${startTime}:00`)}
                 mode="time"
-                display="spinner"
+                onClose={() => setActivePicker(null)}
                 onChange={(_: any, d?: Date) => {
                   if (d) {
                     const nextStart = format(d, "HH:mm");
@@ -885,24 +873,9 @@ export function TimeBlocksContent() {
                   }
                 }}
               />
-              <PickerDoneBar onDone={() => setActivePicker(null)} />
+              {Platform.OS === "ios" ? <PickerDoneBar onDone={() => setActivePicker(null)} /> : null}
             </View>
-          ) : (
-            <DateTimePicker
-              value={new Date(`2000-01-01T${startTime}:00`)}
-              mode="time"
-              display="default"
-              onChange={(_: any, d?: Date) => {
-                setActivePicker(null);
-                if (d) {
-                  const nextStart = format(d, "HH:mm");
-                  const duration = Math.max(15, timeToMinutes(endTime) - timeToMinutes(startTime));
-                  setStartTime(nextStart);
-                  setEndTime(addMinutesToTime(nextStart, duration));
-                }
-              }}
-            />
-          ))}
+          )}
 
         <Text style={twStyle("mb-2 text-sm font-medium text-gray-700")}>{tb("duration")}</Text>
         <View style={twStyle("mb-4 flex-row flex-wrap")}>
@@ -927,7 +900,7 @@ export function TimeBlocksContent() {
         <TouchableOpacity
           onPress={() => setActivePicker((p) => (p === "end" ? null : "end"))}
           style={twStyle(
-            `mb-${activePicker === "end" && Platform.OS === "ios" ? "0" : "2"} flex-row items-center rounded-xl border ${
+            `mb-${activePicker === "end" ? "0" : "2"} flex-row items-center rounded-xl border ${
               activePicker === "end" ? "border-indigo-400 bg-indigo-50" : "border-gray-200 bg-gray-50"
             } px-4 py-3`,
           )}
@@ -937,30 +910,19 @@ export function TimeBlocksContent() {
           <Ionicons name="time-outline" size={20} color="#6b7280" />
           <Text style={twStyle("ms-2 text-base text-gray-900")}>{formatTimeLabel(endTime, tb)}</Text>
         </TouchableOpacity>
-        {activePicker === "end" &&
-          (Platform.OS === "ios" ? (
-            <View style={twStyle("mt-2 rounded-xl border border-gray-200 bg-white")}>
-              <DateTimePicker
+        {activePicker === "end" && (
+            <View style={Platform.OS === "ios" ? twStyle("mt-2 rounded-xl border border-gray-200 bg-white") : undefined}>
+              <AppDateTimePicker
                 value={new Date(`2000-01-01T${endTime}:00`)}
                 mode="time"
-                display="spinner"
+                onClose={() => setActivePicker(null)}
                 onChange={(_: any, d?: Date) => {
                   if (d) setEndTime(format(d, "HH:mm"));
                 }}
               />
-              <PickerDoneBar onDone={() => setActivePicker(null)} />
+              {Platform.OS === "ios" ? <PickerDoneBar onDone={() => setActivePicker(null)} /> : null}
             </View>
-          ) : (
-            <DateTimePicker
-              value={new Date(`2000-01-01T${endTime}:00`)}
-              mode="time"
-              display="default"
-              onChange={(_: any, d?: Date) => {
-                setActivePicker(null);
-                if (d) setEndTime(format(d, "HH:mm"));
-              }}
-            />
-          ))}
+          )}
 
         {/* Live duration preview / end-before-start warning */}
         {timeToMinutes(endTime) > timeToMinutes(startTime) ? (

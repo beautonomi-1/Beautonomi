@@ -18,6 +18,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const APPOINTMENT_STATUSES = [
   { value: "pending", labelKey: "statusPending" },
@@ -77,7 +78,7 @@ export default function SettingsAppointmentDefaultsScreen() {
       requireConfirmationForBookings: settings.requireConfirmationForBookings,
     }) as { error?: string };
     if (res.error) {
-      Alert.alert(ad("errorTitle"), res.error);
+      alertAfterSheetsHidden(ad("errorTitle"), res.error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();

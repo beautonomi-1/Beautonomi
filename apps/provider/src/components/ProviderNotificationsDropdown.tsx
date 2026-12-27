@@ -9,7 +9,6 @@ import {
   Modal,
   Pressable as RNPressable,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import {
   GestureHandlerRootView,
@@ -25,6 +24,7 @@ import { Colors } from "@/constants/colors";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { invalidateApiCacheForPath } from "@/lib/api-response-cache";
 import { useNotificationsCount } from "@/providers/NotificationsCountContext";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { twStyle } from "@/lib/twStyle";
 import {
   SwipeableNotificationRow,
@@ -125,7 +125,7 @@ export function ProviderNotificationsDropdown({ visible, onClose, onSeeAll }: Pr
       if (prevData) mutate(prevData);
       resetNotificationUnreadBias();
       await refreshCount();
-      Alert.alert(nd("errorTitle"), res.error || nd("markReadFailed"));
+      alertAfterSheetsHidden(nd("errorTitle"), res.error || nd("markReadFailed"));
       return;
     }
     const body = (res.data as { total_unread?: number; data?: { total_unread?: number } } | undefined) ?? {};
@@ -144,7 +144,9 @@ export function ProviderNotificationsDropdown({ visible, onClose, onSeeAll }: Pr
   const handleSeeAll = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onClose();
-    onSeeAll();
+    navigateAfterSheetHidden(() => {
+      onSeeAll();
+    });
   }, [onClose, onSeeAll]);
 
   const handleRowPress = useCallback(
@@ -163,13 +165,15 @@ export function ProviderNotificationsDropdown({ visible, onClose, onSeeAll }: Pr
           total_unread: Math.max(0, (data.total_unread ?? 0) - 1),
         });
       }
-      const navigated = navigateFromProviderNotification(router, n as ProviderNotificationNavPayload);
-      if (!navigated) {
-        // No deep link — land on the inbox so the full message is readable
-        // (same fallback as unknown push types).
-        router.push("/(app)/(tabs)/more/notifications" as never);
-      }
       onClose();
+      navigateAfterSheetHidden(() => {
+        const navigated = navigateFromProviderNotification(router, n as ProviderNotificationNavPayload);
+        if (!navigated) {
+          // No deep link — land on the inbox so the full message is readable
+          // (same fallback as unknown push types).
+          router.push("/(app)/(tabs)/more/notifications" as never);
+        }
+      });
       if (wasUnread) {
         const res = await markReadOne(`/api/provider/notifications/${n.id}/read`, {});
         if (res.error) {
@@ -201,7 +205,7 @@ export function ProviderNotificationsDropdown({ visible, onClose, onSeeAll }: Pr
       if (delErr) {
         if (prevData) mutate(prevData);
         if (wasUnread) adjustUnreadCount(1);
-        Alert.alert(nd("errorTitle"), delErr);
+        alertAfterSheetsHidden(nd("errorTitle"), delErr);
         return;
       }
       await refresh();
@@ -212,7 +216,7 @@ export function ProviderNotificationsDropdown({ visible, onClose, onSeeAll }: Pr
 
   const confirmDelete = useCallback(
     (n: Notification) => {
-      Alert.alert(nd("deleteTitle"), nd("deleteBody"), [
+      alertAfterSheetsHidden(nd("deleteTitle"), nd("deleteBody"), [
         { text: nd("cancel"), style: "cancel" },
         {
           text: nd("delete"),

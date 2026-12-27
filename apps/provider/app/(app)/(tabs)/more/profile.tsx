@@ -4,13 +4,13 @@
  * Email/phone changes require Supabase OTP verification.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   Pressable,
   ActivityIndicator,
   Modal,
@@ -61,6 +61,7 @@ import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { ensureForegroundLocationPermission, PERMISSION_COPY } from "@/lib/native-permissions";
 import { useImagePicker } from "@/hooks/useImagePicker";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 const IMAGE_CONSTRAINTS = { maxSizeBytes: 2 * 1024 * 1024 }; // 2MB
 const PRIMARY = Colors.primary;
@@ -115,6 +116,32 @@ export default function ProfileScreen() {
   const [phoneCountryCode, setPhoneCountryCode] = useState(() => deviceDefaultDialRef.current);
   const [phoneNational, setPhoneNational] = useState("");
   const [showCountryPicker, setShowCountryPicker] = useState(false);
+  const profileOverlayRestoreRef = useRef({
+    phoneStep: null as "enter" | "otp" | null,
+    emailStep: null as "otp" | null,
+    showCountryPicker: false,
+    mapPinVisible: false,
+  });
+  const profileOverlaySnapshotRef = useRef(profileOverlayRestoreRef.current);
+  profileOverlaySnapshotRef.current = { phoneStep, emailStep, showCountryPicker, mapPinVisible };
+  useRestorableScreenOverlay(
+    "profile-overlay",
+    phoneStep === "otp" || emailStep === "otp" || showCountryPicker || mapPinVisible,
+    () => {
+      profileOverlayRestoreRef.current = { ...profileOverlaySnapshotRef.current };
+      setPhoneStep(null);
+      setEmailStep(null);
+      setShowCountryPicker(false);
+      setMapPinVisible(false);
+    },
+    () => {
+      const snap = profileOverlayRestoreRef.current;
+      setPhoneStep(snap.phoneStep);
+      setEmailStep(snap.emailStep);
+      setShowCountryPicker(snap.showCountryPicker);
+      setMapPinVisible(snap.mapPinVisible);
+    },
+  );
   const [countrySearch, setCountrySearch] = useState("");
   const [phoneFieldError, setPhoneFieldError] = useState<string | null>(null);
   /** Last loaded phone from server (for “on file” line; updates after save / OTP). */
@@ -215,7 +242,7 @@ export default function ProfileScreen() {
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pf("locationErrorTitle"),
         e instanceof Error ? e.message : pf("locationErrorBody"),
       );
@@ -415,7 +442,7 @@ export default function ProfileScreen() {
     const picked = await pickWithOptions({ quality: 0.8, base64: false });
     if (!picked) return;
     if (picked.fileSize && picked.fileSize > IMAGE_CONSTRAINTS.maxSizeBytes) {
-      Alert.alert(pf("fileTooLargeTitle"), pf("fileTooLargeBody"));
+      alertAfterSheetsHidden(pf("fileTooLargeTitle"), pf("fileTooLargeBody"));
       return;
     }
     setUploading(true);
@@ -434,14 +461,14 @@ export default function ProfileScreen() {
       });
       const url = res.data?.url;
       if (res.error || !url) {
-        Alert.alert(pf("uploadFailedTitle"), getApiErrorMessage(res.error, pf("uploadFailedBody")));
+        alertAfterSheetsHidden(pf("uploadFailedTitle"), getApiErrorMessage(res.error, pf("uploadFailedBody")));
         return;
       }
       const patchRes = await api.patch<{ data?: { avatar_url?: string } }>("/api/me/profile", { avatar_url: url });
       if (!patchRes.error) await load();
-      else Alert.alert(pf("errorTitle"), getApiErrorMessage(patchRes.error, pf("updateFailed")));
+      else alertAfterSheetsHidden(pf("errorTitle"), getApiErrorMessage(patchRes.error, pf("updateFailed")));
     } catch (e) {
-      Alert.alert(pf("errorTitle"), e instanceof Error ? e.message : pf("uploadFailedShort"));
+      alertAfterSheetsHidden(pf("errorTitle"), e instanceof Error ? e.message : pf("uploadFailedShort"));
     } finally {
       setUploading(false);
     }
@@ -453,7 +480,7 @@ export default function ProfileScreen() {
       const pErr = validateNationalPhoneDigits(phoneNational, phoneCountryCode);
       if (pErr) {
         setPhoneFieldError(pErr);
-        Alert.alert(pf("invalidPhoneTitle"), pErr);
+        alertAfterSheetsHidden(pf("invalidPhoneTitle"), pErr);
         return;
       }
     }
@@ -469,7 +496,7 @@ export default function ProfileScreen() {
 
     if (emailChanged) {
       if (!isMailableEmail(trimmedEmail)) {
-        Alert.alert(pf("invalidEmailTitle"), pf("invalidEmailBody"));
+        alertAfterSheetsHidden(pf("invalidEmailTitle"), pf("invalidEmailBody"));
         return;
       }
       setSendingEmailOtp(true);
@@ -480,9 +507,9 @@ export default function ProfileScreen() {
         setEmailOtpCode("");
         setEmailStep("otp");
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(pf("codeSentTitle"), pf("codeSentEmail", { email: trimmedEmail }));
+        alertAfterSheetsHidden(pf("codeSentTitle"), pf("codeSentEmail", { email: trimmedEmail }));
       } catch (e: unknown) {
-        Alert.alert(pf("errorTitle"), e instanceof Error ? e.message : pf("sendCodeFailed"));
+        alertAfterSheetsHidden(pf("errorTitle"), e instanceof Error ? e.message : pf("sendCodeFailed"));
       } finally {
         setSendingEmailOtp(false);
       }
@@ -500,9 +527,9 @@ export default function ProfileScreen() {
         setPhoneOtpCode("");
         setPhoneStep("otp");
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(pf("codeSentTitle"), pf("codeSentPhone"));
+        alertAfterSheetsHidden(pf("codeSentTitle"), pf("codeSentPhone"));
       } catch (e: unknown) {
-        Alert.alert(pf("errorTitle"), e instanceof Error ? e.message : pf("sendCodeFailed"));
+        alertAfterSheetsHidden(pf("errorTitle"), e instanceof Error ? e.message : pf("sendCodeFailed"));
       } finally {
         setSendingOtp(false);
       }
@@ -537,7 +564,7 @@ export default function ProfileScreen() {
         };
       }>("/api/me/profile", payload);
       if (res.error) {
-        Alert.alert(pf("errorTitle"), getApiErrorMessage(res.error, pf("saveFailed")));
+        alertAfterSheetsHidden(pf("errorTitle"), getApiErrorMessage(res.error, pf("saveFailed")));
       } else {
         const raw = res.data;
         const data =
@@ -545,7 +572,7 @@ export default function ProfileScreen() {
             ? (raw as { data: { email?: string; phone?: string } }).data
             : (raw as { email?: string; phone?: string } | undefined);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(pf("savedTitle"), pf("savedBody"));
+        alertAfterSheetsHidden(pf("savedTitle"), pf("savedBody"));
         if (data?.email) {
           initialProfileRef.current.email = data.email;
           setSavedEmailForDisplay(data.email);
@@ -557,7 +584,7 @@ export default function ProfileScreen() {
         load();
       }
     } catch (e) {
-      Alert.alert(pf("errorTitle"), e instanceof Error ? e.message : pf("saveFailed"));
+      alertAfterSheetsHidden(pf("errorTitle"), e instanceof Error ? e.message : pf("saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -584,10 +611,10 @@ export default function ProfileScreen() {
       setPendingPhoneE164("");
       setPhoneOtpCode("");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(pf("savedTitle"), pf("phoneUpdated"));
+      alertAfterSheetsHidden(pf("savedTitle"), pf("phoneUpdated"));
       load();
     } catch (e: unknown) {
-      Alert.alert(pf("verificationFailedTitle"), e instanceof Error ? e.message : pf("invalidCode"));
+      alertAfterSheetsHidden(pf("verificationFailedTitle"), e instanceof Error ? e.message : pf("invalidCode"));
     } finally {
       setSaving(false);
     }
@@ -613,10 +640,10 @@ export default function ProfileScreen() {
       setPendingEmailForOtp("");
       setEmailOtpCode("");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(pf("savedTitle"), pf("emailUpdated"));
+      alertAfterSheetsHidden(pf("savedTitle"), pf("emailUpdated"));
       load();
     } catch (e: unknown) {
-      Alert.alert(pf("verificationFailedTitle"), e instanceof Error ? e.message : pf("invalidCode"));
+      alertAfterSheetsHidden(pf("verificationFailedTitle"), e instanceof Error ? e.message : pf("invalidCode"));
     } finally {
       setSaving(false);
     }
@@ -706,7 +733,7 @@ export default function ProfileScreen() {
             <View>
               {!dateOfBirth ? (
                 <TouchableOpacity
-                  onPress={() => router.push("/(app)/(tabs)/more/safety/age-assurance" as never)}
+                  onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/safety/age-assurance" as never))}
                   style={twStyle("mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3")}
                   accessibilityRole="button"
                 >
@@ -730,7 +757,7 @@ export default function ProfileScreen() {
                       {t("customer.mobile.screens.personalInfo.dobLabel", { defaultValue: "Date of birth" })}
                     </Text>
                     <TouchableOpacity
-                      onPress={() => router.push("/(app)/(tabs)/more/safety/age-assurance" as never)}
+                      onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/safety/age-assurance" as never))}
                       accessibilityRole="button"
                     >
                       <Text style={twStyle("text-xs font-semibold text-primary")}>
@@ -1049,7 +1076,9 @@ export default function ProfileScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    router.push("/(app)/(tabs)/more/settings/subscription" as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/settings/subscription" as never);
+                    });
                   }}
                   style={twStyle("mt-3 rounded-xl bg-gray-900 py-3 items-center")}
                   accessibilityLabel={pf("manageSubscriptionA11y")}
@@ -1065,7 +1094,9 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  router.push("/(app)/(tabs)/more/contact-support" as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push("/(app)/(tabs)/more/contact-support" as never);
+                  });
                 }}
                 style={twStyle("mt-3")}
                 accessibilityRole="button"

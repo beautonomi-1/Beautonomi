@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ComponentProps } from "react";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
@@ -166,7 +167,7 @@ function confirmPayoutRequest(params: {
 }): Promise<boolean> {
   return new Promise((resolve) => {
     const { po } = params;
-    Alert.alert(
+    alertAfterSheetsHidden(
       po("confirmTitle"),
       po("confirmBody", {
         amount: params.amount,
@@ -271,7 +272,7 @@ export function PayoutsContent() {
     const raw = parseFloat(amount.replace(/,/g, "."));
     const num = roundCurrency(raw);
     if (Number.isNaN(raw) || Number.isNaN(num) || num <= 0) {
-      Alert.alert(po("invalidAmountTitle"), po("invalidAmountBody"));
+      alertAfterSheetsHidden(po("invalidAmountTitle"), po("invalidAmountBody"));
       return;
     }
     // §Provider-audit 2026-04 (round 5): pre-validate against minimum and
@@ -279,18 +280,18 @@ export function PayoutsContent() {
     // round-trip 400. Server-side checks in POST /api/provider/payouts
     // remain authoritative (guards against stale UI balance).
     if (minimumPayout != null && num < minimumPayout) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         po("belowMinimumTitle"),
         po("belowMinimumBody", { amount: formatCurrency(minimumPayout, defaultCurrency) }),
       );
       return;
     }
     if (payoutBalanceUnavailable) {
-      Alert.alert(po("balanceUnavailableTitle"), po("balanceUnavailableBody"));
+      alertAfterSheetsHidden(po("balanceUnavailableTitle"), po("balanceUnavailableBody"));
       return;
     }
     if (num > roundCurrency(availableBalance) + 1e-6) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         po("insufficientTitle"),
         po("insufficientBody", {
           available: formatCurrency(availableBalance, defaultCurrency),
@@ -300,7 +301,7 @@ export function PayoutsContent() {
       return;
     }
     if (!payoutDestinationReady) {
-      Alert.alert(po("bankRequiredTitle"), po("bankRequiredBody"));
+      alertAfterSheetsHidden(po("bankRequiredTitle"), po("bankRequiredBody"));
       return;
     }
     const selectedAccount = preferredAccount;
@@ -331,7 +332,7 @@ export function PayoutsContent() {
     };
     const { error: err } = await postPayout("/api/provider/payouts", body);
     if (err) {
-      Alert.alert(po("errorTitle"), err);
+      alertAfterSheetsHidden(po("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -470,7 +471,9 @@ export function PayoutsContent() {
               <TouchableOpacity
                 onPress={() => {
                   if (!payoutDestinationReady) {
-                    router.push("/(app)/(tabs)/more/settings/payout-accounts");
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/settings/payout-accounts");
+                    });
                     return;
                   }
                   setRequestOpen(true);
@@ -492,14 +495,16 @@ export function PayoutsContent() {
                 setNotes("");
                 setBankAccountId(null);
                 if (!canRequestPayouts) {
-                  Alert.alert(
+                  alertAfterSheetsHidden(
                     po("permissionRequiredTitle"),
                     po("permissionRequiredBody"),
                   );
                   return;
                 }
                 if (!payoutDestinationReady) {
-                  router.push("/(app)/(tabs)/more/settings/payout-accounts");
+                  navigateAfterSheetHidden(() => {
+                    router.push("/(app)/(tabs)/more/settings/payout-accounts");
+                  });
                 } else {
                   setRequestOpen(true);
                 }
@@ -615,7 +620,9 @@ export function PayoutsContent() {
           <TouchableOpacity
             onPress={() => {
               setRequestOpen(false);
-              router.push("/(app)/(tabs)/more/settings/payout-accounts");
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/settings/payout-accounts");
+              });
             }}
             style={twStyle("mb-4 flex-row items-center rounded-xl border border-amber-200 bg-amber-50 px-4 py-3")}
           >

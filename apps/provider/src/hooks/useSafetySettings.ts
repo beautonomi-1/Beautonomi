@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { i18n } from "@beautonomi/i18n";
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/providers/AuthProvider";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type SafetySettingKey =
   | "restricted_mode"
@@ -190,7 +190,7 @@ export function useSafetySettings() {
         if (res.error) {
           setSettings(previousSettings);
           setLocked(previousLocked);
-          Alert.alert(
+          alertAfterSheetsHidden(
             i18n.t("customer.mobile.screens.authLogin.errorTitle"),
             res.error.message || i18n.t("customer.mobile.screens.contentSafety.updateErrorBody"),
           );
@@ -204,7 +204,7 @@ export function useSafetySettings() {
       } catch {
         setSettings(previousSettings);
         setLocked(previousLocked);
-        Alert.alert(
+        alertAfterSheetsHidden(
           i18n.t("customer.mobile.screens.authLogin.errorTitle"),
           i18n.t("customer.mobile.screens.contentSafety.updateErrorBody"),
         );

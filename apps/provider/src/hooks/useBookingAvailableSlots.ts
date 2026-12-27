@@ -23,6 +23,7 @@ export type BookingSlotsQueryParams = {
   postal_code?: string;
   exclude_booking_id?: string;
   exclude_group_booking_id?: string;
+  service_area_override?: boolean;
 };
 
 type SlotsApiResponse = {

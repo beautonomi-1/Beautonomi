@@ -23,6 +23,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ReferralSource {
   id: string;
@@ -118,7 +119,7 @@ export default function ReferralSourcesScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(rs("requiredTitle"), rs("nameRequired"));
+      alertAfterSheetsHidden(rs("requiredTitle"), rs("nameRequired"));
       return;
     }
     const payload = {
@@ -132,10 +133,10 @@ export default function ReferralSourcesScreen() {
         `/api/provider/referral-sources/${editing.id}`,
         payload
       );
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     } else {
       const { error } = await createSource(payload);
-      if (error) { Alert.alert(rs("errorTitle"), error); return; }
+      if (error) { alertAfterSheetsHidden(rs("errorTitle"), error); return; }
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -148,12 +149,12 @@ export default function ReferralSourcesScreen() {
       `/api/provider/referral-sources/${source.id}`,
       { is_active: !source.is_active }
     );
-    if (error) Alert.alert(rs("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(rs("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(source: ReferralSource) {
-    Alert.alert(rs("deleteTitle"), rs("deleteBody", { name: source.name }), [
+    alertAfterSheetsHidden(rs("deleteTitle"), rs("deleteBody", { name: source.name }), [
       { text: rs("cancel"), style: "cancel" },
       {
         text: rs("delete"),
@@ -162,7 +163,7 @@ export default function ReferralSourcesScreen() {
           const { error } = await deleteSource(
             `/api/provider/referral-sources/${source.id}`
           );
-          if (error) Alert.alert(rs("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(rs("errorTitle"), error);
           else refresh();
         },
       },

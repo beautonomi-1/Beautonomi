@@ -7,7 +7,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   TextInput,
-  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -23,6 +22,8 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { twStyle } from "@/lib/twStyle";
 import { useRouter } from "expo-router";
+import { alertAfterSheetsHidden, runAfterModalDismissed } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { showPlanGateAlert } from "@/lib/plan-gate";
 import { useMarketingCredits } from "@/lib/marketing/useMarketingCredits";
 import { MarketingCreditsCard } from "@/components/marketing/MarketingCreditsCard";
@@ -219,16 +220,21 @@ export function MarketingCampaignsContent() {
   const submitTopUp = useCallback(async () => {
     const amount = Number(topUpAmount);
     if (!Number.isFinite(amount) || amount < 10) {
-      Alert.alert(m("invalidAmountTitle"), m("invalidAmountBody"));
+      alertAfterSheetsHidden(m("invalidAmountTitle"), m("invalidAmountBody"));
       return;
     }
     const result = await credits.topUp(amount);
     if (result.ok) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTopUpOpen(false);
-      Alert.alert(m("creditsAddedTitle"), m("creditsAddedBody"));
+      runAfterModalDismissed(() => {
+        alertAfterSheetsHidden(m("creditsAddedTitle"), m("creditsAddedBody"));
+      });
     } else if (!result.cancelled) {
-      Alert.alert(m("topUpFailedTitle"), result.message ?? m("tryAgain"));
+      setTopUpOpen(false);
+      runAfterModalDismissed(() => {
+        alertAfterSheetsHidden(m("topUpFailedTitle"), result.message ?? m("tryAgain"));
+      });
     }
   }, [topUpAmount, credits]);
 
@@ -236,15 +242,15 @@ export function MarketingCampaignsContent() {
 
   const createCampaign = useCallback(async () => {
     if (!form.name.trim() || !form.content.trim()) {
-      Alert.alert(m("missingDetailsTitle"), m("missingDetailsBody"));
+      alertAfterSheetsHidden(m("missingDetailsTitle"), m("missingDetailsBody"));
       return;
     }
     if (form.type === "email" && !form.subject.trim()) {
-      Alert.alert(m("missingSubjectTitle"), m("missingSubjectBody"));
+      alertAfterSheetsHidden(m("missingSubjectTitle"), m("missingSubjectBody"));
       return;
     }
     if (form.recipientType === "custom" && form.recipientIds.length === 0) {
-      Alert.alert(m("noRecipientsTitle"), m("noRecipientsBody"));
+      alertAfterSheetsHidden(m("noRecipientsTitle"), m("noRecipientsBody"));
       return;
     }
     let scheduled_at: string | undefined;
@@ -252,7 +258,7 @@ export function MarketingCampaignsContent() {
     if (rawSchedule) {
       const parsed = Date.parse(rawSchedule);
       if (!Number.isFinite(parsed)) {
-        Alert.alert(m("invalidScheduleTitle"), m("invalidScheduleBody"));
+        alertAfterSheetsHidden(m("invalidScheduleTitle"), m("invalidScheduleBody"));
         return;
       }
       scheduled_at = new Date(parsed).toISOString();
@@ -295,11 +301,11 @@ export function MarketingCampaignsContent() {
   const sendTest = useCallback(async () => {
     const to = testRecipient.trim();
     if (!to) {
-      Alert.alert(m("addTestRecipientTitle"), form.type === "email" ? m("addTestRecipientEmail") : m("addTestRecipientPhone"));
+      alertAfterSheetsHidden(m("addTestRecipientTitle"), form.type === "email" ? m("addTestRecipientEmail") : m("addTestRecipientPhone"));
       return;
     }
     if (!form.content.trim()) {
-      Alert.alert(m("nothingToSendTitle"), m("nothingToSendBody"));
+      alertAfterSheetsHidden(m("nothingToSendTitle"), m("nothingToSendBody"));
       return;
     }
     setSendingTest(true);
@@ -323,7 +329,7 @@ export function MarketingCampaignsContent() {
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(m("testSentTitle"), m("testSentBody", { channel: channelLabel(form.type, m), to }));
+      alertAfterSheetsHidden(m("testSentTitle"), m("testSentBody", { channel: channelLabel(form.type, m), to }));
       void credits.refresh();
     } catch (e: unknown) {
       showPlanGateAlert({
@@ -362,11 +368,11 @@ export function MarketingCampaignsContent() {
   const saveCampaignEdit = useCallback(async () => {
     if (!editingCampaignId) return;
     if (!form.name.trim() || !form.content.trim()) {
-      Alert.alert(m("missingDetailsTitle"), m("missingDetailsBody"));
+      alertAfterSheetsHidden(m("missingDetailsTitle"), m("missingDetailsBody"));
       return;
     }
     if (form.type === "email" && !form.subject.trim()) {
-      Alert.alert(m("missingSubjectTitle"), m("missingSubjectBody"));
+      alertAfterSheetsHidden(m("missingSubjectTitle"), m("missingSubjectBody"));
       return;
     }
     let scheduled_at: string | null = null;
@@ -374,7 +380,7 @@ export function MarketingCampaignsContent() {
     if (rawSchedule) {
       const parsed = Date.parse(rawSchedule);
       if (!Number.isFinite(parsed)) {
-        Alert.alert(m("invalidScheduleTitle"), m("invalidScheduleShort"));
+        alertAfterSheetsHidden(m("invalidScheduleTitle"), m("invalidScheduleShort"));
         return;
       }
       scheduled_at = new Date(parsed).toISOString();
@@ -389,7 +395,7 @@ export function MarketingCampaignsContent() {
         scheduled_at,
       });
       if (res.error) {
-        Alert.alert(m("updateFailedTitle"), getApiErrorMessage(res.error, m("tryAgainShort")));
+        alertAfterSheetsHidden(m("updateFailedTitle"), getApiErrorMessage(res.error, m("tryAgainShort")));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -403,7 +409,7 @@ export function MarketingCampaignsContent() {
 
   const deleteCampaign = useCallback(
     (campaign: Campaign) => {
-      Alert.alert(m("deleteDraftTitle"), m("deleteDraftBody", { name: campaign.name }), [
+      alertAfterSheetsHidden(m("deleteDraftTitle"), m("deleteDraftBody", { name: campaign.name }), [
         { text: m("cancel"), style: "cancel" },
         {
           text: m("delete"),
@@ -411,7 +417,7 @@ export function MarketingCampaignsContent() {
           onPress: async () => {
             const res = await api.delete(`/api/provider/campaigns/${campaign.id}`);
             if (res.error) {
-              Alert.alert(m("deleteFailedTitle"), getApiErrorMessage(res.error, m("tryAgainShort")));
+              alertAfterSheetsHidden(m("deleteFailedTitle"), getApiErrorMessage(res.error, m("tryAgainShort")));
               return;
             }
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -439,7 +445,7 @@ export function MarketingCampaignsContent() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const sent = res.data?.sent_count ?? 0;
       const failed = res.data?.failed_count ?? 0;
-      Alert.alert(
+      alertAfterSheetsHidden(
         m("campaignSentTitle"),
         failed > 0
           ? m("campaignSentPartial", { count: sent, failed })
@@ -477,7 +483,7 @@ export function MarketingCampaignsContent() {
 
     if (est && est.debited_on_platform_path && est.estimated_cost_zar > 0) {
       if (!est.sufficient) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           m("insufficientCreditTitle"),
           `${m("insufficientCredit", {
             channel,
@@ -489,12 +495,12 @@ export function MarketingCampaignsContent() {
             ? [{ text: m("ok"), style: "cancel" }]
             : [
                 { text: m("cancel"), style: "cancel" },
-                { text: m("topUp"), onPress: () => { setTopUpOpen(true); } },
+                { text: m("topUp"), onPress: () => { cancelPendingCoordinatorRestore(); setTopUpOpen(true); } },
               ],
         );
         return;
       }
-      Alert.alert(
+      alertAfterSheetsHidden(
         m("sendConfirmTitle"),
         m("sendConfirmWithCost", {
           channel,
@@ -509,7 +515,7 @@ export function MarketingCampaignsContent() {
       return;
     }
 
-    Alert.alert(
+    alertAfterSheetsHidden(
       m("sendConfirmTitle"),
       m("sendConfirmNow", { channel, count: recipients }),
       [

@@ -146,6 +146,7 @@ function createWebhookSupabase() {
 
   function from(table: string) {
     const filters: Record<string, unknown> = {};
+    let inserted = false;
     const chain = {
       select: () => chain,
       eq: (column: string, value: unknown) => {
@@ -186,13 +187,21 @@ function createWebhookSupabase() {
           then: (resolve: (value: typeof result) => void) => resolve(result),
         };
       },
-      maybeSingle: async () => ({ data: rowForMaybeSingle(table, filters), error: null }),
+      // `insert().select("id").maybeSingle()` returns the new row, as Postgres does.
+      maybeSingle: async () => ({
+        data:
+          inserted && table === "booking_payments"
+            ? { id: "booking-payment-1" }
+            : rowForMaybeSingle(table, filters),
+        error: null,
+      }),
       single: async () => ({ data: rowForSingle(table), error: null }),
       update: (value: unknown) => {
         updates.push({ table, value });
         return chain;
       },
       insert: (value: unknown) => {
+        inserted = true;
         inserts.push({ table, value });
         return chain;
       },

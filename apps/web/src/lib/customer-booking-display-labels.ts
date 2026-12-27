@@ -8,7 +8,14 @@ export function customerStatusPillLabel(
   status: string,
   effectiveStatus: string,
   td: BookingDetailTranslate,
+  depositDueAt?: string | null,
 ): string {
+  if (
+    (status === "pending" || effectiveStatus === "pending") &&
+    depositDueAt
+  ) {
+    return td("statusAwaitingDeposit");
+  }
   switch (status) {
     case "no_show":
       return td("statusNoShow");

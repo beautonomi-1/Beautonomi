@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Switch, Alert, Platform } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, Switch, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -20,6 +20,7 @@ import { VariantMatrixEditor } from "@/features/products/VariantMatrixEditor";
 import { BarcodeScannerModal } from "@/features/products/BarcodeScannerModal";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ProductVariantRow {
   id?: string;
@@ -217,12 +218,12 @@ export default function ProductFormScreen() {
   const handleCreateBrand = useCallback(async () => {
     const name = newBrandName.trim();
     if (!name) {
-      Alert.alert(pf("validationTitle"), pf("brandNameRequired"));
+      alertAfterSheetsHidden(pf("validationTitle"), pf("brandNameRequired"));
       return;
     }
     const { error } = await postMutation("/api/provider/brands", { name });
     if (error) {
-      Alert.alert(pf("errorTitle"), error);
+      alertAfterSheetsHidden(pf("errorTitle"), error);
       return;
     }
     setNewBrandName("");
@@ -235,12 +236,12 @@ export default function ProductFormScreen() {
   const handleCreateCategory = useCallback(async () => {
     const name = newCategoryName.trim();
     if (!name) {
-      Alert.alert(pf("validationTitle"), pf("categoryNameRequired"));
+      alertAfterSheetsHidden(pf("validationTitle"), pf("categoryNameRequired"));
       return;
     }
     const { data: created, error } = await postMutation("/api/provider/product-categories", { name });
     if (error) {
-      Alert.alert(pf("errorTitle"), error);
+      alertAfterSheetsHidden(pf("errorTitle"), error);
       return;
     }
     const categoryName = (created as { name?: string } | null)?.name ?? name;
@@ -254,12 +255,12 @@ export default function ProductFormScreen() {
   const handleCreateSupplier = useCallback(async () => {
     const name = newSupplierName.trim();
     if (!name) {
-      Alert.alert(pf("validationTitle"), pf("supplierNameRequired"));
+      alertAfterSheetsHidden(pf("validationTitle"), pf("supplierNameRequired"));
       return;
     }
     const { error } = await postMutation("/api/provider/suppliers", { name });
     if (error) {
-      Alert.alert(pf("errorTitle"), error);
+      alertAfterSheetsHidden(pf("errorTitle"), error);
       return;
     }
     setNewSupplierName("");
@@ -349,7 +350,7 @@ export default function ProductFormScreen() {
 
   const handleDelete = () => {
     if (!productId) return;
-    Alert.alert(pf("deleteTitle"), pf("deleteConfirm", { name: form.name }), [
+    alertAfterSheetsHidden(pf("deleteTitle"), pf("deleteConfirm", { name: form.name }), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -357,7 +358,7 @@ export default function ProductFormScreen() {
         onPress: async () => {
           const { error: err } = await deleteProduct(`/api/provider/products/${productId}`);
           if (err?.includes("booking")) {
-            Alert.alert(pf("cannotDelete"), pf("archiveInstead"), [
+            alertAfterSheetsHidden(pf("cannotDelete"), pf("archiveInstead"), [
               { text: t("common.cancel"), style: "cancel" },
               {
                 text: pf("archive"),
@@ -370,7 +371,7 @@ export default function ProductFormScreen() {
             ]);
             return;
           }
-          if (err) Alert.alert(pf("errorTitle"), err);
+          if (err) alertAfterSheetsHidden(pf("errorTitle"), err);
           else {
             emitProviderProductsCatalogChanged();
             router.back();
@@ -397,7 +398,7 @@ export default function ProductFormScreen() {
     if (isEdit && productId) {
       const { error } = await updateProduct(`/api/provider/products/${productId}`, payload);
       if (error) {
-        Alert.alert(pf("errorTitle"), error);
+        alertAfterSheetsHidden(pf("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -406,7 +407,7 @@ export default function ProductFormScreen() {
     } else {
       const { error } = await createProduct("/api/provider/products", payload);
       if (error) {
-        Alert.alert(pf("errorTitle"), error);
+        alertAfterSheetsHidden(pf("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -424,12 +425,12 @@ export default function ProductFormScreen() {
       retail_price: current.retail_price,
     });
     if (validationError) {
-      Alert.alert(pf("validationTitle"), validationError);
+      alertAfterSheetsHidden(pf("validationTitle"), validationError);
       return;
     }
 
     if (current.hasVariants && current.variantRows.length === 0) {
-      Alert.alert(pf("validationTitle"), pf("needVariantRow"));
+      alertAfterSheetsHidden(pf("validationTitle"), pf("needVariantRow"));
       return;
     }
 
@@ -446,13 +447,13 @@ export default function ProductFormScreen() {
         }))
         .filter((t) => t.name.length > 0 && t.values.length > 0);
       if (validTypes.length === 0) {
-        Alert.alert(pf("validationTitle"), pf("needOptionValues"));
+        alertAfterSheetsHidden(pf("validationTitle"), pf("needOptionValues"));
         return;
       }
     }
 
     if (isEdit && loadedWithVariants && !current.hasVariants) {
-      Alert.alert(pf("deleteOptionsTitle"), pf("deleteOptionsBody"), [
+      alertAfterSheetsHidden(pf("deleteOptionsTitle"), pf("deleteOptionsBody"), [
         {
           text: pf("keepOptions"),
           style: "cancel",
@@ -470,7 +471,7 @@ export default function ProductFormScreen() {
     if (current.hasVariants && current.variantRows.length > 0) {
       const zeroCount = countVariantRowsWithZeroRetail(current.variantRows);
       if (zeroCount > 0) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           pf("freeOptionsTitle"),
           pf(zeroCount === 1 ? "freeOptionsBody_one" : "freeOptionsBody_other", { count: zeroCount }),
           [

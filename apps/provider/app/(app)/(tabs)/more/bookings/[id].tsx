@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useId, useRef, useMemo, useCallback } from "react";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import {
   Platform,
@@ -8,14 +8,11 @@ import {
   InteractionManager,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   TextInput,
-  Linking,
   Modal,
   Pressable,
   findNodeHandle,
   RefreshControl,
-  Share,
   Switch,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -47,6 +44,8 @@ import {
   collectBookingProductLines,
   getBookingPaymentDisplay,
   isChargeOutstanding,
+  computeDepositDue,
+  isAwaitingDeposit,
 } from "@beautonomi/utils";
 import {
   usePaycloudCollectAvailability,
@@ -60,6 +59,15 @@ import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  cancelPendingCoordinatorRestore,
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+  waitForAllCoordinatorSheetsHidden,
+} from "@/lib/sheet-coordinator";
+import { openUrlAfterSheetsHidden, shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden, runAfterModalDismissed   } from "@/lib/after-modal-settled";
 import { Avatar } from "@/components/ui/Avatar";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { SafetyPanicButton } from "@/components/SafetyPanicButton";
@@ -441,7 +449,6 @@ function appointmentProductFulfillmentLabel(
   return bk("fulfillmentAwaitingCollection");
 }
 
-
 type ProviderPermissionsResponse = {
   isOwner?: boolean;
   isManager?: boolean;
@@ -715,13 +722,16 @@ function AutoYocoCollectGate({ shouldRun, onTrigger }: { shouldRun: boolean; onT
   useEffect(() => {
     if (!shouldRun || fired.current) return;
     fired.current = true;
-    const task = InteractionManager.runAfterInteractions(() => {
+    let cancelled = false;
+    void waitForAllCoordinatorSheetsHidden().then(() => {
+      if (cancelled) return;
       setTimeout(() => {
-        cbRef.current();
+        if (!cancelled) cbRef.current();
       }, 450);
     });
-    // InteractionManager is deprecated; some runtimes return a non-cancelable handle.
-    return () => (task as unknown as { cancel?: () => void } | undefined)?.cancel?.();
+    return () => {
+      cancelled = true;
+    };
   }, [shouldRun]);
   return null;
 }
@@ -740,7 +750,7 @@ export default function BookingDetailScreen() {
   );
 
   const router = useRouter();
-  const { afterRatingSubmitted, sheetProps: storeReviewSheetProps } = useStoreReviewAfterRating("client_rating");
+  const { afterRatingSubmitted, storeReviewOpen, setStoreReviewOpen, sheetProps: storeReviewSheetProps } = useStoreReviewAfterRating("client_rating");
   const { id, focusPayment, collectYoco, collectPaystack, collectPaycloud, return_group_id, openReschedule, openCancel, highlightConfirm, step, action, posted, handover, charge_id: chargeIdParam } =
     useLocalSearchParams<{
     id: string;
@@ -1334,7 +1344,7 @@ export default function BookingDetailScreen() {
     setResourceAssignLoading(false);
     if (res.error) {
       const msg = typeof res.error === "string" ? res.error : (res.error as any)?.message ?? bk("failedAssignResource");
-      Alert.alert(bk("errorTitle"), msg.toLowerCase().includes("not available") ? bk("resourceNotAvailable") : msg);
+      alertAfterSheetsHidden(bk("errorTitle"), msg.toLowerCase().includes("not available") ? bk("resourceNotAvailable") : msg);
       return;
     }
     setSelectedResourceId("");
@@ -1344,7 +1354,7 @@ export default function BookingDetailScreen() {
 
   const handleRemoveResource = useCallback(async (resourceId: string) => {
     if (!id) return;
-    Alert.alert(bk("removeResourceTitle"), bk("removeResourceBody"), [
+    alertAfterSheetsHidden(bk("removeResourceTitle"), bk("removeResourceBody"), [
       { text: bk("cancelCta"), style: "cancel" },
       {
         text: bk("removeCta"),
@@ -1355,7 +1365,7 @@ export default function BookingDetailScreen() {
           setResourceAssignLoading(false);
           if (res.error) {
             const msg = typeof res.error === "string" ? res.error : (res.error as any)?.message ?? bk("failedRemoveResource");
-            Alert.alert(bk("errorTitle"), msg);
+            alertAfterSheetsHidden(bk("errorTitle"), msg);
             return;
           }
           await refreshResources();
@@ -1506,6 +1516,7 @@ export default function BookingDetailScreen() {
 
   // Send payment link (email/sms)
   const [showSendPaymentLink, setShowSendPaymentLink] = useState(false);
+  const [confirmDespiteDepositLoading, setConfirmDespiteDepositLoading] = useState(false);
   const [sendPaymentLinkMethod, setSendPaymentLinkMethod] = useState<"email" | "sms" | "both">("email");
   const [sendingPaymentLink, setSendingPaymentLink] = useState(false);
 
@@ -1583,14 +1594,14 @@ export default function BookingDetailScreen() {
         body: formData,
       });
       if (res.error) {
-        Alert.alert(bk("errorTitle"), String(res.error));
+        alertAfterSheetsHidden(bk("errorTitle"), String(res.error));
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(bk("successTitle"), bk("consentUploaded"));
+        alertAfterSheetsHidden(bk("successTitle"), bk("consentUploaded"));
         await refreshBookingDetail();
       }
     } catch {
-      Alert.alert(bk("errorTitle"), bk("uploadFailed"));
+      alertAfterSheetsHidden(bk("errorTitle"), bk("uploadFailed"));
     } finally {
       setUploadingConsentFormId(null);
     }
@@ -1625,6 +1636,155 @@ export default function BookingDetailScreen() {
   }, [showCancelModal]);
   const [cancelReason, setCancelReason] = useState("");
   const [showNoShowModal, setShowNoShowModal] = useState(false);
+  const bookingDetailOverlayOpen =
+    showResourcePicker ||
+    showStatusPicker ||
+    showReassignStaff ||
+    showReschedule ||
+    showMarkPaid ||
+    showRefund ||
+    unpaidCompleteOpen ||
+    handoverSheetOpen ||
+    showRequestPayment ||
+    showSendPaymentLink ||
+    !!chargeMarkPaidId ||
+    !!paystackTerminalPrompt ||
+    showOverrideArrivalModal ||
+    showArrivalQrScanner ||
+    showAuditLog ||
+    showCustomerProfile ||
+    showProviderCompletionModal ||
+    showRateClientSheet ||
+    storeReviewOpen ||
+    showCancelModal ||
+    showNoShowModal;
+  const bookingDetailOverlayOpenRef = useRef(false);
+  bookingDetailOverlayOpenRef.current = bookingDetailOverlayOpen;
+  const bookingDetailOverlayRestoreRef = useRef({
+    showResourcePicker: false,
+    showStatusPicker: false,
+    showReassignStaff: false,
+    showReschedule: false,
+    showMarkPaid: false,
+    showRefund: false,
+    unpaidCompleteOpen: false,
+    handoverSheetOpen: false,
+    showRequestPayment: false,
+    showSendPaymentLink: false,
+    chargeMarkPaidId: null as string | null,
+    paystackTerminalPrompt: null as typeof paystackTerminalPrompt,
+    showOverrideArrivalModal: false,
+    showArrivalQrScanner: false,
+    showAuditLog: false,
+    showCustomerProfile: false,
+    showProviderCompletionModal: false,
+    showRateClientSheet: false,
+    storeReviewOpen: false,
+    showCancelModal: false,
+    showNoShowModal: false,
+  });
+  const bookingDetailOverlaySnapshotRef = useRef(bookingDetailOverlayRestoreRef.current);
+  bookingDetailOverlaySnapshotRef.current = {
+    showResourcePicker,
+    showStatusPicker,
+    showReassignStaff,
+    showReschedule,
+    showMarkPaid,
+    showRefund,
+    unpaidCompleteOpen,
+    handoverSheetOpen,
+    showRequestPayment,
+    showSendPaymentLink,
+    chargeMarkPaidId,
+    paystackTerminalPrompt,
+    showOverrideArrivalModal,
+    showArrivalQrScanner,
+    showAuditLog,
+    showCustomerProfile,
+    showProviderCompletionModal,
+    showRateClientSheet,
+    storeReviewOpen,
+    showCancelModal,
+    showNoShowModal,
+  };
+
+  const bookingDetailOverlayId = `booking-detail-overlay:${useId()}`;
+
+  useEffect(() => {
+    if (bookingDetailOverlayOpen) setCoordinatorSheetVisible(bookingDetailOverlayId, true);
+  }, [bookingDetailOverlayId, bookingDetailOverlayOpen]);
+
+  useAfterHide(bookingDetailOverlayOpen, () => {
+    setCoordinatorSheetVisible(bookingDetailOverlayId, false);
+  });
+
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible(bookingDetailOverlayId, false);
+  }, [bookingDetailOverlayId]);
+
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: bookingDetailOverlayId,
+      isOpen: () => bookingDetailOverlayOpenRef.current,
+      hide: () => {
+        bookingDetailOverlayRestoreRef.current = { ...bookingDetailOverlaySnapshotRef.current };
+        setShowResourcePicker(false);
+        setShowStatusPicker(false);
+        setShowReassignStaff(false);
+        setShowReschedule(false);
+        setShowMarkPaid(false);
+        setShowRefund(false);
+        setUnpaidCompleteOpen(false);
+        setHandoverSheetOpen(false);
+        setShowRequestPayment(false);
+        setShowSendPaymentLink(false);
+        setChargeMarkPaidId(null);
+        setPaystackTerminalPrompt(null);
+        setShowOverrideArrivalModal(false);
+        setShowArrivalQrScanner(false);
+        setShowAuditLog(false);
+        setShowCustomerProfile(false);
+        setShowProviderCompletionModal(false);
+        setShowRateClientSheet(false);
+        setStoreReviewOpen(false);
+        setShowCancelModal(false);
+        setShowNoShowModal(false);
+      },
+      restore: () => {
+        const snap = bookingDetailOverlayRestoreRef.current;
+        setShowResourcePicker(snap.showResourcePicker);
+        setShowStatusPicker(snap.showStatusPicker);
+        setShowReassignStaff(snap.showReassignStaff);
+        setShowReschedule(snap.showReschedule);
+        setShowMarkPaid(snap.showMarkPaid);
+        setShowRefund(snap.showRefund);
+        setUnpaidCompleteOpen(snap.unpaidCompleteOpen);
+        setHandoverSheetOpen(snap.handoverSheetOpen);
+        setShowRequestPayment(snap.showRequestPayment);
+        setShowSendPaymentLink(snap.showSendPaymentLink);
+        setChargeMarkPaidId(snap.chargeMarkPaidId);
+        setPaystackTerminalPrompt(snap.paystackTerminalPrompt);
+        setShowOverrideArrivalModal(snap.showOverrideArrivalModal);
+        setShowArrivalQrScanner(snap.showArrivalQrScanner);
+        setShowAuditLog(snap.showAuditLog);
+        setShowCustomerProfile(snap.showCustomerProfile);
+        setShowProviderCompletionModal(snap.showProviderCompletionModal);
+        setShowRateClientSheet(snap.showRateClientSheet);
+        setStoreReviewOpen(snap.storeReviewOpen);
+        setShowCancelModal(snap.showCancelModal);
+        setShowNoShowModal(snap.showNoShowModal);
+      },
+    });
+    restorePendingCoordinatorSheets([bookingDetailOverlayId]);
+    return unregister;
+  }, [bookingDetailOverlayId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets([bookingDetailOverlayId]);
+    }, [bookingDetailOverlayId]),
+  );
+
   const [noShowFeeEnabled, setNoShowFeeEnabled] = useState(false);
   const [noShowFeeAmount, setNoShowFeeAmount] = useState(0);
   const [submittingRateClient, setSubmittingRateClient] = useState(false);
@@ -1751,7 +1911,7 @@ export default function BookingDetailScreen() {
     if (providerParamTruthy(openReschedule)) {
       listActionOpenedRef.current = requestKey;
       if (!canEditAppointments) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("permissionTitle"),
           bk("noRescheduleStatusPermissionOwner"),
         );
@@ -1773,7 +1933,7 @@ export default function BookingDetailScreen() {
     if (providerParamTruthy(openCancel)) {
       listActionOpenedRef.current = requestKey;
       if (!canCancelAppointments) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("permissionTitle"),
           bk("noCancelPermission"),
         );
@@ -1945,11 +2105,11 @@ export default function BookingDetailScreen() {
 
   const handleRateClientSubmit = async () => {
     if (!canRateClients) {
-      Alert.alert(bk("permissionTitle"), bk("noRatingPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noRatingPermission"));
       return;
     }
     if (!bookingIdStr || rateClientStars < 1 || rateClientStars > 5) {
-      Alert.alert(bk("requiredTitle"), bk("selectRating"));
+      alertAfterSheetsHidden(bk("requiredTitle"), bk("selectRating"));
       return;
     }
     if (submittingRateClient) return;
@@ -1966,7 +2126,7 @@ export default function BookingDetailScreen() {
         locationId: locId,
       });
       if (!res.ok) {
-        Alert.alert(bk("errorTitle"), res.error.message || bk("ratingFailed"));
+        alertAfterSheetsHidden(bk("errorTitle"), res.error.message || bk("ratingFailed"));
         return;
       }
       const submittedStars = res.rating;
@@ -1984,7 +2144,7 @@ export default function BookingDetailScreen() {
           : (e && typeof e === "object" && "error" in e && (e as { error?: { message?: string } }).error?.message)
             ? String((e as { error: { message: string } }).error.message)
             : bk("ratingFailed");
-      Alert.alert(bk("errorTitle"), msg);
+      alertAfterSheetsHidden(bk("errorTitle"), msg);
     } finally {
       setSubmittingRateClient(false);
     }
@@ -2147,7 +2307,7 @@ export default function BookingDetailScreen() {
   if (loading && !data) {
     return (
       <ScreenContainer scrollable={false}>
-        <ScreenHeader title={bk("title")} onBack={() => router.back()} />
+        <ScreenHeader title={bk("title")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 items-center justify-center py-12")}>
           <LoadingState />
         </View>
@@ -2158,7 +2318,7 @@ export default function BookingDetailScreen() {
   if (error || !data) {
     return (
       <ScreenContainer scrollable={false}>
-        <ScreenHeader title={bk("title")} onBack={() => router.back()} />
+        <ScreenHeader title={bk("title")} onBack={() => navigateAfterSheetHidden(() => router.back())} />
         <View style={twStyle("flex-1 justify-center px-4")}>
           <ErrorState message={error ?? bk("bookingNotFound")} onRetry={refresh} />
         </View>
@@ -2395,7 +2555,7 @@ export default function BookingDetailScreen() {
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : bk("receiptOpenFailed");
-      Alert.alert(bk("receiptTitle"), msg);
+      alertAfterSheetsHidden(bk("receiptTitle"), msg);
     }
   }
 
@@ -2404,7 +2564,7 @@ export default function BookingDetailScreen() {
     try {
       await shareProviderBookingReceipt(String(id), b.booking_number ?? null);
     } catch (e) {
-      Alert.alert(bk("shareTitle"), e instanceof Error ? e.message : bk("shareReceiptFailed"));
+      alertAfterSheetsHidden(bk("shareTitle"), e instanceof Error ? e.message : bk("shareReceiptFailed"));
     }
   }
 
@@ -2412,14 +2572,14 @@ export default function BookingDetailScreen() {
     if (!id) return;
     const chargeAmount = roundCurrency(paycloudBookingCharge.chargeAmount);
     if (chargeAmount <= 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("nothingToChargeTitle"),
         outstanding < 0 ? bk("nothingToChargeOverpaid") : bk("nothingToChargeNone"),
       );
       return;
     }
     if (!canMarkPaid) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("cannotTakeCardPaymentTitle"),
         canProcessPayments ? bk("cannotTakeCardPaymentCancelled") : bk("cannotTakeCardPaymentNoPermission"),
       );
@@ -2464,21 +2624,21 @@ export default function BookingDetailScreen() {
     }
     const chargeAmount = roundCurrency(yocoTerminalAmount);
     if (chargeAmount <= 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("nothingToChargeTitle"),
         outstanding < 0 ? bk("nothingToChargeOverpaid") : bk("nothingToChargeNone"),
       );
       return;
     }
     if (!canMarkPaid) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("cannotTakeCardPaymentTitle"),
         canProcessPayments ? bk("cannotTakeCardPaymentCancelled") : bk("cannotTakeCardPaymentNoPermission"),
       );
       return;
     }
     if (!canCreateSales) {
-      Alert.alert(bk("cannotTakeCardPaymentTitle"), bk("noCardPermission"));
+      alertAfterSheetsHidden(bk("cannotTakeCardPaymentTitle"), bk("noCardPermission"));
       return;
     }
     let saleId = yocoBookingSaleIdRef.current ?? yocoBookingSaleId;
@@ -2497,7 +2657,7 @@ export default function BookingDetailScreen() {
     if (!saleId) {
       const builtItems = buildSaleItemsFromBookingDetail(b);
       if (builtItems.length === 0) {
-        Alert.alert(bk("cannotTakeCardPaymentTitle"), bk("cannotCharge"));
+        alertAfterSheetsHidden(bk("cannotTakeCardPaymentTitle"), bk("cannotCharge"));
         return;
       }
       let items = builtItems;
@@ -2549,11 +2709,11 @@ export default function BookingDetailScreen() {
         notes: `booking_collection:${id}`,
       });
       if (error) {
-        Alert.alert(bk("errorTitle"), error);
+        alertAfterSheetsHidden(bk("errorTitle"), error);
         return;
       }
       if (!saleData?.id) {
-        Alert.alert(bk("errorTitle"), bk("cardPaymentFailed"));
+        alertAfterSheetsHidden(bk("errorTitle"), bk("cardPaymentFailed"));
         return;
       }
       saleId = saleData.id;
@@ -2571,11 +2731,11 @@ export default function BookingDetailScreen() {
     if (!id) return;
     const chargeAmount = roundCurrency(yocoTerminalAmount);
     if (chargeAmount <= 0) {
-      Alert.alert(bk("nothingToChargeTitle"), bk("nothingToCollect"));
+      alertAfterSheetsHidden(bk("nothingToChargeTitle"), bk("nothingToCollect"));
       return;
     }
     if (!canMarkPaid) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("cannotPrepareTerminalTitle"),
         canProcessPayments ? bk("cannotPrepareTerminalCancelled") : bk("cannotTakeCardPaymentNoPermission"),
       );
@@ -2594,13 +2754,13 @@ export default function BookingDetailScreen() {
         customer_reference: customerReference,
       }), { timeout: 120_000 });
       if (res.error) {
-        Alert.alert(bk("paystackTerminalTitle"), res.error.message ?? bk("paystackTerminalFailed"));
+        alertAfterSheetsHidden(bk("paystackTerminalTitle"), res.error.message ?? bk("paystackTerminalFailed"));
         return;
       }
       const terminal = res.data?.terminal;
       const code = terminal?.terminal_code;
       if (!code) {
-        Alert.alert(bk("paystackTerminalTitle"), bk("paystackNoTerminal"));
+        alertAfterSheetsHidden(bk("paystackTerminalTitle"), bk("paystackNoTerminal"));
         return;
       }
       setPaystackTerminalPrompt({
@@ -2610,7 +2770,7 @@ export default function BookingDetailScreen() {
         expectedAmount: Number(res.data?.expectedAmount ?? chargeAmount),
       });
     } catch (err) {
-      Alert.alert(bk("paystackTerminalTitle"), err instanceof Error ? err.message : bk("paystackTerminalFailed"));
+      alertAfterSheetsHidden(bk("paystackTerminalTitle"), err instanceof Error ? err.message : bk("paystackTerminalFailed"));
     } finally {
       setPreparingPaystackTerminal(false);
     }
@@ -2623,7 +2783,7 @@ export default function BookingDetailScreen() {
     if (!id || !result.reference) return;
     const saleId = yocoBookingSaleIdRef.current ?? yocoBookingSaleId;
     if (!saleId) {
-      Alert.alert(bk("errorTitle"), bk("missingSaleRecord"));
+      alertAfterSheetsHidden(bk("errorTitle"), bk("missingSaleRecord"));
       return;
     }
     if (!options?.skipSalePatch) {
@@ -2633,7 +2793,7 @@ export default function BookingDetailScreen() {
         payment_provider_id: result.reference,
       });
       if (patchRes.error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("paymentReceivedFinishTitle"),
           bk("paymentReceivedSaleFailed"),
           [
@@ -2659,7 +2819,7 @@ export default function BookingDetailScreen() {
       settle_additional_charges: true,
     });
     if (res.error) {
-      Alert.alert(
+      alertAfterSheetsHidden(
           bk("paymentReceivedFinishTitle"),
           bk("paymentReceivedBookingUnpaid", { error: res.error }),
           [
@@ -2697,7 +2857,7 @@ export default function BookingDetailScreen() {
    */
   const openCompleteWithBalance = (serverBalance?: number) => {
     if (!canCompleteWithUnpaid) {
-      Alert.alert(bk("permissionTitle"), bk("unpaidCompleteNotAllowed"), [
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("unpaidCompleteNotAllowed"), [
         { text: bk("capturePaymentCta"), onPress: () => setShowMarkPaid(true) },
         { text: bk("dismissCta"), style: "cancel" },
       ]);
@@ -2722,14 +2882,14 @@ export default function BookingDetailScreen() {
     if (res.errorCode === "BALANCE_DUE" && !body.allow_unpaid) {
       openCompleteWithBalance(Number(details?.balance_due ?? details?.amount ?? outstanding));
     } else if (res.errorCode === "FULLY_REFUNDED") {
-      Alert.alert(bk("completeBlockedFullyRefundedTitle"), res.error, [
-        { text: bk("cancelBookingCta"), onPress: () => void applyDbStatusTransition("cancelled") },
+      alertAfterSheetsHidden(bk("completeBlockedFullyRefundedTitle"), res.error, [
+        { text: bk("cancelBookingCta"), onPress: () => applyDbStatusTransition("cancelled") },
         { text: bk("dismissCta"), style: "cancel" },
       ]);
     } else if (res.errorCode === "TERMINAL_IN_FLIGHT") {
-      Alert.alert(bk("completeBlockedTerminalTitle"), res.error);
+      alertAfterSheetsHidden(bk("completeBlockedTerminalTitle"), res.error);
     } else {
-      Alert.alert(bk("statusNotChanged"), mapProviderBookingActionError(res.error, res.errorCode));
+      alertAfterSheetsHidden(bk("statusNotChanged"), mapProviderBookingActionError(res.error, res.errorCode));
     }
     await refresh();
     return false;
@@ -2745,7 +2905,7 @@ export default function BookingDetailScreen() {
   const applyDbStatusTransition = async (dbTarget: string): Promise<boolean> => {
     if (!id) return false;
     if (dbTarget === "cancelled" ? !canCancelAppointments : !canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noStatusPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noStatusPermission"));
       return false;
     }
     setShowStatusPicker(false);
@@ -2756,7 +2916,7 @@ export default function BookingDetailScreen() {
       const { error: err, errorCode } = await postMutation(`/api/provider/bookings/${id}/start-service`, {});
       if (err) {
         setOptimisticBookingStatus(null);
-        Alert.alert(bk("statusNotChanged"), mapProviderBookingActionError(err, errorCode));
+        alertAfterSheetsHidden(bk("statusNotChanged"), mapProviderBookingActionError(err, errorCode));
         return false;
       }
       setOptimisticBookingStatus(null);
@@ -2766,11 +2926,11 @@ export default function BookingDetailScreen() {
 
     if (dbTarget === "completed") {
       if ((b.payment_status ?? "").toLowerCase() === "refunded") {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("bookingRefundedTitle"),
           bk("bookingRefundedBody"),
           [
-            { text: bk("cancelBookingCta"), onPress: () => void applyDbStatusTransition("cancelled") },
+            { text: bk("cancelBookingCta"), onPress: () => applyDbStatusTransition("cancelled") },
             { text: bk("dismissCta"), style: "cancel" },
           ],
         );
@@ -2808,13 +2968,13 @@ export default function BookingDetailScreen() {
     if (err) {
       setOptimisticBookingStatus(null);
       if (errorCode === "CONFLICT" || isConflictError(err)) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("conflictTitle"),
           bk("conflictReloadBody"),
           [{ text: bk("cancelCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }],
         );
       } else {
-        Alert.alert(bk("statusNotChanged"), mapProviderBookingActionError(err, errorCode));
+        alertAfterSheetsHidden(bk("statusNotChanged"), mapProviderBookingActionError(err, errorCode));
       }
       return false;
     }
@@ -2840,7 +3000,7 @@ export default function BookingDetailScreen() {
     });
     setCollectingProductOrderId(null);
     if (error) {
-      Alert.alert(bk("couldNotUpdateFulfillment"), mapProviderBookingActionError(error, errorCode));
+      alertAfterSheetsHidden(bk("couldNotUpdateFulfillment"), mapProviderBookingActionError(error, errorCode));
       return;
     }
     await refreshProductOrders();
@@ -2853,11 +3013,11 @@ export default function BookingDetailScreen() {
     });
     setCollectingProductOrderId(null);
     if (error) {
-      Alert.alert(bk("couldNotMarkCollected"), mapProviderBookingActionError(error, errorCode));
+      alertAfterSheetsHidden(bk("couldNotMarkCollected"), mapProviderBookingActionError(error, errorCode));
       return;
     }
     await Promise.all([refreshProductOrders(), refresh()]);
-    Alert.alert(bk("doneTitle"), bk("productCollected"));
+    alertAfterSheetsHidden(bk("doneTitle"), bk("productCollected"));
   };
 
   const handleHandoverSheetAction = async (blocker: CompletionBlocker, actionId: HandoverActionId) => {
@@ -2881,10 +3041,13 @@ export default function BookingDetailScreen() {
       return;
     }
     if (actionId === "manage_delivery" && blocker.orderId) {
+      const orderId = blocker.orderId;
       setHandoverSheetOpen(false);
-      router.push(
-        `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(blocker.orderId)}` as never,
-      );
+      navigateAfterSheetHidden(() => {
+        router.push(
+          `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(orderId)}` as never,
+        );
+      });
       return;
     }
     setHandoverBusy(true);
@@ -2912,14 +3075,14 @@ export default function BookingDetailScreen() {
     });
     if (error) {
       setPreparingFulfillment(false);
-      Alert.alert(bk("couldNotPrepareFulfillment"), mapProviderBookingActionError(error, errorCode));
+      alertAfterSheetsHidden(bk("couldNotPrepareFulfillment"), mapProviderBookingActionError(error, errorCode));
       return;
     }
     await refreshProductOrders();
     const linked = await api.get<AppointmentProductOrderResponse>(appointmentProductOrdersUrl);
     setPreparingFulfillment(false);
     if (!linked.data?.orders?.length) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("fulfillmentTitle"),
         bk("fulfillmentNoOrder"),
       );
@@ -2928,11 +3091,11 @@ export default function BookingDetailScreen() {
 
   const handleReschedule = async () => {
     if (!id || !rescheduleTime) {
-      Alert.alert(bk("requiredTitle"), bk("selectTime"));
+      alertAfterSheetsHidden(bk("requiredTitle"), bk("selectTime"));
       return;
     }
     if (!canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noReschedulePermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noReschedulePermission"));
       return;
     }
     setRescheduling(true);
@@ -2989,7 +3152,7 @@ export default function BookingDetailScreen() {
         `/api/provider/bookings/check-availability?${checkParams}`
       );
       if (checkRes.error) {
-        Alert.alert(bk("errorTitle"), checkRes.error.message ?? bk("availabilityCheckFailed"));
+        alertAfterSheetsHidden(bk("errorTitle"), checkRes.error.message ?? bk("availabilityCheckFailed"));
         setRescheduling(false);
         return;
       }
@@ -3003,7 +3166,7 @@ export default function BookingDetailScreen() {
         const msg = conflicts.length > 0
           ? conflicts.join("\n")
           : bk("slotUnavailableDefault");
-        Alert.alert(bk("slotUnavailable"), msg);
+        alertAfterSheetsHidden(bk("slotUnavailable"), msg);
         setRescheduling(false);
         return;
       }
@@ -3016,13 +3179,13 @@ export default function BookingDetailScreen() {
       });
       if (err) {
         if (isConflictError(err)) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             bk("conflictTitle"),
             bk("conflictReloadBody"),
             [{ text: bk("cancelCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }]
           );
         } else {
-          Alert.alert(bk("rescheduleNotChanged"), mapProviderBookingActionError(err, errorCode));
+          alertAfterSheetsHidden(bk("rescheduleNotChanged"), mapProviderBookingActionError(err, errorCode));
         }
         setRescheduling(false);
         return;
@@ -3048,7 +3211,7 @@ export default function BookingDetailScreen() {
   const handleSaveNotes = async () => {
     if (!id) return;
     if (!canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noEditNotesPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noEditNotesPermission"));
       return;
     }
     setSavingNotes(true);
@@ -3060,13 +3223,13 @@ export default function BookingDetailScreen() {
     setSavingNotes(false);
     if (err) {
       if (isConflictError(err)) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           bk("conflictTitle"),
           bk("conflictReloadBody"),
           [{ text: bk("cancelCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }]
         );
       } else {
-        Alert.alert(bk("errorTitle"), err);
+        alertAfterSheetsHidden(bk("errorTitle"), err);
       }
       return;
     }
@@ -3077,22 +3240,22 @@ export default function BookingDetailScreen() {
   const handleMarkPaid = async (confirmRecollect = false) => {
     if (!id) return;
     if (!canProcessPayments) {
-      Alert.alert(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
       return;
     }
     if (yocoTerminalAmount <= 0) {
-      Alert.alert(bk("nothingToRecordTitle"), bk("nothingToRecordBody"));
+      alertAfterSheetsHidden(bk("nothingToRecordTitle"), bk("nothingToRecordBody"));
       return;
     }
     if (requiresRecollectConfirm && !confirmRecollect) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("bookingWasRefundedTitle"),
         bk("bookingWasRefundedBody"),
         [
           { text: bk("cancelCta"), style: "cancel" },
           {
             text: bk("recordNewPaymentCta"),
-            onPress: () => void handleMarkPaid(true),
+            onPress: () => handleMarkPaid(true),
           },
         ],
       );
@@ -3101,11 +3264,13 @@ export default function BookingDetailScreen() {
     // Paystack Terminal cannot be "marked paid" manually — the customer must pay via the
     // hosted terminal and the payment is then allocated. Route to the collection flow.
     if (markPaidMethod === "paystack_terminal") {
+      cancelPendingCoordinatorRestore();
       setShowMarkPaid(false);
       await openPaystackTerminalCollection();
       return;
     }
     if (markPaidMethod === "paycloud_terminal") {
+      cancelPendingCoordinatorRestore();
       setShowMarkPaid(false);
       openPaycloudCheckout();
       return;
@@ -3120,7 +3285,7 @@ export default function BookingDetailScreen() {
     });
     setMarkingPaid(false);
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      alertAfterSheetsHidden(bk("errorTitle"), res.error);
       return;
     }
     setShowMarkPaid(false);
@@ -3129,6 +3294,7 @@ export default function BookingDetailScreen() {
 
   const openRefundSheet = async (opts?: { keepMethod?: boolean }) => {
     if (!id) return;
+    cancelPendingCoordinatorRestore();
     setRefundCaps(null);
     setShowRefund(true);
     setRefundCapsLoading(true);
@@ -3150,16 +3316,16 @@ export default function BookingDetailScreen() {
 
   const handleRefund = async () => {
     if (!canIssueRefunds) {
-      Alert.alert(bk("permissionTitle"), bk("noIssueRefundsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noIssueRefundsPermission"));
       return;
     }
     const amount = parseFloat(refundAmount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      Alert.alert(bk("invalidAmountTitle"), bk("invalidAmountRefund"));
+      alertAfterSheetsHidden(bk("invalidAmountTitle"), bk("invalidAmountRefund"));
       return;
     }
     if (amount > maxRefundable + 0.01) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("refundTooLargeTitle"),
         bk("refundTooLargeBody", { amount: formatMoney(maxRefundable, b.currency ?? getTenantDefaultCurrency()) }),
       );
@@ -3167,7 +3333,7 @@ export default function BookingDetailScreen() {
     }
     const methodCap = refundCapForMethod(refundMethod);
     if (methodCap != null && amount > methodCap + 0.01) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("refundTooLargeTitle"),
         bk("refundMethodCapBody", { amount: formatCurrency(methodCap, b.currency ?? getTenantDefaultCurrency()) }),
       );
@@ -3175,7 +3341,7 @@ export default function BookingDetailScreen() {
     }
     const reason = refundReason.trim();
     if (!reason) {
-      Alert.alert(bk("reasonRequiredTitle"), bk("reasonRequiredRefund"));
+      alertAfterSheetsHidden(bk("reasonRequiredTitle"), bk("reasonRequiredRefund"));
       return;
     }
     if (!id) return;
@@ -3186,7 +3352,7 @@ export default function BookingDetailScreen() {
           ? bk("refundInPersonCash")
           : bk("refundWalletCredit");
     const confirmed = await new Promise<boolean>((resolve) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("confirmRefundTitle"),
         bk("confirmRefundBody", {
           amount: formatCurrency(amount, b.currency ?? getTenantDefaultCurrency()),
@@ -3204,7 +3370,7 @@ export default function BookingDetailScreen() {
     const res = await postMutation(`/api/provider/bookings/${id}/refund`, { amount, reason, refund_method: refundMethod });
     setRefunding(false);
     if (res.errorCode === "YOCO_REFUND_ON_MACHINE") {
-      Alert.alert(bk("yocoRefundOnMachineTitle"), bk("yocoRefundOnMachineBody", { amount: formatCurrency(amount, b.currency ?? getTenantDefaultCurrency()) }), [
+      alertAfterSheetsHidden(bk("yocoRefundOnMachineTitle"), bk("yocoRefundOnMachineBody", { amount: formatCurrency(amount, b.currency ?? getTenantDefaultCurrency()) }), [
         { text: t("common.cancel"), style: "cancel" },
         {
           text: bk("yocoRefundRecordCta"),
@@ -3219,13 +3385,13 @@ export default function BookingDetailScreen() {
               });
               setRefunding(false);
               if (recorded.error) {
-                Alert.alert(bk("errorTitle"), recorded.error);
+                alertAfterSheetsHidden(bk("errorTitle"), recorded.error);
                 return;
               }
               setShowRefund(false);
               setRefundAmount("");
               setRefundReason("");
-              Alert.alert(bk("refundRecordedTitle"), bk("yocoRefundRecordedBody"));
+              alertAfterSheetsHidden(bk("refundRecordedTitle"), bk("yocoRefundRecordedBody"));
               await refresh();
             })();
           },
@@ -3234,7 +3400,7 @@ export default function BookingDetailScreen() {
       return;
     }
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      alertAfterSheetsHidden(bk("errorTitle"), res.error);
       return;
     }
     const payload = res.data && typeof res.data === "object" ? (res.data as Record<string, unknown>) : null;
@@ -3244,14 +3410,14 @@ export default function BookingDetailScreen() {
     setRefundAmount("");
     setRefundReason("");
     if (pendingTerminal) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("sentToCardMachineTitle"),
         typeof payload?.message === "string"
           ? payload.message
           : bk("sentToCardMachineDefault"),
       );
     } else if (pendingConfirmation) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("refundRecordedTitle"),
         bk("refundRecordedBody"),
       );
@@ -3262,7 +3428,7 @@ export default function BookingDetailScreen() {
   const handleStartJourney = async () => {
     if (!id) return;
     if (!canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noUpdateBookingPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noUpdateBookingPermission"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -3287,7 +3453,7 @@ export default function BookingDetailScreen() {
     }
     const res = await postMutation(`/api/provider/bookings/${id}/start-journey`, body);
     if (res.error) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("journeyNotStartedTitle"),
         mapProviderBookingActionError(res.error, res.errorCode),
       );
@@ -3307,11 +3473,11 @@ export default function BookingDetailScreen() {
   const handleUpdateEta = async () => {
     if (!id) return;
     if (updateEtaMinutes == null || updateEtaMinutes < 1) {
-      Alert.alert(bk("etaTitle"), bk("etaRangeBody"));
+      alertAfterSheetsHidden(bk("etaTitle"), bk("etaRangeBody"));
       return;
     }
     if (!canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noUpdateBookingPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noUpdateBookingPermission"));
       return;
     }
     setIsUpdatingEta(true);
@@ -3320,7 +3486,7 @@ export default function BookingDetailScreen() {
         eta_minutes: updateEtaMinutes,
       });
       if (res.error) {
-        Alert.alert(bk("errorTitle"), getApiErrorMessage(res.error, bk("etaUpdateFailed")));
+        alertAfterSheetsHidden(bk("errorTitle"), getApiErrorMessage(res.error, bk("etaUpdateFailed")));
         return;
       }
       await refresh();
@@ -3332,7 +3498,7 @@ export default function BookingDetailScreen() {
   const handleMarkArrived = async () => {
     if (!id) return;
     if (!canEditAppointments) {
-      Alert.alert(bk("permissionTitle"), bk("noUpdateBookingPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noUpdateBookingPermission"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -3362,7 +3528,7 @@ export default function BookingDetailScreen() {
           return;
         }
       }
-      Alert.alert(bk("arrivalNotRecordedTitle"), mapProviderBookingActionError(res.error, res.errorCode));
+      alertAfterSheetsHidden(bk("arrivalNotRecordedTitle"), mapProviderBookingActionError(res.error, res.errorCode));
       return;
     }
     applyBookingFromResponse(res.data?.booking);
@@ -3373,7 +3539,7 @@ export default function BookingDetailScreen() {
     if (!id) return;
     const code = arrivalPinInput.replace(/\D/g, "");
     if (code.length !== 4 && code.length !== 6) {
-      Alert.alert(bk("requiredTitle"), ARRIVAL_PIN_TOAST_PROVIDER_INCOMPLETE);
+      alertAfterSheetsHidden(bk("requiredTitle"), ARRIVAL_PIN_TOAST_PROVIDER_INCOMPLETE);
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -3381,7 +3547,7 @@ export default function BookingDetailScreen() {
     try {
       const res = await postMutation(`/api/provider/bookings/${id}/verify-arrival`, { otp: code });
       if (res.error) {
-        Alert.alert(bk("errorTitle"), res.error);
+        alertAfterSheetsHidden(bk("errorTitle"), res.error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -3403,7 +3569,7 @@ export default function BookingDetailScreen() {
     try {
       const res = await postMutation(`/api/provider/bookings/${id}/resend-arrival-otp`, {});
       if (res.error) {
-        Alert.alert(bk("errorTitle"), res.error);
+        alertAfterSheetsHidden(bk("errorTitle"), res.error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -3450,7 +3616,7 @@ export default function BookingDetailScreen() {
         body,
       );
       if (res.error) {
-        Alert.alert(bk("errorTitle"), res.error);
+        alertAfterSheetsHidden(bk("errorTitle"), res.error);
         return;
       }
       setShowOverrideArrivalModal(false);
@@ -3475,7 +3641,7 @@ export default function BookingDetailScreen() {
     try {
       const res = await postMutation(`/api/provider/bookings/${id}/notify-resend`, { type });
       if (res.error) {
-        Alert.alert(bk("notificationTitle"), res.error);
+        alertAfterSheetsHidden(bk("notificationTitle"), res.error);
         return;
       }
       const payload = res.data as
@@ -3488,11 +3654,11 @@ export default function BookingDetailScreen() {
           payload?.error ||
           payload?.message ||
           bk("notificationNotDelivered");
-        Alert.alert(bk("notSentTitle"), reason);
+        alertAfterSheetsHidden(bk("notSentTitle"), reason);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
+      alertAfterSheetsHidden(
         bk("sentTitle"),
         type === "confirmation"
           ? bk("confirmationResentBody")
@@ -3513,16 +3679,16 @@ export default function BookingDetailScreen() {
         { cancellation_type: isNoShow ? "no_show" : "normal" },
       );
       if (res.error) {
-        Alert.alert(bk("notificationTitle"), res.error);
+        alertAfterSheetsHidden(bk("notificationTitle"), res.error);
         return;
       }
       const sent = (res.data as { sent?: boolean } | undefined)?.sent;
       if (sent === false) {
-        Alert.alert(bk("notificationTitle"), bk("cancellationNoticeFailed"));
+        alertAfterSheetsHidden(bk("notificationTitle"), bk("cancellationNoticeFailed"));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(bk("notificationTitle"), bk("cancellationNoticeSent"));
+      alertAfterSheetsHidden(bk("notificationTitle"), bk("cancellationNoticeSent"));
     } finally {
       setIsNotifying(false);
     }
@@ -3540,7 +3706,7 @@ export default function BookingDetailScreen() {
         const message = res.error;
         setQrScanError(message);
         if (!showArrivalQrScanner) {
-          Alert.alert(bk("errorTitle"), message);
+          alertAfterSheetsHidden(bk("errorTitle"), message);
         }
         return false;
       }
@@ -3567,7 +3733,7 @@ export default function BookingDetailScreen() {
     } else if (code.length >= 8) {
       body.verification_code = code;
     } else {
-      Alert.alert(bk("requiredTitle"), bk("qrRequiredBody"));
+      alertAfterSheetsHidden(bk("requiredTitle"), bk("qrRequiredBody"));
       return;
     }
     await submitVerifyQrBody(body);
@@ -3588,24 +3754,24 @@ export default function BookingDetailScreen() {
       Platform.OS === "ios"
         ? `https://maps.apple.com/?q=${encoded}`
         : `https://www.google.com/maps/search/?api=1&query=${encoded}`;
-    Linking.openURL(url).catch(() => {
-      Alert.alert(bk("errorTitle"), bk("mapsOpenFailed"));
+    openUrlAfterSheetsHidden(url).catch(() => {
+      alertAfterSheetsHidden(bk("errorTitle"), bk("mapsOpenFailed"));
     });
   };
 
   const handleRequestPayment = async () => {
     if (!canProcessPayments) {
-      Alert.alert(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
       return;
     }
     const description = requestPaymentDescription.trim();
     if (!description) {
-      Alert.alert(bk("requiredTitle"), bk("chargeDescriptionRequired"));
+      alertAfterSheetsHidden(bk("requiredTitle"), bk("chargeDescriptionRequired"));
       return;
     }
     const amount = parseFloat(requestPaymentAmount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      Alert.alert(bk("invalidAmountTitle"), bk("invalidChargeAmount"));
+      alertAfterSheetsHidden(bk("invalidAmountTitle"), bk("invalidChargeAmount"));
       return;
     }
     if (!id) return;
@@ -3616,7 +3782,7 @@ export default function BookingDetailScreen() {
     });
     setRequestingPayment(false);
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      alertAfterSheetsHidden(bk("errorTitle"), res.error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -3629,7 +3795,7 @@ export default function BookingDetailScreen() {
   const handleSendPaymentLink = async () => {
     if (!id) return;
     if (!canProcessPayments) {
-      Alert.alert(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
       return;
     }
     setSendingPaymentLink(true);
@@ -3638,19 +3804,24 @@ export default function BookingDetailScreen() {
     });
     setSendingPaymentLink(false);
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      setShowSendPaymentLink(false);
+      runAfterModalDismissed(() => {
+        alertAfterSheetsHidden(bk("errorTitle"), res.error);
+      });
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowSendPaymentLink(false);
-    Alert.alert(bk("doneTitle"), bk("paymentLinkSentBody", { method: sendPaymentLinkMethod }));
+    runAfterModalDismissed(() => {
+      alertAfterSheetsHidden(bk("doneTitle"), bk("paymentLinkSentBody", { method: sendPaymentLinkMethod }));
+    });
     refresh();
   };
 
   const handleChargeMarkPaid = async () => {
     if (!id || !chargeMarkPaidId) return;
     if (!canProcessPayments) {
-      Alert.alert(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
       return;
     }
     if (chargeMarkPaidMethod === "paycloud_terminal") {
@@ -3667,7 +3838,7 @@ export default function BookingDetailScreen() {
     );
     setMarkingChargePaid(false);
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      alertAfterSheetsHidden(bk("errorTitle"), res.error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -3678,7 +3849,7 @@ export default function BookingDetailScreen() {
   const handleSendChargeToClient = async (chargeId: string) => {
     if (!id) return;
     if (!canProcessPayments) {
-      Alert.alert(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
+      alertAfterSheetsHidden(bk("permissionTitle"), bk("noProcessPaymentsPermission"));
       return;
     }
     setNotifyingChargeId(chargeId);
@@ -3688,11 +3859,11 @@ export default function BookingDetailScreen() {
     );
     setNotifyingChargeId(null);
     if (res.error) {
-      Alert.alert(bk("errorTitle"), res.error);
+      alertAfterSheetsHidden(bk("errorTitle"), res.error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(bk("sentTitle"), bk("chargePayRequestSent"));
+    alertAfterSheetsHidden(bk("sentTitle"), bk("chargePayRequestSent"));
     await Promise.all([refresh(), refreshCharges()]);
   };
 
@@ -3711,9 +3882,31 @@ export default function BookingDetailScreen() {
     currentDbStatus !== "no_show" &&
     b.status !== "completed";
   const bookingResourcesLocked = isBookingResourceLocked(currentDbStatus);
+  const depositCollectAmount = computeDepositDue({
+    paymentOption: (b as { payment_option?: string | null }).payment_option,
+    depositRequired: Boolean((b as { deposit_required?: boolean | null }).deposit_required),
+    depositAmount: Number((b as { deposit_amount?: number | null }).deposit_amount ?? 0),
+    covered: Math.max(
+      Math.max(0, subtractMoney(Number(b.total_paid ?? 0), Number(b.total_refunded ?? 0))),
+      Number(b.wallet_amount ?? 0) + Number(b.gift_card_amount ?? 0),
+    ),
+    outstanding,
+    currency: b.currency ?? getTenantDefaultCurrency(),
+  });
   const nextStep = getBookingNextStepCard(
-    { ...b, db_status: currentDbStatus },
-    { outstanding, isAtHome, isAtSalon, needsCloseOut: b.needs_close_out === true, openProductCount: openProductOrderCount },
+    {
+      ...b,
+      db_status: currentDbStatus,
+      deposit_due_at: (b as { deposit_due_at?: string | null }).deposit_due_at,
+    },
+    {
+      outstanding,
+      isAtHome,
+      isAtSalon,
+      needsCloseOut: b.needs_close_out === true,
+      openProductCount: openProductOrderCount,
+      depositCollectAmount,
+    },
     bn,
   );
   const detailPrimaryAction = (() => {
@@ -3819,8 +4012,11 @@ export default function BookingDetailScreen() {
       />
       <ScreenHeader
         title={b.booking_number ?? bk("title")}
-        subtitle={labelForDbStatus(currentDbStatus)}
-        onBack={() => router.back()}
+        subtitle={labelForDbStatus(
+          currentDbStatus,
+          (b as { deposit_due_at?: string | null }).deposit_due_at,
+        )}
+        onBack={() => navigateAfterSheetHidden(() => router.back())}
         rightAction={
           <TouchableOpacity
             onPress={() => {
@@ -3838,10 +4034,12 @@ export default function BookingDetailScreen() {
         <TouchableOpacity
           style={twStyle("mx-4 mb-2 flex-row items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5")}
           onPress={() => {
-            router.push({
-              pathname: "/(app)/(tabs)/more/group-bookings",
-              params: { open_group_id: return_group_id.trim() },
-            } as never);
+            navigateAfterSheetHidden(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/more/group-bookings",
+                params: { open_group_id: return_group_id.trim() },
+              } as never);
+            });
           }}
           accessibilityRole="button"
         >
@@ -3885,20 +4083,24 @@ export default function BookingDetailScreen() {
           paymentStatus={b.payment_status}
           outstandingBalance={outstanding}
           onContactSupport={(category) => {
-            router.push({
-              pathname: "/(app)/(tabs)/more/support-tickets/new",
-              params: {
-                booking_id: String(b.id ?? id),
-                ...(b.booking_number ? { booking_number: b.booking_number } : {}),
-                category,
-              },
-            } as never);
+            navigateAfterSheetHidden(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/more/support-tickets/new",
+                params: {
+                  booking_id: String(b.id ?? id),
+                  ...(b.booking_number ? { booking_number: b.booking_number } : {}),
+                  category,
+                },
+              } as never);
+            });
           }}
           onReport={() =>
-            router.push({
-              pathname: "/(app)/(tabs)/more/safety/report-user",
-              params: { bookingId: String(b.id ?? id) },
-            } as never)
+            navigateAfterSheetHidden(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/more/safety/report-user",
+                params: { bookingId: String(b.id ?? id) },
+              } as never);
+            })
           }
         />
         {isAtHome ? (
@@ -3921,7 +4123,9 @@ export default function BookingDetailScreen() {
             <TouchableOpacity
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push("/(app)/(tabs)/more/rewards-hub" as never);
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/rewards-hub" as never);
+                });
               }}
               accessibilityRole="button"
               accessibilityLabel={PROVIDER_EXCELLENCE_DASHBOARD_CTA}
@@ -3994,7 +4198,7 @@ export default function BookingDetailScreen() {
               */}
               {b.customers?.phone ? (
                 <TouchableOpacity
-                  onPress={() => Linking.openURL(`tel:${b.customers!.phone}`).catch(() => {})}
+                  onPress={() => openUrlAfterSheetsHidden(`tel:${b.customers!.phone}`).catch(() => {})}
                   style={twStyle("ms-2 p-1.5 rounded-full bg-gray-100")}
                   accessibilityRole="button"
                   accessibilityLabel={`Call ${customerName}`}
@@ -4004,7 +4208,7 @@ export default function BookingDetailScreen() {
               ) : null}
               {b.customers?.email ? (
                 <TouchableOpacity
-                  onPress={() => Linking.openURL(`mailto:${b.customers!.email}`).catch(() => {})}
+                  onPress={() => openUrlAfterSheetsHidden(`mailto:${b.customers!.email}`).catch(() => {})}
                   style={twStyle("ms-2 p-1.5 rounded-full bg-gray-100")}
                   accessibilityRole="button"
                   accessibilityLabel={bk("emailCustomerA11y", { name: customerName })}
@@ -4033,22 +4237,24 @@ export default function BookingDetailScreen() {
                           (result.error as { message?: string }).message ??
                           bk("couldNotStartConversation");
                         if (code === "CUSTOMER_UNREGISTERED") {
-                          Alert.alert(bk("inviteClientFirstTitle"), msg);
+                          alertAfterSheetsHidden(bk("inviteClientFirstTitle"), msg);
                           return;
                         }
                         if (code === "CUSTOMER_NOT_LINKED") {
-                          Alert.alert(bk("cannotMessageTitle"), msg);
+                          alertAfterSheetsHidden(bk("cannotMessageTitle"), msg);
                           return;
                         }
-                        Alert.alert(bk("messageTitle"), msg);
+                        alertAfterSheetsHidden(bk("messageTitle"), msg);
                         return;
                       }
                       const convId = result.data?.id;
                       if (convId) {
-                        router.push(`/(app)/(tabs)/chats/${convId}` as never);
+                        navigateAfterSheetHidden(() => {
+                          router.push(`/(app)/(tabs)/chats/${convId}` as never);
+                        });
                       }
                     } catch {
-                      Alert.alert(bk("messageTitle"), bk("messageFailedBody"));
+                      alertAfterSheetsHidden(bk("messageTitle"), bk("messageFailedBody"));
                     }
                   }}
                   style={twStyle("ms-2 p-1.5 rounded-full bg-gray-100")}
@@ -4073,11 +4279,13 @@ export default function BookingDetailScreen() {
               {b.client_memory.explore_post_id ? (
                 <TouchableOpacity
                   onPress={() =>
-                    router.push(
-                      `/(app)/(tabs)/more/explore-posts?openPostId=${encodeURIComponent(
-                        b.client_memory?.explore_post_id ?? "",
-                      )}&openPostMode=view` as never,
-                    )
+                    navigateAfterSheetHidden(() => {
+                      router.push(
+                        `/(app)/(tabs)/more/explore-posts?openPostId=${encodeURIComponent(
+                          b.client_memory?.explore_post_id ?? "",
+                        )}&openPostMode=view` as never,
+                      );
+                    })
                   }
                   style={twStyle("mt-2 self-start")}
                   accessibilityRole="link"
@@ -4160,7 +4368,10 @@ export default function BookingDetailScreen() {
             )}
             <View style={[twStyle(`rounded-full px-2 py-1 ${statusColor(currentDbStatus)}`), { marginTop: 4 }]}>
               <Text style={twStyle(`text-xs font-semibold ${statusTextColor(currentDbStatus)}`)}>
-                {labelForDbStatus(currentDbStatus)}
+                {labelForDbStatus(
+                  currentDbStatus,
+                  (b as { deposit_due_at?: string | null }).deposit_due_at,
+                )}
               </Text>
             </View>
           </View>
@@ -4175,6 +4386,71 @@ export default function BookingDetailScreen() {
             </Text>
           ) : null}
         </View>
+
+        {isAwaitingDeposit({
+          status: currentDbStatus,
+          deposit_due_at: (b as { deposit_due_at?: string | null }).deposit_due_at,
+        }) && depositCollectAmount > 0.01 ? (
+          <View style={twStyle("mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4")}>
+            <Text style={twStyle("text-base font-semibold text-amber-950")}>
+              {bk("depositHoldTitle", {
+                amount: formatMoney(depositCollectAmount, b.currency ?? getTenantDefaultCurrency()),
+                deadline: (() => {
+                  const due = (b as { deposit_due_at?: string | null }).deposit_due_at;
+                  if (!due) return bk("depositHoldDeadlineFallback");
+                  const d = new Date(due);
+                  return Number.isNaN(d.getTime())
+                    ? bk("depositHoldDeadlineFallback")
+                    : d.toLocaleString();
+                })(),
+              })}
+            </Text>
+            <Text style={twStyle("mt-1 text-sm text-amber-900")}>
+              {bk("depositHoldBody", {
+                balance: formatMoney(
+                  Math.max(0, outstanding - depositCollectAmount),
+                  b.currency ?? getTenantDefaultCurrency(),
+                ),
+              })}
+            </Text>
+            <Text style={twStyle("mt-1 text-xs text-amber-800")}>{bk("depositHoldConfirmAnywayNote")}</Text>
+            <View style={twStyle("mt-3 gap-2")}>
+              {canProcessPayments ? (
+                <TouchableOpacity
+                  style={twStyle("min-h-[44px] items-center justify-center rounded-xl border border-amber-300 bg-white")}
+                  onPress={() => setShowSendPaymentLink(true)}
+                  accessibilityRole="button"
+                >
+                  <Text style={twStyle("font-semibold text-amber-950")}>{bk("depositHoldResendLink")}</Text>
+                </TouchableOpacity>
+              ) : null}
+              {canProcessPayments ? (
+                <TouchableOpacity
+                  style={twStyle("min-h-[44px] items-center justify-center rounded-xl border border-amber-300 bg-white")}
+                  onPress={() => setShowMarkPaid(true)}
+                  accessibilityRole="button"
+                >
+                  <Text style={twStyle("font-semibold text-amber-950")}>{bk("depositHoldTakePayment")}</Text>
+                </TouchableOpacity>
+              ) : null}
+              {canEditAppointments ? (
+                <TouchableOpacity
+                  style={twStyle("min-h-[44px] items-center justify-center rounded-xl bg-gray-900")}
+                  disabled={confirmDespiteDepositLoading}
+                  onPress={() => {
+                    setConfirmDespiteDepositLoading(true);
+                    void applyDbStatusTransition("confirmed").finally(() =>
+                      setConfirmDespiteDepositLoading(false),
+                    );
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={twStyle("font-semibold text-white")}>{bk("depositHoldConfirmAnyway")}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
 
         {openProductOrderCount > 0 ? (
           <TouchableOpacity
@@ -4236,7 +4512,7 @@ export default function BookingDetailScreen() {
                       {},
                     );
                     if (err) {
-                      Alert.alert(bk("couldNotAcknowledge"), err);
+                      alertAfterSheetsHidden(bk("couldNotAcknowledge"), err);
                       return;
                     }
                     void refresh();
@@ -4259,12 +4535,12 @@ export default function BookingDetailScreen() {
                       { channel: phone ? "call" : "other" },
                     );
                     if (err) {
-                      Alert.alert(bk("couldNotLogAttempt"), err);
+                      alertAfterSheetsHidden(bk("couldNotLogAttempt"), err);
                       return;
                     }
                     if (phone) {
                       const tel = phone.startsWith("+") ? phone : phone.replace(/\D/g, "");
-                      await Linking.openURL(`tel:${tel}`).catch(() => {});
+                      await openUrlAfterSheetsHidden(`tel:${tel}`).catch(() => {});
                     }
                     void refresh();
                   }}
@@ -4687,7 +4963,6 @@ export default function BookingDetailScreen() {
           </View>
         )}
 
-
           <View style={twStyle("mt-4 flex-row flex-wrap gap-2")}>
             <View style={twStyle("rounded-xl bg-gray-50 px-3 py-2")}>
               <Text style={twStyle("text-[11px] font-semibold uppercase text-gray-500")}>{bk("appointmentLabel")}</Text>
@@ -4841,10 +5116,12 @@ export default function BookingDetailScreen() {
             </View>
             <TouchableOpacity
               onPress={() =>
-                router.push({
-                  pathname: "/(app)/(tabs)/more/recurring-appointments",
-                  params: { series_id: b.recurring_series_id },
-                } as never)
+                navigateAfterSheetHidden(() => {
+                  router.push({
+                    pathname: "/(app)/(tabs)/more/recurring-appointments",
+                    params: { series_id: b.recurring_series_id },
+                  } as never);
+                })
               }
               style={twStyle("mt-3 rounded-lg border border-blue-200 bg-white px-3 py-2")}
               accessibilityRole="button"
@@ -4954,10 +5231,12 @@ export default function BookingDetailScreen() {
                   {b.group_booking_id ? (
                     <TouchableOpacity
                       onPress={() =>
-                        router.push({
-                          pathname: "/(app)/(tabs)/more/group-bookings",
-                          params: { open_group_id: b.group_booking_id },
-                        } as never)
+                        navigateAfterSheetHidden(() => {
+                          router.push({
+                            pathname: "/(app)/(tabs)/more/group-bookings",
+                            params: { open_group_id: b.group_booking_id },
+                          } as never);
+                        })
                       }
                       style={twStyle("rounded-full bg-white px-3 py-1.5")}
                       accessibilityRole="button"
@@ -4978,7 +5257,7 @@ export default function BookingDetailScreen() {
                     </Text>
                     {p.participant_phone ? (
                       <TouchableOpacity
-                        onPress={() => Linking.openURL(`tel:${p.participant_phone}`).catch(() => {})}
+                        onPress={() => openUrlAfterSheetsHidden(`tel:${p.participant_phone}`).catch(() => {})}
                         accessibilityRole="button"
                         accessibilityLabel={bk("callCustomerA11y", { name: p.participant_name?.trim() || bk("participantFallback") })}
                       >
@@ -5157,6 +5436,23 @@ export default function BookingDetailScreen() {
                 {typeof b.travel_fee_amount === "number" && b.travel_fee_amount > 0 ? (
                   <Text style={twStyle("text-sm text-gray-600 mt-0.5")}>
                     Travel: {b.currency ?? getTenantDefaultCurrency()} {b.travel_fee_amount.toLocaleString()}
+                  </Text>
+                ) : null}
+                {typeof (b as { travel_fee_quoted?: number | null }).travel_fee_quoted === "number" &&
+                Number((b as { travel_fee_quoted?: number | null }).travel_fee_quoted) > 0 &&
+                Number((b as { travel_fee_quoted?: number | null }).travel_fee_quoted) !==
+                  Number(b.travel_fee_amount ?? 0) ? (
+                  <Text style={twStyle("text-sm text-gray-600 mt-0.5")}>
+                    Quoted travel: {b.currency ?? getTenantDefaultCurrency()}{" "}
+                    {Number((b as { travel_fee_quoted?: number | null }).travel_fee_quoted).toLocaleString()}
+                  </Text>
+                ) : null}
+                {(b as { service_area_override?: boolean | null }).service_area_override ? (
+                  <Text style={twStyle("text-sm text-amber-800 mt-0.5")}>
+                    Booked outside service area
+                    {(b as { service_area_override_reason?: string | null }).service_area_override_reason
+                      ? ` · ${(b as { service_area_override_reason?: string | null }).service_area_override_reason}`
+                      : ""}
                   </Text>
                 ) : null}
               </View>
@@ -5729,9 +6025,11 @@ export default function BookingDetailScreen() {
                         ) : isDeliveryFulfillment(ord.fulfillment_type) ? (
                           <TouchableOpacity
                             onPress={() =>
-                              router.push(
-                                `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(ord.id)}` as never,
-                              )
+                              navigateAfterSheetHidden(() => {
+                                router.push(
+                                  `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(ord.id)}` as never,
+                                );
+                              })
                             }
                             style={twStyle("mt-2 flex-row items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-2")}
                             accessibilityRole="button"
@@ -5757,9 +6055,11 @@ export default function BookingDetailScreen() {
                             </TouchableOpacity>
                             <TouchableOpacity
                               onPress={() =>
-                                router.push(
-                                  `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(ord.id)}` as never,
-                                )
+                                navigateAfterSheetHidden(() => {
+                                  router.push(
+                                    `/(app)/(tabs)/more/product-orders?order=${encodeURIComponent(ord.id)}` as never,
+                                  );
+                                })
                               }
                               style={twStyle("flex-row items-center justify-center rounded-lg border border-dashed border-amber-200 px-3 py-2")}
                             >
@@ -6421,7 +6721,7 @@ export default function BookingDetailScreen() {
             <View style={twStyle("flex-row gap-2")}>
               <TouchableOpacity
                 onPress={() => {
-                  void Share.share({
+                  void shareAfterSheetsHidden({
                     title: bk("paystackTerminalSheetTitle"),
                     message: paystackTerminalPrompt.link
                       ? `Pay ${formatMoney(paystackTerminalPrompt.expectedAmount, b.currency ?? getTenantDefaultCurrency())} using this Paystack Terminal link: ${paystackTerminalPrompt.link}${paystackTerminalPrompt.reference ? ` Note: ${paystackTerminalPrompt.reference}` : ""}`
@@ -6434,7 +6734,7 @@ export default function BookingDetailScreen() {
               </TouchableOpacity>
               {paystackTerminalPrompt.link ? (
                 <TouchableOpacity
-                  onPress={() => void Linking.openURL(paystackTerminalPrompt.link || "")}
+                  onPress={() => void openUrlAfterSheetsHidden(paystackTerminalPrompt.link || "")}
                   style={twStyle("flex-1 rounded-xl border border-emerald-600 px-3 py-3")}
                 >
                   <Text style={twStyle("text-center font-semibold text-emerald-700")}>{bk("openLink")}</Text>
@@ -6481,7 +6781,10 @@ export default function BookingDetailScreen() {
           if (typeof refresh === "function") refresh();
         }}
         onContinueDraft={(postId) => {
-          router.push(`/(app)/(tabs)/more/explore-posts?openPostId=${encodeURIComponent(postId)}` as never);
+          dismissProviderCompletionModal(true);
+          navigateAfterSheetHidden(() => {
+            router.push(`/(app)/(tabs)/more/explore-posts?openPostId=${encodeURIComponent(postId)}` as never);
+          });
         }}
       />
 
@@ -6826,13 +7129,18 @@ export default function BookingDetailScreen() {
                     setOptimisticBookingStatus(null);
                     if (isConflictError(err)) {
                       setShowCancelModal(false);
-                      Alert.alert(
-                        bk("conflictTitle"),
-                        bk("conflictReloadBody"),
-                        [{ text: bk("dismissCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }]
-                      );
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(
+                          bk("conflictTitle"),
+                          bk("conflictReloadBody"),
+                          [{ text: bk("dismissCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }]
+                        );
+                      });
                     } else {
-                      Alert.alert(bk("errorTitle"), err);
+                      setShowCancelModal(false);
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(bk("errorTitle"), err);
+                      });
                     }
                     return;
                   }
@@ -6846,13 +7154,17 @@ export default function BookingDetailScreen() {
                       setRefundAmount(due.amount.toFixed(2));
                       setRefundReason(cancelReason.trim() || bk("awaitingYocoRefundReason"));
                       setRefundMethod("original");
-                      Alert.alert(
-                        bk("yocoRefundOnMachineTitle"),
-                        bk("yocoRefundOnMachineBody", { amount: formatCurrency(due.amount, b.currency ?? getTenantDefaultCurrency()) }),
-                        [{ text: bk("continue"), onPress: () => void openRefundSheet({ keepMethod: true }) }],
-                      );
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(
+                          bk("yocoRefundOnMachineTitle"),
+                          bk("yocoRefundOnMachineBody", { amount: formatCurrency(due.amount, b.currency ?? getTenantDefaultCurrency()) }),
+                          [{ text: bk("continue"), onPress: () => openRefundSheet({ keepMethod: true }) }],
+                        );
+                      });
                     } else {
-                      Alert.alert(bk("sentToCardMachineTitle"), bk("sentToCardMachineDefault"));
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(bk("sentToCardMachineTitle"), bk("sentToCardMachineDefault"));
+                      });
                     }
                   }
                   await refresh();
@@ -6931,13 +7243,18 @@ export default function BookingDetailScreen() {
                     setOptimisticBookingStatus(null);
                     if (isConflictError(err)) {
                       setShowNoShowModal(false);
-                      Alert.alert(
-                        bk("conflictTitle"),
-                        bk("conflictReloadBody"),
-                        [{ text: bk("dismissCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }],
-                      );
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(
+                          bk("conflictTitle"),
+                          bk("conflictReloadBody"),
+                          [{ text: bk("dismissCta"), style: "cancel" }, { text: bk("refreshCta"), onPress: () => refresh() }],
+                        );
+                      });
                     } else {
-                      Alert.alert(bk("errorTitle"), err);
+                      setShowNoShowModal(false);
+                      runAfterModalDismissed(() => {
+                        alertAfterSheetsHidden(bk("errorTitle"), err);
+                      });
                     }
                     return;
                   }
@@ -7132,7 +7449,11 @@ export default function BookingDetailScreen() {
                 setShowCustomerProfile(false);
                 setCustomerProfile(null);
                 setCustomerProfileError(null);
-                if (customerId) router.push(`/(app)/(tabs)/clients/${customerId}` as never);
+                if (customerId) {
+                  navigateAfterSheetHidden(() => {
+                    router.push(`/(app)/(tabs)/clients/${customerId}` as never);
+                  });
+                }
               }}
               style={twStyle("rounded-lg border-2 border-primary bg-primary/5 py-3 items-center")}
               accessibilityRole="button"
@@ -7210,7 +7531,10 @@ export default function BookingDetailScreen() {
         errorMessage={qrScanError}
         onValidScan={(jsonPayload) => submitVerifyQrBody({ qr_data: jsonPayload })}
       />
-      <LoveTheAppSheet {...storeReviewSheetProps} />
+      <LoveTheAppSheet
+        {...storeReviewSheetProps}
+        onOverlayHide={() => setStoreReviewOpen(false)}
+      />
     </ScreenContainer>
   );
 }

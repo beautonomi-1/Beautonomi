@@ -22,6 +22,7 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ProductCategory {
   id: string;
@@ -115,7 +116,7 @@ export default function ProductCategoriesScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(pc("requiredTitle"), pc("requiredBody"));
+      alertAfterSheetsHidden(pc("requiredTitle"), pc("requiredBody"));
       return;
     }
     const payload = {
@@ -130,13 +131,13 @@ export default function ProductCategoriesScreen() {
         payload
       );
       if (error) {
-        Alert.alert(pc("errorTitle"), error);
+        alertAfterSheetsHidden(pc("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createCategory(payload);
       if (error) {
-        Alert.alert(pc("errorTitle"), error);
+        alertAfterSheetsHidden(pc("errorTitle"), error);
         return;
       }
     }
@@ -150,12 +151,12 @@ export default function ProductCategoriesScreen() {
       `/api/provider/product-categories/${cat.id}`,
       { is_active: !cat.is_active }
     );
-    if (error) Alert.alert(pc("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(pc("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(cat: ProductCategory) {
-    Alert.alert(pc("deleteTitle"), pc("deleteBody", { name: cat.name }), [
+    alertAfterSheetsHidden(pc("deleteTitle"), pc("deleteBody", { name: cat.name }), [
       { text: pc("cancel"), style: "cancel" },
       {
         text: pc("delete"),
@@ -165,7 +166,7 @@ export default function ProductCategoriesScreen() {
             `/api/provider/product-categories/${cat.id}`,
             {}
           );
-          if (error) Alert.alert(pc("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(pc("errorTitle"), error);
           else refresh();
         },
       },

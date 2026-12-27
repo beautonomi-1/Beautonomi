@@ -312,6 +312,12 @@ export function GroupBookingViewSheet({
       return;
     }
     try {
+      const markKey =
+        method === "card"
+          ? typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${normalizeGroupBookingId(booking.id)}-${Date.now()}`
+          : null;
       await fetcher.post(
         `/api/provider/group-bookings/${normalizeGroupBookingId(booking.id)}?action=mark_paid`,
         {
@@ -319,6 +325,7 @@ export function GroupBookingViewSheet({
           ...(reference ? { reference } : {}),
           ...(options?.cancelOpenTerminal ? { cancel_open_terminal: true } : {}),
         },
+        markKey ? { headers: { "Idempotency-Key": markKey } } : undefined,
       );
       toast.success(t(`${gv}.paymentRecorded`));
       setRecordPaymentConfirm(null);
@@ -327,6 +334,15 @@ export function GroupBookingViewSheet({
       await load();
       onRefresh?.();
     } catch (err) {
+      if (err instanceof FetchError && err.code === "ALREADY_PAID") {
+        toast.success(t(`${gv}.paymentRecorded`));
+        setRecordPaymentConfirm(null);
+        setRecordPaymentReference("");
+        setEntityInFlightRetry(null);
+        await load();
+        onRefresh?.();
+        return;
+      }
       if (
         err instanceof FetchError &&
         (err.code === "ENTITY_IN_FLIGHT" || /ENTITY_IN_FLIGHT/i.test(err.message))

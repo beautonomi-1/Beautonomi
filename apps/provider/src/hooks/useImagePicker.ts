@@ -2,7 +2,7 @@
  * Pick image from camera or library for uploads (profile, onboarding, logos, etc.)
  */
 import { useState, useCallback } from "react";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { pm } from "@/lib/provider-translate";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/lib/native-permissions";
 import { useImageCropper } from "@/components/image-crop";
 import { DEFAULT_ASPECT } from "@/components/image-crop/types";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export interface PickImageResult {
   uri: string;
@@ -210,21 +211,17 @@ export function useImagePicker() {
         return pickFromLibrary({ ...launchOptions, allowsEditing: false });
       }
       return new Promise((resolve) => {
-        Alert.alert(
+        alertAfterSheetsHidden(
           pm("components.imagePicker.profilePhotoTitle", undefined, "Profile photo"),
           pm("components.imagePicker.chooseOption", undefined, "Choose an option"),
           [
             {
               text: pm("components.imagePicker.takePhoto", undefined, "Take photo"),
-              onPress: () => {
-                void pickFromCamera(launchOptions, true).then(resolve);
-              },
+              onPress: () => pickFromCamera(launchOptions, true).then(resolve),
             },
             {
               text: pm("components.imagePicker.photoLibrary", undefined, "Photo library"),
-              onPress: () => {
-                void pickFromLibrary(launchOptions, true).then(resolve);
-              },
+              onPress: () => pickFromLibrary(launchOptions, true).then(resolve),
             },
             {
               text: pm("components.imagePicker.cancel", undefined, "Cancel"),

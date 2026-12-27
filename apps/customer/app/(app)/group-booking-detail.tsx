@@ -224,6 +224,14 @@ export default function GroupBookingDetailScreen() {
   const groupBalanceDue = Number(data?.balance_due ?? 0);
   const currentUserParticipant = data?.participants.find((p) => p.is_current_user) ?? null;
   const currentUserBookingStatus = (currentUserParticipant?.booking_status ?? "").toLowerCase();
+  const currentUserPaymentStatus = String(currentUserParticipant?.payment_status ?? "").toLowerCase();
+  const payBookingId =
+    currentUserParticipant?.booking_id &&
+    !["paid", "refunded"].includes(currentUserPaymentStatus) &&
+    !["cancelled", "no_show"].includes(currentUserBookingStatus) &&
+    (groupBalanceDue > 0 || currentUserPaymentStatus === "pending" || currentUserPaymentStatus === "partially_paid")
+      ? currentUserParticipant.booking_id
+      : null;
   const isPrimaryContact = Boolean(data?.participants.some((p) => p.is_current_user && p.is_primary_contact));
   const groupSessionOpen =
     isPrimaryContact &&
@@ -466,6 +474,18 @@ export default function GroupBookingDetailScreen() {
                 <Text style={{ color: "#92400E", fontSize: 14, fontWeight: "600", marginTop: 6 }}>
                   {gbd("balanceDue", { amount: formatGroupMoney(groupBalanceDue, data.currency) })}
                 </Text>
+              ) : null}
+              {payBookingId ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    haptic.selection();
+                    router.push({ pathname: "/(app)/booking-detail", params: { id: payBookingId } });
+                  }}
+                  style={{ marginTop: 12, alignSelf: "flex-start", backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 }}
+                >
+                  <Text style={{ color: Colors.white, fontWeight: "700", fontSize: 13 }}>{gbd("payNow")}</Text>
+                </TouchableOpacity>
               ) : null}
               {(data.total_refunded ?? 0) > 0 ? (
                 <Text style={{ color: Colors.gray[600], fontSize: 13, marginTop: 6 }}>

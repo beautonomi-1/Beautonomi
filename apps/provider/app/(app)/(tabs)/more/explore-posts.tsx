@@ -14,6 +14,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import Svg, { Circle } from "react-native-svg";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ExpoVideoPreview } from "@/components/ExpoVideoPreview";
 import * as Haptics from "expo-haptics";
@@ -30,6 +32,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { twStyle } from "@/lib/twStyle";
 import { appendUploadFile } from "@/lib/form-data-file";
 import { localUriSizeBytes, putLocalUriToSignedUrl } from "@/lib/explore-upload-uri";
+import { ensureJpegIfHeic } from "@/lib/prepare-image-upload";
 import { Image, type ImageStyle as ExpoImageStyle } from "expo-image";
 import { getWebProviderBaseUrl } from "@/lib/web-url";
 import { pushInAppBrowser } from "@/lib/in-app-web";
@@ -201,12 +204,23 @@ type UploadSlotResult = {
 
 async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promise<UploadSlotResult> {
   const video = isVideoAsset(asset);
-  const fallbackName =
-    asset.fileName ?? (video ? `video-${index}.mp4` : `image-${index}.jpg`);
-  const safeType = asset.mimeType ?? (video ? "video/mp4" : "image/jpeg");
+  const prepared = video
+    ? {
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? "video/mp4",
+        fileName: asset.fileName ?? `video-${index}.mp4`,
+      }
+    : await ensureJpegIfHeic({
+        uri: asset.uri,
+        mimeType: asset.mimeType ?? "image/jpeg",
+        fileName: asset.fileName ?? `image-${index}.jpg`,
+      });
+  const fallbackName = prepared.fileName;
+  const safeType = prepared.mimeType;
+  const uploadUri = prepared.uri;
   let sizeBytes = asset.fileSize ?? 0;
-  if (sizeBytes <= 0) {
-    const probed = await localUriSizeBytes(asset.uri);
+  if (sizeBytes <= 0 || uploadUri !== asset.uri) {
+    const probed = await localUriSizeBytes(uploadUri);
     if (probed != null) sizeBytes = probed;
   }
 
@@ -242,13 +256,11 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
         duration_ms: sourceDurationMs,
       },
     });
-    if (slotRes.error || !slotRes.data?.path) {
+    if (slotRes.error || !slotRes.data?.path || !slotRes.data.signed_url) {
       return { kind: "video", error: slotRes.error?.message ?? "Upload failed" };
     }
-    if (slotRes.data.signed_url) {
-      const ok = await putLocalUriToSignedUrl(asset.uri, slotRes.data.signed_url, safeType);
-      if (!ok) return { kind: "video", error: "Video upload failed" };
-    }
+    const ok = await putLocalUriToSignedUrl(uploadUri, slotRes.data.signed_url, safeType);
+    if (!ok) return { kind: "video", error: "Video upload failed" };
     let display_path: string | undefined;
     let width: number | undefined;
     let height: number | undefined;
@@ -262,10 +274,12 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
             body: { kind: "image", size_bytes: posterSize, mime_type: "image/jpeg" },
           },
         );
-        if (!posterSlot.error && posterSlot.data?.path) {
-          const posterOk = posterSlot.data.signed_url
-            ? await putLocalUriToSignedUrl(asset.poster_uri, posterSlot.data.signed_url, "image/jpeg")
-            : true;
+        if (!posterSlot.error && posterSlot.data?.path && posterSlot.data.signed_url) {
+          const posterOk = await putLocalUriToSignedUrl(
+            asset.poster_uri,
+            posterSlot.data.signed_url,
+            "image/jpeg",
+          );
           if (posterOk) {
             display_path = posterSlot.data.path;
             width = asset.poster_width;
@@ -295,6 +309,10 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
     capsRes.data?.max_multipart_image_bytes ?? Math.floor(4.5 * 1024 * 1024);
   const maxImage = capsRes.data?.max_image_bytes ?? 15 * 1024 * 1024;
 
+  if (sizeBytes <= 0) {
+    return { kind: "image", error: "Could not read photo size" };
+  }
+
   if (sizeBytes > maxImage) {
     return { kind: "image", error: "Image file is too large" };
   }
@@ -308,13 +326,11 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
         mime_type: safeType,
       },
     });
-    if (slotRes.error || !slotRes.data?.path) {
+    if (slotRes.error || !slotRes.data?.path || !slotRes.data.signed_url) {
       return { kind: "image", error: slotRes.error?.message ?? "Upload failed" };
     }
-    if (slotRes.data.signed_url) {
-      const ok = await putLocalUriToSignedUrl(asset.uri, slotRes.data.signed_url, safeType);
-      if (!ok) return { kind: "image", error: "Image upload failed" };
-    }
+    const ok = await putLocalUriToSignedUrl(uploadUri, slotRes.data.signed_url, safeType);
+    if (!ok) return { kind: "image", error: "Image upload failed" };
     const fin = await api.fetch<{ path: string; display_path: string; width: number; height: number }>(
       "/api/explore/upload/finalize",
       {
@@ -322,7 +338,7 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
         body: { path: slotRes.data.path },
       },
     );
-    if (fin.error || !fin.data?.path) {
+    if (fin.error || !fin.data?.path || !fin.data.display_path) {
       return { kind: "image", error: fin.error?.message ?? "Finalize failed" };
     }
     return {
@@ -336,7 +352,7 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
 
   const formData = new FormData();
   await appendUploadFile(formData, "file", {
-    uri: asset.uri,
+    uri: uploadUri,
     type: safeType,
     name: fallbackName,
   });
@@ -344,7 +360,7 @@ async function uploadExploreMediaAsset(asset: PickedAsset, index: number): Promi
     "/api/explore/upload",
     { method: "POST", body: formData },
   );
-  if (res.error || !res.data?.path) {
+  if (res.error || !res.data?.path || !res.data.display_path) {
     return { kind: "image", error: res.error?.message ?? "Upload failed" };
   }
   return {
@@ -713,6 +729,26 @@ export default function ExplorePostsScreen() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [offerings, setOfferings] = useState<{ id: string; title: string }[]>([]);
   const [viewPost, setViewPost] = useState<ExplorePost | null>(null);
+  const exploreOverlayRestoreRef = useRef({
+    createOpen: false,
+    viewPost: null as ExplorePost | null,
+  });
+  const exploreOverlaySnapshotRef = useRef(exploreOverlayRestoreRef.current);
+  exploreOverlaySnapshotRef.current = { createOpen, viewPost };
+  useRestorableScreenOverlay(
+    "explore-posts-overlay",
+    createOpen || !!viewPost,
+    () => {
+      exploreOverlayRestoreRef.current = { ...exploreOverlaySnapshotRef.current };
+      setCreateOpen(false);
+      setViewPost(null);
+    },
+    () => {
+      const snap = exploreOverlayRestoreRef.current;
+      setCreateOpen(snap.createOpen);
+      setViewPost(snap.viewPost);
+    },
+  );
   const [viewDetailMediaIndex, setViewDetailMediaIndex] = useState(0);
   const [editMode, setEditMode] = useState(false);
   const [editCaption, setEditCaption] = useState("");
@@ -777,7 +813,7 @@ export default function ExplorePostsScreen() {
 
   const alertSafetyControls = useCallback(
     (body: string) => {
-      Alert.alert(t("customer.accountSettings.contentSafetyTitle"), body, [
+      alertAfterSheetsHidden(t("customer.accountSettings.contentSafetyTitle"), body, [
         { text: t("common.cancel"), style: "cancel" },
         {
           text: openControlsLabel,
@@ -795,7 +831,7 @@ export default function ExplorePostsScreen() {
         return true;
       }
       if (!canCreateByStaffPermission) {
-        Alert.alert(ep("permissionTitle"), permissionDeniedMessage);
+        alertAfterSheetsHidden(ep("permissionTitle"), permissionDeniedMessage);
         return true;
       }
       return false;
@@ -824,7 +860,7 @@ export default function ExplorePostsScreen() {
   const showPostSafetyMenu = useCallback(() => {
     if (!viewPost) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Alert.alert(
+    alertAfterSheetsHidden(
       t("customer.explorePost.moreOptions", { defaultValue: "Post options" }),
       undefined,
       [
@@ -873,7 +909,7 @@ export default function ExplorePostsScreen() {
         });
       }
       actions.push({ text: t("common.cancel"), style: "cancel" });
-      Alert.alert(authorName ?? t("customer.blockUser.defaultName"), undefined, actions);
+      alertAfterSheetsHidden(authorName ?? t("customer.blockUser.defaultName"), undefined, actions);
     },
     [confirmBlockUser, isBlocked, openContentReport, refreshComments, t, user?.id],
   );
@@ -919,7 +955,7 @@ export default function ExplorePostsScreen() {
     try {
       const res = await api.get<MinePostsResponse>(`/api/explore/posts/mine?limit=100&offset=${posts.length}`);
       if (res.error) {
-        Alert.alert(ep("loadMoreFailedTitle"), res.error.message ?? ep("tryAgain"));
+        alertAfterSheetsHidden(ep("loadMoreFailedTitle"), res.error.message ?? ep("tryAgain"));
         return;
       }
       const body = res.data;
@@ -1069,7 +1105,7 @@ export default function ExplorePostsScreen() {
   const handleDelete = useCallback(
     (post: ExplorePost) => {
       if (blockExploreUgcAction(ep("noPermissionManage"))) return;
-      Alert.alert(
+      alertAfterSheetsHidden(
         ep("deletePostTitle"),
         ep("deletePostConfirm"),
         [
@@ -1081,7 +1117,7 @@ export default function ExplorePostsScreen() {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               const { error: err } = await deletePost(`/api/explore/posts/${post.id}`, {});
               if (err) {
-                Alert.alert(ep("errorTitle"), err);
+                alertAfterSheetsHidden(ep("errorTitle"), err);
               } else {
                 setViewPost(null);
                 refresh();
@@ -1161,16 +1197,16 @@ export default function ExplorePostsScreen() {
     if (!viewPost) return;
     if (blockExploreUgcAction(ep("noPermissionManage"))) return;
     if (mediaFlow.isBusy) {
-      Alert.alert(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
+      alertAfterSheetsHidden(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
       return;
     }
     const totalMedia = editRemoteUrls.length + editLocalAssets.length;
     if (totalMedia === 0) {
-      Alert.alert(ep("addMediaTitle"), ep("addMediaBody"));
+      alertAfterSheetsHidden(ep("addMediaTitle"), ep("addMediaBody"));
       return;
     }
     if (totalMedia > 5) {
-      Alert.alert(ep("tooManyMediaTitle"), ep("tooManyMediaBody"));
+      alertAfterSheetsHidden(ep("tooManyMediaTitle"), ep("tooManyMediaBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1182,7 +1218,7 @@ export default function ExplorePostsScreen() {
         const asset = editLocalAssets[i];
         const res = await resolveExploreUpload(asset, i);
         if (res.error || !res.path) {
-          Alert.alert(ep("uploadFailedTitle"), res.error ?? ep("uploadFailedBody"));
+          alertAfterSheetsHidden(ep("uploadFailedTitle"), res.error ?? ep("uploadFailedBody"));
           return;
         }
         uploadSlots.push(res);
@@ -1234,7 +1270,7 @@ export default function ExplorePostsScreen() {
         payload,
       );
       if (err) {
-        Alert.alert(publish ? ep("couldntPublish") : ep("couldntSaveDraft"), err);
+        alertAfterSheetsHidden(publish ? ep("couldntPublish") : ep("couldntSaveDraft"), err);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1395,11 +1431,11 @@ export default function ExplorePostsScreen() {
   const submitPost = useCallback(async (publish: boolean) => {
     if (blockExploreUgcAction(ep("noPermissionCreate"))) return;
     if (mediaFlow.isBusy) {
-      Alert.alert(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
+      alertAfterSheetsHidden(ep("trimVideoTitle"), ep("trimVideoFinishFirst"));
       return;
     }
     if (selectedAssets.length === 0) {
-      Alert.alert(ep("addMediaTitle"), ep("addMediaBody"));
+      alertAfterSheetsHidden(ep("addMediaTitle"), ep("addMediaBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1411,7 +1447,7 @@ export default function ExplorePostsScreen() {
         const asset = selectedAssets[i];
         const res = await resolveExploreUpload(asset, i);
         if (res.error || !res.path) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             ep("uploadFailedTitle"),
             ep("uploadFailedItem", {
               message: res.error ?? ep("uploadFailedBody"),
@@ -1446,7 +1482,7 @@ export default function ExplorePostsScreen() {
       setUploading(false);
       setSubmittingMode(null);
       if (createErr) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           publish ? ep("couldntPublish") : ep("couldntSaveDraft"),
           createErr,
         );
@@ -1460,15 +1496,17 @@ export default function ExplorePostsScreen() {
       const leavingForBooking = Boolean(publish && params.returnTo === "booking" && returnBookingId);
       if (!leavingForBooking) silentRefresh();
       if (leavingForBooking && returnBookingId) {
-        router.replace(
-          `/(app)/(tabs)/more/bookings/${returnBookingId}?posted=1` as never,
-        );
+        navigateAfterSheetHidden(() => {
+          router.replace(
+            `/(app)/(tabs)/more/bookings/${returnBookingId}?posted=1` as never,
+          );
+        });
         return;
       }
     } catch (e) {
       setUploading(false);
       setSubmittingMode(null);
-      Alert.alert(
+      alertAfterSheetsHidden(
         publish ? ep("couldntPublish") : ep("couldntSaveDraft"),
         e instanceof Error ? e.message : ep("somethingWentWrong"),
       );
@@ -2749,7 +2787,7 @@ export default function ExplorePostsScreen() {
                       { body }
                     );
                     if (err) {
-                      Alert.alert(ep("errorTitle"), err);
+                      alertAfterSheetsHidden(ep("errorTitle"), err);
                     } else {
                       setCommentBody("");
                       refreshComments();
@@ -2770,7 +2808,12 @@ export default function ExplorePostsScreen() {
                       {t("customer.explorePost.safetyInteractionsOff")}
                     </Text>
                     <TouchableOpacity
-                      onPress={() => router.push(safetyControlsPath as never)}
+                      onPress={() => {
+                        setViewPost(null);
+                        navigateAfterSheetHidden(() => {
+                          router.push(safetyControlsPath as never);
+                        });
+                      }}
                       style={twStyle("mt-2 self-center")}
                       accessibilityRole="button"
                     >

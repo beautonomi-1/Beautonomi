@@ -11,6 +11,8 @@ import {
   mapVerificationUploadError,
 } from "@/lib/verification/manual-verification-submit";
 import { resolveVerificationCountry } from "@/lib/verification/resolve-verification-country";
+import { mimeMatchesAllowed, resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /**
  * GET /api/me/verification
@@ -222,10 +224,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
-    if (!allowedTypes.includes(file.type)) {
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+    if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
       return NextResponse.json(
-        { error: "Invalid file type. Only JPEG, PNG, WebP, and PDF are allowed." },
+        { error: "Invalid file type. Only JPEG, PNG, WebP, HEIC, and PDF are allowed." },
         { status: 400 }
       );
     }
@@ -240,19 +242,24 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate file path (don't include bucket name in path)
-    const fileExt = file.name.split('.').pop() || 'jpg';
+    const resolvedType = resolveUploadMime(file.type, file.name);
+    const arrayBuffer = await file.arrayBuffer();
+    let buffer: Buffer = Buffer.from(arrayBuffer);
+    let contentType = resolvedType || file.type || "application/octet-stream";
+    let fileExt = file.name.split('.').pop() || 'jpg';
+    if (contentType.startsWith("image/")) {
+      const normalized = await normalizeImageUploadBuffer(buffer, resolvedType, file.name);
+      buffer = Buffer.from(normalized.buffer);
+      contentType = normalized.mime;
+      fileExt = normalized.ext;
+    }
     const fileName = `${user.id}/${documentType}-${Date.now()}.${fileExt}`;
     const filePath = fileName;
 
-    // Convert File to ArrayBuffer for Supabase
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // Upload to Supabase Storage
     const { data: _uploadData, error: uploadError } = await supabase.storage
       .from('verification-documents')
       .upload(filePath, buffer, {
-        contentType: file.type,
+        contentType,
         cacheControl: '3600',
         upsert: false,
       });

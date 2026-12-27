@@ -1,5 +1,7 @@
 import "server-only";
 import { getMapboxService } from "@/lib/mapbox/mapbox";
+import { placeFieldsFromGeocodeFeature } from "@/lib/mapbox/place-fields-from-geocode";
+import { shortenPlaceLabel } from "@beautonomi/utils";
 
 export type GeocodedPlace = {
   label: string;
@@ -57,5 +59,39 @@ export async function geocodePlaceText(args: {
     return { primary, alternatives };
   } catch {
     return { primary: null, alternatives: [] };
+  }
+}
+
+/** Neighborhood / locality / place label for NL search samples. */
+export async function reverseGeocodeLocality(args: {
+  lat: number;
+  lng: number;
+  language: string;
+}): Promise<string | null> {
+  try {
+    const mapbox = await getMapboxService();
+    const features = await mapbox.reverseGeocodeFeatures(
+      { latitude: args.lat, longitude: args.lng },
+      {
+        language: args.language,
+        types: ["neighborhood", "locality", "place", "district"],
+        limit: 5,
+      },
+    );
+    const preferred = ["neighborhood", "locality", "place", "district"];
+    for (const type of preferred) {
+      const hit = features.find((f) => (f.place_type ?? []).includes(type) || f.id?.startsWith(`${type}.`));
+      const label = shortenPlaceLabel(hit?.text || hit?.place_name || "");
+      if (label.length >= 2) return label;
+    }
+    const first = features[0];
+    if (first) {
+      const fields = placeFieldsFromGeocodeFeature(first);
+      const label = shortenPlaceLabel(fields.neighborhood || fields.metro || first.text || first.place_name || "");
+      if (label.length >= 2) return label;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }

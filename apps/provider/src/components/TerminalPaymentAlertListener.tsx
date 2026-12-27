@@ -6,7 +6,7 @@
  * suggestion for one-tap allocation. Mounted alongside BookingAlertListener in the app layout.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, AppState, Vibration, Platform, Alert } from "react-native";
+import { View, Text, TouchableOpacity, AppState, Vibration, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { useProvider } from "@/providers/ProviderContext";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
@@ -14,6 +14,9 @@ import { supabase } from "@/lib/supabase/client";
 import { nextRealtimeTopic } from "@/lib/supabase/realtime-topic";
 import { api } from "@/lib/api-client";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { runWhenCoordinatorSheetsClosed, withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { alertAfterSheetsHidden, runAfterModalDismissed } from "@/lib/after-modal-settled";
 import { twStyle } from "@/lib/twStyle";
 import {
   PAYSTACK_TERMINAL_PAYMENTS_ACTION_PATH,
@@ -54,7 +57,19 @@ export function TerminalPaymentAlertListener() {
   const { provider } = useProvider();
   const paystackTerminalEnabled = useFeatureFlag("payment_paystack_virtual_terminal");
   const [payment, setPayment] = useState<IncomingPayment | null>(null);
+  const paymentRestoreRef = useRef<IncomingPayment | null>(null);
   const [allocating, setAllocating] = useState(false);
+  useTrackedRestorableOverlay(
+    "terminal-payment-alert",
+    !!payment,
+    () => {
+      paymentRestoreRef.current = payment;
+      setPayment(null);
+    },
+    () => {
+      if (paymentRestoreRef.current) setPayment(paymentRestoreRef.current);
+    },
+  );
   const seenIds = useRef<Set<string>>(new Set());
   const appState = useRef(AppState.currentState);
 
@@ -74,8 +89,12 @@ export function TerminalPaymentAlertListener() {
     if (!payment) return;
     const suggestion = topSuggestion(payment);
     if (!suggestion) {
-      router.push("/(app)/(tabs)/more/settings/paystack-terminal" as never);
       setPayment(null);
+      runAfterModalDismissed(() => {
+        void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+          router.push("/(app)/(tabs)/more/settings/paystack-terminal" as never);
+        });
+      });
       return;
     }
     try {
@@ -90,12 +109,12 @@ export function TerminalPaymentAlertListener() {
         { timeout: 120_000 },
       );
       if (res.error) {
-        Alert.alert(tp("allocateTitle"), res.error.message ?? tp("allocateFailed"));
+        alertAfterSheetsHidden(tp("allocateTitle"), res.error.message ?? tp("allocateFailed"));
         return;
       }
       setPayment(null);
     } catch (err) {
-      Alert.alert(tp("allocateTitle"), err instanceof Error ? err.message : tp("allocateFailed"));
+      alertAfterSheetsHidden(tp("allocateTitle"), err instanceof Error ? err.message : tp("allocateFailed"));
     } finally {
       setAllocating(false);
     }
@@ -119,8 +138,10 @@ export function TerminalPaymentAlertListener() {
           if (!row?.id || seenIds.current.has(row.id)) return;
           seenIds.current.add(row.id);
           if (appState.current !== "active") return;
-          if (Platform.OS !== "web") Vibration.vibrate([0, 300, 150, 300]);
-          setPayment(row);
+          runWhenCoordinatorSheetsClosed(() => {
+            if (Platform.OS !== "web") Vibration.vibrate([0, 300, 150, 300]);
+            setPayment(row);
+          });
         },
       )
       .subscribe();
@@ -152,7 +173,12 @@ export function TerminalPaymentAlertListener() {
   const suggestion = payment ? topSuggestion(payment) : null;
 
   return (
-    <BottomSheet visible={!!payment} onClose={close} title={tp("title")}>
+    <BottomSheet
+      visible={!!payment}
+      onClose={close}
+      title={tp("title")}
+      coordinatorId="terminal-payment-alert"
+    >
       {payment ? (
         <View>
           <Text style={twStyle("text-sm text-gray-600 mb-3")}>
@@ -204,7 +230,11 @@ export function TerminalPaymentAlertListener() {
             <TouchableOpacity
               onPress={() => {
                 setPayment(null);
-                router.push("/(app)/(tabs)/more/settings/paystack-terminal" as never);
+                runAfterModalDismissed(() => {
+                  void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                    router.push("/(app)/(tabs)/more/settings/paystack-terminal" as never);
+                  });
+                });
               }}
               style={twStyle("rounded-xl border border-gray-300 px-3 py-3 mt-2")}
             >

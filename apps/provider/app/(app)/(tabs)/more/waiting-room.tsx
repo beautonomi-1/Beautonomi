@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo, useCallback, useState } from "react";
-import { View, Text, ScrollView, RefreshControl, TouchableOpacity, Alert } from "react-native";
+import { View, Text, ScrollView, RefreshControl, TouchableOpacity } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { format, parseISO } from "date-fns";
@@ -20,6 +20,7 @@ import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { pushWebProviderFrontDesk } from "@/lib/provider-portal-web";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface WaitingRoomEntry {
   id: string;
@@ -343,7 +344,7 @@ export default function WaitingRoomScreen() {
     async (bookingId: string, status: "waiting" | "in_service" | "completed") => {
       const { error } = await patchWaitingRoom(`/api/provider/waiting-room/${bookingId}`, { status });
       if (error) {
-        Alert.alert(wr("couldNotUpdateTitle"), error);
+        alertAfterSheetsHidden(wr("couldNotUpdateTitle"), error);
         return;
       }
       refreshWaiting();

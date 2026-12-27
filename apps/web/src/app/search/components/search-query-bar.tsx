@@ -44,10 +44,14 @@ export function SearchQueryBarWithSuggestions({
 }: SearchQueryBarProps) {
   const { t, i18n } = useTranslation();
   const nlEnabled = useFeatureFlag("search.natural_language");
-  const nlSamples = useNlSearchSamples();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { location: userLocation } = useUserLocation();
+  const nlSamples = useNlSearchSamples({
+    enabled: nlEnabled,
+    lat: userLocation?.latitude,
+    lng: userLocation?.longitude,
+  });
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
@@ -200,7 +204,12 @@ export function SearchQueryBarWithSuggestions({
           autoComplete="off"
         />
         {nlEnabled && !trimmed ? (
-          <TypingPlaceholder samples={nlSamples} active className="ps-10 h-11 text-base" />
+          <TypingPlaceholder
+            samples={nlSamples}
+            active
+            paused={showDropdown}
+            className="ps-10 pe-10 text-sm"
+          />
         ) : null}
         {loading ? (
           <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400" />

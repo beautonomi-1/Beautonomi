@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  Share,
   Text,
   TextInput,
   TouchableOpacity,
@@ -17,10 +15,14 @@ import {
 import * as Clipboard from "expo-clipboard";
 import { buildShareBookingLinkPayload, ensureSingleLinkInMessage } from "@beautonomi/utils";
 import { api } from "@/lib/api-client";
-import * as Linking from "expo-linking";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { openUrlAfterSheetsHidden, shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden   } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { waitForAllCoordinatorSheetsHidden } from "@/lib/sheet-coordinator";
 import { useTranslation } from "@beautonomi/i18n";
 import { Colors } from "@/constants/colors";
 import { submitProviderClientRating } from "@/lib/provider-client-rating";
@@ -117,6 +119,8 @@ export function PostCompletionSheet({
   const [submittingRate, setSubmittingRate] = useState(false);
   const [rateError, setRateError] = useState<string | null>(null);
   const [storeReviewOpen, setStoreReviewOpen] = useState(false);
+  const [completionSuppressedForReview, setCompletionSuppressedForReview] = useState(false);
+  const pendingStoreReviewRef = useRef(false);
   const [rebookLoading, setRebookLoading] = useState(false);
   const [rebookPreview, setRebookPreview] = useState<RebookPreview | null>(null);
   const [rebookMessage, setRebookMessage] = useState("");
@@ -128,6 +132,13 @@ export function PostCompletionSheet({
   const submittedStarsRef = useRef(0);
 
   const wasVisibleRef = useRef(false);
+  useEffect(() => {
+    if (!visible) {
+      pendingStoreReviewRef.current = false;
+      setCompletionSuppressedForReview(false);
+      setStoreReviewOpen(false);
+    }
+  }, [visible]);
   useEffect(() => {
     const opened = visible && !wasVisibleRef.current;
     wasVisibleRef.current = visible;
@@ -191,7 +202,7 @@ export function PostCompletionSheet({
       setRebookMessage(msg);
       try {
         const payload = buildShareBookingLinkPayload(Platform.OS, link, msg);
-        await Share.share(payload);
+        await shareAfterSheetsHidden(payload);
       } catch {
         await Clipboard.setStringAsync(msg);
       }
@@ -226,7 +237,7 @@ export function PostCompletionSheet({
       const sentLink = (data as { link?: string }).link;
       if (wa) {
         try {
-          await Linking.openURL(wa);
+          await openUrlAfterSheetsHidden(wa);
           setRebookStatus(
             rebookPreview.maskedDestination
               ? `Opened WhatsApp to ${rebookPreview.maskedDestination}`
@@ -284,7 +295,9 @@ export function PostCompletionSheet({
       bookingId,
       returnTo: "booking",
     }).toString();
-    router.push(`/(app)/(tabs)/more/explore-posts?${qs}` as never);
+    navigateAfterSheetHidden(() => {
+      router.push(`/(app)/(tabs)/more/explore-posts?${qs}` as never);
+    });
   };
 
   const submitRating = async () => {
@@ -317,7 +330,8 @@ export function PostCompletionSheet({
           followUpTimerRef.current = setTimeout(() => {
             followUpTimerRef.current = null;
             trackStoreReviewEvent("store_review_prompt_shown", "client_rating", { rating: rateStars });
-            setStoreReviewOpen(true);
+            pendingStoreReviewRef.current = true;
+            setCompletionSuppressedForReview(true);
           }, 800);
           return;
         }
@@ -325,7 +339,7 @@ export function PostCompletionSheet({
         followUpTimerRef.current = setTimeout(() => {
           followUpTimerRef.current = null;
           trackStoreReviewEvent("low_score_feedback", "client_rating", { rating: rateStars });
-          Alert.alert(
+          alertAfterSheetsHidden(
             t("common.storeReview.lowScoreTitle"),
             t("common.storeReview.lowScoreBody"),
             [
@@ -333,11 +347,14 @@ export function PostCompletionSheet({
               {
                 text: t("common.storeReview.lowScoreAction"),
                 onPress: () => {
+                  cancelPendingCoordinatorRestore();
                   markSeen();
-                  router.push({
-                    pathname: "/(app)/(tabs)/more/support-tickets/new",
-                    params: { category: "client_conduct" },
-                  } as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push({
+                      pathname: "/(app)/(tabs)/more/support-tickets/new",
+                      params: { category: "client_conduct" },
+                    } as never);
+                  });
                 },
               },
             ],
@@ -356,11 +373,27 @@ export function PostCompletionSheet({
     }
   };
 
-  if (!visible) return null;
+  const completionModalVisible = visible && !completionSuppressedForReview;
+  const completionOverlayId = `post-completion-sheet:${useId()}`;
+  useTrackedRestorableOverlay(
+    completionOverlayId,
+    completionModalVisible,
+    () => setCompletionSuppressedForReview(true),
+    () => setCompletionSuppressedForReview(false),
+  );
+  useAfterHide(completionModalVisible, () => {
+    if (!pendingStoreReviewRef.current) return;
+    pendingStoreReviewRef.current = false;
+    void waitForAllCoordinatorSheetsHidden().then(() => {
+      setStoreReviewOpen(true);
+    });
+  });
+
+  if (!visible && !storeReviewOpen) return null;
 
   return (
     <>
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={markSeen}>
+    <Modal visible={completionModalVisible} animationType="fade" transparent onRequestClose={markSeen}>
       <Pressable
         style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 24 }}
         onPress={markSeen}
@@ -651,6 +684,7 @@ export function PostCompletionSheet({
     </Modal>
     <LoveTheAppSheet
       visible={storeReviewOpen}
+      onOverlayHide={() => setStoreReviewOpen(false)}
       stars={submittedStarsRef.current}
       onRate={() => {
         void (async () => {

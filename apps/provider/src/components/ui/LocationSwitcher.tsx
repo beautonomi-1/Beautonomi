@@ -1,5 +1,6 @@
 import { View, Text, TouchableOpacity, Modal, Pressable, ScrollView, useWindowDimensions } from "react-native";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useProvider } from "@/providers/ProviderContext";
@@ -11,6 +12,13 @@ export function LocationSwitcher() {
   const ls = (key: string, opts?: Record<string, unknown>) => t(`provider.mobile.components.locationSwitcher.${key}`, opts) as string;
   const { provider, selectedLocationId, setSelectedLocationId } = useProvider();
   const [visible, setVisible] = useState(false);
+  const overlayId = `location-switcher:${useId()}`;
+  useTrackedRestorableOverlay(
+    overlayId,
+    visible,
+    () => setVisible(false),
+    () => setVisible(true),
+  );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const sheetWidth = Math.min(420, windowWidth * 0.92);
   const listMaxHeight = Math.min(windowHeight * 0.55, 420);

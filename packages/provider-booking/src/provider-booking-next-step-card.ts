@@ -20,6 +20,7 @@ export type BookingNextStepCardInput = {
   current_stage?: string | null;
   arrival_otp_verified?: boolean | null;
   qr_code_verified?: boolean | null;
+  deposit_due_at?: string | null;
 };
 
 function resolveBookingLifecycle(booking: BookingNextStepCardInput): string {
@@ -31,14 +32,45 @@ function resolveBookingLifecycle(booking: BookingNextStepCardInput): string {
 
 export function getBookingNextStepCard(
   booking: BookingNextStepCardInput,
-  options: { outstanding: number; isAtHome: boolean; isAtSalon: boolean; openProductCount?: number },
+  options: {
+    outstanding: number;
+    isAtHome: boolean;
+    isAtSalon: boolean;
+    openProductCount?: number;
+    depositCollectAmount?: number;
+  },
 ): { title: string; description: string; icon: BookingNextStepIcon; color: string } {
   const status = resolveBookingLifecycle(booking);
+  const awaitingDeposit =
+    status === "pending" &&
+    Boolean(booking.deposit_due_at) &&
+    (options.depositCollectAmount ?? 0) > 0.01;
+  if (awaitingDeposit) {
+    return {
+      title: "Collect deposit",
+      description:
+        "The client must pay the deposit before this booking is confirmed. Collect it or send a payment link before starting the visit.",
+      icon: "card-outline",
+      color: "#d97706",
+    };
+  }
   if (status === "pending" || status === "pending_payment") {
     return {
       title: "Review and confirm",
       description: "Confirm the appointment, collect any required payment, or reschedule before the visit.",
       icon: "alert-circle-outline",
+      color: "#d97706",
+    };
+  }
+  if (
+    options.isAtHome &&
+    (status === "confirmed" || status === "booked") &&
+    (options.depositCollectAmount ?? 0) > 0.01
+  ) {
+    return {
+      title: "Deposit still due",
+      description: "Collect the outstanding deposit before you start the journey to the client.",
+      icon: "card-outline",
       color: "#d97706",
     };
   }

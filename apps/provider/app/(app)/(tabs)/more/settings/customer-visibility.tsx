@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, Alert, Switch, TouchableOpacity } from "react-native";
+import { View, Text, Switch, TouchableOpacity } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -9,6 +9,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface VisibilitySettings {
   show_customer_list_to_salon: boolean;
@@ -60,7 +61,7 @@ export default function CustomerVisibilityScreen() {
       customer_visibility_mode: customerMode,
       salon_visibility_mode: salonMode,
     });
-    if (error) Alert.alert(cv("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(cv("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDirty(false);

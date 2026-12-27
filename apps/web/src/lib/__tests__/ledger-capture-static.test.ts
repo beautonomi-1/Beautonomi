@@ -96,6 +96,7 @@ describe("Ledger capture: writer and settlement helper contracts", () => {
     expect(src).toContain("listMissingOnlineBookingPayments");
     const listSrc = readWeb("lib/bookings/list-missing-ledger-booking-payments.ts");
     expect(listSrc).toContain("list_online_booking_payments_missing_ledger");
+    expect(listSrc).toContain("p_tenant_id: null");
     expect(src).toContain('from("reconciliation_exceptions")');
     expect(src).toContain("SLACK_EVENT_KEYS.FINANCE_RECONCILIATION_WARNING");
   });

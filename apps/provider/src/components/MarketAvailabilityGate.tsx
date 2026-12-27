@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +14,7 @@ import {
   setRuntimeMarketHost,
   withWebApiTenantHeaders,
 } from "@/config/public-env";
+import { openUrlAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { getDeviceLocaleCountryIso } from "@/lib/device-default-country-dial";
 import {
   primeShopMarketCache,
@@ -27,6 +28,7 @@ import {
 import { api } from "@/lib/api-client";
 import { useTranslation } from "@beautonomi/i18n";
 import { CityWaitlistSheet } from "@/components/CityWaitlistSheet";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type AvailabilityStatus = "allowed" | "unsupported" | "restricted";
 type Panel = null | "restricted" | "za_suggest" | "unsupported_global" | "regional_foreign";
@@ -153,6 +155,21 @@ export default function MarketAvailabilityGate() {
 
   const [panel, setPanel] = useState<Panel>(null);
   const [waitlistOpen, setWaitlistOpen] = useState(false);
+  const marketOverlayRestoreRef = useRef({ panel: null as Panel, waitlistOpen: false });
+  useTrackedRestorableOverlay(
+    "market-availability-overlay",
+    panel != null || waitlistOpen,
+    () => {
+      marketOverlayRestoreRef.current = { panel, waitlistOpen };
+      setPanel(null);
+      setWaitlistOpen(false);
+    },
+    () => {
+      const snap = marketOverlayRestoreRef.current;
+      setPanel(snap.panel);
+      setWaitlistOpen(snap.waitlistOpen);
+    },
+  );
   const [countryCode, setCountryCode] = useState("");
   const [reason, setReason] = useState<string | null>(null);
   const [supportedCountries, setSupportedCountries] = useState<string[]>([]);
@@ -360,8 +377,8 @@ export default function MarketAvailabilityGate() {
     // This app claims beautonomi.com as a universal link. Linking.openURL
     // hands the bare origin back to the app, and iOS rejects it
     // ("Unable to open URL"). Safari view loads the page in place.
-    void WebBrowser.openBrowserAsync(url).catch(() => {
-      void Linking.openURL(url).catch(() => {});
+    void runNativeUiAfterSheetsHidden(() => WebBrowser.openBrowserAsync(url)).catch(() => {
+      void openUrlAfterSheetsHidden(url).catch(() => {});
     });
   };
 

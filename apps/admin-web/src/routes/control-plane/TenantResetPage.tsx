@@ -23,7 +23,18 @@ type TenantSummary = {
   region_code?: string | null;
 };
 
-type CountEntry = { rows?: number; via?: string; skipped?: string };
+type CountEntry = { rows?: number; rows_kept?: number; via?: string; skipped?: string };
+
+const KEPT_NOTICES: Record<string, string> = {
+  _platform_period_locks:
+    "platform-wide period lock(s) exist. If one covers this tenant's money rows, the live reset will stop and roll back.",
+  _unresolved_refunds:
+    "unresolved refund(s) kept, including any with no tenant. These may still be owed to customers.",
+  _active_payout_holds: "active payout hold(s) kept. Release them in the fraud tools if they no longer apply.",
+  _unlinked_payment_transactions:
+    "payment transaction(s) with no booking could not be linked to this tenant and are kept.",
+  _unlinked_journal_entries: "journal entry(ies) with no tenant could not be linked to this tenant and are kept.",
+};
 
 type ResetResponse = {
   tenant_id: string;
@@ -214,6 +225,25 @@ export function TenantResetPage() {
             Also clears scoped notifications (payload keys only), unlinks <code>user_referrals.booking_id</code>{" "}
             (row kept), and zeros support mailbox import counters without deleting mailboxes.
           </li>
+          <li>
+            Also deletes tenant period locks, reconciliation exceptions, ledger repair records, settled or expired
+            checkouts, subscription orders, prepaid package sessions, marketing campaigns, search and analytics
+            history, staff time cards, and terminal upsell leads.
+          </li>
+          <li>
+            <strong>Providers lose marketing credit, including credit they paid for.</strong>
+          </li>
+          <li>
+            Kept: unresolved refunds, active payout holds, open fraud cases, identity checks, Apple purchase records,
+            AI usage, and invoice numbering. Paystack and bank balances are never changed.
+          </li>
+          <li>
+            Pause checkouts for this tenant first. A payment that completes after the reset has no booking or order to
+            attach to.
+          </li>
+          <li>
+            Removing accounts too? Run this reset <strong>first</strong>, then use Compliance Purge.
+          </li>
           <li>Use the <em>Preview (dry run)</em> button first — it returns per-table counts without deleting anything.</li>
           <li>The default ZA tenant is blocked unless you explicitly tick <em>Allow default tenant</em>. Do not tick it unless you are truly wiping production.</li>
           <li>Every live run writes an immutable row to <code>compliance_purge_audit_log</code> with your user id, reason, and the per-table report.</li>
@@ -375,6 +405,23 @@ export function TenantResetPage() {
               </>
             ) : null}
           </p>
+          {Object.entries(KEPT_NOTICES).some(
+            ([key]) => ((liveReport ?? preview)!.counts[key]?.rows_kept ?? 0) > 0
+          ) ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-medium">Check before you continue</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {Object.entries(KEPT_NOTICES).map(([key, text]) => {
+                  const kept = (liveReport ?? preview)!.counts[key]?.rows_kept ?? 0;
+                  return kept > 0 ? (
+                    <li key={key}>
+                      {kept.toLocaleString()} {text}
+                    </li>
+                  ) : null;
+                })}
+              </ul>
+            </div>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px] border-collapse text-left text-sm">
               <thead>
@@ -391,7 +438,13 @@ export function TenantResetPage() {
                     <tr key={table} className="border-b border-gray-100">
                       <td className="py-1.5 pr-2 font-mono text-xs text-gray-800">{table}</td>
                       <td className="py-1.5 pr-2 text-gray-800">
-                        {entry.skipped ? <em className="text-gray-400">{entry.skipped}</em> : entry.rows ?? 0}
+                        {entry.skipped ? (
+                          <em className="text-gray-400">{entry.skipped}</em>
+                        ) : entry.rows_kept != null ? (
+                          `${entry.rows_kept} kept`
+                        ) : (
+                          entry.rows ?? 0
+                        )}
                       </td>
                       <td className="py-1.5 text-xs text-gray-500">{entry.via ?? "—"}</td>
                     </tr>

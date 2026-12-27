@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockEnsure = vi.fn();
 const mockResolveOrigin = vi.fn();
+const mockGetMapboxService = vi.hoisted(() => vi.fn(async () => ({})));
 
 vi.mock("../ensure-provider-location-coords", () => ({
   ensureProviderLocationCoords: (...args: unknown[]) => mockEnsure(...args),
@@ -10,7 +11,7 @@ vi.mock("../ensure-provider-location-coords", () => ({
 }));
 
 vi.mock("@/lib/mapbox/mapbox", () => ({
-  getMapboxService: vi.fn(async () => ({})),
+  getMapboxService: (...args: unknown[]) => mockGetMapboxService(...args),
 }));
 
 vi.mock("@/lib/travel/resolve-travel-origin", () => ({
@@ -77,6 +78,7 @@ const serviceAddress = {
 describe("quoteAtHomeTravel coordinate heal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetMapboxService.mockResolvedValue({});
     mockEnsure.mockImplementation(async (rows: unknown) => rows);
     mockResolveOrigin.mockResolvedValue(null);
   });
@@ -98,5 +100,17 @@ describe("quoteAtHomeTravel coordinate heal", () => {
     });
     expect(result.errorCode).toBe("PROVIDER_LOCATION_NOT_FOUND");
     expect(result.reason).toBe("House calls aren't set up for this provider yet.");
+  });
+
+  it("still resolves an origin when Mapbox cannot start", async () => {
+    mockGetMapboxService.mockRejectedValueOnce(new Error("MAPBOX_ACCESS_TOKEN not configured"));
+    mockResolveOrigin.mockResolvedValue(null);
+    const { quoteAtHomeTravel } = await import("../quote-at-home-travel");
+    const result = await quoteAtHomeTravel(travelDb as never, {
+      providerId: "p1",
+      serviceAddress,
+    });
+    expect(mockResolveOrigin).toHaveBeenCalled();
+    expect(result.errorCode).toBe("PROVIDER_LOCATION_NOT_FOUND");
   });
 });

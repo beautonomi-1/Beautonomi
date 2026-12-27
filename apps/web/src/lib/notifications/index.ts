@@ -20,6 +20,8 @@ export {
 export {
   // Booking Notifications
   notifyBookingConfirmed,
+  notifyDepositRequested,
+  notifyDepositConfirmed,
   notifyBookingReminder24h,
   notifyBookingReminder2h,
   notifyBookingCancelled,

@@ -1,4 +1,4 @@
-import { View, Text, Linking } from "react-native";
+import { View, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -7,6 +7,7 @@ import { twStyle } from "@/lib/twStyle";
 import { shouldUseAppleIap } from "@/lib/iap/platform";
 import { webPrivacyPolicyUrl, webPartnerEulaUrl } from "@/lib/legal-web";
 import { useTranslation } from "@beautonomi/i18n";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type SubscriptionCheckoutReview = {
   /** Accent badge label, e.g. "Upgrade" / "Renewal". */
@@ -140,14 +141,14 @@ export function SubscriptionCheckoutReviewSheet({
             {useAppleIap ? (
               <View style={twStyle("flex-row flex-wrap gap-x-4 gap-y-1 px-1")}>
                 <Text
-                  onPress={() => void Linking.openURL(webPartnerEulaUrl())}
+                  onPress={() => void openUrlAfterSheetsHidden(webPartnerEulaUrl())}
                   style={twStyle("text-xs font-semibold text-gray-600 underline")}
                   accessibilityRole="link"
                 >
                   {cr("termsEula")}
                 </Text>
                 <Text
-                  onPress={() => void Linking.openURL(webPrivacyPolicyUrl())}
+                  onPress={() => void openUrlAfterSheetsHidden(webPrivacyPolicyUrl())}
                   style={twStyle("text-xs font-semibold text-gray-600 underline")}
                   accessibilityRole="link"
                 >

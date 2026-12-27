@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
+import { addMoney, computeDepositDue, isAwaitingDeposit, subtractMoney } from "@beautonomi/utils";
 import { sumPendingWalletGiftBookingPayments } from "@/lib/bookings/ensure-wallet-gift-booking-payments";
 import { getTenantMoneyFormatter } from "@/lib/money/tenant-intl-format";
 import { getAppBaseUrl } from "@/lib/env/app-url";
@@ -52,15 +53,26 @@ export async function sendBookingPaymentLink(
 ): Promise<SendBookingPaymentLinkResult> {
   const warnings: string[] = [];
 
+  const { repairUnpaidGroupTotalsForBooking } = await import(
+    "@/lib/bookings/create-group-participant-booking"
+  );
+  await repairUnpaidGroupTotalsForBooking(supabaseAdmin, input.bookingId).catch((repairErr) => {
+    console.warn("[sendBookingPaymentLink] group total repair failed", repairErr);
+  });
+
   const { data: bookingForClear } = await supabaseAdmin
     .from("bookings")
     .select(
-      "id, booking_source, total_amount, total_paid, payment_status, payment_reference, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount",
+      "id, booking_source, total_amount, total_paid, total_refunded, wallet_amount, gift_card_amount, payment_status, payment_reference, platform_fee_amount, service_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, payment_option, status, deposit_due_at, currency",
     )
     .eq("id", input.bookingId)
     .maybeSingle();
 
-  let totalAmountForLink = Number(input.amounts.totalAmount ?? 0);
+  let totalAmountForLink = Number(
+    (bookingForClear as { total_amount?: number | null } | null)?.total_amount ??
+      input.amounts.totalAmount ??
+      0,
+  );
   if (bookingForClear) {
     const cleared = await clearUncollectedProviderPortalPlatformFeeIfNeeded(
       supabaseAdmin,
@@ -88,6 +100,40 @@ export async function sendBookingPaymentLink(
     pendingWalletGiftAmount: pendingWalletGift,
     currency: linkCurrency,
   });
+
+  const rowForDeposit = (bookingForClear ?? {}) as {
+    status?: string | null;
+    deposit_due_at?: string | null;
+    payment_option?: string | null;
+    deposit_required?: boolean | null;
+    deposit_amount?: number | null;
+    total_paid?: number | null;
+    total_refunded?: number | null;
+    wallet_amount?: number | null;
+    gift_card_amount?: number | null;
+  };
+  const totalPaidLink = Number(rowForDeposit.total_paid ?? input.amounts.totalPaid ?? 0);
+  const totalRefundedLink = Number(rowForDeposit.total_refunded ?? input.amounts.totalRefunded ?? 0);
+  const walletLink = Number(rowForDeposit.wallet_amount ?? input.amounts.walletAmount ?? 0);
+  const giftLink = Number(rowForDeposit.gift_card_amount ?? input.amounts.giftCardAmount ?? 0);
+  const coveredLink = Math.max(
+    Math.max(0, subtractMoney(totalPaidLink, totalRefundedLink, linkCurrency)),
+    addMoney(walletLink, giftLink, linkCurrency),
+  );
+  const depositDue = computeDepositDue({
+    paymentOption: rowForDeposit.payment_option,
+    depositRequired: rowForDeposit.deposit_required,
+    depositAmount: rowForDeposit.deposit_amount,
+    covered: coveredLink,
+    outstanding: amountDue,
+    currency: linkCurrency,
+  });
+  const requestDeposit =
+    isAwaitingDeposit(rowForDeposit) && depositDue > 0.01;
+  const collectibleAmount = requestDeposit ? depositDue : amountDue;
+  const balanceAfterDeposit = requestDeposit
+    ? Math.max(0, subtractMoney(amountDue, depositDue, linkCurrency))
+    : 0;
 
   if (amountDue <= 0) {
     return { ok: false, paymentLink: null, amountDue, warnings };
@@ -142,17 +188,22 @@ export async function sendBookingPaymentLink(
     const customerPhone = (customerContact as { phone?: string | null } | null)?.phone;
 
     const { insertNotification } = await import("@/lib/notifications/insert-notification");
+    const paymentMessage = requestDeposit
+      ? `Pay ${formatMoney(collectibleAmount)} deposit for booking ${input.bookingRef}. ${formatMoney(balanceAfterDeposit)} is due at the visit. Open: ${paymentLink}`
+      : `Pay ${formatMoney(collectibleAmount)} for booking ${input.bookingRef}. Open: ${paymentLink}`;
+
     await insertNotification({
       user_id: input.customerId,
       type: "payment_link_sent",
-      title: "Payment Link Ready",
-      message: `Pay ${formatMoney(amountDue)} for booking ${input.bookingRef}. Open: ${paymentLink}`,
+      title: requestDeposit ? "Deposit payment link" : "Payment Link Ready",
+      message: paymentMessage,
       data: {
         booking_id: input.bookingId,
         booking_ref: input.bookingRef,
-        amount: amountDue,
+        amount: collectibleAmount,
         payment_link: paymentLink,
         source: input.source,
+        ...(requestDeposit ? { amount_type: "deposit" as const } : {}),
       },
       action_url: paymentLink,
     });
@@ -167,11 +218,14 @@ export async function sendBookingPaymentLink(
         "payment_pending",
         [input.customerId],
         {
-          amount: formatMoney(amountDue),
+          amount: formatMoney(collectibleAmount),
           booking_number: String(input.bookingRef),
           payment_method: psp?.provider.id ?? "paystack",
           booking_id: input.bookingId,
           payment_link: paymentLink,
+          ...(requestDeposit && balanceAfterDeposit > 0.01
+            ? { balance_after_deposit: formatMoney(balanceAfterDeposit) }
+            : {}),
         },
         channels,
         // In-app bell row inserted manually above; skip template auto-insert.

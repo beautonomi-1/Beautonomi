@@ -2,13 +2,12 @@
  * PayCloudPaymentSheet – Bottom sheet for in-person card payments via PayCloud terminal.
  */
 import { addMoney } from "@beautonomi/utils";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useId, useRef } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   TextInput,
   AppState,
   useWindowDimensions,
@@ -18,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { PaycloudCollectSetupAffordance } from "@/components/payments/PaycloudCollectSetupAffordance";
 import { ActionButton } from "@/components/ui/ActionButton";
 import {
@@ -162,6 +162,7 @@ export function PayCloudPaymentSheet({
   onPaymentSuccess,
 }: PayCloudPaymentSheetProps) {
   const { t } = useTranslation();
+  const overlayId = `paycloud-payment-sheet:${useId()}`;
   const pc = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.screens.payCloudPaymentSheet.${key}`, opts) as string,
@@ -412,7 +413,7 @@ export function PayCloudPaymentSheet({
             handleSettledSuccess(polled);
           } else {
             setInFlightPaymentId(null);
-            Alert.alert(
+            alertAfterSheetsHidden(
               pc("paymentFailedTitle"),
               polled.error_message || pc("paymentFailedBody"),
             );
@@ -423,7 +424,7 @@ export function PayCloudPaymentSheet({
       }
       await setKeepAwake(false);
       if (!cancelled) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           pc("stillWaitingTitle"),
           pc("stillWaitingBody"),
           [
@@ -477,13 +478,13 @@ export function PayCloudPaymentSheet({
       }
       if (settled?.status === "failed" || settled?.status === "cancelled" || settled?.status === "closed") {
         setInFlightPaymentId(null);
-        Alert.alert(
+        alertAfterSheetsHidden(
           pc("paymentNotCompletedTitle"),
           settled.error_message || pc("paymentNotCompletedBody"),
         );
         return;
       }
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("stillWaitingShortTitle"),
         pc("stillWaitingShortBody"),
       );
@@ -539,7 +540,7 @@ export function PayCloudPaymentSheet({
     // charge is destructive (and may target one that actually succeeded but
     // hasn't confirmed yet), so it must be an explicit choice.
     if (stillOpenPaymentId) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("chargeStillOpenTitle"),
         pc("chargeStillOpenBody"),
         [
@@ -565,7 +566,7 @@ export function PayCloudPaymentSheet({
     try {
       const voidRow = await voidPayment(paymentId);
       if (voidRow && (voidRow.status === "processing" || voidRow.status === "successful")) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           pc("voidSentTitle"),
           pc("voidSentBody"),
         );
@@ -577,7 +578,7 @@ export function PayCloudPaymentSheet({
 
   const handleProcess = useCallback(async () => {
     if (!selectedTerminal) {
-      Alert.alert(pc("selectMachineTitle"), pc("selectMachineBody"));
+      alertAfterSheetsHidden(pc("selectMachineTitle"), pc("selectMachineBody"));
       return;
     }
 
@@ -589,7 +590,7 @@ export function PayCloudPaymentSheet({
     if (info) setDeviceInfo(info);
 
     if (trySameDevice && !info?.serial) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("deviceNotLinkedTitle"),
         pc("deviceNotLinkedBody"),
         [
@@ -597,7 +598,9 @@ export function PayCloudPaymentSheet({
             text: pc("openCardMachines"),
             onPress: () => {
               void handleClose();
-              router.push("/(app)/(tabs)/more/card-machines" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/card-machines" as never);
+              });
             },
           },
           { text: pc("useCardMachine"), onPress: () => setPayOnThisDevice(false) },
@@ -617,7 +620,7 @@ export function PayCloudPaymentSheet({
           (createResult.code === "TERMINAL_IN_FLIGHT" || createResult.code === "ENTITY_IN_FLIGHT") &&
           createResult.existingPaymentId
         ) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             pc("paymentInProgressTitle"),
             createResult.message,
             [
@@ -635,7 +638,7 @@ export function PayCloudPaymentSheet({
         }
         if (createResult.code === "POLL_TIMEOUT" && createResult.existingPaymentId) {
           setInFlightPaymentId(createResult.existingPaymentId);
-          Alert.alert(
+          alertAfterSheetsHidden(
             pc("stillWaitingTitle"),
             createResult.message,
             [
@@ -663,14 +666,14 @@ export function PayCloudPaymentSheet({
       }
       if (payment.status === "failed") {
         setInFlightPaymentId(null);
-        Alert.alert(
+        alertAfterSheetsHidden(
           pc("paymentFailedTitle"),
           payment.error_message || pc("paymentFailedBody"),
         );
         return false;
       }
 
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("waitingOnMachineTitle"),
         pc("waitingOnMachineBody", { name: selectedTerminal.name }),
       );
@@ -706,13 +709,13 @@ export function PayCloudPaymentSheet({
       }
       if (retryPayment.status === "failed") {
         setInFlightPaymentId(null);
-        Alert.alert(
+        alertAfterSheetsHidden(
           pc("paymentFailedTitle"),
           retryPayment.error_message || pc("paymentFailedBody"),
         );
         return;
       }
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("waitingOnMachineTitle"),
         pc("waitingOnMachineBody", { name: selectedTerminal.name }),
       );
@@ -765,7 +768,7 @@ export function PayCloudPaymentSheet({
         const friendly =
           intentResult.message ??
           humanizePaycloudIntentResult(intentResult.result, intentResult.resultMsg);
-        Alert.alert(pc("paymentNotCompletedTitle"), friendly, [
+        alertAfterSheetsHidden(pc("paymentNotCompletedTitle"), friendly, [
           { text: pc("cancel"), style: "cancel" },
           { text: pc("sendToCardMachine"), onPress: () => void runCloudFallback() },
           { text: pc("tryAgain"), onPress: () => void handleProcessRef.current?.() },
@@ -790,14 +793,14 @@ export function PayCloudPaymentSheet({
         }
         if (settled?.status === "failed" || settled?.status === "cancelled") {
           setInFlightPaymentId(null);
-          Alert.alert(
+          alertAfterSheetsHidden(
             pc("paymentFailedTitle"),
             settled.error_message || pc("paymentFailedOnDevice"),
           );
           return;
         }
       }
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("waitingConfirmationTitle"),
         pc("waitingConfirmationBody"),
       );
@@ -811,12 +814,12 @@ export function PayCloudPaymentSheet({
     } else if (payment.status === "failed") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setInFlightPaymentId(null);
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("paymentFailedTitle"),
         payment.error_message || pc("paymentFailedBody"),
       );
     } else if (payment.status === "pending" || payment.status === "processing") {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pc("waitingOnMachineTitle"),
         pc("waitingOnMachineBody", { name: selectedTerminal.name }),
       );
@@ -857,6 +860,7 @@ export function PayCloudPaymentSheet({
     <BottomSheet
       visible={visible}
       onClose={handleClose}
+      coordinatorId={overlayId}
       title={pc("title")}
       subtitle={pc("subtitle", { amount: displayAmount })}
       snapHeight="half"
@@ -914,7 +918,9 @@ export function PayCloudPaymentSheet({
             <TouchableOpacity
               onPress={() => {
                 void handleClose();
-                router.push("/(app)/(tabs)/more/card-machines" as never);
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/card-machines" as never);
+                });
               }}
               style={twStyle("items-center rounded-xl border border-amber-300 bg-white py-3")}
               accessibilityRole="button"
@@ -1128,7 +1134,9 @@ export function PayCloudPaymentSheet({
           <TouchableOpacity
             onPress={() => {
               void handleClose();
-              router.push("/(app)/(tabs)/more/card-machines" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/card-machines" as never);
+              });
             }}
             style={twStyle("mt-3 rounded-xl bg-amber-600 px-4 py-2")}
             accessibilityRole="button"
@@ -1149,7 +1157,9 @@ export function PayCloudPaymentSheet({
           <TouchableOpacity
             onPress={() => {
               void handleClose();
-              router.push("/(app)/(tabs)/more/card-machines" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/card-machines" as never);
+              });
             }}
             style={twStyle("mt-3 rounded-xl bg-indigo-600 px-4 py-2")}
             accessibilityRole="button"
@@ -1188,7 +1198,7 @@ export function PayCloudPaymentSheet({
                   const paymentId =
                     inFlightPaymentId ?? selectedTerminal?.in_flight_payment_id ?? null;
                   if (!paymentId) return;
-                  Alert.alert(
+                  alertAfterSheetsHidden(
                     pc("cancelChargeTitle"),
                     pc("cancelChargeBody"),
                     [
@@ -1202,7 +1212,7 @@ export function PayCloudPaymentSheet({
                               await closePayment(paymentId);
                               setInFlightPaymentId(null);
                             } catch {
-                              Alert.alert(
+                              alertAfterSheetsHidden(
                                 pc("couldNotCancelTitle"),
                                 pc("couldNotCancelBody"),
                               );
@@ -1276,7 +1286,9 @@ export function PayCloudPaymentSheet({
                 <TouchableOpacity
                   onPress={() => {
                     void handleClose();
-                    router.push("/(app)/(tabs)/more/card-machines" as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/card-machines" as never);
+                    });
                   }}
                   style={twStyle("me-2 rounded-lg bg-amber-600 px-3 py-2")}
                   accessibilityRole="button"

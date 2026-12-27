@@ -3,10 +3,17 @@ import {
   flushPendingBookingAlerts,
   handleBookingAlertRow,
   shouldAlertForBooking,
+  shouldAlertForBookingUpdate,
+  suppressBookingAlertsForGroup,
   type BookingAlertRow,
 } from "@/lib/booking-alert-handler";
 
 describe("booking-alert-handler", () => {
+  beforeEach(() => {
+    const { resetBookingAlertSuppressionForTests } = require("@/lib/booking-alert-handler");
+    resetBookingAlertSuppressionForTests();
+  });
+
   const baseRow: BookingAlertRow = {
     id: "booking-1",
     status: "confirmed",
@@ -85,6 +92,30 @@ describe("booking-alert-handler", () => {
   it("filters non-alertable statuses", () => {
     expect(shouldAlertForBooking({ ...baseRow, status: "cancelled" })).toBe(false);
     expect(shouldAlertForBooking({ ...baseRow, status: "pending" })).toBe(true);
+  });
+
+  it("does not alert on UPDATE when status was already alertable", () => {
+    const oldRow = { ...baseRow, status: "confirmed" };
+    const newRow = { ...baseRow, status: "confirmed", booking_number: "BN-002" };
+    expect(shouldAlertForBookingUpdate(newRow, oldRow)).toBe(false);
+    expect(shouldAlertForBookingUpdate(newRow, { ...baseRow, status: "cancelled" })).toBe(true);
+  });
+
+  it("suppresses alerts for recently created group on this device", () => {
+    const seenBookingIds = new Set<string>();
+    const seenGroupBookingIds = new Set<string>();
+    const pending: BookingAlertRow[] = [];
+    const groupAlerts: string[] = [];
+    suppressBookingAlertsForGroup("group-xyz", ["booking-1"]);
+    handleBookingAlertRow(
+      { ...baseRow, group_booking_id: "group-xyz" },
+      seenBookingIds,
+      seenGroupBookingIds,
+      true,
+      { showIndividualAlert: () => {}, showGroupAlert: (id) => groupAlerts.push(id) },
+      pending,
+    );
+    expect(groupAlerts).toHaveLength(0);
   });
 
   it("dedupes repeated booking ids on dispatch", () => {

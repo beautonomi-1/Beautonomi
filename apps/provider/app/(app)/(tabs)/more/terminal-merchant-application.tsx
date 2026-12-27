@@ -36,6 +36,7 @@ import {
 import { api } from "@/lib/api-client";
 import { useApi } from "@/hooks/useApi";
 import { getApiErrorMessage } from "@/lib/api-error";
+import { alertAfterSheetsHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const STEP_KEYS: Record<string, string> = {
   personal: "stepPersonal",
@@ -309,7 +310,7 @@ export default function TerminalMerchantApplicationScreen() {
     async (section: string, payload: Record<string, unknown>) => {
       const result = await saveMutation.mutateAsync({ section, ...payload });
       if (result.error) {
-        Alert.alert(tm("saveFailed"), result.error);
+        alertAfterSheetsHidden(tm("saveFailed"), result.error);
         return;
       }
       await refetch();
@@ -328,16 +329,20 @@ export default function TerminalMerchantApplicationScreen() {
         if (fromCamera) {
           const perm = await ImagePicker.requestCameraPermissionsAsync();
           if (!perm.granted) {
-            Alert.alert(tm("cameraPermission"));
+            alertAfterSheetsHidden(tm("cameraPermission"));
             return;
           }
-          const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.7 });
+          const result = await runNativeUiAfterSheetsHidden(() =>
+            ImagePicker.launchCameraAsync({ base64: true, quality: 0.7 }),
+          );
           if (result.canceled || !result.assets[0]?.base64) return;
           base64 = result.assets[0].base64;
           fileName = result.assets[0].fileName ?? fileName;
           mimeType = result.assets[0].mimeType ?? mimeType;
         } else {
-          const pick = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.7 });
+          const pick = await runNativeUiAfterSheetsHidden(() =>
+            ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.7 }),
+          );
           if (pick.canceled || !pick.assets[0]?.base64) return;
           base64 = pick.assets[0].base64;
           fileName = pick.assets[0].fileName ?? fileName;
@@ -351,12 +356,12 @@ export default function TerminalMerchantApplicationScreen() {
           mime_type: mimeType,
         });
         if (uploadResult.error) {
-          Alert.alert(tm("uploadFailed"), getApiErrorMessage(uploadResult.error, tm("tryAgain")));
+          alertAfterSheetsHidden(tm("uploadFailed"), getApiErrorMessage(uploadResult.error, tm("tryAgain")));
           return;
         }
         await refetch();
       } catch (e) {
-        Alert.alert(tm("uploadFailed"), e instanceof Error ? e.message : tm("tryAgain"));
+        alertAfterSheetsHidden(tm("uploadFailed"), e instanceof Error ? e.message : tm("tryAgain"));
       } finally {
         setUploadingDoc(null);
       }
@@ -374,17 +379,17 @@ export default function TerminalMerchantApplicationScreen() {
       if (issues.length > 0) {
         const idx = WIZARD_STEPS.findIndex((s) => s.id === issues[0]?.section);
         if (idx >= 0) setStepIndex(idx);
-        Alert.alert(
+        alertAfterSheetsHidden(
           tm("incompleteTitle"),
           issues.map((i) => i.message).join("\n"),
         );
         return;
       }
-      Alert.alert(tm("couldNotSubmit"), result.error.message ?? tm("completeRequired"));
+      alertAfterSheetsHidden(tm("couldNotSubmit"), result.error.message ?? tm("completeRequired"));
       return;
     }
     await refetch();
-    Alert.alert(tm("submittedTitle"), tm("submittedBody"));
+    alertAfterSheetsHidden(tm("submittedTitle"), tm("submittedBody"));
   }, [refetch, tm]);
 
   if (loading && !data) return <LoadingState message={tm("loading")} />;

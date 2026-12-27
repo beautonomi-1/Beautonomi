@@ -34,6 +34,7 @@ import {
 import { AutomationMessageEditor } from "@/components/marketing/AutomationMessageEditor";
 import { AutomationExecutionHistory } from "@/components/marketing/AutomationExecutionHistory";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface AutomationRow {
   id: string;
@@ -179,7 +180,7 @@ export default function AutomationsScreen() {
       if (isPlanGateErrorCode(errorCode)) {
         showPlanGateAlert({ message: err, errorCode, router });
       } else {
-        Alert.alert(au("errorTitle"), err);
+        alertAfterSheetsHidden(au("errorTitle"), err);
       }
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -200,7 +201,7 @@ export default function AutomationsScreen() {
       if (isPlanGateErrorCode(toggleCode)) {
         showPlanGateAlert({ message: err, errorCode: toggleCode, router });
       } else {
-        Alert.alert(au("errorTitle"), err);
+        alertAfterSheetsHidden(au("errorTitle"), err);
       }
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

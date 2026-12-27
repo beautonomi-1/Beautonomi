@@ -11,6 +11,10 @@ import {
 import { z } from "zod";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
 import { applySessionTravelFeeToCarrier } from "@/lib/bookings/group-participant-server-pricing";
+import {
+  loadEffectiveOnlineBookingWindows,
+  publicOnlineBookingWindowViolation,
+} from "@/lib/provider-booking/public-online-booking-windows";
 
 const rescheduleSchema = z.object({
   new_datetime: z.string().datetime("Invalid datetime format"),
@@ -164,6 +168,24 @@ export async function POST(
         nextGroupTravelFee = nextFee;
       }
 
+      const windowViolation = await publicOnlineBookingWindowViolation(
+        adminSupabase,
+        providerIdForGroup,
+        newDatetime,
+      );
+      if (windowViolation) {
+        return handleApiError(
+          new Error(windowViolation.message),
+          windowViolation.message,
+          windowViolation.code,
+          409,
+        );
+      }
+      const onlineWindows = await loadEffectiveOnlineBookingWindows(
+        adminSupabase,
+        providerIdForGroup,
+      );
+
       for (const booking of bookings) {
         const bookingScheduled = new Date(
           (booking as { scheduled_at?: string }).scheduled_at ?? originalScheduledAt.toISOString(),
@@ -209,8 +231,8 @@ export async function POST(
           excludeGroupBookingId: groupBookingId,
           mode: atHome ? "mobile" : "salon",
           travelBufferRaw: atHome ? groupTravelBuffer : "0",
-          minNoticeMinutes: 0,
-          maxAdvanceDays: 365,
+          minNoticeMinutes: onlineWindows.minNoticeMinutes,
+          maxAdvanceDays: onlineWindows.maxAdvanceDays,
           resourceOfferingIds: offeringIds,
         });
 

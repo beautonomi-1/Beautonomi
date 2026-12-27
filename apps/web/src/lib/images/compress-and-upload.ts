@@ -43,9 +43,22 @@ export async function compressImageFile(
   if (typeof window === "undefined" || typeof document === "undefined") {
     return file;
   }
-  if (!file.type.startsWith("image/")) return file;
+  const inferredType =
+    file.type ||
+    (/\.(jpe?g)$/i.test(file.name)
+      ? "image/jpeg"
+      : /\.png$/i.test(file.name)
+        ? "image/png"
+        : /\.webp$/i.test(file.name)
+          ? "image/webp"
+          : /\.gif$/i.test(file.name)
+            ? "image/gif"
+            : /\.(heic|heif)$/i.test(file.name)
+              ? "image/heic"
+              : "");
+  if (!inferredType.startsWith("image/")) return file;
   // Skip animated GIFs — re-encoding strips frames.
-  if (file.type === "image/gif") return file;
+  if (inferredType === "image/gif") return file;
 
   const maxDimension = options.maxDimension ?? DEFAULT_MAX_DIMENSION;
   const quality = options.quality ?? DEFAULT_QUALITY;
@@ -56,9 +69,10 @@ export async function compressImageFile(
     const { width, height } = bitmap;
     const longest = Math.max(width, height);
 
+    const isHeic = inferredType === "image/heic" || inferredType === "image/heif";
     // Already small enough and reasonably sized → ship the original to keep
-    // EXIF + colorspace intact.
-    if (longest <= maxDimension && file.size <= 1.5 * 1024 * 1024) {
+    // EXIF + colorspace intact. HEIC still needs a JPEG re-encode for APIs that reject it.
+    if (!isHeic && longest <= maxDimension && file.size <= 1.5 * 1024 * 1024) {
       bitmap.close?.();
       return file;
     }

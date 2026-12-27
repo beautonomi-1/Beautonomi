@@ -1,7 +1,7 @@
 /**
  * Execution history for a single automation — parity with web history dialog.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "@/lib/api-client";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 
@@ -36,6 +37,8 @@ export function AutomationExecutionHistory({
   automationId,
   automationName,
 }: AutomationExecutionHistoryProps) {
+  const overlayId = `automation-execution-history:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
   const { t } = useTranslation();
   const ah = (key: string, opts?: Record<string, unknown>) => t(`provider.mobile.components.automationExecutionHistory.${key}`, opts) as string;
   const insets = useSafeAreaInsets();

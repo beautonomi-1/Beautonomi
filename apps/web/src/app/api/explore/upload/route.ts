@@ -18,7 +18,13 @@ import {
   exploreImageExtFromMime,
   isAllowedExploreImageMime,
 } from "@/lib/explore/explore-upload-constants";
+import { isExploreImageDecodeError } from "@/lib/explore/decode-explore-image";
 import { requireProviderExploreUploadAccess } from "@/lib/explore/explore-upload-access";
+import {
+  exploreVideoExtFromMime,
+  isAllowedExploreVideoMime,
+  resolveUploadMime,
+} from "@/lib/uploads/resolve-upload-mime";
 import { z } from "zod";
 
 export const maxDuration = 60;
@@ -103,6 +109,10 @@ async function handleSignedUploadJson(
     if (size_bytes != null && size_bytes > caps.maxVideoBytes) {
       return errorResponse("Video file is too large", "VALIDATION_ERROR", 400);
     }
+    const videoMime = resolveUploadMime(mime_type, undefined);
+    if (!isAllowedExploreVideoMime(videoMime)) {
+      return errorResponse("Unsupported video type. Use MP4, WebM, or MOV.", "VALIDATION_ERROR", 400);
+    }
     /* Long clips are trimmed to max_duration_ms at Rendobar encode (WhatsApp-style), not rejected here. */
   } else if (kind === "image") {
     const imageCaps = await getExploreImageUploadCaps(null);
@@ -112,8 +122,9 @@ async function handleSignedUploadJson(
     if (size_bytes > imageCaps.maxImageBytes) {
       return errorResponse("Image file is too large", "VALIDATION_ERROR", 400);
     }
-    const mime = (mime_type ?? "").toLowerCase();
-    if (!mime || !isAllowedExploreImageMime(mime)) {
+    const mime = resolveUploadMime(mime_type, undefined);
+    const imageMimeForCheck = !mime || mime === "application/octet-stream" ? "image/jpeg" : mime;
+    if (!isAllowedExploreImageMime(imageMimeForCheck)) {
       return errorResponse(
         "Unsupported file type. Use JPEG, PNG, WebP, or HEIC for photos.",
         "VALIDATION_ERROR",
@@ -133,8 +144,17 @@ async function handleSignedUploadJson(
     }
   }
 
+  const resolvedMime = resolveUploadMime(mime_type, undefined);
+  const imageMime =
+    !resolvedMime || resolvedMime === "application/octet-stream" ? "image/jpeg" : resolvedMime;
+  const videoMime =
+    !resolvedMime || resolvedMime === "application/octet-stream" ? "video/mp4" : resolvedMime;
   const ext =
-    kind === "video" ? "mp4" : kind === "sound" ? "m4a" : exploreImageExtFromMime(mime_type ?? "image/jpeg");
+    kind === "video"
+      ? exploreVideoExtFromMime(videoMime)
+      : kind === "sound"
+        ? "m4a"
+        : exploreImageExtFromMime(imageMime);
   const safeName =
     kind === "image"
       ? `post-${Date.now()}.${ext}`
@@ -177,12 +197,12 @@ async function handleMultipartImage(
   supabaseAdmin: Awaited<ReturnType<typeof import("@/lib/supabase/admin").getSupabaseAdmin>>,
 ) {
   const formData = await request.formData();
-  const file = formData.get("file") as File;
-  if (!file) {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size <= 0) {
     return errorResponse("No file provided", "VALIDATION_ERROR", 400);
   }
 
-  const declaredType = (file.type || "").toLowerCase();
+  const declaredType = resolveUploadMime(file.type, file.name);
   if (!isAllowedExploreImageMime(declaredType, file.name)) {
     return errorResponse(
       "Unsupported file type. Use JPEG, PNG, WebP, or HEIC for photos.",
@@ -208,10 +228,24 @@ async function handleMultipartImage(
     .eq("id", providerId)
     .maybeSingle();
 
-  const { buffer, width, height } = await processExploreDisplayJpeg(
-    inputBuffer,
-    prov?.business_name,
-  );
+  let buffer: Buffer;
+  let width: number;
+  let height: number;
+  try {
+    ({ buffer, width, height } = await processExploreDisplayJpeg(
+      inputBuffer,
+      prov?.business_name,
+    ));
+  } catch (error) {
+    if (isExploreImageDecodeError(error)) {
+      return errorResponse(
+        "This photo could not be processed. Use JPEG, PNG, WebP, GIF, AVIF, or HEIC.",
+        "VALIDATION_ERROR",
+        400,
+      );
+    }
+    throw error;
+  }
 
   const displayPath = `explore/${providerId}/display-${Date.now()}.jpg`;
   const { data: uploadData, error } = await supabaseAdmin.storage
@@ -226,13 +260,18 @@ async function handleMultipartImage(
     return handleApiError(error, "Failed to upload display image");
   }
 
-  const originalExt = file.name.split(".").pop() || "jpg";
+  const originalExt =
+    file.name.split(".").pop()?.toLowerCase() || exploreImageExtFromMime(declaredType || "image/jpeg");
   const originalPath = `explore/${providerId}/post-${Date.now()}.${originalExt}`;
-  await supabaseAdmin.storage.from("explore-posts").upload(originalPath, inputBuffer, {
+  const { error: originalError } = await supabaseAdmin.storage.from("explore-posts").upload(originalPath, inputBuffer, {
     contentType: declaredType || "image/jpeg",
     cacheControl: "3600",
     upsert: false,
   });
+  if (originalError) {
+    await supabaseAdmin.storage.from("explore-posts").remove([displayPath]);
+    return handleApiError(originalError, "Failed to upload original image");
+  }
 
   return successResponse({
     path: originalPath,

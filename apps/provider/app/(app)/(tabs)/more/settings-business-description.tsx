@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, ScrollView, TouchableOpacity, Alert, ActivityIndicator, Platform } from "react-native";
+import { View, Text, TextInput, ScrollView, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useTranslation } from "@beautonomi/i18n";
 import { useRouter } from "expo-router";
@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Colors } from "@/constants/colors";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ProviderProfile {
   description?: string | null;
@@ -50,14 +51,14 @@ export default function SettingsBusinessDescriptionScreen() {
 
   const handleSave = useCallback(async () => {
     if (description.length > MAX_LENGTH) {
-      Alert.alert(bd("validationTitle"), bd("tooLong", { max: MAX_LENGTH }));
+      alertAfterSheetsHidden(bd("validationTitle"), bd("tooLong", { max: MAX_LENGTH }));
       return;
     }
     const res = await patchProfile("/api/provider/profile", {
       description: description.trim() || null,
     }) as { error?: string };
     if (res.error) {
-      Alert.alert(bd("errorTitle"), res.error);
+      alertAfterSheetsHidden(bd("errorTitle"), res.error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();

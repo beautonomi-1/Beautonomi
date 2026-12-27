@@ -10,7 +10,6 @@ import {
   Animated,
   Platform,
   Modal,
-  Alert,
 } from "react-native";
 import {
   addMoney,
@@ -27,7 +26,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import AnimatedRe, {
   useSharedValue,
   useAnimatedStyle,
@@ -67,6 +66,13 @@ import {
 import { useBusinessToday } from "@/hooks/useBusinessToday";
 import { anyEligibleForRunningBehindNotify } from "@beautonomi/provider-booking";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { bookingListMatchesQuery } from "@/lib/phone";
 import {
@@ -438,6 +444,51 @@ export default function BookingsListScreen() {
   const [journeyEtaMinutes, setJourneyEtaMinutes] = useState<number | null>(null);
   const [showRunningBehindSheet, setShowRunningBehindSheet] = useState(false);
   const [runningBehindBusy, setRunningBehindBusy] = useState(false);
+  const journeyPromptRef = useRef(journeyPrompt);
+  journeyPromptRef.current = journeyPrompt;
+  const journeyRestoreRef = useRef(journeyPrompt);
+  const runningBehindOpenRef = useRef(showRunningBehindSheet);
+  runningBehindOpenRef.current = showRunningBehindSheet;
+  const journeyVisible = journeyPrompt != null;
+
+  useEffect(() => {
+    if (journeyVisible) setCoordinatorSheetVisible("bookings-journey", true);
+  }, [journeyVisible]);
+
+  useAfterHide(journeyVisible, () => {
+    setCoordinatorSheetVisible("bookings-journey", false);
+  });
+
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("bookings-journey", false);
+  }, []);
+
+  useEffect(() => {
+    const unregisterJourney = registerRestorableCoordinatorSheet({
+      id: "bookings-journey",
+      isOpen: () => journeyPromptRef.current != null,
+      hide: () => {
+        if (journeyPromptRef.current) journeyRestoreRef.current = journeyPromptRef.current;
+        setJourneyPrompt(null);
+      },
+      restore: () => {
+        const pending = journeyRestoreRef.current;
+        if (pending) setJourneyPrompt(pending);
+      },
+    });
+    const unregisterRunningBehind = registerRestorableCoordinatorSheet({
+      id: "bookings-running-behind",
+      isOpen: () => runningBehindOpenRef.current,
+      hide: () => setShowRunningBehindSheet(false),
+      restore: () => setShowRunningBehindSheet(true),
+    });
+    restorePendingCoordinatorSheets(["bookings-journey", "bookings-running-behind"]);
+    return () => {
+      unregisterJourney();
+      unregisterRunningBehind();
+    };
+  }, []);
+
   const prevBusinessTodayKeyRef = useRef(businessTodayKey);
   const userPickedDateRef = useRef(false);
 
@@ -501,7 +552,9 @@ export default function BookingsListScreen() {
     const bookingId =
       typeof routeParams.booking_id === "string" ? routeParams.booking_id.trim() : "";
     if (bookingId && /^[0-9a-f-]{36}$/i.test(bookingId)) {
-      router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+      });
     }
   }, [routeParams.booking_id, router]);
 
@@ -1001,6 +1054,7 @@ export default function BookingsListScreen() {
   useFocusEffect(
     useCallback(() => {
       setBookingsListFocused(true);
+      restorePendingCoordinatorSheets(["bookings-journey", "bookings-running-behind"]);
       scheduleDateStripScrollRef.current();
       if (hasFocusedOnceRef.current) {
         void refreshRef.current();
@@ -1260,7 +1314,9 @@ export default function BookingsListScreen() {
       }
       const r = await applyStatus(bookingId, action);
       if (r.errorCode === "HANDOVER_REQUIRED") {
-        router.push(`/(app)/(tabs)/more/bookings/${bookingId}?handover=1` as never);
+        navigateAfterSheetHidden(() => {
+          router.push(`/(app)/(tabs)/more/bookings/${bookingId}?handover=1` as never);
+        });
         return;
       }
       if (r.error) {
@@ -1291,7 +1347,9 @@ export default function BookingsListScreen() {
           if (code === "BALANCE_DUE") {
             setToast({ message: bl("closeOutBalanceDue"), type: "error" });
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+            navigateAfterSheetHidden(() => {
+              router.push(`/(app)/(tabs)/bookings/${bookingId}` as never);
+            });
             return;
           }
           if (row?.retry) {
@@ -1330,7 +1388,7 @@ export default function BookingsListScreen() {
 
   const handleCloseOutComplete = useCallback(
     (b: Booking) => {
-      Alert.alert(bl("closeOutConfirmTitle"), bl("closeOutConfirmBody"), [
+      alertAfterSheetsHidden(bl("closeOutConfirmTitle"), bl("closeOutConfirmBody"), [
         { text: bl("dismiss"), style: "cancel" },
         {
           text: bl("closeOutComplete"),
@@ -1344,10 +1402,12 @@ export default function BookingsListScreen() {
   const handleMarkNoShow = useCallback(
     async (b: Booking) => {
       if (b.is_group_booking && b.group_booking_id) {
-        router.push({
-          pathname: "/(app)/(tabs)/more/group-bookings",
-          params: { open_group_id: b.group_booking_id },
-        } as never);
+        navigateAfterSheetHidden(() => {
+          router.push({
+            pathname: "/(app)/(tabs)/more/group-bookings",
+            params: { open_group_id: b.group_booking_id },
+          } as never);
+        });
         return;
       }
       const action: ProviderBookingAction = {
@@ -1381,7 +1441,7 @@ export default function BookingsListScreen() {
 
   const handleCloseOutCompleteAll = useCallback(() => {
     if (closeOutBulkCompleteIds.length === 0) return;
-    Alert.alert(bl("closeOutCompleteAllTitle"), bl("closeOutCompleteAllBody", { count: closeOutBulkCompleteIds.length }), [
+    alertAfterSheetsHidden(bl("closeOutCompleteAllTitle"), bl("closeOutCompleteAllBody", { count: closeOutBulkCompleteIds.length }), [
       { text: bl("dismiss"), style: "cancel" },
       {
         text: bl("closeOutCompleteAll"),
@@ -1540,7 +1600,9 @@ export default function BookingsListScreen() {
     (tile: BookingsStatsTileKey) => {
       void Haptics.selectionAsync();
       if (tile === "earned") {
-        router.push("/(app)/(tabs)/more/reports" as never);
+        navigateAfterSheetHidden(() => {
+          router.push("/(app)/(tabs)/more/reports" as never);
+        });
         return;
       }
       setSearch("");
@@ -1561,13 +1623,17 @@ export default function BookingsListScreen() {
   const openBooking = useCallback(
     (b: Booking) => {
       if (b.is_group_booking && b.group_booking_id) {
-        router.push({
-          pathname: "/(app)/(tabs)/more/group-bookings",
-          params: { open_group_id: b.group_booking_id },
-        } as never);
+        navigateAfterSheetHidden(() => {
+          router.push({
+            pathname: "/(app)/(tabs)/more/group-bookings",
+            params: { open_group_id: b.group_booking_id },
+          } as never);
+        });
         return;
       }
-      router.push(`/(app)/(tabs)/bookings/${b.id}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/bookings/${b.id}` as never);
+      });
     },
     [router],
   );
@@ -1575,16 +1641,20 @@ export default function BookingsListScreen() {
   const openBookingReschedule = useCallback(
     (b: Booking) => {
       if (b.is_group_booking && b.group_booking_id) {
-        router.push({
-          pathname: "/(app)/(tabs)/more/group-bookings",
-          params: { open_group_id: b.group_booking_id, open_edit: "1" },
-        } as never);
+        navigateAfterSheetHidden(() => {
+          router.push({
+            pathname: "/(app)/(tabs)/more/group-bookings",
+            params: { open_group_id: b.group_booking_id, open_edit: "1" },
+          } as never);
+        });
         return;
       }
-      router.push({
-        pathname: `/(app)/(tabs)/bookings/${b.id}`,
-        params: { openReschedule: "1" },
-      } as never);
+      navigateAfterSheetHidden(() => {
+        router.push({
+          pathname: `/(app)/(tabs)/bookings/${b.id}`,
+          params: { openReschedule: "1" },
+        } as never);
+      });
     },
     [router],
   );
@@ -1592,16 +1662,20 @@ export default function BookingsListScreen() {
   const openBookingCancel = useCallback(
     (b: Booking) => {
       if (b.is_group_booking && b.group_booking_id) {
-        router.push({
-          pathname: "/(app)/(tabs)/more/group-bookings",
-          params: { open_group_id: b.group_booking_id, open_cancel: "1" },
-        } as never);
+        navigateAfterSheetHidden(() => {
+          router.push({
+            pathname: "/(app)/(tabs)/more/group-bookings",
+            params: { open_group_id: b.group_booking_id, open_cancel: "1" },
+          } as never);
+        });
         return;
       }
-      router.push({
-        pathname: `/(app)/(tabs)/bookings/${b.id}`,
-        params: { openCancel: "1" },
-      } as never);
+      navigateAfterSheetHidden(() => {
+        router.push({
+          pathname: `/(app)/(tabs)/bookings/${b.id}`,
+          params: { openCancel: "1" },
+        } as never);
+      });
     },
     [router],
   );
@@ -1620,7 +1694,9 @@ export default function BookingsListScreen() {
             blockedLabel={bl("blockedFallback")}
             onPress={() => {
               void Haptics.selectionAsync();
-              router.push("/(app)/(tabs)/more/time-blocks" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/time-blocks" as never);
+              });
             }}
           />
         );
@@ -1722,7 +1798,9 @@ export default function BookingsListScreen() {
               <TouchableOpacity
                 onPress={() => {
                   void Haptics.selectionAsync();
-                  router.push(item.route as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push(item.route as never);
+                  });
                 }}
                 style={[
                   twStyle("min-h-[46px] min-w-[98px] flex-row items-center rounded-2xl border px-3 py-2"),
@@ -1783,13 +1861,11 @@ export default function BookingsListScreen() {
                     </TouchableOpacity>
                   </View>
                 ) : null}
-                <DateTimePicker
+                <AppDateTimePicker
                   value={selectedDate}
                   mode="date"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  onChange={(event, picked) => {
-                    if (Platform.OS === "android") setShowJumpDatePicker(false);
-                    if (event.type === "dismissed") return;
+                  onClose={() => setShowJumpDatePicker(false)}
+                  onChange={(_, picked) => {
                     if (picked) applyJumpToDate(picked);
                   }}
                 />
@@ -1910,7 +1986,7 @@ export default function BookingsListScreen() {
               ) : null}
               {(navCounts?.waiting_room ?? 0) > 0 ? (
                 <TouchableOpacity
-                  onPress={() => router.push("/(app)/(tabs)/more/waiting-room" as never)}
+                  onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/waiting-room" as never))}
                   style={twStyle("mt-2 flex-row items-center gap-1 self-start rounded-full border border-amber-200 bg-amber-50 px-2 py-1")}
                 >
                   <Ionicons name="hourglass-outline" size={12} color="#b45309" />
@@ -1940,7 +2016,7 @@ export default function BookingsListScreen() {
                   <Text style={twStyle("text-sm font-semibold text-gray-700")}>
                     {daySummary.hasBookingsOnClosed ? bl("closedDayBookingsScheduled") : bl("closedDay")}
                   </Text>
-                  <TouchableOpacity onPress={() => router.push("/(app)/(tabs)/more/settings/closed-periods" as never)}>
+                  <TouchableOpacity onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/closed-periods" as never))}>
                     <Text style={[twStyle("mt-0.5 text-xs font-semibold"), { color: Colors.primary }]}>{bl("viewClosedPeriods")}</Text>
                   </TouchableOpacity>
                 </View>
@@ -2482,7 +2558,7 @@ export default function BookingsListScreen() {
               icon="add"
               size="sm"
               variant="brand"
-              onPress={() => router.push("/(app)/(tabs)/bookings/new" as never)}
+              onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/bookings/new" as never))}
             />
           }
         />
@@ -2574,9 +2650,9 @@ export default function BookingsListScreen() {
                 }
                 onAction={
                   toReviewEmptyWithPendingMetric
-                    ? () => router.push("/(app)/(tabs)/more/group-bookings" as never)
+                    ? () => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/group-bookings" as never))
                     : !search && !statusFilter && viewMode === "overview"
-                      ? () => router.push("/(app)/(tabs)/bookings/new" as never)
+                      ? () => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/bookings/new" as never))
                       : undefined
                 }
               />
@@ -2647,6 +2723,7 @@ export default function BookingsListScreen() {
 
       <BottomSheet
         visible={showRunningBehindSheet}
+        coordinatorId="bookings-running-behind"
         onClose={() => {
           if (!runningBehindBusy) setShowRunningBehindSheet(false);
         }}

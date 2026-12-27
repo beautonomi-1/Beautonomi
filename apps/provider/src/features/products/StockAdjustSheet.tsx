@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { useEffect, useId, useState } from "react";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
@@ -9,6 +10,7 @@ import { STOCK_ADJUST_REASONS } from "./types";
 import type { ProductItem, ProductVariantRow } from "./types";
 import { variantLabel } from "./cartItem";
 import { emitProviderProductsCatalogChanged } from "@/lib/provider-products-catalog-events";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type Props = {
   visible: boolean;
@@ -27,6 +29,8 @@ const REASON_KEYS: Record<string, string> = {
 };
 
 export function StockAdjustSheet({ visible, product, onClose, onSuccess }: Props) {
+  const overlayId = `stock-adjust-sheet:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible && !!product, onClose, () => {});
   const { t } = useTranslation();
   const pc = (key: string, opts?: Record<string, unknown>) =>
     t(`provider.mobile.screens.productsCatalog.${key}`, opts) as string;
@@ -54,11 +58,11 @@ export function StockAdjustSheet({ visible, product, onClose, onSuccess }: Props
   const handleSubmit = async () => {
     const parsed = parseInt(delta, 10);
     if (!parsed || Number.isNaN(parsed) || parsed === 0) {
-      Alert.alert(pc("validationTitle"), pc("stockDeltaRequired"));
+      alertAfterSheetsHidden(pc("validationTitle"), pc("stockDeltaRequired"));
       return;
     }
     if (hasVariants && !variantId) {
-      Alert.alert(pc("selectVariantTitle"), pc("selectVariantBody"));
+      alertAfterSheetsHidden(pc("selectVariantTitle"), pc("selectVariantBody"));
       return;
     }
 
@@ -69,7 +73,7 @@ export function StockAdjustSheet({ visible, product, onClose, onSuccess }: Props
       product_variant_id: variantId ?? undefined,
     });
     if (error) {
-      Alert.alert(pc("errorTitle"), error);
+      alertAfterSheetsHidden(pc("errorTitle"), error);
       return;
     }
     emitProviderProductsCatalogChanged();
@@ -78,7 +82,7 @@ export function StockAdjustSheet({ visible, product, onClose, onSuccess }: Props
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={pc("adjustStock")}>
+    <BottomSheet visible={visible} onClose={onClose} title={pc("adjustStock")} coordinatorId={overlayId}>
       <Text style={twStyle("mb-3 text-sm text-gray-600")}>{product.name}</Text>
 
       {hasVariants && (

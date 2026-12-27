@@ -1,5 +1,7 @@
-import { useState, useCallback, useEffect } from "react";
-import { View, Text, TouchableOpacity, TextInput, Share, Alert, ActivityIndicator, Platform, Modal, ScrollView } from "react-native";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Platform, Modal, ScrollView } from "react-native";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
 import { useTranslation } from "@beautonomi/i18n";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import * as Clipboard from "expo-clipboard";
@@ -165,6 +167,20 @@ export default function ExpressBookingScreen() {
   const [prefillGift, setPrefillGift] = useState("");
   const [prefillAddonsText, setPrefillAddonsText] = useState("");
   const [prefillProductsJson, setPrefillProductsJson] = useState("[]");
+  const expressOverlayRestoreRef = useRef<ExpressLinkRow | null>(null);
+  const expressOverlaySnapshotRef = useRef(prefillModalLink);
+  expressOverlaySnapshotRef.current = prefillModalLink;
+  useRestorableScreenOverlay(
+    "express-booking-overlay",
+    prefillModalLink != null,
+    () => {
+      expressOverlayRestoreRef.current = expressOverlaySnapshotRef.current;
+      setPrefillModalLink(null);
+    },
+    () => {
+      setPrefillModalLink(expressOverlayRestoreRef.current);
+    },
+  );
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingExpressLink, setEditingExpressLink] = useState<ExpressLinkRow | null>(null);
@@ -271,7 +287,7 @@ export default function ExpressBookingScreen() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      Alert.alert(eb("errorTitle"), eb("copyFailedClipboard"));
+      alertAfterSheetsHidden(eb("errorTitle"), eb("copyFailedClipboard"));
     }
   }
 
@@ -283,7 +299,7 @@ export default function ExpressBookingScreen() {
       const message = name
         ? eb("shareBookWithName", { name, url: link.url })
         : eb("shareBookOnline", { url: link.url });
-      await Share.share(shareBookingPayload(link.url, message));
+      await shareAfterSheetsHidden(shareBookingPayload(link.url, message));
     } catch {
       // User cancelled share
     }
@@ -295,7 +311,7 @@ export default function ExpressBookingScreen() {
       slug: customSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-"),
     });
     if (error) {
-      Alert.alert(eb("errorTitle"), error);
+      alertAfterSheetsHidden(eb("errorTitle"), error);
     } else {
       setEditingSlug(false);
       await refresh();
@@ -311,7 +327,7 @@ export default function ExpressBookingScreen() {
     if (!prefillModalLink) return;
     const parsedCart = parseProductCartJson(prefillProductsJson);
     if (!parsedCart.ok) {
-      Alert.alert(eb("productCartTitle"), eb(parsedCart.errorKey));
+      alertAfterSheetsHidden(eb("productCartTitle"), eb(parsedCart.errorKey));
       return;
     }
     const addon_ids = parseAddonIdsFromText(prefillAddonsText);
@@ -323,7 +339,7 @@ export default function ExpressBookingScreen() {
 
     const { data: updatedLink, error } = await patchExpressLink(`/api/provider/express-booking/${prefillModalLink.id}`, { prefill });
     if (error) {
-      Alert.alert(eb("errorTitle"), error);
+      alertAfterSheetsHidden(eb("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -449,7 +465,7 @@ export default function ExpressBookingScreen() {
       is_active: nextActive,
     });
     if (res.error) {
-      Alert.alert(eb("errorTitle"), getApiErrorMessage(res.error, eb("updateLinkGeneric")));
+      alertAfterSheetsHidden(eb("errorTitle"), getApiErrorMessage(res.error, eb("updateLinkGeneric")));
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -460,7 +476,7 @@ export default function ExpressBookingScreen() {
 
   function handleClearPrefill() {
     if (!prefillModalLink) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       eb("clearPrefillTitle"),
       eb("clearPrefillBody"),
       [
@@ -474,7 +490,7 @@ export default function ExpressBookingScreen() {
                 prefill: {},
               });
               if (error) {
-                Alert.alert(eb("errorTitle"), error);
+                alertAfterSheetsHidden(eb("errorTitle"), error);
                 return;
               }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -773,7 +789,7 @@ export default function ExpressBookingScreen() {
                   paddingHorizontal: 20,
                   paddingVertical: 10,
                 }}
-                onPress={() => router.push("/(app)/(tabs)/more/settings/subscription" as never)}
+                onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/subscription" as never))}
                 accessibilityLabel={eb("goSubscriptionA11y")}
                 accessibilityRole="button"
               >
@@ -882,7 +898,7 @@ export default function ExpressBookingScreen() {
                                     setCopiedShortId(el.id);
                                     setTimeout(() => setCopiedShortId(null), 2000);
                                   } catch {
-                                    Alert.alert(eb("errorTitle"), eb("copyFailed"));
+                                    alertAfterSheetsHidden(eb("errorTitle"), eb("copyFailed"));
                                   }
                                 }}
                                 accessibilityLabel={eb("copyShortA11y")}
@@ -895,7 +911,7 @@ export default function ExpressBookingScreen() {
                               </TouchableOpacity>
                               <TouchableOpacity
                                 style={{ flexDirection: "row", alignItems: "center", borderRadius: 8, backgroundColor: Colors.gray[100], paddingHorizontal: 12, paddingVertical: 8 }}
-                                onPress={() => Share.share(shareBookingPayload(fullUrl, eb("shareBookWithName", { name: el.name, url: fullUrl })))}
+                                onPress={() => shareAfterSheetsHidden(shareBookingPayload(fullUrl, eb("shareBookWithName", { name: el.name, url: fullUrl })))}
                                 accessibilityLabel={eb("shareShortA11y")}
                                 accessibilityRole="button"
                               >
@@ -935,9 +951,9 @@ export default function ExpressBookingScreen() {
                                         : "");
                                     await Clipboard.setStringAsync(snippet || embedUrl);
                                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                                    Alert.alert(eb("copiedTitle"), eb("embedCopiedBody"));
+                                    alertAfterSheetsHidden(eb("copiedTitle"), eb("embedCopiedBody"));
                                   } catch {
-                                    Alert.alert(eb("errorTitle"), eb("copyFailed"));
+                                    alertAfterSheetsHidden(eb("errorTitle"), eb("copyFailed"));
                                   }
                                 }}
                                 accessibilityLabel={eb("copyEmbedA11y")}
@@ -949,7 +965,7 @@ export default function ExpressBookingScreen() {
                               {APP_URL ? (
                                 <TouchableOpacity
                                   style={{ flexDirection: "row", alignItems: "center", borderRadius: 8, backgroundColor: "#e0e7ff", paddingHorizontal: 12, paddingVertical: 8 }}
-                                  onPress={() => router.push("/(app)/(tabs)/more/settings/booking-link" as never)}
+                                  onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/settings/booking-link" as never))}
                                   accessibilityLabel={eb("manageA11y")}
                                   accessibilityRole="button"
                                 >

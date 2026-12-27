@@ -16,9 +16,11 @@ import { refreshViewerSafetySettings } from "@/lib/safety/safety-settings-client
 export function DateOfBirthSection({
   initialIso,
   onSaved,
+  minAge = 13,
 }: {
   initialIso: string | null;
   onSaved?: (iso: string) => void;
+  minAge?: number;
 }) {
   const { t } = useTranslation();
   const dobPrefix = "web.accountSettings.identityVerification.legalDob";
@@ -47,14 +49,14 @@ export function DateOfBirthSection({
     });
   }, []);
 
-  const years = useMemo(() => legalDobYearRange({ minAge: 13, maxAge: 100 }), []);
+  const years = useMemo(() => legalDobYearRange({ minAge, maxAge: 100 }), [minAge]);
   const maxDay = year != null && month != null ? daysInMonth(year, month) : 31;
   const draftIso = composeLegalDobIso({ day, month, year });
 
   const save = useCallback(async () => {
     const err = validateLegalDobParts(
       { day: day ?? 0, month: month ?? 0, year: year ?? 0 },
-      { minAge: 13 },
+      { minAge },
     );
     if (!draftIso || err) {
       toast.error(err || t(`${piPrefix}.dateOfBirthInvalid`));
@@ -80,7 +82,7 @@ export function DateOfBirthSection({
     } finally {
       setSaving(false);
     }
-  }, [day, draftIso, month, onSaved, piPrefix, t, year]);
+  }, [day, draftIso, minAge, month, onSaved, piPrefix, t, year]);
 
   return (
     <section id="date-of-birth-section" className="rounded-xl border border-gray-100 bg-white p-4 sm:p-6">

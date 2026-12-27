@@ -14,7 +14,7 @@ import { useScreenTracking } from "@/hooks/useScreenTracking";
 import { useTabContentPaddingBottom } from "@/hooks/useTabContentPaddingBottom";
 import { ProviderCard } from "@/components/ProviderCard";
 import type { SearchResult, Category, PublicProviderCard } from "@/types/api";
-import { useSelectedAddress } from "@/providers/SelectedAddressProvider";
+import { useSelectedAddress, hasValidServiceCoordinates } from "@/providers/SelectedAddressProvider";
 import { translatePublicCategoryLabel, useTranslation } from "@beautonomi/i18n";
 import { captureError } from "@/lib/sentry";
 import { trackSearch } from "@/lib/analytics";
@@ -24,6 +24,7 @@ import { shouldInterpret, type SearchParamsRecord } from "@beautonomi/utils";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { SearchIntentBar } from "@/components/SearchIntentBar";
 import { TypingPlaceholder } from "@/components/TypingPlaceholder";
+import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
 
 type Suggestion = {
   type: "service" | "provider" | "category";
@@ -98,11 +99,11 @@ export default function SearchScreen() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [interpreting, setInterpreting] = useState(false);
   const suggestionDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nlSamples = [
-    t("customer.searchScreen.nl.sample1"),
-    t("customer.searchScreen.nl.sample2"),
-    t("customer.searchScreen.nl.sample3"),
-  ];
+  const nlSamples = useNlSearchSamples({
+    enabled: nlEnabled,
+    lat: hasValidServiceCoordinates(selectedAddress) ? selectedAddress?.latitude : undefined,
+    lng: hasValidServiceCoordinates(selectedAddress) ? selectedAddress?.longitude : undefined,
+  });
 
   // Sync from nav params when they change (e.g. coming from InlineSearch)
   useEffect(() => {
@@ -460,7 +461,9 @@ export default function SearchScreen() {
             accessibilityLabel={t("customer.searchScreen.placeholder")}
             accessibilityHint="Type a provider name or service to search"
           />
-          {nlEnabled && !query.trim() ? <TypingPlaceholder samples={nlSamples} active /> : null}
+          {nlEnabled && !query.trim() ? (
+            <TypingPlaceholder samples={nlSamples} active paused={showSuggestions} />
+          ) : null}
           </View>
           {/*
             §Customer-launch (audit 2026-04): the /api/public/search/suggestions

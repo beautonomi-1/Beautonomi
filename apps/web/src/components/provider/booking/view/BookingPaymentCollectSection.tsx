@@ -21,6 +21,7 @@ import { BookingSectionCard, BookingSectionLabel, BookingActionButton } from "..
 import { PermissionGateInline } from "../scenario/PermissionGateInline";
 import { PaystackTerminalCollectDialog } from "./PaystackTerminalCollectDialog";
 import { BookingSendPaymentLinkDialog } from "./BookingSendPaymentLinkDialog";
+import { LAST_RESORT_CURRENCY } from "@/lib/regions/last-resort-currency";
 
 const CardMachineCollectDialog = dynamic(
   () =>
@@ -187,7 +188,7 @@ export function BookingPaymentCollectSection({
             paycloudEnabled && paycloudInFlight ? (
               <PaycloudCollectButton
                 amount={terminalAmount}
-                currency="ZAR"
+                currency={appointment.currency || LAST_RESORT_CURRENCY}
                 context={paycloudContext}
                 inFlight={paycloudInFlight}
                 depositAmount={depositAmount}

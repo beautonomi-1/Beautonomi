@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { graphemeSegments } from "@beautonomi/utils";
 import { cn } from "@/lib/utils";
 
@@ -9,13 +9,23 @@ type Props = {
   className?: string;
   inputClassName?: string;
   active: boolean;
+  paused?: boolean;
 };
 
-export function TypingPlaceholder({ samples, className, inputClassName, active }: Props) {
+const TYPE_MS = 55;
+const DELETE_MS = 35;
+const HOLD_MS = 1200;
+
+export function TypingPlaceholder({ samples, className, inputClassName, active, paused = false }: Props) {
   const [index, setIndex] = useState(0);
   const [text, setText] = useState("");
-  const [deleting, setDeleting] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+  const pausedRef = useRef(false);
+  const samplesKey = samples.join("\u0001");
+
+  pausedRef.current = paused || composing;
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,49 +35,103 @@ export function TypingPlaceholder({ samples, className, inputClassName, active }
     return () => mq.removeEventListener("change", fn);
   }, []);
 
-  const sample = samples[index % samples.length] ?? "";
+  useEffect(() => {
+    const root = rootRef.current;
+    const input = root?.parentElement?.querySelector("input, textarea");
+    if (!input) return;
+    const onStart = () => setComposing(true);
+    const onEnd = () => setComposing(false);
+    input.addEventListener("compositionstart", onStart);
+    input.addEventListener("compositionend", onEnd);
+    return () => {
+      input.removeEventListener("compositionstart", onStart);
+      input.removeEventListener("compositionend", onEnd);
+    };
+  }, [active]);
 
   useEffect(() => {
-    if (!active || reducedMotion) {
-      setText(sample);
+    setIndex(0);
+    setText("");
+  }, [samplesKey]);
+
+  const sample = samples[index] ?? samples[0] ?? "";
+
+  useEffect(() => {
+    if (!active) return;
+    if (reducedMotion) {
+      setText(samples[0] ?? "");
       return;
     }
+    if (!sample) {
+      setText("");
+      return;
+    }
+
     const graphemes = graphemeSegments(sample);
-    let i = deleting ? graphemes.length : 0;
+    let cancelled = false;
+    let timer: number | undefined;
+    let typed = 0;
+    let deleting = false;
+    const isLast = index >= samples.length - 1;
+
+    const schedule = (fn: () => void, ms: number) => {
+      timer = window.setTimeout(fn, ms);
+    };
+
     const tick = () => {
-      if (deleting) {
-        i = Math.max(0, i - 2);
-        setText(graphemes.slice(0, i).join(""));
-        if (i === 0) {
-          setDeleting(false);
-          setIndex((x) => (x + 1 >= samples.length ? x : x + 1));
-        }
-      } else {
-        i = Math.min(graphemes.length, i + 1);
-        setText(graphemes.slice(0, i).join(""));
-        if (i >= graphemes.length) {
-          window.setTimeout(() => setDeleting(true), 1200);
+      if (cancelled) return;
+      if (pausedRef.current) {
+        schedule(tick, 80);
+        return;
+      }
+      if (!deleting) {
+        typed = Math.min(graphemes.length, typed + 1);
+        setText(graphemes.slice(0, typed).join(""));
+        if (typed >= graphemes.length) {
+          if (isLast) return;
+          schedule(() => {
+            if (cancelled) return;
+            deleting = true;
+            tick();
+          }, HOLD_MS);
           return;
         }
+        schedule(tick, TYPE_MS);
+        return;
       }
+      typed = Math.max(0, typed - 2);
+      setText(graphemes.slice(0, typed).join(""));
+      if (typed === 0) {
+        setIndex((x) => (x + 1 >= samples.length ? x : x + 1));
+        return;
+      }
+      schedule(tick, DELETE_MS);
     };
-    const id = window.setInterval(tick, deleting ? 35 : 55);
-    return () => window.clearInterval(id);
-  }, [active, deleting, reducedMotion, sample, samples.length]);
+
+    typed = 0;
+    setText("");
+    schedule(tick, TYPE_MS);
+
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+    };
+  }, [active, index, reducedMotion, sample, samplesKey, samples.length]);
 
   if (!active) return null;
 
   return (
     <span
+      ref={rootRef}
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-0 flex items-center truncate text-gray-400",
+        "pointer-events-none absolute inset-0 flex items-center truncate text-start text-gray-400",
         inputClassName,
         className,
       )}
     >
       {text}
-      {!reducedMotion ? <span className="ms-0.5 inline-block h-[1em] w-px animate-pulse bg-gray-400" /> : null}
+      {!reducedMotion ? <span className="nl-search-caret ms-0.5 inline-block h-[1em] w-px bg-gray-400" /> : null}
     </span>
   );
 }

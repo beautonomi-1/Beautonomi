@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator, Switch, Platform } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Switch, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter, useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -24,6 +24,7 @@ import { isMailableEmail } from "@beautonomi/utils";
 import { useTranslation } from "@beautonomi/i18n";
 import { useEmailChangeOtp } from "@/lib/auth/useEmailChangeOtp";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type PhoneStep = "enter_phone" | "enter_otp" | null;
 type AuthSecurityState = {
@@ -129,7 +130,7 @@ export default function SettingsLoginAndSecurityScreen() {
   const handleSendPhoneOtp = async () => {
     const digits = phoneNational.replace(/\D/g, "");
     if (!digits || digits.length < 7) {
-      Alert.alert(ls("validationTitle"), ls("invalidPhone"));
+      alertAfterSheetsHidden(ls("validationTitle"), ls("invalidPhone"));
       return;
     }
     const raw = `${countryCode}${digits}`;
@@ -142,12 +143,12 @@ export default function SettingsLoginAndSecurityScreen() {
       setPhoneStep("enter_otp");
       setPhoneOtpCode("");
       const mins = Math.max(1, Math.round(SUPABASE_AUTH_SMS_OTP_EXPIRY_SECONDS / 60));
-      Alert.alert(
+      alertAfterSheetsHidden(
         ls("codeSentTitle"),
         ls("codeSentBody", { digits: SUPABASE_AUTH_OTP_LENGTH, phone: e164, count: mins }),
       );
     } catch (e: unknown) {
-      Alert.alert(ls("errorTitle"), (e as Error)?.message ?? ls("sendCodeFailed"));
+      alertAfterSheetsHidden(ls("errorTitle"), (e as Error)?.message ?? ls("sendCodeFailed"));
     } finally {
       setPhoneSending(false);
     }
@@ -156,7 +157,7 @@ export default function SettingsLoginAndSecurityScreen() {
   const handleVerifyPhoneOtp = async (otpOverride?: string) => {
     const token = normalizeSupabaseSmsOtpToken(otpOverride ?? phoneOtpCode);
     if (!pendingPhoneE164 || !isCompleteSupabaseSmsOtp(token)) {
-      Alert.alert(ls("validationTitle"), ls("enterSmsOtp", { digits: SUPABASE_AUTH_OTP_LENGTH }));
+      alertAfterSheetsHidden(ls("validationTitle"), ls("enterSmsOtp", { digits: SUPABASE_AUTH_OTP_LENGTH }));
       return;
     }
     setPhoneVerifying(true);
@@ -175,10 +176,10 @@ export default function SettingsLoginAndSecurityScreen() {
       setPendingPhoneE164("");
       setPhoneOtpCode("");
       setPhoneNational("");
-      Alert.alert(ls("phoneUpdatedTitle"), ls("phoneUpdatedBody"));
+      alertAfterSheetsHidden(ls("phoneUpdatedTitle"), ls("phoneUpdatedBody"));
       void load();
     } catch (e: unknown) {
-      Alert.alert(ls("verificationFailedTitle"), (e as Error)?.message ?? ls("verificationFailedBody"));
+      alertAfterSheetsHidden(ls("verificationFailedTitle"), (e as Error)?.message ?? ls("verificationFailedBody"));
     } finally {
       setPhoneVerifying(false);
     }
@@ -193,7 +194,7 @@ export default function SettingsLoginAndSecurityScreen() {
         await biometric.disable();
       }
     } catch {
-      Alert.alert(ls("errorTitle"), value ? ls("biometricEnableFailed") : ls("biometricDisableFailed"));
+      alertAfterSheetsHidden(ls("errorTitle"), value ? ls("biometricEnableFailed") : ls("biometricDisableFailed"));
     }
   };
 
@@ -204,19 +205,19 @@ export default function SettingsLoginAndSecurityScreen() {
       try {
         const res = await api.post<{ ok?: boolean }>("/api/auth/sign-out-global", {});
         if (res.error) {
-          Alert.alert(ls("errorTitle"), res.error.message ?? ls("signOutAllFailed"));
+          alertAfterSheetsHidden(ls("errorTitle"), res.error.message ?? ls("signOutAllFailed"));
           return;
         }
         await signOut();
         goToLogin();
       } catch (e) {
-        Alert.alert(ls("errorTitle"), getApiErrorMessage(e, ls("signOutAllFailed")));
+        alertAfterSheetsHidden(ls("errorTitle"), getApiErrorMessage(e, ls("signOutAllFailed")));
       } finally {
         setSigningOutGlobal(false);
       }
     };
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(
+    alertAfterSheetsHidden(
       ls("signOutAllTitle"),
       ls("signOutAllBody"),
       [

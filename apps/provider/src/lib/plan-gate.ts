@@ -1,6 +1,7 @@
-import { Alert } from "react-native";
 import { router as expoRouter } from "expo-router";
 import type { ExpoRouter } from "@/types/expo-router";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 
 export const PLAN_GATE_ERROR_CODES = [
   "SUBSCRIPTION_REQUIRED",
@@ -45,12 +46,15 @@ export function showPlanGateAlert(options: PlanGateAlertOptions): void {
         : "Not included in your plan");
 
   if (isPlanGateErrorCode(errorCode)) {
-    Alert.alert(title, message, [
+    alertAfterSheetsHidden(title, message, [
       { text: "Not now", style: "cancel", onPress: onDismiss },
       {
         text: "View plans",
         onPress: () => {
-          openProviderPlans(router);
+          cancelPendingCoordinatorRestore();
+          navigateAfterSheetHidden(() => {
+            openProviderPlans(router);
+          });
           onDismiss?.();
         },
       },
@@ -58,5 +62,5 @@ export function showPlanGateAlert(options: PlanGateAlertOptions): void {
     return;
   }
 
-  Alert.alert(title, message, [{ text: "OK", onPress: onDismiss }]);
+  alertAfterSheetsHidden(title, message, [{ text: "OK", onPress: onDismiss }]);
 }

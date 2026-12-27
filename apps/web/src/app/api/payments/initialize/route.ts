@@ -241,11 +241,17 @@ export async function POST(request: Request) {
     }
 
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://beautonomi.com").replace(/\/$/, "");
+    const { findConsumedHoldIdForBooking } = await import(
+      "@/app/api/public/bookings/_helpers/resolve-cached-booking-checkout"
+    );
+    const resumeHoldId = await findConsumedHoldIdForBooking(supabaseAdmin, booking_id);
     const hosted = resolveHostedCheckoutCallbacks({
       baseUrl: appUrl,
       clientCallbackUrl: callback_url,
       defaultSuccessPath: "/checkout/success",
-      defaultCancelPath: `/checkout/cancelled?booking_id=${encodeURIComponent(booking_id)}`,
+      defaultCancelPath: `/checkout/cancelled?booking_id=${encodeURIComponent(booking_id)}${
+        resumeHoldId ? `&hold_id=${encodeURIComponent(resumeHoldId)}` : ""
+      }`,
       query: { booking_id },
     });
     const resolvedCallbackUrl = hosted.successUrl;

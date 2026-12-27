@@ -105,7 +105,10 @@ import {
   bookingProductLineLabel,
   collectBookingAddonLines,
   collectBookingProductLines,
+  isAwaitingDeposit,
 } from "@beautonomi/utils";
+import { BookingDepositHoldBanner } from "@/components/provider/booking/view/BookingDepositHoldBanner";
+import type { Appointment } from "@/lib/provider-portal/types";
 import CustomerRatingButton from "@/components/reviews/customer-rating-button";
 import { PostCompletionSheet } from "@/components/provider/booking/PostCompletionSheet";
 import { RebookOfferCard } from "@/components/provider/booking/RebookOfferCard";
@@ -264,6 +267,7 @@ function ProviderBookingDetail() {
 
   // Send payment link (main booking)
   const [showSendPaymentLink, setShowSendPaymentLink] = useState(false);
+  const [confirmDespiteDepositLoading, setConfirmDespiteDepositLoading] = useState(false);
   const [sendPaymentLinkMethod, setSendPaymentLinkMethod] = useState<SendLinkDelivery>("email");
   const [sendingPaymentLink, setSendingPaymentLink] = useState(false);
 
@@ -2173,6 +2177,11 @@ function ProviderBookingDetail() {
                   ? t("web.provider.common.status.checkedIn")
                   : bookingDbStatus === "waiting"
                   ? t("web.provider.common.status.waiting")
+                  : isAwaitingDeposit({
+                      status: bookingDbStatus || String(booking.status ?? ""),
+                      deposit_due_at: (booking as { deposit_due_at?: string | null }).deposit_due_at,
+                    })
+                  ? t("web.provider.appointmentStatusBadge.awaitingDeposit")
                   : booking.status === "booked"
                   ? t("web.provider.common.status.confirmed")
                   : booking.status === "started"
@@ -2224,6 +2233,26 @@ function ProviderBookingDetail() {
           supportPath="/provider/support-tickets/new"
           reportHref={`/account-settings/safety/report-user?bookingId=${encodeURIComponent(bookingId)}`}
         />
+
+        <div className="mb-6">
+          <BookingDepositHoldBanner
+            appointment={booking as unknown as Appointment}
+            outstanding={outstanding}
+            confirmAnywayLoading={confirmDespiteDepositLoading}
+            onResendLink={() => setShowSendPaymentLink(true)}
+            onCollectPayment={() => {
+              document.getElementById("provider-booking-collect")?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+            onConfirmAnyway={async () => {
+              setConfirmDespiteDepositLoading(true);
+              try {
+                await handleStatusChange("confirmed");
+              } finally {
+                setConfirmDespiteDepositLoading(false);
+              }
+            }}
+          />
+        </div>
 
         {booking.status === "cancelled" && (
           <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
@@ -2967,6 +2996,24 @@ function ProviderBookingDetail() {
                 </span>
               </div>
             )}
+            {Number((booking as { travel_fee_quoted?: number | null }).travel_fee_quoted ?? 0) > 0 &&
+            Number((booking as { travel_fee_quoted?: number | null }).travel_fee_quoted) !== Number(booking.travel_fee ?? 0) ? (
+              <div className="flex justify-between">
+                <span className="text-gray-600">{t("web.provider.bookings.detail.paymentDetails.travelQuoted")}</span>
+                <span className="font-medium">
+                  {formatMoney(Number((booking as { travel_fee_quoted?: number | null }).travel_fee_quoted))}
+                </span>
+              </div>
+            ) : null}
+            {(booking as { service_area_override?: boolean | null }).service_area_override ? (
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-600">{t("web.provider.bookings.detail.paymentDetails.serviceAreaOverride")}</span>
+                <span className="font-medium text-end">
+                  {(booking as { service_area_override_reason?: string | null }).service_area_override_reason ||
+                    t("web.provider.bookings.detail.paymentDetails.serviceAreaOverrideYes")}
+                </span>
+              </div>
+            ) : null}
             {booking.service_fee_amount != null && booking.service_fee_amount > 0 && (
               <div className="flex justify-between">
                 <span className="text-gray-600">{t("web.provider.bookings.detail.paymentSummary.platformFee")}</span>
@@ -3191,7 +3238,8 @@ function ProviderBookingDetail() {
         </div>
 
         {/* Payment Summary */}
-        {booking.status !== "pending" && (
+        {(booking.status !== "pending" ||
+          Boolean((booking as { deposit_due_at?: string | null }).deposit_due_at)) && (
           <div className="rounded-lg border p-4 space-y-2">
             <h3 className="text-sm font-semibold text-gray-900">{t("web.provider.bookings.detail.paymentDetails.title")}</h3>
             <div className="flex justify-between text-sm">
@@ -3416,7 +3464,7 @@ function ProviderBookingDetail() {
         )}
 
         {/* Payment Actions */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div id="provider-booking-collect" className="flex flex-col sm:flex-row gap-3">
           {canMarkPaid && (
             <Button
               onClick={() => setShowMarkPaid(true)}

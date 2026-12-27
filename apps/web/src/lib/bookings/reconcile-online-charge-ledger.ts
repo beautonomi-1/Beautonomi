@@ -97,14 +97,20 @@ async function bookingHasLedgerForPayment(
 ): Promise<boolean> {
   const { data: paymentRows } = await supabase
     .from("finance_transactions")
-    .select("source_payment_id")
+    .select("source_payment_id, transaction_type")
     .eq("booking_id", bookingId)
-    .eq("transaction_type", "payment");
+    .in("transaction_type", ["payment", "additional_charge_payment"]);
 
-  const rows = (paymentRows ?? []) as Array<{ source_payment_id?: string | null }>;
-  if (rows.length === 0) return false;
-  if (rows.some((row) => !row.source_payment_id)) return true;
-  return rows.some((row) => String(row.source_payment_id) === sourcePaymentId);
+  const rows = (paymentRows ?? []) as Array<{
+    source_payment_id?: string | null;
+    transaction_type?: string | null;
+  }>;
+  if (rows.some((row) => String(row.source_payment_id ?? "") === sourcePaymentId)) {
+    return true;
+  }
+  const bookingPaymentRows = rows.filter((row) => row.transaction_type === "payment");
+  if (bookingPaymentRows.length === 0) return false;
+  return bookingPaymentRows.some((row) => !row.source_payment_id);
 }
 
 async function bookingPredatesSourceAttribution(
@@ -211,6 +217,9 @@ async function reconcilePaystackMissingLedger(
 
   for (const raw of rows) {
     const row = normaliseBookingPaymentRow(raw);
+    if (await bookingHasLedgerForPayment(supabase, row.booking_id, row.id)) {
+      continue;
+    }
     summary.scanned += 1;
     scannedPaymentIds.push(row.id);
 
@@ -298,6 +307,9 @@ async function reconcileStripeMissingLedger(
 
   for (const raw of rows) {
     const row = normaliseBookingPaymentRow(raw);
+    if (await bookingHasLedgerForPayment(supabase, row.booking_id, row.id)) {
+      continue;
+    }
     summary.scanned += 1;
     scannedPaymentIds.push(row.id);
 
@@ -397,6 +409,9 @@ async function reconcileFlutterwaveMissingLedger(
 
   for (const raw of rows) {
     const row = normaliseBookingPaymentRow(raw);
+    if (await bookingHasLedgerForPayment(supabase, row.booking_id, row.id)) {
+      continue;
+    }
     summary.scanned += 1;
     scannedPaymentIds.push(row.id);
 
@@ -669,12 +684,10 @@ async function persistReviewItemsAndAlert(
     if (row.external_id) openByPaymentId.set(String(row.external_id), row);
   }
 
-  const stillNeedsReview = new Set(summary.needsReview.map((item) => item.bookingPaymentId));
-
-  // Resolve open exceptions when the booking already has an attributed ledger row
-  // (including payments omitted from the missing-ledger RPC list).
+  // Resolve open exceptions when the payment already has a ledger row.
+  // Cancelled, refunded, and unverified items stay in needs_review only while
+  // the ledger is still missing.
   for (const [paymentId, existing] of openByPaymentId.entries()) {
-    if (stillNeedsReview.has(paymentId)) continue;
     let bookingId = existing.internal_id ? String(existing.internal_id) : "";
     if (!bookingId) {
       const { data: bp } = await supabase
@@ -700,6 +713,9 @@ async function persistReviewItemsAndAlert(
 
   // Upsert one open exception per needs_review item (dedupe on external_id).
   for (const item of summary.needsReview) {
+    if (await bookingHasLedgerForPayment(supabase, item.bookingId, item.bookingPaymentId)) {
+      continue;
+    }
     const existing = openByPaymentId.get(item.bookingPaymentId);
     if (existing) {
       await supabase

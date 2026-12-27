@@ -37,6 +37,7 @@ import { api, invalidateApiAccessTokenCache } from "@/lib/api-client";
 import { clearPortalCache } from "@/lib/portal-cache";
 import { clearMessagingCache } from "@/lib/messaging-cache";
 import { clearCheckoutHandoffCache } from "@/lib/book-flow-checkout-snapshot";
+import { clearBookDraft } from "@/lib/book-draft";
 import { clearBiometricPreference } from "@/hooks/useBiometricAuth";
 import {
   clearBiometricPromptPending,
@@ -646,6 +647,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearPortalCache();
     clearMessagingCache();
     clearCheckoutHandoffCache();
+    clearBookDraft();
 
     const SIGN_OUT_NETWORK_MS = 2800;
     try {

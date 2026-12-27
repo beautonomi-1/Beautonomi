@@ -85,7 +85,8 @@
     "web#build": {
       "dependsOn": ["^build", "admin-web#build"],
       "inputs": ["$TURBO_DEFAULT$", "../admin-web/dist/**"],
-      "outputs": [".next/**", "!.next/cache/**", "public/admin/**", "src/app/.well-known/workflow/**"]
+      "outputs": [".next/**", "!.next/cache/**", "public/admin/**", "src/app/.well-known/workflow/**"],
+      "cache": false
     }
   }
 }

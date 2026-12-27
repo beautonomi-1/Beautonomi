@@ -29,6 +29,7 @@ import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invaria
 import { assertYocoMarkPaidReference } from "@/lib/payments/assert-yoco-mark-paid-reference";
 import { recordCheckoutTipPayment } from "@/lib/bookings/record-checkout-tip-payment";
 import { syncBookingAfterPaystackSuccess } from "@/lib/bookings/sync-booking-after-paystack-success";
+import { depositSettlementProviderData } from "@/lib/bookings/deposit-payment-marker";
 import { releaseGiftCardOrRemember, rememberGiftCaptureStillDue } from "@/lib/bookings/rollback-collectible-split-leg";
 import { addMoney, subtractMoney } from "@beautonomi/utils";
 import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
@@ -244,13 +245,28 @@ export async function POST(
     // Verify booking exists and belongs to provider
     const { data: booking, error: bookingError } = await supabaseAdmin
       .from("bookings")
-      .select("id, status, group_booking_id, tenant_id, total_amount, discount_amount, total_refunded, payment_status, payment_reference, provider_id, customer_id, booking_number, ref_number, total_paid, wallet_amount, gift_card_amount, tip_amount, travel_fee, tax_amount, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, booking_source, location_id, location_type, currency, additional_charges(id, amount, status, description, currency)")
+      .select("id, status, group_booking_id, tenant_id, total_amount, discount_amount, total_refunded, payment_status, payment_reference, provider_id, customer_id, booking_number, ref_number, total_paid, wallet_amount, gift_card_amount, tip_amount, travel_fee, tax_amount, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, payment_option, booking_source, location_id, location_type, currency, additional_charges(id, amount, status, description, currency)")
       .eq("id", bookingId)
       .eq("provider_id", providerId)
       .single();
 
     if (bookingError || !booking) {
       return notFoundResponse("Booking not found");
+    }
+
+    if (typeof (booking as { group_booking_id?: string | null }).group_booking_id === "string") {
+      const { repairUnpaidGroupTotalsForBooking } = await import(
+        "@/lib/bookings/create-group-participant-booking"
+      );
+      if (await repairUnpaidGroupTotalsForBooking(supabaseAdmin, bookingId).catch(() => false)) {
+        const { data: repaired } = await supabaseAdmin
+          .from("bookings")
+          .select("id, status, group_booking_id, tenant_id, total_amount, discount_amount, total_refunded, payment_status, payment_reference, provider_id, customer_id, booking_number, ref_number, total_paid, wallet_amount, gift_card_amount, tip_amount, travel_fee, tax_amount, service_fee_amount, platform_fee_amount, platform_fee_percentage, service_fee_percentage, platform_fee_paid_by, service_fee_paid_by, deposit_amount, deposit_required, payment_option, booking_source, location_id, location_type, currency, additional_charges(id, amount, status, description, currency)")
+          .eq("id", bookingId)
+          .eq("provider_id", providerId)
+          .maybeSingle();
+        if (repaired) Object.assign(booking, repaired);
+      }
     }
 
     const feeClear = await clearUncollectedProviderPortalPlatformFeeIfNeeded(
@@ -804,19 +820,29 @@ export async function POST(
 
       if (!payment && !paymentError) {
         const bookingTenantId = (booking as { tenant_id?: string | null }).tenant_id;
-        const paymentProviderData = stableReference
-          ? {
-              source:
-                paymentProvider === "yoco"
-                  ? "provider_mark_paid_yoco_terminal"
-                  : "provider_mark_paid",
-              reference: stableReference,
-              idempotency_key:
-                typeof idempotency_key === "string" && idempotency_key.trim()
-                  ? idempotency_key.trim()
-                  : request.headers.get("Idempotency-Key")?.trim() || null,
-            }
-          : null;
+        const depositMarker =
+          paymentAmount > 0
+            ? depositSettlementProviderData(booking as Parameters<typeof depositSettlementProviderData>[0], paymentAmount)
+            : null;
+        const paymentProviderData =
+          stableReference || depositMarker
+            ? {
+                ...(stableReference
+                  ? {
+                      source:
+                        paymentProvider === "yoco"
+                          ? "provider_mark_paid_yoco_terminal"
+                          : "provider_mark_paid",
+                      reference: stableReference,
+                      idempotency_key:
+                        typeof idempotency_key === "string" && idempotency_key.trim()
+                          ? idempotency_key.trim()
+                          : request.headers.get("Idempotency-Key")?.trim() || null,
+                    }
+                  : {}),
+                ...(depositMarker ?? {}),
+              }
+            : null;
 
         const { data: rpcPayment, error: rpcError } = await supabaseAdmin.rpc(
           "create_booking_payment",

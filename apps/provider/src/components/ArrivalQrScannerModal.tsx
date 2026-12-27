@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -14,6 +14,7 @@ import { twStyle } from "@/lib/twStyle";
 import { isArrivalQrPayloadString } from "@/lib/arrival-qr-payload";
 import { openAppSettings } from "@/lib/native-permissions";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 /** Pause before accepting another scan after a failed verify (camera keeps seeing the same QR). */
 const RESCAN_COOLDOWN_MS = 2500;
@@ -40,6 +41,8 @@ export function ArrivalQrScannerModal({
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
   const [locked, setLocked] = useState(false);
+  const overlayId = `arrival-qr-scanner:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
   const scanGateRef = useRef(false);
   const lastPayloadRef = useRef<string | null>(null);
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

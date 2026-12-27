@@ -6,9 +6,7 @@ import {
   Alert,
   Switch,
   TouchableOpacity,
-  Share,
   Platform,
-  Linking,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -24,6 +22,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
 import { buildBookingIframeSnippet } from "@beautonomi/utils";
+import { openUrlAfterSheetsHidden, shareAfterSheetsHidden, alertAfterSheetsHidden   } from "@/lib/after-modal-settled";
 
 interface OnlineBookingSettings {
   enabled: boolean;
@@ -108,7 +107,7 @@ export default function OnlineBookingScreen() {
       maxAdvanceDays: Number(maxAdvanceDays) || 90,
     });
     if (error) {
-      Alert.alert(ob("alertErrorTitle"), error);
+      alertAfterSheetsHidden(ob("alertErrorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -119,13 +118,13 @@ export default function OnlineBookingScreen() {
     if (link?.url) {
       await Clipboard.setStringAsync(link.url);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ob("alertCopiedLinkTitle"), ob("alertCopiedLinkBody"));
+      alertAfterSheetsHidden(ob("alertCopiedLinkTitle"), ob("alertCopiedLinkBody"));
     }
   }
 
   async function handleShareLink() {
     if (link?.url) {
-      await Share.share({
+      await shareAfterSheetsHidden({
         message: ob("shareMessage", { url: link.url }),
         url: link.url,
       });
@@ -142,9 +141,9 @@ export default function OnlineBookingScreen() {
           ? `https://wa.me/?text=${message}`
           : `whatsapp://send?text=${message}`;
       try {
-        await Linking.openURL(url);
+        await openUrlAfterSheetsHidden(url);
       } catch {
-        await Share.share({ message: ob("shareFallbackMessage", { url: link.url }) });
+        await shareAfterSheetsHidden({ message: ob("shareFallbackMessage", { url: link.url }) });
       }
     }
   }
@@ -155,9 +154,9 @@ export default function OnlineBookingScreen() {
       const url =
         Platform.OS === "ios" ? `sms:&body=${body}` : `sms:?body=${body}`;
       try {
-        await Linking.openURL(url);
+        await openUrlAfterSheetsHidden(url);
       } catch {
-        await Share.share({ message: ob("shareFallbackMessage", { url: link.url }) });
+        await shareAfterSheetsHidden({ message: ob("shareFallbackMessage", { url: link.url }) });
       }
     }
   }
@@ -167,17 +166,17 @@ export default function OnlineBookingScreen() {
       const embedCode = iframeSnippetForLink(link);
       await Clipboard.setStringAsync(embedCode);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ob("alertCopiedEmbedTitle"), ob("alertCopiedEmbedBody"));
+      alertAfterSheetsHidden(ob("alertCopiedEmbedTitle"), ob("alertCopiedEmbedBody"));
     }
   }
 
   async function handleSaveSlug() {
     if (!newSlug.trim()) {
-      Alert.alert(ob("alertRequiredTitle"), ob("alertSlugRequired"));
+      alertAfterSheetsHidden(ob("alertRequiredTitle"), ob("alertSlugRequired"));
       return;
     }
     if (!/^[a-z0-9-]+$/.test(newSlug.trim())) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         ob("alertInvalidTitle"),
         ob("alertSlugInvalid"),
       );
@@ -187,7 +186,7 @@ export default function OnlineBookingScreen() {
       slug: newSlug.trim(),
     });
     if (error) {
-      Alert.alert(ob("alertErrorTitle"), error);
+      alertAfterSheetsHidden(ob("alertErrorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

@@ -1,7 +1,7 @@
 /**
  * Reassign staff on a booking service line (mobile parity with web).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   View,
   Text,
@@ -17,6 +17,7 @@ import { getApiErrorCode, getApiErrorMessage, getHttpErrorStatus } from "@/lib/a
 import { twStyle } from "@/lib/twStyle";
 import { Colors } from "@/constants/colors";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type StaffOption = { id: string; name: string };
 
@@ -39,6 +40,8 @@ export function ReassignStaffSheet({
   onClose,
   onReassigned,
 }: Props) {
+  const overlayId = `reassign-staff:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
   const { t } = useTranslation();
   const rs = (key: string) => t(`provider.mobile.components.reassignStaff.${key}`) as string;
   const [saving, setSaving] = useState(false);

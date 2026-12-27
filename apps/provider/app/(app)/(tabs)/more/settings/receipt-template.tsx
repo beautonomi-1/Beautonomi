@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, Alert } from "react-native";
+import { View, Text, TextInput } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -12,6 +12,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { formatCurrency } from "@/lib/format";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ReceiptSettings {
   receipt_header: string | null;
@@ -52,20 +53,20 @@ export default function ReceiptTemplateScreen() {
 
   async function handleSave() {
     if (prefix.length > 20) {
-      Alert.alert(rt("invalidTitle"), rt("prefixTooLong"));
+      alertAfterSheetsHidden(rt("invalidTitle"), rt("prefixTooLong"));
       return;
     }
     const num = parseInt(nextNumber);
     if (isNaN(num) || num < 1) {
-      Alert.alert(rt("invalidTitle"), rt("nextNumberMin"));
+      alertAfterSheetsHidden(rt("invalidTitle"), rt("nextNumberMin"));
       return;
     }
     if (header.length > 2000) {
-      Alert.alert(rt("invalidTitle"), rt("headerTooLong"));
+      alertAfterSheetsHidden(rt("invalidTitle"), rt("headerTooLong"));
       return;
     }
     if (footer.length > 2000) {
-      Alert.alert(rt("invalidTitle"), rt("footerTooLong"));
+      alertAfterSheetsHidden(rt("invalidTitle"), rt("footerTooLong"));
       return;
     }
 
@@ -77,7 +78,7 @@ export default function ReceiptTemplateScreen() {
     });
 
     if (error) {
-      Alert.alert(rt("errorTitle"), error);
+      alertAfterSheetsHidden(rt("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

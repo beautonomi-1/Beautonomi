@@ -84,7 +84,7 @@ describe("F4-06 leftover money helpers", () => {
 
   it("adds pay-remaining tip in minor units", () => {
     const remaining = src("app/api/me/bookings/[id]/pay-remaining/route.ts");
-    expect(remaining).toMatch(/addMoney\(remaining, requestedTip, currency(?:,\s*[^)]*)?\)/);
+    expect(remaining).toMatch(/addMoney\(collectible, requestedTip, currency(?:,\s*[^)]*)?\)/);
     expect(remaining).not.toMatch(/roundMoney\(remaining \+ requestedTip\)/);
   });
 
@@ -672,7 +672,10 @@ describe("F4-06 leftover money helpers", () => {
     expect(bookings).toMatch(/addMoney\(addMoney\(servicesSubtotal, addonsSubtotal(?:,\s*[^)]*)?\), productsSubtotal(?:,\s*[^)]*)?\)/);
     expect(bookings).toMatch(/subtractMoney\(addMoney\(serverSubtotal, serverTravelFee(?:,\s*[^)]*)?\), serverDiscountAmount(?:,\s*[^)]*)?\)/);
     const group = src("lib/bookings/create-group-participant-booking.ts");
-    expect(group).toMatch(/addMoney\(price, addonTotal(?:,\s*[^)]*)?\)/);
+    // `price` already includes add-ons, so they are split out, never added again.
+    expect(group).not.toMatch(/addMoney\(price, addonTotal(?:,\s*[^)]*)?\)/);
+    expect(group).toMatch(/subtractMoney\(price, addonTotal(?:,\s*[^)]*)?\)/);
+    expect(group).toMatch(/addMoney\(price, productTotal(?:,\s*[^)]*)?\)/);
     expect(group).toMatch(/addMoney\(serviceGross, travelFee(?:,\s*[^)]*)?\)/);
     const sub = src("lib/subscriptions/provider-subscription-payment.ts");
     expect(sub).toMatch(/subtractMoney\(amountMajor, resolvedFeesMajor(?:,\s*[^)]*)?\)/);
@@ -854,7 +857,7 @@ describe("F4-06 leftover money helpers", () => {
     expect(netPay).toMatch(/addMoney\(subtractMoney\(gross, deductions, currency(?:,\s*[^)]*)?\), carry, currency(?:,\s*[^)]*)?\)/);
     const paycloud = src("lib/payments/paycloud-booking-charge.ts");
     expect(paycloud).toMatch(/addMoney\(totalPaid, pendingWalletGift(?:,\s*[^)]*)?\)/);
-    expect(paycloud).toMatch(/subtractMoney\(configuredDeposit, depositCovered(?:,\s*[^)]*)?\)/);
+    expect(paycloud).toMatch(/computeDepositDue\(/);
     const appPaycloud = repo("apps/provider/src/hooks/usePaycloudCollectAvailability.ts");
     expect(appPaycloud).toMatch(/subtractMoney\(configuredDeposit, totalPaid(?:,\s*[^)]*)?\)/);
     const dash = src("app/api/admin/dashboard/route.ts");

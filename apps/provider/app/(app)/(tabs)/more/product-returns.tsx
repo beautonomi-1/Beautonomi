@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import {
   View,
   Text,
@@ -26,6 +27,7 @@ import { formatCurrency } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { allowsInPersonProductRefund } from "@/lib/product-order-in-person";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ReturnRequest {
   id: string;
@@ -84,6 +86,23 @@ export function ProductReturnsContent() {
   const [detail, setDetail] = useState<ReturnRequest | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [rejectNoteModal, setRejectNoteModal] = useState(false);
+  const returnsOverlayRestoreRef = useRef({ viewReturn: null as ReturnRequest | null, rejectNoteModal: false });
+  const returnsOverlaySnapshotRef = useRef(returnsOverlayRestoreRef.current);
+  returnsOverlaySnapshotRef.current = { viewReturn, rejectNoteModal };
+  useRestorableScreenOverlay(
+    "product-returns-overlay",
+    viewReturn != null || rejectNoteModal,
+    () => {
+      returnsOverlayRestoreRef.current = { ...returnsOverlaySnapshotRef.current };
+      setViewReturn(null);
+      setRejectNoteModal(false);
+    },
+    () => {
+      const snap = returnsOverlayRestoreRef.current;
+      setViewReturn(snap.viewReturn);
+      setRejectNoteModal(snap.rejectNoteModal);
+    },
+  );
   const [rejectNote, setRejectNote] = useState("");
   // §Provider-audit 2026-04 (C3): web lets the provider pick the return
   // method at approval time. Mobile previously hardcoded `drop_off`, which
@@ -137,7 +156,7 @@ export function ProductReturnsContent() {
       const body = { action, ...extra };
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       patchReturn(`/api/provider/returns/${detail.id}`, body).then(({ error: err }) => {
-        if (err) Alert.alert(pr("errorTitle"), err);
+        if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
         else {
           setViewReturn(null);
           setDetail(null);

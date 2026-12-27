@@ -21,7 +21,7 @@ import Link from "next/link";
 import { Calendar, MapPin, Clock, User, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { StatusPill } from "@/components/booking/StatusPill";
-import { formatMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay } from "@beautonomi/utils";
+import { computeDepositDue, formatMoney, getBookingLifecycleDisplay, getBookingPaymentDisplay } from "@beautonomi/utils";
 
 interface BookingsListProps {
   status?: "upcoming" | "past" | "cancelled";
@@ -229,6 +229,30 @@ export default function BookingsList({
       {bookings.map((booking) => {
         const _ps = (booking as { payment_status?: string }).payment_status;
         const _outstanding = (booking as { outstanding_balance?: number }).outstanding_balance;
+        const depositStillDue =
+          computeDepositDue({
+            paymentOption: (booking as { payment_option?: string | null }).payment_option,
+            depositRequired: (booking as { deposit_required?: boolean | null }).deposit_required,
+            depositAmount: Number((booking as { deposit_amount?: number | null }).deposit_amount ?? 0),
+            covered: Math.max(
+              Math.max(
+                0,
+                Number((booking as { total_paid?: number | null }).total_paid ?? 0) -
+                  Number((booking as { total_refunded?: number | null }).total_refunded ?? 0),
+              ),
+              Number((booking as { wallet_amount?: number | null }).wallet_amount ?? 0) +
+                Number((booking as { gift_card_amount?: number | null }).gift_card_amount ?? 0),
+            ),
+            outstanding:
+              typeof _outstanding === "number"
+                ? _outstanding
+                : Math.max(
+                    0,
+                    Number(booking.total_amount ?? 0) -
+                      Number((booking as { total_paid?: number | null }).total_paid ?? 0),
+                  ),
+            currency: booking.currency,
+          }) > 0.01;
         const lifecycleDisplay = getBookingLifecycleDisplay({
           status: booking.status,
           providerName: (booking as BookingListItem).provider_name,
@@ -239,6 +263,10 @@ export default function BookingsList({
           outstandingBalance: _outstanding,
           lifecycleHint: (booking as { lifecycle_hint?: "upcoming" | "late_window" | "awaiting_close_out" | "past" | null })
             .lifecycle_hint,
+          depositDueAt: depositStillDue
+            ? (booking as { deposit_due_at?: string | null }).deposit_due_at
+            : null,
+          depositStillDue,
         });
         const paymentDisplay = getBookingPaymentDisplay({
           paymentStatus: _ps,

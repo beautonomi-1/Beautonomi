@@ -28,6 +28,7 @@ import { useProvider } from "@/providers/ProviderContext";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface StaffMember {
   id: string;
@@ -177,11 +178,11 @@ export default function TimeClockScreen() {
 
   async function handlePinClock() {
     if (pin.length !== 4) {
-      Alert.alert(tc("invalidPinTitle"), tc("invalidPinBody"));
+      alertAfterSheetsHidden(tc("invalidPinTitle"), tc("invalidPinBody"));
       return;
     }
     const { error } = await clockAction("/api/provider/time-clock", { pin });
-    if (error) { Alert.alert(tc("errorTitle"), error); return; }
+    if (error) { alertAfterSheetsHidden(tc("errorTitle"), error); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowPinClock(false);
     setPin("");
@@ -194,7 +195,7 @@ export default function TimeClockScreen() {
       ? `/api/provider/staff/${staffId}/time-clock/clock-in`
       : `/api/provider/staff/${staffId}/time-clock/clock-out`;
     const { error } = await clockAction(path, {});
-    if (error) { Alert.alert(tc("errorTitle"), error); return; }
+    if (error) { alertAfterSheetsHidden(tc("errorTitle"), error); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     void Promise.all([refreshStaff(), refreshTimeCards()]);
   }
@@ -222,7 +223,7 @@ export default function TimeClockScreen() {
     if (trimmedIn) {
       const iso = salonHhMmToIso(trimmedIn, editingCard.date, salonTz);
       if (!iso) {
-        Alert.alert(tc("invalidClockInTitle"), tc("invalidClockInBody"));
+        alertAfterSheetsHidden(tc("invalidClockInTitle"), tc("invalidClockInBody"));
         return;
       }
       body.clock_in_time = iso;
@@ -230,7 +231,7 @@ export default function TimeClockScreen() {
     if (trimmedOut) {
       const iso = salonHhMmToIso(trimmedOut, editingCard.date, salonTz);
       if (!iso) {
-        Alert.alert(tc("invalidClockOutTitle"), tc("invalidClockOutBody"));
+        alertAfterSheetsHidden(tc("invalidClockOutTitle"), tc("invalidClockOutBody"));
         return;
       }
       body.clock_out_time = iso;
@@ -240,12 +241,12 @@ export default function TimeClockScreen() {
     if (editForm.notes.trim()) body.notes = editForm.notes.trim();
 
     if (!editingCard.team_member_id) {
-      Alert.alert(tc("errorTitle"), tc("missingStaffRef"));
+      alertAfterSheetsHidden(tc("errorTitle"), tc("missingStaffRef"));
       return;
     }
     const url = `/api/provider/staff/${editingCard.team_member_id}/time-clock/${editingCard.id}`;
     const { error } = await updateCard(url, body);
-    if (error) { Alert.alert(tc("errorTitle"), error); return; }
+    if (error) { alertAfterSheetsHidden(tc("errorTitle"), error); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setEditingCard(null);
     void Promise.all([refreshStaff(), refreshTimeCards()]);

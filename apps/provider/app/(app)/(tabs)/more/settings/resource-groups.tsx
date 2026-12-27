@@ -23,6 +23,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ResourceGroup {
   id: string;
@@ -128,7 +129,7 @@ export default function ResourceGroupsScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(rg("requiredTitle"), rg("requiredBody"));
+      alertAfterSheetsHidden(rg("requiredTitle"), rg("requiredBody"));
       return;
     }
     const payload = {
@@ -143,13 +144,13 @@ export default function ResourceGroupsScreen() {
         payload
       );
       if (error) {
-        Alert.alert(rg("errorTitle"), error);
+        alertAfterSheetsHidden(rg("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createGroup(payload);
       if (error) {
-        Alert.alert(rg("errorTitle"), error);
+        alertAfterSheetsHidden(rg("errorTitle"), error);
         return;
       }
     }
@@ -163,12 +164,12 @@ export default function ResourceGroupsScreen() {
       `/api/provider/resource-groups/${group.id}`,
       { is_active: !group.is_active }
     );
-    if (error) Alert.alert(rg("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(rg("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(group: ResourceGroup) {
-    Alert.alert(rg("deleteTitle"), rg("deleteBody", { name: group.name }), [
+    alertAfterSheetsHidden(rg("deleteTitle"), rg("deleteBody", { name: group.name }), [
       { text: rg("cancel"), style: "cancel" },
       {
         text: rg("delete"),
@@ -177,7 +178,7 @@ export default function ResourceGroupsScreen() {
           const { error } = await deleteGroup(
             `/api/provider/resource-groups/${group.id}`
           );
-          if (error) Alert.alert(rg("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(rg("errorTitle"), error);
           else refresh();
         },
       },

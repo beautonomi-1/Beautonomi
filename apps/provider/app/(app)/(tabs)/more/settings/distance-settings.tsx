@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, Alert, Switch, TouchableOpacity } from "react-native";
+import { View, Text, TextInput, Switch, TouchableOpacity } from "react-native";
 import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -11,6 +11,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface DistanceSettings {
   max_service_distance_km: number;
@@ -56,7 +57,7 @@ export default function DistanceSettingsScreen() {
     if (enabled) {
       const dist = parseFloat(maxDistance);
       if (isNaN(dist) || dist < 1 || dist > 200) {
-        Alert.alert(ds("invalidTitle"), ds("invalidDistance"));
+        alertAfterSheetsHidden(ds("invalidTitle"), ds("invalidDistance"));
         return;
       }
     }
@@ -72,7 +73,7 @@ export default function DistanceSettingsScreen() {
       if (!isNaN(ahDist) && ahDist > 0) payload.at_home_distance_km = ahDist;
     }
     const { error } = await saveSettings("/api/provider/distance-settings", payload);
-    if (error) Alert.alert(ds("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(ds("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDirty(false);

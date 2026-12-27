@@ -29,6 +29,7 @@ import {
 } from "@/lib/provider/apply-owner-bookable-setup";
 import { resolveProviderVat } from "@/lib/tax/resolve-provider-vat";
 import { countryFilterIso2FromStorage } from "@beautonomi/utils";
+import { providerOnboardingDobError } from "@/lib/provider/provider-onboarding-age";
 import {
   APP_REVIEW_DEMO_EMAIL,
   APP_REVIEW_DEMO_PHONE,
@@ -367,6 +368,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const submittedDob = validationResult.data.date_of_birth?.trim() || null;
+    let dobToCheck = submittedDob;
+    if (!dobToCheck) {
+      const { data: existingDobRow } = await supabaseAdmin
+        .from("users")
+        .select("date_of_birth")
+        .eq("id", user.id)
+        .maybeSingle();
+      dobToCheck =
+        (existingDobRow as { date_of_birth?: string | null } | null)?.date_of_birth ?? null;
+    }
+    const dobError = providerOnboardingDobError(dobToCheck);
+    if (dobError) {
+      return errorResponse(dobError, "VALIDATION_ERROR", 400, [
+        { path: "date_of_birth", message: dobError },
+      ]);
+    }
+
     const {
       // New fields
       team_size,
@@ -545,8 +564,10 @@ export async function POST(request: NextRequest) {
         previous_software_other: previous_software === "other" ? (previous_software_other || null) : null,
         phone: owner_phone || legacyPhone || "",
         email: owner_email || legacyEmail || "",
-        status: autoApprove ? "active" : "pending_approval", // Auto-approve if enabled, otherwise pending
-        onboarding_state: autoApprove ? "activated" : "ready_for_activation",
+        // Stay pending until owner staff setup succeeds. Auto-approve is applied
+        // only after the business can actually take bookings.
+        status: "pending_approval",
+        onboarding_state: "ready_for_activation",
         // New onboarding metadata fields
         team_size: team_size || null,
         // Terminal data is now stored in provider_payment_terminal_profile (upserted below)
@@ -676,22 +697,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If auto-approve was applied but the verification policy requires providers to
-    // be verified before going live, downgrade the new provider to pending_approval.
-    let providerWentLive = autoApprove;
-    if (autoApprove) {
-      const onboardingPolicy = await resolveVerificationPolicy(tenantId);
-      if (onboardingPolicy.requiredForProviders) {
-        const alreadyVerified = await isProviderVerificationApproved(providerId);
-        if (!alreadyVerified) {
-          await supabaseAdmin
-            .from("providers")
-            .update({ status: "pending_approval", onboarding_state: "ready_for_activation" })
-            .eq("id", providerId);
-          providerWentLive = false;
-        }
-      }
-    }
+    // Go-live is decided after owner staff setup. Until then the provider stays pending.
+    let providerWentLive = false;
 
     // Upload thumbnail, avatar (profile circle), and gallery images to storage
     let uploadedThumbnailUrl: string | null = null;
@@ -1490,35 +1497,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    pendingRollback = null;
-
-    if (providerWentLive) {
-      try {
-        const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
-        await sendTemplateNotification(
-          "provider_approved",
-          [user.id],
-          { business_name: business_name || "" },
-          ["push", "email", "sms"],
-          { appType: "provider" },
-        );
-      } catch (notifErr) {
-        console.warn("[onboarding] auto-approve notification failed:", notifErr);
-      }
-    } else {
-      try {
-        const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
-        await sendTemplateNotification(
-          "provider_onboarding_welcome",
-          [user.id],
-          {},
-          ["push", "email"],
-          { appType: "provider" },
-        );
-      } catch (notifErr) {
-        console.warn("[onboarding] welcome notification failed:", notifErr);
-      }
-    }
+    // Keep rollback armed until owner staff setup finishes.
 
     // Owner-first persist: staff who just created their own salon become
     // provider_owner without demoting anyone who already was.
@@ -1830,15 +1809,84 @@ export async function POST(request: NextRequest) {
     try {
       const ownerTakesAppointments =
         business_type === "mobile" ? true : owner_takes_appointments !== false;
-      await applyOwnerBookableSetup(supabaseAdmin, providerId, user.id, {
+      const bookable = await applyOwnerBookableSetup(supabaseAdmin, providerId, user.id, {
         takesAppointments: ownerTakesAppointments,
         publicTitle: owner_public_title,
         createdParentOfferings: onboardingCreatedParentOfferings,
         serviceIndexes: owner_service_indexes,
         primaryLocationId: insertedLocation?.id ?? null,
       });
+      if (!bookable.ownerStaffId) {
+        await rollbackPartialProvider(supabaseAdmin, providerId);
+        return errorResponse(
+          "Could not finish staff setup for this business. Please try again.",
+          "OWNER_STAFF_SETUP_FAILED",
+          500,
+        );
+      }
     } catch (ownerBookableErr) {
-      console.warn("Owner bookable setup after onboarding:", ownerBookableErr);
+      console.error("Owner bookable setup after onboarding:", ownerBookableErr);
+      await rollbackPartialProvider(supabaseAdmin, providerId);
+      return errorResponse(
+        "Could not finish staff setup for this business. Please try again.",
+        "OWNER_STAFF_SETUP_FAILED",
+        500,
+      );
+    }
+
+    if (autoApprove) {
+      const onboardingPolicy = await resolveVerificationPolicy(tenantId);
+      const verificationRequired = onboardingPolicy.requiredForProviders;
+      const alreadyVerified = verificationRequired
+        ? await isProviderVerificationApproved(providerId)
+        : true;
+      if (!verificationRequired || alreadyVerified) {
+        const { error: activateError } = await supabaseAdmin
+          .from("providers")
+          .update({ status: "active", onboarding_state: "activated" })
+          .eq("id", providerId);
+        if (activateError) {
+          await rollbackPartialProvider(supabaseAdmin, providerId);
+          return errorResponse(
+            "Could not activate this business. Please try again.",
+            "PROVIDER_ACTIVATION_FAILED",
+            500,
+          );
+        }
+        providerWentLive = true;
+        (provider as { status?: string; onboarding_state?: string }).status = "active";
+        (provider as { status?: string; onboarding_state?: string }).onboarding_state = "activated";
+      }
+    }
+
+    pendingRollback = null;
+
+    if (providerWentLive) {
+      try {
+        const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
+        await sendTemplateNotification(
+          "provider_approved",
+          [user.id],
+          { business_name: business_name || "" },
+          ["push", "email", "sms"],
+          { appType: "provider" },
+        );
+      } catch (notifErr) {
+        console.warn("[onboarding] auto-approve notification failed:", notifErr);
+      }
+    } else {
+      try {
+        const { sendTemplateNotification } = await import("@/lib/notifications/onesignal");
+        await sendTemplateNotification(
+          "provider_onboarding_welcome",
+          [user.id],
+          {},
+          ["push", "email"],
+          { appType: "provider" },
+        );
+      } catch (notifErr) {
+        console.warn("[onboarding] welcome notification failed:", notifErr);
+      }
     }
 
     // Delete draft after successful onboarding using admin client

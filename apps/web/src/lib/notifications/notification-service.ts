@@ -434,6 +434,71 @@ export async function notifyBookingConfirmed(
 }
 
 /**
+ * Customer deposit hold — payment requested before the booking is confirmed.
+ */
+export async function notifyDepositRequested(
+  bookingId: string,
+  channels?: TemplateDispatchChannel[],
+) {
+  const booking = await getBookingDetails(bookingId);
+  if (!booking) return { success: false, error: "Booking not found" };
+
+  const currency = bookingCurrency(booking);
+  const tz = providerTimezoneOf(booking);
+  const depositAmount = Math.max(0, Number(booking.deposit_amount ?? 0));
+  const totalAmount = Math.max(0, Number(booking.total_amount ?? 0));
+  const balanceAfter = Math.max(0, subtractMoney(totalAmount, depositAmount, currency));
+  const dueRaw = (booking as { deposit_due_at?: string | null }).deposit_due_at;
+  const depositDueAtLabel =
+    dueRaw && typeof dueRaw === "string"
+      ? formatInTimeZone(new Date(dueRaw), tz, "EEE d MMM, HH:mm")
+      : "";
+
+  const variables = {
+    provider_name: booking.provider?.business_name || "Provider",
+    booking_date: formatBookingDate(booking.scheduled_at, tz),
+    booking_time: formatBookingTime(booking.scheduled_at, tz),
+    booking_number: booking.booking_number || bookingId.slice(0, 8).toUpperCase(),
+    booking_id: bookingId,
+    deposit_amount: fmt(depositAmount, currency),
+    deposit_due_at: depositDueAtLabel,
+    balance_after_deposit:
+      balanceAfter > 0.01 ? `${fmt(balanceAfter, currency)} is due at the visit` : "",
+  };
+
+  return await dispatchTemplateNotification(
+    "deposit_requested",
+    [booking.customer_id],
+    withTenantVariable(booking.tenant_id, variables),
+    channels,
+    { appType: "customer" },
+  );
+}
+
+/**
+ * After deposit is covered, send booking confirmed once (`deposit_confirm_notified_at` claim).
+ */
+export async function notifyDepositConfirmed(
+  bookingId: string,
+  channels?: TemplateDispatchChannel[],
+) {
+  const admin = getSupabaseAdmin();
+  const now = new Date().toISOString();
+  const { data: claimed, error } = await admin
+    .from("bookings")
+    .update({ deposit_confirm_notified_at: now })
+    .eq("id", bookingId)
+    .is("deposit_confirm_notified_at", null)
+    .select("id");
+
+  if (error || !claimed?.length) {
+    return { success: false, skipped: true as const };
+  }
+
+  return notifyBookingConfirmed(bookingId, channels);
+}
+
+/**
  * Send booking reminder (generic function that routes to appropriate reminder based on hours)
  */
 export async function notifyBookingReminder(
@@ -1689,6 +1754,11 @@ export async function notifyProviderNewBooking(bookingId: string, channels?: Tem
   const booking = await getBookingDetails(bookingId);
   if (!booking || !booking.provider?.user_id) {
     return { success: false, error: "Booking or provider not found" };
+  }
+
+  const holdDue = (booking as { deposit_due_at?: string | null }).deposit_due_at;
+  if (holdDue && String(booking.status ?? "") === "pending") {
+    return { success: true };
   }
 
   const { shouldSkipProviderNewBookingWhatsApp, filterProviderOwnerOnlyUserIds } = await import(

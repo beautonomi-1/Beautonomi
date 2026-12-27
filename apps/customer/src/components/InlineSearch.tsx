@@ -24,6 +24,8 @@ import { useTranslation } from "@beautonomi/i18n";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { shouldInterpret } from "@beautonomi/utils";
 import { TypingPlaceholder } from "@/components/TypingPlaceholder";
+import { useNlSearchSamples } from "@/hooks/useNlSearchSamples";
+import { hasValidServiceCoordinates, useSelectedAddress } from "@/providers/SelectedAddressProvider";
 
 interface Suggestion {
   type: "service" | "provider" | "category";
@@ -54,11 +56,12 @@ const ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
 export function InlineSearch({ onSearch, contextCategorySlug, fillParent }: InlineSearchProps) {
   const { t } = useTranslation();
   const nlEnabled = useFeatureFlag("search.natural_language");
-  const nlSamples = [
-    t("customer.searchScreen.nl.sample1"),
-    t("customer.searchScreen.nl.sample2"),
-    t("customer.searchScreen.nl.sample3"),
-  ];
+  const { selectedAddress } = useSelectedAddress();
+  const nlSamples = useNlSearchSamples({
+    enabled: nlEnabled,
+    lat: hasValidServiceCoordinates(selectedAddress) ? selectedAddress?.latitude : undefined,
+    lng: hasValidServiceCoordinates(selectedAddress) ? selectedAddress?.longitude : undefined,
+  });
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -241,7 +244,15 @@ export function InlineSearch({ onSearch, contextCategorySlug, fillParent }: Inli
                   returnKeyType="search"
                   blurOnSubmit={false}
                 />
-                {nlEnabled && !query.trim() ? <TypingPlaceholder samples={nlSamples} active /> : null}
+                {nlEnabled && !query.trim() ? (
+                  <TypingPlaceholder
+                    samples={nlSamples}
+                    active
+                    paused={suggestions.length > 0}
+                    style={{ left: 0, right: 0, top: 0, bottom: 0 }}
+                    textStyle={{ fontSize: 15 }}
+                  />
+                ) : null}
               </View>
               {loading ? (
                 <ActivityIndicator size="small" color={Colors.primary} style={{ marginStart: 8 }} />

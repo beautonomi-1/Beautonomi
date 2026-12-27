@@ -12,6 +12,7 @@ export type BookingNextStepCardInput = {
   customer_running_late_at?: string | null;
   customer_running_late_minutes?: number | null;
   provider_late_ack_at?: string | null;
+  deposit_due_at?: string | null;
 };
 
 function resolveBookingLifecycle(booking: BookingNextStepCardInput): string {
@@ -31,10 +32,32 @@ export function getBookingNextStepCard(
     isAtSalon: boolean;
     needsCloseOut?: boolean;
     openProductCount?: number;
+    depositCollectAmount?: number;
   },
   nt?: NextStepTranslate,
 ): { title: string; description: string; icon: keyof typeof Ionicons.glyphMap; color: string } {
   const status = resolveBookingLifecycle(booking);
+  const depositDue =
+    (options.depositCollectAmount ?? 0) > 0.01 &&
+    status === "pending" &&
+    Boolean(booking.deposit_due_at);
+  if (depositDue) {
+    if (nt) {
+      return {
+        title: nt("depositHold.title"),
+        description: nt("depositHold.body"),
+        icon: "card-outline",
+        color: "#d97706",
+      };
+    }
+    return {
+      title: "Collect deposit",
+      description:
+        "The client must pay the deposit before this booking is confirmed. Collect it or send a payment link.",
+      icon: "card-outline",
+      color: "#d97706",
+    };
+  }
   const needsCloseOut = options.needsCloseOut === true || booking.needs_close_out === true;
   if (needsCloseOut) {
     const action = booking.suggested_close_out_action ?? "review";
@@ -160,6 +183,26 @@ export function getBookingNextStepCard(
       description: "Client is at your station. Start the service when ready.",
       icon: "person-circle-outline",
       color: "#2563eb",
+    };
+  }
+  if (
+    (status === "confirmed" || status === "booked") &&
+    options.isAtHome &&
+    (options.depositCollectAmount ?? 0) > 0.01
+  ) {
+    if (nt) {
+      return {
+        title: nt("depositHold.beforeJourneyTitle"),
+        description: nt("depositHold.beforeJourneyBody"),
+        icon: "card-outline",
+        color: "#d97706",
+      };
+    }
+    return {
+      title: "Deposit still due",
+      description: "Collect the outstanding deposit before you start the journey.",
+      icon: "card-outline",
+      color: "#d97706",
     };
   }
   if (status === "confirmed" || status === "booked") {

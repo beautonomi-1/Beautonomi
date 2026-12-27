@@ -14,6 +14,7 @@ export * from "./provider-booking-created-success";
 export * from "./new-booking-nav-defaults";
 export * from "./booking-error-codes";
 export * from "./booking-recurring-display";
+export * from "./create-payment-plan";
 export * from "./create-booking-payload";
 export * from "./map-create-booking-lines";
 export * from "./validate-create-booking";

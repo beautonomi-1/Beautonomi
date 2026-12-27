@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, Modal, ScrollView, Pressable, FlatList, Linking, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,6 +34,8 @@ import { AppleAuthButton } from "@/components/auth/AppleAuthButton";
 import { AuthTurnstile, useAuthCaptcha } from "@/components/auth/AuthTurnstile";
 import { getDeviceDefaultCountryDial } from "@/lib/device-default-country-dial";
 import { navigateAfterCustomerAuth, navigateAfterNewCustomerSignup } from "@/lib/customer-auth-routing";
+import { isBookingReturnTo } from "@/lib/book-draft";
+import { resolvePostLoginHref } from "@/lib/post-login-href";
 import { writeSignupPhoneHandoff } from "@/lib/auth/signup-phone-handoff";
 import { logLoginSuccessBreadcrumb } from "@/lib/sentry";
 import { getSocialAuthConfig } from "@/lib/third-party-config";
@@ -140,11 +142,53 @@ export default function LoginScreen() {
     deactivated?: string;
     suspended?: string;
     deletion_scheduled?: string;
-    return_to?: string;
+    return_to?: string | string[];
     ref?: string;
   }>();
   const { t } = useTranslation();
-  const al = useCallback((key: string) => t(`customer.mobile.screens.authLogin.${key}`), [t]);
+  const al = useCallback(
+    (key: string, opts?: Record<string, unknown>) =>
+      t(`customer.mobile.screens.authLogin.${key}`, opts) as string,
+    [t],
+  );
+  const returnTo = useMemo(() => {
+    const raw = params.return_to;
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    return typeof value === "string" ? value.trim() : undefined;
+  }, [params.return_to]);
+  const bookingLogin = Boolean(returnTo && isBookingReturnTo(returnTo));
+  const [holdCountdownLabel, setHoldCountdownLabel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bookingLogin || !returnTo) return;
+    const q = returnTo.includes("?") ? returnTo.split("?")[1] : "";
+    const holdId = new URLSearchParams(q).get("hold_id");
+    if (!holdId) return;
+    let cancelled = false;
+    const tick = async () => {
+      const res = await api.get<{ expires_at?: string | null }>(
+        `/api/public/booking-holds/${encodeURIComponent(holdId)}`,
+      );
+      if (cancelled) return;
+      const exp = res.data?.expires_at;
+      if (!exp) {
+        setHoldCountdownLabel(null);
+        return;
+      }
+      const ms = new Date(exp).getTime() - Date.now();
+      if (ms <= 0) {
+        setHoldCountdownLabel(al("holdExpired"));
+        return;
+      }
+      const min = Math.max(1, Math.ceil(ms / 60_000));
+      setHoldCountdownLabel(al("holdCountdown", { minutes: min }));
+    };
+    void tick();
+    const id = setInterval(() => void tick(), 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [bookingLogin, returnTo, al]);
   const statusMessage =
     params.suspended === "1"
       ? al("accountSuspended")
@@ -378,7 +422,11 @@ export default function LoginScreen() {
                 onPress: () =>
                   router.push({
                     pathname: "/(auth)/signup",
-                    params: refParam ? { ref: refParam, phone: e164 } : { phone: e164 },
+                    params: {
+                      ...(returnTo ? { return_to: returnTo } : {}),
+                      ...(refParam ? { ref: refParam } : {}),
+                      phone: e164,
+                    },
                   } as never),
               },
             ],
@@ -533,7 +581,11 @@ export default function LoginScreen() {
                 onPress: () =>
                   router.push({
                     pathname: "/(auth)/signup",
-                    params: refParam ? { ref: refParam, email: trimmed } : { email: trimmed },
+                    params: {
+                      ...(returnTo ? { return_to: returnTo } : {}),
+                      ...(refParam ? { ref: refParam } : {}),
+                      email: trimmed,
+                    },
                   } as never),
               },
             ],
@@ -916,9 +968,25 @@ export default function LoginScreen() {
         >
           {al("welcomeBack")}
         </Text>
-        <Text style={{ textAlign: "center", fontSize: 15, color: "#6B7280", lineHeight: 22, marginBottom: 28 }}>
-          {al("loginSubtitle")}
+        <Text style={{ textAlign: "center", fontSize: 15, color: "#6B7280", lineHeight: 22, marginBottom: bookingLogin ? 10 : 28 }}>
+          {bookingLogin ? al("bookingLoginSubtitle") : al("loginSubtitle")}
         </Text>
+        {bookingLogin && holdCountdownLabel ? (
+          <Text style={{ textAlign: "center", fontSize: 13, color: "#B45309", fontWeight: "600", marginBottom: 12 }}>
+            {holdCountdownLabel}
+          </Text>
+        ) : null}
+        {bookingLogin && returnTo ? (
+          <TouchableOpacity
+            onPress={() => router.replace(resolvePostLoginHref(returnTo) as never)}
+            style={{ marginBottom: 16, paddingVertical: 6 }}
+            accessibilityRole="link"
+          >
+            <Text style={{ textAlign: "center", fontSize: 14, fontWeight: "600", color: PRIMARY }}>
+              {al("backToBooking")}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
 
         <Text style={{ textAlign: "center", fontSize: 12, color: "#6B7280", marginBottom: 18 }}>
           {al("continueWithPhoneEmailSocial")}
@@ -1438,7 +1506,12 @@ export default function LoginScreen() {
             {!isSignup && !emailOtpMode && (
               <>
                 <TouchableOpacity
-                  onPress={() => router.push("/(auth)/forgot-password" as never)}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/(auth)/forgot-password",
+                      ...(returnTo ? { params: { return_to: returnTo } } : {}),
+                    } as never)
+                  }
                   style={{ paddingVertical: 8 }}
                   accessibilityRole="link"
                   accessibilityLabel={al("forgotPasswordA11y")}

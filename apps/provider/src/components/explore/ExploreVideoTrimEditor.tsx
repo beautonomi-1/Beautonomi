@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { useAfterHide } from "@/hooks/useAfterHide";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -74,6 +75,8 @@ export function ExploreVideoTrimEditor({
   onAfterHide,
 }: Props) {
   useAfterHide(visible, onAfterHide);
+  const overlayId = `explore-video-trim:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onCancel, () => {});
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const { t } = useTranslation();

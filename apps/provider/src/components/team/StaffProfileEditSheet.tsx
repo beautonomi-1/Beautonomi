@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   TextInput,
   Switch,
-  Alert,
-  Platform,
   TouchableOpacity,
   ScrollView,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { E164PhoneField } from "@/components/E164PhoneField";
@@ -93,6 +92,7 @@ export function StaffProfileEditSheet({
   onSaved,
 }: Props) {
   const { t } = useTranslation();
+  const overlayId = `staff-profile-edit:${useId()}`;
   const tm = useCallback(
     (key: string, opts?: Record<string, unknown>) =>
       t(`provider.mobile.screens.teamMember.${key}`, opts) as string,
@@ -188,7 +188,7 @@ export function StaffProfileEditSheet({
   const applyJob = useCallback(
     (job: StaffJob) => {
       const label = wl(`job_${job}`);
-      Alert.alert(tm("applyJobTitle"), tm("applyJobBody", { job: label }), [
+      alertAfterSheetsHidden(tm("applyJobTitle"), tm("applyJobBody", { job: label }), [
         { text: tm("cancel"), style: "cancel" },
         {
           text: tm("apply"),
@@ -205,7 +205,7 @@ export function StaffProfileEditSheet({
                   ...(force ? { force: true } : {}),
                 });
                 if (errorCode === "FUTURE_BOOKINGS_CONFLICT" && !force) {
-                  Alert.alert(tl("upcomingBookingsTitle"), tl("upcomingBookingsBody"), [
+                  alertAfterSheetsHidden(tl("upcomingBookingsTitle"), tl("upcomingBookingsBody"), [
                     { text: tl("cancel"), style: "cancel" },
                     {
                       text: tl("saveAnyway"),
@@ -216,7 +216,7 @@ export function StaffProfileEditSheet({
                   return;
                 }
                 if (error) {
-                  Alert.alert(tm("errorTitle"), error);
+                  alertAfterSheetsHidden(tm("errorTitle"), error);
                   return;
                 }
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -234,16 +234,16 @@ export function StaffProfileEditSheet({
 
   const handleSave = useCallback(async () => {
     if (!name.trim()) {
-      Alert.alert(tm("validationTitle"), tm("nameRequired"));
+      alertAfterSheetsHidden(tm("validationTitle"), tm("nameRequired"));
       return;
     }
     const phoneErr = phone.trim() ? validateE164Phone(phone) : null;
     if (phoneErr) {
-      Alert.alert(tm("invalidPhoneTitle"), phoneErr);
+      alertAfterSheetsHidden(tm("invalidPhoneTitle"), phoneErr);
       return;
     }
     if (timeClockPin && !/^\d{0,4}$/.test(timeClockPin)) {
-      Alert.alert(tm("validationTitle"), tm("pinInvalid"));
+      alertAfterSheetsHidden(tm("validationTitle"), tm("pinInvalid"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -263,11 +263,11 @@ export function StaffProfileEditSheet({
         settingsBody,
       );
       if (err) {
-        Alert.alert(tm("errorTitle"), err);
+        alertAfterSheetsHidden(tm("errorTitle"), err);
         return;
       }
       if (settingsErr) {
-        Alert.alert(tm("partialSaveTitle"), tm("partialSaveSettingsFailed"));
+        alertAfterSheetsHidden(tm("partialSaveTitle"), tm("partialSaveSettingsFailed"));
         onSaved();
         onClose();
         return;
@@ -275,7 +275,7 @@ export function StaffProfileEditSheet({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       onSaved();
       onClose();
-      Alert.alert(tm("updatedTitle"), tm("updatedBody"));
+      alertAfterSheetsHidden(tm("updatedTitle"), tm("updatedBody"));
       return;
     }
 
@@ -293,7 +293,7 @@ export function StaffProfileEditSheet({
 
     const { error: staffErr } = await patchStaff(`/api/provider/staff/${member.id}`, staffBody);
     if (staffErr) {
-      Alert.alert(tm("errorTitle"), staffErr);
+      alertAfterSheetsHidden(tm("errorTitle"), staffErr);
       return;
     }
 
@@ -314,7 +314,7 @@ export function StaffProfileEditSheet({
       settingsPayload,
     );
     if (settingsErr) {
-      Alert.alert(tm("partialSaveTitle"), tm("partialSaveSettingsFailed"));
+      alertAfterSheetsHidden(tm("partialSaveTitle"), tm("partialSaveSettingsFailed"));
       onSaved();
       onClose();
       return;
@@ -323,7 +323,7 @@ export function StaffProfileEditSheet({
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     onSaved();
     onClose();
-    Alert.alert(tm("updatedTitle"), tm("updatedBody"));
+    alertAfterSheetsHidden(tm("updatedTitle"), tm("updatedBody"));
   }, [
     name,
     phone,
@@ -355,6 +355,7 @@ export function StaffProfileEditSheet({
       onClose={onClose}
       title={tm("editSheetTitle")}
       snapHeight="full"
+      coordinatorId={overlayId}
     >
       <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 520 }}>
         <StaffPhotoField
@@ -397,7 +398,7 @@ export function StaffProfileEditSheet({
             </Text>
             <TouchableOpacity
               style={twStyle("mb-3 rounded-xl border border-gray-200 bg-white px-4 py-3")}
-              onPress={() => setShowDatePicker(true)}
+              onPress={() => setShowDatePicker((v) => !v)}
             >
               <Text style={twStyle("text-base text-gray-900")}>
                 {bookableFrom ?? wl("bookableNow")}
@@ -409,12 +410,11 @@ export function StaffProfileEditSheet({
               </TouchableOpacity>
             ) : null}
             {showDatePicker ? (
-              <DateTimePicker
+              <AppDateTimePicker
                 value={bookableDate ?? new Date()}
                 mode="date"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
+                onClose={() => setShowDatePicker(false)}
                 onChange={(_, selected) => {
-                  setShowDatePicker(Platform.OS === "ios");
                   if (selected) setBookableFrom(formatLocalYmd(selected));
                 }}
               />
@@ -488,11 +488,14 @@ export function StaffProfileEditSheet({
                 splitRatesEqual={splitRatesEqual}
                 serviceRate={serviceRate}
                 productRate={productRate}
-                onOpenCommissions={() =>
-                  router.push(
-                    `/(app)/(tabs)/more/settings/team-commissions?staffId=${member.id}` as never,
-                  )
-                }
+                onOpenCommissions={() => {
+                  onClose();
+                  navigateAfterSheetHidden(() => {
+                    router.push(
+                      `/(app)/(tabs)/more/settings/team-commissions?staffId=${member.id}` as never,
+                    );
+                  });
+                }}
               />
             ) : null}
           </>

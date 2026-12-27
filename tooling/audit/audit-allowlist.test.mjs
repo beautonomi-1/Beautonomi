@@ -6,11 +6,12 @@ import {
   loadAllowlist,
 } from "./audit-allowlist.mjs";
 
-test("loadAllowlist returns braces, http-cache-semantics, and picomatch", () => {
+test("loadAllowlist returns braces, http-cache-semantics, picomatch, and domutils", () => {
   const entries = loadAllowlist();
   assert.ok(isPackageAllowlisted(entries, "braces"));
   assert.ok(isPackageAllowlisted(entries, "http-cache-semantics"));
   assert.ok(isPackageAllowlisted(entries, "picomatch"));
+  assert.ok(isPackageAllowlisted(entries, "domutils"));
 });
 
 test("findExpiredAllowlistEntries flags past dates", () => {

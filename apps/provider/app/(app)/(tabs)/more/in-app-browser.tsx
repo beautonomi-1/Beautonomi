@@ -10,8 +10,8 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
-  Linking,
 } from "react-native";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { WebView } from "react-native-webview";
 import type { WebViewMessageEvent } from "react-native-webview";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -212,13 +212,13 @@ export default function InAppBrowserScreen() {
   useEffect(() => {
     if (!rawUrl || !isValid || isAllowlisted || redirectedRef.current) return;
     redirectedRef.current = true;
-    Linking.openURL(rawUrl).catch(() => {});
+    openUrlAfterSheetsHidden(rawUrl).catch(() => {});
     router.back();
   }, [rawUrl, isValid, isAllowlisted, router]);
 
   const openExternally = useCallback(() => {
     if (!rawUrl || !isValid) return;
-    Linking.openURL(rawUrl).catch(() => {});
+    openUrlAfterSheetsHidden(rawUrl).catch(() => {});
   }, [rawUrl, isValid]);
 
   if (!rawUrl || !isValid) {
@@ -422,7 +422,7 @@ export default function InAppBrowserScreen() {
                     return;
                   }
                   if (paymentResult.returnTo === "verify-identity") {
-                    router.replace("/(app)/onboarding/verify-identity" as never);
+                    router.replace("/(app)/(tabs)/more/settings/verification" as never);
                     return;
                   }
                   if (paymentResult.returnToDashboard) {
@@ -461,11 +461,11 @@ export default function InAppBrowserScreen() {
           onShouldStartLoadWithRequest={(request: { url: string }) => {
             const u = request.url;
             if (u.startsWith("provider://")) {
-              Linking.openURL(u).catch(() => {});
+              openUrlAfterSheetsHidden(u).catch(() => {});
               return false;
             }
             if (!isAllowedInAppWebViewUrl(u)) {
-              Linking.openURL(u).catch(() => {});
+              openUrlAfterSheetsHidden(u).catch(() => {});
               return false;
             }
             return true;

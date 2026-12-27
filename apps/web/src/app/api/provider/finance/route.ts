@@ -386,8 +386,8 @@ export async function GET(request: NextRequest) {
       .reduce((s: number, r: any) => addMoney(s, Number(r.net ?? r.amount ?? 0)), 0);
     const isProductOrderEarnings = (r: { transaction_type?: string; booking_id?: string | null; product_order_id?: string | null }) =>
       r.transaction_type === "provider_earnings" && !r.booking_id && !!r.product_order_id;
-    const isMembershipEarnings = (r: { transaction_type?: string; booking_id?: string | null; product_order_id?: string | null }) =>
-      r.transaction_type === "provider_earnings" && !r.booking_id && !r.product_order_id;
+    const isMembershipEarnings = (r: { transaction_type?: string }) =>
+      r.transaction_type === "membership_provider_earnings";
 
     const productSalesEarningsTotal = rows
       .filter((r: any) => isProductOrderEarnings(r))
@@ -663,7 +663,7 @@ export async function GET(request: NextRequest) {
         bookings_earnings_this_period: bookingEarningsThisPeriod,
         product_sales_earnings_total: productSalesEarningsThisPeriod,
         product_sales_earnings_this_period: productSalesEarningsThisPeriod,
-        membership_earnings_total: membershipEarningsThisPeriod,
+        membership_earnings_total: membershipEarningsTotal,
         membership_earnings_this_period: membershipEarningsThisPeriod,
         gift_card_sales_this_period: giftCardSalesTotal,
         membership_sales_this_period: membershipSalesTotal,

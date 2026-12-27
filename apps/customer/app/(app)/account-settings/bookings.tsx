@@ -243,6 +243,7 @@ export default function AccountBookingsScreen() {
                       String(b.status ?? ""),
                       String((b as { effective_status?: string }).effective_status ?? b.status ?? ""),
                       (key) => String(t(`customer.mobile.screens.bookingDetail.${key}`)),
+                      (b as { deposit_due_at?: string | null }).deposit_due_at,
                     )}
                   </Text>
                 </View>

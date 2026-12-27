@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, Alert, Switch } from "react-native";
+import { View, Text, Switch } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
@@ -11,6 +11,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { StatCard } from "@/components/ui/StatCard";
 import { formatCurrency } from "@/lib/format";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /**
  * §Provider-audit 2026-04: previously this screen collected a
@@ -58,7 +59,7 @@ export default function TipDistributionScreen() {
       keep_all_tips: keepAll,
       distribute_to_staff: distribute,
     });
-    if (error) Alert.alert(td("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(td("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDirty(false);

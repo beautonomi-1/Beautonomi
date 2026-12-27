@@ -3,10 +3,10 @@
  * Finishes transactions only after POST /api/provider/iap/verify succeeds.
  */
 
-import { Linking } from "react-native";
 import { api } from "@/lib/api-client";
 import { getApiErrorCode, getApiErrorMessage } from "@/lib/api-error";
 import { shouldUseAppleIap } from "@/lib/iap/platform";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type AppleStoreOffer = {
   id: string;
@@ -494,7 +494,7 @@ export function openAppleSubscriptionManagement(): void {
         /* fall through to the public subscriptions URL */
       }
     }
-    await Linking.openURL("https://apps.apple.com/account/subscriptions");
+    await openUrlAfterSheetsHidden("https://apps.apple.com/account/subscriptions");
   })();
 }
 

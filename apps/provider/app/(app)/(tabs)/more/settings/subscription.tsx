@@ -5,7 +5,7 @@
  * Plan feature bullets match public /pricing (pricing_plan_features), not raw subscription_plans.features JSON.
  */
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
-import { View, Text, TouchableOpacity, Alert, AppState, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, AppState, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -28,6 +28,7 @@ import {
   type SubscriptionCheckoutReview,
 } from "@/components/subscription/SubscriptionCheckoutReviewSheet";
 import { AdsCheckoutProcessingOverlay } from "@/components/ads/AdsCheckoutProcessingOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -393,7 +394,7 @@ export default function SubscriptionScreen() {
       });
 
       if (result?.outcome === "start_failed") {
-        Alert.alert(
+        alertAfterSheetsHidden(
           sub("paymentNotCompleted"),
           "We couldn't open secure checkout. Please try again.",
         );
@@ -619,7 +620,7 @@ export default function SubscriptionScreen() {
 
   async function handleCancel() {
     if (isAppleBillingActive(subscription?.billing_provider, subscription?.status)) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         sub("cancelInAppStoreTitle"),
         sub("cancelInAppStoreBody"),
         [
@@ -629,7 +630,7 @@ export default function SubscriptionScreen() {
       );
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       sub("cancelAtPeriodEndTitle"),
       sub("cancelAtPeriodEndBody"),
       [
@@ -639,11 +640,11 @@ export default function SubscriptionScreen() {
           style: "destructive",
           onPress: async () => {
             const { error: err } = await postAction("/api/provider/subscription/cancel", {});
-            if (err) Alert.alert(sub("errorTitle"), err);
+            if (err) alertAfterSheetsHidden(sub("errorTitle"), err);
             else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               refresh();
-              Alert.alert(sub("doneTitle"), sub("cancelSuccess"));
+              alertAfterSheetsHidden(sub("doneTitle"), sub("cancelSuccess"));
             }
           },
         },
@@ -679,14 +680,14 @@ export default function SubscriptionScreen() {
       });
       if (err) {
         closeReviewSheet();
-        Alert.alert(sub("errorTitle"), err);
+        alertAfterSheetsHidden(sub("errorTitle"), err);
         return;
       }
       const d = data as { payment_url?: string; is_free?: boolean; message?: string };
       if (d?.is_free) {
         closeReviewSheet();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(sub("doneTitle"), d.message ?? sub("renewSuccess"));
+        alertAfterSheetsHidden(sub("doneTitle"), d.message ?? sub("renewSuccess"));
         refresh();
         return;
       }
@@ -707,7 +708,7 @@ export default function SubscriptionScreen() {
         });
       } else {
         closeReviewSheet();
-        Alert.alert(sub("noPaymentLink"), sub("noPaymentLinkBody"));
+        alertAfterSheetsHidden(sub("noPaymentLink"), sub("noPaymentLinkBody"));
       }
       refresh();
     } finally {
@@ -742,13 +743,13 @@ export default function SubscriptionScreen() {
       try {
         const { error: linkErr, data } = await api.get<{ link?: string }>("/api/provider/subscription/manage-link");
         if (linkErr) {
-          Alert.alert(sub("errorTitle"), sub("cardUpdateFailed"));
+          alertAfterSheetsHidden(sub("errorTitle"), sub("cardUpdateFailed"));
         } else if (data?.link) {
           await openSubscriptionPaystack(data.link, sub("updateCardCheckoutTitle"));
           return;
         }
       } catch {
-        Alert.alert(sub("errorTitle"), sub("manageLinkFailed"));
+        alertAfterSheetsHidden(sub("errorTitle"), sub("manageLinkFailed"));
       }
     }
 
@@ -819,16 +820,16 @@ export default function SubscriptionScreen() {
             : code === "NO_PAYSTACK_SUBSCRIPTION"
               ? sub("paystackManageUnavailable")
               : sub("cardUpdateFailed");
-        Alert.alert(sub("errorAlertTitle"), getApiErrorMessage(linkErr, fallback));
+        alertAfterSheetsHidden(sub("errorAlertTitle"), getApiErrorMessage(linkErr, fallback));
         return;
       }
       if (data?.link) {
         await openSubscriptionPaystack(data.link, sub("manageBillingCheckoutTitle"));
       } else {
-        Alert.alert(sub("errorAlertTitle"), sub("cardUpdateFailed"));
+        alertAfterSheetsHidden(sub("errorAlertTitle"), sub("cardUpdateFailed"));
       }
     } catch {
-      Alert.alert(sub("errorTitle"), sub("manageLinkFailed"));
+      alertAfterSheetsHidden(sub("errorTitle"), sub("manageLinkFailed"));
     } finally {
       setManagingCard(false);
     }
@@ -836,7 +837,7 @@ export default function SubscriptionScreen() {
 
   async function handleUpgrade(planId: string) {
     if (subscription?.billing_issue?.action === "charge_pending") {
-      Alert.alert(sub("statusPastDue"), subscription.billing_issue.message);
+      alertAfterSheetsHidden(sub("statusPastDue"), subscription.billing_issue.message);
       return;
     }
     const selectedPlan = plans?.find((p) => p.id === planId);
@@ -849,7 +850,7 @@ export default function SubscriptionScreen() {
       isAppleBillingActive(subscription?.billing_provider, subscription?.status) &&
       !shouldUseAppleIap()
     ) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         sub("appStoreBillingTitle"),
         sub("appStoreBillingBody"),
       );
@@ -898,16 +899,16 @@ export default function SubscriptionScreen() {
           billing_period: billingPeriod,
         });
         if (err) {
-          Alert.alert(sub("errorTitle"), err);
+          alertAfterSheetsHidden(sub("errorTitle"), err);
           return;
         }
         if ((data as { is_free?: boolean; subscription_id?: string })?.is_free || (data as { subscription_id?: string })?.subscription_id) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert(sub("successTitle"), sub("freePlanActivated"));
+          alertAfterSheetsHidden(sub("successTitle"), sub("freePlanActivated"));
           refresh();
           return;
         }
-        Alert.alert(sub("activatePlanFailed"), sub("activatePlanFailedBody"));
+        alertAfterSheetsHidden(sub("activatePlanFailed"), sub("activatePlanFailedBody"));
         return;
       }
 
@@ -915,18 +916,18 @@ export default function SubscriptionScreen() {
       // Never fall through to Paystack if a product ID or session is missing.
       if (shouldUseAppleIap()) {
         if (subscription?.ios_purchase_eligible === false) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             sub("notAvailableTitle"),
             subscription.ios_purchase_eligible_reason ?? sub("iapNotAvailableBody"),
           );
           return;
         }
         if (!provider?.id) {
-          Alert.alert(sub("errorTitle"), sub("accountLoading"));
+          alertAfterSheetsHidden(sub("errorTitle"), sub("accountLoading"));
           return;
         }
         if (!selectedPlan.apple_product_id) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             sub("notAvailableTitle"),
             sub("appleProductNotMappedBody"),
           );
@@ -944,18 +945,18 @@ export default function SubscriptionScreen() {
               checkoutStart.errorCode === "IAP_DISABLED"
                 ? sub("iapDisabledBody")
                 : checkoutStart.error;
-            Alert.alert(sub("errorAlertTitle"), msg);
+            alertAfterSheetsHidden(sub("errorAlertTitle"), msg);
           }
           return;
         }
         if (checkoutStart.alreadyActive) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert(sub("successTitle"), sub("subscriptionUpdated"));
+          alertAfterSheetsHidden(sub("successTitle"), sub("subscriptionUpdated"));
           refresh();
           return;
         }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(sub("successTitle"), sub("subscriptionActivatedAppStore"));
+        alertAfterSheetsHidden(sub("successTitle"), sub("subscriptionActivatedAppStore"));
         refresh();
         return;
       }
@@ -968,20 +969,20 @@ export default function SubscriptionScreen() {
         inApp: true,
       });
       if (!checkoutStart.ok) {
-        Alert.alert(sub("errorAlertTitle"), checkoutStart.error);
+        alertAfterSheetsHidden(sub("errorAlertTitle"), checkoutStart.error);
         return;
       }
       if (checkoutStart.alreadyActive) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (checkoutStart.scheduledChangeAt) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             sub("successTitle"),
             sub("planChangeScheduled", {
               when: formatDate(checkoutStart.scheduledChangeAt),
             }),
           );
         } else {
-          Alert.alert(sub("successTitle"), sub("subscriptionUpdated"));
+          alertAfterSheetsHidden(sub("successTitle"), sub("subscriptionUpdated"));
         }
         refresh();
         return;
@@ -1113,7 +1114,7 @@ export default function SubscriptionScreen() {
               try {
                 const result = await restoreApplePurchases(provider.id);
                 if (result.ok) {
-                  Alert.alert(
+                  alertAfterSheetsHidden(
                     sub("restoreComplete"),
                     result.syncedFromServer
                       ? sub("restoreResyncBody")
@@ -1121,7 +1122,7 @@ export default function SubscriptionScreen() {
                   );
                   refresh();
                 } else {
-                  Alert.alert(sub("restoreFailed"), result.error ?? sub("restoreFailedBody"));
+                  alertAfterSheetsHidden(sub("restoreFailed"), result.error ?? sub("restoreFailedBody"));
                 }
               } finally {
                 setRestoringPurchases(false);
@@ -1146,13 +1147,13 @@ export default function SubscriptionScreen() {
               try {
                 const result = await presentAppleOfferCodeSheet(provider.id);
                 if (result.ok) {
-                  Alert.alert(
+                  alertAfterSheetsHidden(
                     sub("offerCodeSuccessTitle"),
                     sub("offerCodeSuccessBody"),
                   );
                   refresh();
                 } else {
-                  Alert.alert(sub("offerCodeTitle"), result.error ?? sub("offerCodeFailed"));
+                  alertAfterSheetsHidden(sub("offerCodeTitle"), result.error ?? sub("offerCodeFailed"));
                 }
               } finally {
                 setRedeemingOfferCode(false);
@@ -1304,7 +1305,11 @@ export default function SubscriptionScreen() {
           {paidSubscriber && subscription.billing_provider !== "apple" ? (
             <TouchableOpacity
               style={twStyle("mt-4 flex-row items-center justify-center rounded-2xl border border-gray-200 bg-white py-3")}
-              onPress={() => router.push("/(app)/(tabs)/more/settings/billing" as never)}
+              onPress={() =>
+                navigateAfterSheetHidden(() => {
+                  router.push("/(app)/(tabs)/more/settings/billing" as never);
+                })
+              }
               activeOpacity={0.85}
             >
               <Ionicons name="receipt-outline" size={18} color={Colors.gray[700]} style={{ marginEnd: 8 }} />

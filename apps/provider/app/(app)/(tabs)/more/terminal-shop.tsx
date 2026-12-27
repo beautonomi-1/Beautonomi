@@ -49,6 +49,7 @@ import {
   getTerminalOrderProgressSteps,
   resolveTerminalOrderPrimaryAction,
 } from "@/lib/terminal-order-progress";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 type CheckoutOption = {
   commercial_model: string;
@@ -308,9 +309,11 @@ export default function TerminalShopScreen() {
 
   function openIntegrationSetup(order: TerminalOrder) {
     if (order.integration_setup_status === "awaiting_merchant_onboarding") {
-      router.push(
-        `/(app)/(tabs)/more/terminal-merchant-application?order_id=${encodeURIComponent(order.id)}` as never,
-      );
+      navigateAfterSheetHidden(() => {
+        router.push(
+          `/(app)/(tabs)/more/terminal-merchant-application?order_id=${encodeURIComponent(order.id)}` as never,
+        );
+      });
       return;
     }
     const vendor = (
@@ -319,13 +322,17 @@ export default function TerminalShopScreen() {
       ""
     ).toLowerCase();
     if (vendor === "paycloud") {
-      router.push(`/(app)/(tabs)/more/card-machines?order=${encodeURIComponent(order.id)}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/more/card-machines?order=${encodeURIComponent(order.id)}` as never);
+      });
       return;
     }
     if (order.integration_setup_url) {
       pushInAppBrowser(router, order.integration_setup_url, ts("inAppBrowserIntegrationSetup"));
     } else if (paycloudEnabled) {
-      router.push(`/(app)/(tabs)/more/card-machines?order=${encodeURIComponent(order.id)}` as never);
+      navigateAfterSheetHidden(() => {
+        router.push(`/(app)/(tabs)/more/card-machines?order=${encodeURIComponent(order.id)}` as never);
+      });
     }
   }
 
@@ -365,7 +372,7 @@ export default function TerminalShopScreen() {
       });
 
       if (result?.outcome === "start_failed") {
-        Alert.alert(ts("paystackTitle"), ts("paymentNotCompleted"));
+        alertAfterSheetsHidden(ts("paystackTitle"), ts("paymentNotCompleted"));
         await refreshAll();
         return;
       }
@@ -465,7 +472,7 @@ export default function TerminalShopScreen() {
     if (payRes.error) throw new Error(payRes.error);
     const url = payRes.data?.authorization_url ?? payRes.data?.payment_url;
     if (!url) {
-      Alert.alert(ts("alertPaymentTitle"), ts("alertPaymentBody"));
+      alertAfterSheetsHidden(ts("alertPaymentTitle"), ts("alertPaymentBody"));
       return;
     }
     await openTerminalPaystack(orderId, url, payRes.data?.reference ?? null);
@@ -474,14 +481,14 @@ export default function TerminalShopScreen() {
   async function submitOrder() {
     if (!checkoutProduct) return;
     if (!checkoutConfirmState.ok) {
-      Alert.alert(ts("alertCheckoutTitle"), checkoutConfirmState.message ?? ts("alertCheckoutFormIncomplete"));
+      alertAfterSheetsHidden(ts("alertCheckoutTitle"), checkoutConfirmState.message ?? ts("alertCheckoutFormIncomplete"));
       return;
     }
     if (!selectedOption) return;
 
     const validationError = validateCheckout();
     if (validationError) {
-      Alert.alert(ts("alertCheckoutTitle"), validationError);
+      alertAfterSheetsHidden(ts("alertCheckoutTitle"), validationError);
       return;
     }
 
@@ -527,14 +534,14 @@ export default function TerminalShopScreen() {
       if (order?.id && requiresPayment) {
         await startTerminalPayment(order.id);
       } else {
-        Alert.alert(ts("alertSuccessTitle"), ts("alertSuccessBody"));
+        alertAfterSheetsHidden(ts("alertSuccessTitle"), ts("alertSuccessBody"));
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : ts("alertOrderFailedFallback");
       if (message.toLowerCase().includes("forbidden") || message.includes("403")) {
-        Alert.alert(ts("alertOrderNotAllowedTitle"), ts("alertOrderNotAllowedBody"));
+        alertAfterSheetsHidden(ts("alertOrderNotAllowedTitle"), ts("alertOrderNotAllowedBody"));
       } else {
-        Alert.alert(ts("alertOrderFailedTitle"), message);
+        alertAfterSheetsHidden(ts("alertOrderFailedTitle"), message);
       }
     }
   }
@@ -543,7 +550,7 @@ export default function TerminalShopScreen() {
     try {
       await startTerminalPayment(orderId);
     } catch (e) {
-      Alert.alert(ts("alertPaymentFailedTitle"), e instanceof Error ? e.message : ts("alertPaymentFailedFallback"));
+      alertAfterSheetsHidden(ts("alertPaymentFailedTitle"), e instanceof Error ? e.message : ts("alertPaymentFailedFallback"));
     }
   }
 
@@ -1019,7 +1026,9 @@ export default function TerminalShopScreen() {
             <TouchableOpacity
               onPress={() =>
                 paycloudEnabled
-                  ? router.push("/(app)/(tabs)/more/card-machines" as never)
+                  ? navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/card-machines" as never);
+                    })
                   : pushInAppBrowser(
                       router,
                       `${getRuntimeMarketHost()}/provider/settings/sales/terminal-integrations`,

@@ -323,7 +323,8 @@ export function CalendarMobileView({
 }: CalendarMobileViewProps) {
   const { t } = useTranslation();
   const cm = "web.provider.calendarMobile";
-  const calendarStatusLabel = (status: AppointmentStatus) => getCalendarStatusLabel(t, status);
+  const calendarStatusLabel = (status: AppointmentStatus, apt?: (typeof appointments)[number]) =>
+    getCalendarStatusLabel(t, status, apt);
   const formatTime12h = (time: string) => formatTime12hI18n(time, t);
   const weekdayLabelKeys = ["weekdaySun", "weekdayMon", "weekdayTue", "weekdayWed", "weekdayThu", "weekdayFri", "weekdaySat"] as const;
   const dayLabels = useMemo(
@@ -1297,7 +1298,7 @@ export function CalendarMobileView({
                                     statusColors.badgeClasses,
                                   )}
                                 >
-                                  {calendarStatusLabel(mapStatus(apt))}
+                                  {calendarStatusLabel(mapStatus(apt), apt)}
                                 </Badge>
                                 {activeIcons.slice(0, 1).map((icon, idx) => {
                                   const IconComponent = ICON_MAP[icon.icon];
@@ -1689,7 +1690,7 @@ export function CalendarMobileView({
                                     statusColors.badgeClasses,
                                   )}
                                 >
-                                  {calendarStatusLabel(mapStatus(apt))}
+                                  {calendarStatusLabel(mapStatus(apt), apt)}
                                 </Badge>
 
                                 {activeIcons.slice(0, 1).map((icon, idx) => {
@@ -2078,7 +2079,7 @@ export function CalendarMobileView({
                                 statusColors.badgeClasses,
                               )}
                             >
-                              {calendarStatusLabel(mapStatus(apt))}
+                              {calendarStatusLabel(mapStatus(apt), apt)}
                             </Badge>
 
                             {activeIcons.slice(0, 2).map((icon, idx) => {

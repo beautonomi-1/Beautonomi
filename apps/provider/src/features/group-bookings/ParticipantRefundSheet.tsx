@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator } from "react-native";
+import { useEffect, useId, useState } from "react";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "@beautonomi/i18n";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -11,6 +11,7 @@ import { useApiMutation } from "@/hooks/useApi";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { participantMaxRefundable } from "@/lib/group-booking-detail-helpers";
 import { api } from "@/lib/api-client";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 export type ParticipantRefundTarget = {
   id: string;
@@ -38,6 +39,8 @@ type ParticipantRefundSheetProps = {
   participant: ParticipantRefundTarget | null;
   groupId: string;
   onClose: () => void;
+  onModalHide?: () => void;
+  onOpenLinkedBooking?: (bookingId: string) => void;
   onSuccess: (participantId: string, refundAmount: number) => void;
 };
 
@@ -46,9 +49,12 @@ export function ParticipantRefundSheet({
   participant,
   groupId,
   onClose,
+  onModalHide,
+  onOpenLinkedBooking,
   onSuccess,
 }: ParticipantRefundSheetProps) {
   const router = useRouter();
+  const overlayId = `group-participant-refund:${useId()}`;
   const { t } = useTranslation();
   const gb = (key: string, opts?: Record<string, unknown>) =>
     t(`provider.mobile.screens.groupBookings.${key}`, opts) as string;
@@ -194,7 +200,7 @@ export function ParticipantRefundSheet({
       void submitRefund(options);
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       gb("refundConfirmSummaryTitle"),
       gb("refundConfirmSummaryBody", {
         amount: formatCurrency(amount, currency),
@@ -210,11 +216,17 @@ export function ParticipantRefundSheet({
 
   function openBookingDetail() {
     if (!participant?.booking_id) return;
+    if (onOpenLinkedBooking) {
+      onOpenLinkedBooking(participant.booking_id);
+      return;
+    }
     onClose();
-    router.push({
-      pathname: "/(app)/(tabs)/more/bookings/[id]",
-      params: { id: participant.booking_id, return_group_id: groupId },
-    } as never);
+    navigateAfterSheetHidden(() => {
+      router.push({
+        pathname: "/(app)/(tabs)/more/bookings/[id]",
+        params: { id: participant.booking_id, return_group_id: groupId },
+      } as never);
+    });
   }
 
   const showWalletMethod =
@@ -233,6 +245,8 @@ export function ParticipantRefundSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
+      onModalHide={onModalHide}
+      coordinatorId={overlayId}
       title={sheetTitle}
       subtitle={participant?.displayName}
       footer={

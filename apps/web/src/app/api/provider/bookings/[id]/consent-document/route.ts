@@ -11,6 +11,8 @@ import {
 } from "@/lib/supabase/api-helpers";
 import { requirePermission } from "@/lib/auth/requirePermission";
 import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
+import { mimeMatchesAllowed, resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 const BUCKET = "booking-documents";
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
@@ -21,6 +23,8 @@ const ALLOWED_TYPES = [
   "image/png",
   "image/webp",
   "image/gif",
+  "image/heic",
+  "image/heif",
 ];
 
 /**
@@ -65,25 +69,32 @@ export async function POST(
     if (!file || !(file instanceof File) || file.size === 0) {
       return errorResponse("file is required", "VALIDATION_ERROR", 400);
     }
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      return errorResponse("Invalid file type. Allowed: PDF, JPEG, PNG, WebP, GIF.", "VALIDATION_ERROR", 400);
+    if (!mimeMatchesAllowed(file.type, file.name, ALLOWED_TYPES)) {
+      return errorResponse("Invalid file type. Allowed: PDF, JPEG, PNG, WebP, GIF, HEIC.", "VALIDATION_ERROR", 400);
     }
     if (file.size > MAX_SIZE) {
       return errorResponse("File size exceeds 5MB limit", "VALIDATION_ERROR", 413);
     }
 
-    const ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+    const resolvedType = resolveUploadMime(file.type, file.name);
+    const arrayBuffer = await file.arrayBuffer();
+    let buffer: Buffer = Buffer.from(arrayBuffer);
+    let contentType = resolvedType || file.type;
+    let ext = file.name.split(".").pop()?.toLowerCase() || "pdf";
+    if (contentType.startsWith("image/")) {
+      const normalized = await normalizeImageUploadBuffer(buffer, resolvedType, file.name);
+      buffer = Buffer.from(normalized.buffer);
+      contentType = normalized.mime;
+      ext = normalized.ext;
+    }
     const safeExt = ["pdf", "jpg", "jpeg", "png", "webp", "gif"].includes(ext) ? ext : "bin";
     const suffix = Math.random().toString(36).slice(2, 10);
     const path = `${Date.now()}-${bookingId}/consent-${formId}-${suffix}.${safeExt}`;
 
     const storageClient = getStorageServiceClientOrUser(supabase);
 
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
     const { error: uploadError } = await storageClient.storage.from(BUCKET).upload(path, buffer, {
-      contentType: file.type,
+      contentType,
       cacheControl: "3600",
       upsert: false,
     });

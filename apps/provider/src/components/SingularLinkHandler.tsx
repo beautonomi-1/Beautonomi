@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import { router } from "expo-router";
 import { registerSingularLinkHandler, buildProviderRoute } from "@/lib/singular";
+import { withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
 
 /**
  * Registers with Singular to navigate when a smart link opens the app.
@@ -13,7 +14,9 @@ export function SingularLinkHandler() {
     const unregister = registerSingularLinkHandler((params) => {
       const route = buildProviderRoute(params);
       if (route) {
-        router.push(route as never);
+        void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+          router.push(route as never);
+        });
       }
     });
     return unregister;

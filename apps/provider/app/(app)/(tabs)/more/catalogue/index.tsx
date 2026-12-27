@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
-  Alert,
   DeviceEventEmitter,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -23,6 +22,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { formatCurrency, formatDuration } from "@/lib/format";
 import { Colors } from "@/constants/colors";
@@ -144,7 +145,7 @@ export default function CatalogueScreen() {
 
   async function handleSaveCategory() {
     if (!catForm.name.trim()) {
-      Alert.alert(cat("validationTitle"), cat("categoryNameRequired"));
+      alertAfterSheetsHidden(cat("validationTitle"), cat("categoryNameRequired"));
       return;
     }
     if (editingCatId) {
@@ -152,14 +153,14 @@ export default function CatalogueScreen() {
         `/api/provider/categories/${editingCatId}`,
         { name: catForm.name.trim(), color: catForm.color || null, description: catForm.description.trim() || null },
       );
-      if (err) { Alert.alert(cat("errorTitle"), err); return; }
+      if (err) { alertAfterSheetsHidden(cat("errorTitle"), err); return; }
     } else {
       const { error: err } = await createCategory({
         name: catForm.name.trim(),
         color: catForm.color || null,
         description: catForm.description.trim() || null,
       });
-      if (err) { Alert.alert(cat("errorTitle"), err); return; }
+      if (err) { alertAfterSheetsHidden(cat("errorTitle"), err); return; }
     }
     setCatSheetOpen(false);
     refreshCategories();
@@ -167,7 +168,7 @@ export default function CatalogueScreen() {
   }
 
   function handleDeleteCategory(category: CategoryOption) {
-    Alert.alert(cat("deleteCategoryTitle"), cat("deleteCategoryBody", { name: category.name }), [
+    alertAfterSheetsHidden(cat("deleteCategoryTitle"), cat("deleteCategoryBody", { name: category.name }), [
       { text: cat("cancel"), style: "cancel" },
       {
         text: cat("delete"),
@@ -181,12 +182,12 @@ export default function CatalogueScreen() {
           if (result.error) {
             if (result.errorCode === "CATEGORY_HAS_SERVICES" || result.error.includes("services")) {
               const names = result.data?.services?.map((s) => s.name).join(", ") ?? cat("assignedServicesFallback");
-              Alert.alert(
+              alertAfterSheetsHidden(
                 cat("categoryHasServicesTitle"),
                 cat("categoryHasServicesBody", { names }),
               );
             } else {
-              Alert.alert(cat("errorTitle"), result.error);
+              alertAfterSheetsHidden(cat("errorTitle"), result.error);
             }
             return;
           }
@@ -200,7 +201,7 @@ export default function CatalogueScreen() {
   async function handleReorderCategory(catId: string, direction: "up" | "down") {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const { error: err } = await reorderCategory(`/api/provider/categories/${catId}`, { direction });
-    if (err) Alert.alert(cat("errorTitle"), err);
+    if (err) alertAfterSheetsHidden(cat("errorTitle"), err);
     else refreshCategories();
   }
 
@@ -223,7 +224,7 @@ export default function CatalogueScreen() {
   );
 
   function handleDeleteServiceItem(service: ServiceItem) {
-    Alert.alert(cat("deleteServiceTitle"), cat("deleteServiceBody", { title: service.title }), [
+    alertAfterSheetsHidden(cat("deleteServiceTitle"), cat("deleteServiceBody", { title: service.title }), [
       { text: cat("cancel"), style: "cancel" },
       {
         text: cat("delete"),
@@ -234,7 +235,7 @@ export default function CatalogueScreen() {
           const { error } = await deleteService(`/api/provider/services/${service.id}`);
           if (error) {
             mutate(previous);
-            Alert.alert(cat("errorTitle"), error);
+            alertAfterSheetsHidden(cat("errorTitle"), error);
           }
         },
       },
@@ -242,10 +243,15 @@ export default function CatalogueScreen() {
   }
 
   function openServiceKebab(service: ServiceItem) {
-    Alert.alert(service.title, undefined, [
+    alertAfterSheetsHidden(service.title, undefined, [
       {
         text: cat("edit"),
-        onPress: () => router.push(`/(app)/(tabs)/more/service-form?id=${service.id}` as never),
+        onPress: () => {
+          cancelPendingCoordinatorRestore();
+          navigateAfterSheetHidden(() => {
+            router.push(`/(app)/(tabs)/more/service-form?id=${service.id}` as never);
+          });
+        },
       },
       {
         text: service.is_active ? cat("deactivate") : cat("activate"),
@@ -274,7 +280,7 @@ export default function CatalogueScreen() {
       `/api/provider/services/${service.id}`,
       { is_active: !service.is_active },
     );
-    if (error) Alert.alert(cat("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(cat("errorTitle"), error);
     else refresh();
   }
 
@@ -298,7 +304,7 @@ export default function CatalogueScreen() {
     );
     if (error) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(cat("couldNotReorder"), error);
+      alertAfterSheetsHidden(cat("couldNotReorder"), error);
     } else {
       refresh();
     }
@@ -325,10 +331,10 @@ export default function CatalogueScreen() {
   async function handleBulkToggle(activate: boolean) {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) {
-      Alert.alert(cat("noSelectionTitle"), cat("noSelectionBody"));
+      alertAfterSheetsHidden(cat("noSelectionTitle"), cat("noSelectionBody"));
       return;
     }
-    Alert.alert(
+    alertAfterSheetsHidden(
       activate ? cat("bulkActivateTitle") : cat("bulkDeactivateTitle"),
       cat("bulkConfirmBody", { action: activate ? cat("activate") : cat("deactivate"), count: ids.length }),
       [
@@ -347,7 +353,7 @@ export default function CatalogueScreen() {
             setBulkMode(false);
             refresh();
             if (failures.length > 0) {
-              Alert.alert(cat("partialFailureTitle"), cat("partialFailureBody", { count: failures.length }));
+              alertAfterSheetsHidden(cat("partialFailureTitle"), cat("partialFailureBody", { count: failures.length }));
             }
           },
         },
@@ -358,7 +364,9 @@ export default function CatalogueScreen() {
   function openAddSheet() {
     // Keep add/edit parity on a single screen: the dedicated service form
     // includes the full field set and the current create payload contract.
-    router.push("/(app)/(tabs)/more/service-form" as never);
+    navigateAfterSheetHidden(() => {
+      router.push("/(app)/(tabs)/more/service-form" as never);
+    });
   }
 
   // --- Render ---
@@ -404,7 +412,9 @@ export default function CatalogueScreen() {
         <TouchableOpacity
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            router.push("/(app)/(tabs)/more/products" as never);
+            navigateAfterSheetHidden(() => {
+              router.push("/(app)/(tabs)/more/products" as never);
+            });
           }}
           style={{
             flex: 1,
@@ -427,7 +437,9 @@ export default function CatalogueScreen() {
         <TouchableOpacity
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            router.push("/(app)/(tabs)/more/packages" as never);
+            navigateAfterSheetHidden(() => {
+              router.push("/(app)/(tabs)/more/packages" as never);
+            });
           }}
           style={{
             flex: 1,
@@ -636,7 +648,9 @@ export default function CatalogueScreen() {
                           style={{ flexDirection: "row", alignItems: "flex-start" }}
                           onPress={() => {
                             if (bulkMode) toggleSelected(service.id);
-                            else router.push(`/(app)/(tabs)/more/catalogue/${service.id}` as never);
+                            else navigateAfterSheetHidden(() => {
+                              router.push(`/(app)/(tabs)/more/catalogue/${service.id}` as never);
+                            });
                           }}
                           accessibilityLabel={cat(bulkMode ? "selectA11y" : "viewA11y", { title: service.title })}
                         >

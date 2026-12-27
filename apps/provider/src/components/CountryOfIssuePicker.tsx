@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { Colors } from "@/constants/colors";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type CountryOfIssuePickerProps = {
   value: string;
@@ -51,6 +52,8 @@ export function CountryOfIssuePicker({
   );
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const overlayId = `country-of-issue-picker:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, open, () => setOpen(false), () => setOpen(true));
   const [search, setSearch] = useState("");
 
   const defaultIso = useMemo(

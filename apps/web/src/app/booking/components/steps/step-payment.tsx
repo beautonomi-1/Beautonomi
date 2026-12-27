@@ -49,6 +49,7 @@ import { reconcileBookingInstantWithSlotLabel } from "@/lib/bookings/reconcile-b
 import {
   getHoldTimeRemaining,
   isBookingEmbedEnabled,
+  type UnpaidCheckoutResume,
   lineHasHouseCallAdjustment,
   addMoney,
   multiplyMoney,
@@ -84,9 +85,11 @@ type PublicBookingCreateResult = {
 };
 
 type PublicHoldCheckoutSnapshot = {
+  hold_id?: string;
   hold_status?: string;
   booking_id?: string;
   checkout_resumable?: boolean;
+  resume?: UnpaidCheckoutResume;
   provider_id?: string;
   staff_id?: string | null;
   booking_services_snapshot?: Array<{ offering_id?: string; id?: string }>;
@@ -131,6 +134,11 @@ interface StepPaymentProps {
   onNavigateToStep: (step: BookingStep) => void | Promise<void>;
   /** Opens unified Beautonomi gate (sign-in) when payment requires auth. */
   onRequireAuth?: () => void;
+  /** Parent shows read-only unpaid review instead of editable checkout. */
+  onUnpaidResume: (
+    hold: PublicHoldCheckoutSnapshot & { hold_id: string },
+    resume: UnpaidCheckoutResume,
+  ) => void;
 }
 
 /** Services + add-ons + products + travel fee, minus discounts — tip percentages apply to this (before tax & platform fees). */
@@ -242,6 +250,7 @@ export default function StepPayment({
   updateBookingState,
   onNavigateToStep,
   onRequireAuth,
+  onUnpaidResume,
 }: StepPaymentProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -255,8 +264,6 @@ export default function StepPayment({
   const [isHoldLoading, setIsHoldLoading] = useState(false);
   const [isHoldExpired, setIsHoldExpired] = useState(false);
   const [holdLoadError, setHoldLoadError] = useState<string | null>(null);
-  const [consumedResumeBookingId, setConsumedResumeBookingId] = useState<string | null>(null);
-  const [abandoningCheckout, setAbandoningCheckout] = useState(false);
   const [holdSnapshot, setHoldSnapshot] = useState<PublicHoldCheckoutSnapshot | null>(null);
   const [requestingNow, setRequestingNow] = useState(false);
   const [slotConflictOffer, setSlotConflictOffer] = useState(false);
@@ -401,16 +408,8 @@ export default function StepPayment({
     return t("web.booking.stepPayment.saveCardInfo", { example });
   }, [tenantCurrency, t]);
 
+  /** The parent checks for an unpaid booking, releases the hold and clears the slot. */
   const returnToCalendarForHold = async () => {
-    updateBookingState({
-      holdId: null,
-      holdExpiresAt: null,
-      selectedTimeSlot: null,
-      selectedSlotStart: null,
-      selectedSlotEnd: null,
-      selectedSlotAvailableStaffIds: null,
-      availabilityRefreshToken: Date.now(),
-    });
     await onNavigateToStep("calendar");
   };
 
@@ -419,6 +418,7 @@ export default function StepPayment({
   }, [bookingState.holdExpiresAt]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!holdId) {
       setHoldExpiresAt(null);
       setIsHoldExpired(false);
@@ -431,51 +431,58 @@ export default function StepPayment({
     setIsHoldLoading(true);
     setHoldLoadError(null);
 
-    fetcher
-      .get<HoldVerificationResponse>(`/api/public/booking-holds/${holdId}`, { staleTimeMs: 0 })
+    const loadHold = () =>
+      fetcher.get<HoldVerificationResponse>(`/api/public/booking-holds/${holdId}`, { staleTimeMs: 0 });
+
+    const applyHold = (res: HoldVerificationResponse) => {
+      const data = (res?.data ?? res) as PublicHoldCheckoutSnapshot;
+      const bookingId = data.hold_status === "consumed" ? data.booking_id?.trim() : "";
+      if (bookingId) {
+        const id = encodeURIComponent(bookingId);
+        if (data.checkout_resumable && data.resume) {
+          onUnpaidResume({ ...data, hold_id: holdId }, data.resume);
+        } else {
+          window.location.assign(
+            data.checkout_resumable ? `/bookings/${id}/pay` : `/account-settings/bookings/${id}`,
+          );
+        }
+        return;
+      }
+      setHoldSnapshot(data);
+      const expiresAt =
+        typeof data?.expires_at === "string" ? data.expires_at : (bookingState.holdExpiresAt ?? null);
+      const offsetMs =
+        typeof data?.server_now === "string" ? serverNowToClockOffsetMs(data.server_now) : 0;
+      setServerClockOffsetMs(offsetMs);
+      setHoldExpiresAt(expiresAt);
+      setIsHoldExpired(expiresAt ? getHoldTimeRemaining(expiresAt, offsetMs).expired : false);
+      setHoldLoadError(null);
+    };
+
+    loadHold()
       .then((res) => {
-        if (cancelled) return;
-        const data = (res?.data ?? res) as PublicHoldCheckoutSnapshot;
-        setHoldSnapshot(data);
-        if (
-          data.hold_status === "consumed" &&
-          data.checkout_resumable &&
-          typeof data.booking_id === "string" &&
-          data.booking_id.trim()
-        ) {
-          setConsumedResumeBookingId(data.booking_id.trim());
-          setIsHoldExpired(false);
-          setHoldLoadError(null);
-          setIsHoldLoading(false);
-          return;
-        }
-        if (
-          data.hold_status === "consumed" &&
-          typeof data.booking_id === "string" &&
-          data.booking_id.trim() &&
-          typeof window !== "undefined"
-        ) {
-          window.location.assign(`/account-settings/bookings/${encodeURIComponent(data.booking_id.trim())}`);
-          return;
-        }
-        setConsumedResumeBookingId(null);
-        const expiresAt =
-          typeof data?.expires_at === "string"
-            ? data.expires_at
-            : (bookingState.holdExpiresAt ?? null);
-        const serverNow = typeof data?.server_now === "string" ? data.server_now : null;
-        setServerClockOffsetMs(serverNow ? serverNowToClockOffsetMs(serverNow) : 0);
-        setHoldExpiresAt(expiresAt);
-        setIsHoldExpired(
-          expiresAt
-            ? getHoldTimeRemaining(expiresAt, serverNow ? serverNowToClockOffsetMs(serverNow) : 0)
-                .expired
-            : false
-        );
-        setHoldLoadError(null);
+        if (!cancelled) applyHold(res);
       })
       .catch((error: { status?: number; code?: string; message?: string }) => {
         if (cancelled) return;
+        if (error?.status === 401 || error?.code === "AUTH_REQUIRED") {
+          onRequireAuth?.();
+          setHoldLoadError(null);
+          if (!user) {
+            setIsHoldLoading(true);
+            return;
+          }
+          loadHold()
+            .then((res) => {
+              if (cancelled) return;
+              applyHold(res);
+              setIsHoldLoading(false);
+            })
+            .catch(() => {
+              if (!cancelled) setIsHoldLoading(false);
+            });
+          return;
+        }
         const expired =
           error?.code === "HOLD_INVALID" ||
           error?.code === "HOLD_EXPIRED" ||
@@ -498,7 +505,7 @@ export default function StepPayment({
     return () => {
       cancelled = true;
     };
-  }, [holdId, bookingState.holdExpiresAt]);
+  }, [holdId, bookingState.holdExpiresAt, authLoading, user, onRequireAuth, t]);
 
   useEffect(() => {
     if (!holdExpiresAt) {
@@ -1185,38 +1192,6 @@ export default function StepPayment({
     return response.data;
   };
 
-  /** Cancel an unpaid resumed checkout; the server asks the gateway first and only releases an unpaid booking. */
-  const handleAbandonCheckout = async () => {
-    if (!holdId || !consumedResumeBookingId || abandoningCheckout) return;
-    setAbandoningCheckout(true);
-    try {
-      const res = await fetcher.post<{ data?: { action?: string; booking_id?: string } }>(
-        `/api/public/booking-holds/${encodeURIComponent(holdId)}/abandon-checkout`,
-        {},
-        { timeoutMs: 30000 },
-      );
-      const payload = (res?.data ?? res) as { action?: string; booking_id?: string };
-      if (payload?.action === "settled") {
-        window.location.assign(
-          `/account-settings/bookings/${encodeURIComponent(payload.booking_id || consumedResumeBookingId)}`,
-        );
-      } else if (payload?.action === "in_progress") {
-        toast.info(t("checkout.bookingSuccessPendingPaymentBody"));
-      } else if (payload?.action === "released") {
-        setConsumedResumeBookingId(null);
-        updateBookingState({ idempotencyKey: generateUuidV4() });
-        toast.info(t("checkout.holdInactiveFallback"));
-        await returnToCalendarForHold();
-      } else {
-        toast.error(t("common.error"));
-      }
-    } catch (error: any) {
-      toast.error(error?.message || t("common.error"));
-    } finally {
-      setAbandoningCheckout(false);
-    }
-  };
-
   const handlePickNextAvailableAfterConflict = async () => {
     const providerSlug =
       searchParams.get("slug") ||
@@ -1411,9 +1386,8 @@ export default function StepPayment({
     }
 
     if (
-      !consumedResumeBookingId &&
-      (isHoldExpired ||
-        (holdExpiresAt && getHoldTimeRemaining(holdExpiresAt, serverClockOffsetMs).expired))
+      isHoldExpired ||
+      (holdExpiresAt && getHoldTimeRemaining(holdExpiresAt, serverClockOffsetMs).expired)
     ) {
       toast.error(t("web.booking.stepPayment.holdExpiredSelectAgain"), { duration: 6000 });
       await returnToCalendarForHold();
@@ -1707,36 +1681,17 @@ export default function StepPayment({
             {t("web.booking.stepPayment.rescheduleCreditIntro")}
           </p>
         ) : null}
-        {consumedResumeBookingId ? (
+        {holdLoadError && !holdExpiresAt ? (
           <div
-            role="status"
-            className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex gap-3 items-start text-sm text-amber-900"
+            role="alert"
+            className="rounded-2xl border border-red-200 bg-red-50 p-4 flex gap-3 items-start text-sm text-red-900"
           >
-            <Clock className="h-5 w-5 shrink-0 mt-0.5 text-amber-600" />
             <div className="flex-1">
-              <p className="font-medium">{t("checkout.paymentNotCompletedTitle")}</p>
-              <p className="mt-1">
-                {t("checkout.paymentNotCompletedBody")}
-                {t("checkout.paymentCancelledBookingSaved")}
-              </p>
+              <p className="font-medium">{t("web.booking.stepPayment.holdVerifyFailed")}</p>
+              <p className="mt-1">{holdLoadError}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => void handlePayment()}
-                  disabled={isProcessing || isChargingCard || abandoningCheckout}
-                >
-                  {t("common.retry")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void handleAbandonCheckout()}
-                  disabled={isProcessing || isChargingCard || abandoningCheckout}
-                  aria-busy={abandoningCheckout}
-                >
-                  {t("common.cancel")}
+                <Button type="button" size="sm" variant="outline" onClick={() => void returnToCalendarForHold()}>
+                  {t("web.booking.stepPayment.backToCalendar")}
                 </Button>
               </div>
             </div>
@@ -2932,7 +2887,6 @@ export default function StepPayment({
             (bookingState.promotions.giftCardAmount || 0) + 0.005 < amountDueNow;
 
           const showRequestNow =
-            !consumedResumeBookingId &&
             onDemandEnabled &&
             Boolean(user) &&
             Boolean(holdSnapshot?.provider_on_demand_accept_enabled);
@@ -2972,10 +2926,11 @@ export default function StepPayment({
               disabled={
                 isProcessing ||
                 isChargingCard ||
-                abandoningCheckout ||
                 isHoldLoading ||
                 !holdId ||
-                (!consumedResumeBookingId && (isHoldExpired || !holdExpiresAt)) ||
+                isHoldExpired ||
+                !holdExpiresAt ||
+                bookingState.selectedServices.length === 0 ||
                 !bookingState.clientInfo ||
                 noPaymentMethodsAvailable ||
                 giftCardOnlyUnderfunded ||

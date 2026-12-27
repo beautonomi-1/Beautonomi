@@ -1,4 +1,3 @@
-import { Share, Alert } from "react-native";
 import {
   bookingShareModelFromProviderReceipt,
   formatReceiptShareText,
@@ -7,6 +6,7 @@ import {
 } from "@beautonomi/utils";
 import { APP_URL } from "@/config/public-env";
 import { api } from "@/lib/api-client";
+import { alertAfterSheetsHidden, shareAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function appBase(): string {
   return APP_URL?.replace(/\/$/, "") ?? "";
@@ -19,7 +19,7 @@ export async function shareProviderBookingReceipt(bookingId: string, bookingNumb
   const receipt =
     (res.data as { receipt?: Record<string, unknown> } | null)?.receipt ?? res.data;
   if (res.error || !receipt) {
-    Alert.alert("Share failed", res.error?.message ?? "Could not load receipt.");
+    alertAfterSheetsHidden("Share failed", res.error?.message ?? "Could not load receipt.");
     return;
   }
   const base = appBase();
@@ -27,7 +27,7 @@ export async function shareProviderBookingReceipt(bookingId: string, bookingNumb
     deepLink: base ? `${base}/provider/bookings/${bookingId}` : null,
   });
   const message = formatReceiptShareText(model);
-  await Share.share({ message, title: `Booking ${bookingNumber ?? bookingId}` });
+  await shareAfterSheetsHidden({ message, title: `Booking ${bookingNumber ?? bookingId}` });
 }
 
 export async function shareProviderOrderReceipt(orderId: string, orderNumber?: string | null) {
@@ -36,7 +36,7 @@ export async function shareProviderOrderReceipt(orderId: string, orderNumber?: s
   );
   const receipt = (res.data as { receipt?: Record<string, unknown> } | null)?.receipt ?? res.data;
   if (res.error || !receipt) {
-    Alert.alert("Share failed", res.error?.message ?? "Could not load receipt.");
+    alertAfterSheetsHidden("Share failed", res.error?.message ?? "Could not load receipt.");
     return;
   }
   const base = appBase();
@@ -45,7 +45,7 @@ export async function shareProviderOrderReceipt(orderId: string, orderNumber?: s
     deepLink: base ? `${base}/provider/ecommerce/orders?order=${encodeURIComponent(orderId)}` : null,
   });
   const message = formatReceiptShareText(model);
-  await Share.share({ message, title: `Order ${orderNumber ?? orderId}` });
+  await shareAfterSheetsHidden({ message, title: `Order ${orderNumber ?? orderId}` });
 }
 
 export async function shareProviderSaleReceipt(saleId: string, saleNumber?: string | null) {
@@ -54,10 +54,10 @@ export async function shareProviderSaleReceipt(saleId: string, saleNumber?: stri
   );
   const receipt = (res.data as { receipt?: Record<string, unknown> } | null)?.receipt ?? res.data;
   if (res.error || !receipt) {
-    Alert.alert("Share failed", res.error?.message ?? "Could not load receipt.");
+    alertAfterSheetsHidden("Share failed", res.error?.message ?? "Could not load receipt.");
     return;
   }
   const model = saleShareModelFromReceipt(receipt);
   const message = formatReceiptShareText(model);
-  await Share.share({ message, title: `Sale ${saleNumber ?? saleId}` });
+  await shareAfterSheetsHidden({ message, title: `Sale ${saleNumber ?? saleId}` });
 }

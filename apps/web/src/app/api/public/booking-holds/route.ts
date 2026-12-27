@@ -40,6 +40,7 @@ import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
 import { holdGridDurationMinutesFromSnapshot } from "@/lib/booking-slot-math/blocked-window-minutes";
 import { assertPublicSlotBookable } from "@/lib/provider-booking/assert-public-slot-bookable";
+import { publicOnlineBookingWindowViolation } from "@/lib/provider-booking/public-online-booking-windows";
 import { withNoStore } from "@/lib/http/no-store";
 import { resolveDefaultSalonLocationId } from "@/lib/bookings/resolve-default-salon-location";
 
@@ -102,6 +103,17 @@ const createHoldSchema = z.object({
    * same "anyone" timeslot deterministically pick different staff.
    */
   preferred_staff_ids: z.array(z.guid()).optional().nullable(),
+  addon_ids: z.array(z.guid("Invalid add-on ID")).max(50).optional(),
+  product_lines: z
+    .array(
+      z.object({
+        product_id: z.guid("Invalid product ID"),
+        product_variant_id: z.guid("Invalid variant ID").nullish(),
+        quantity: z.number().int().positive().max(99),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 
 const HOLD_EXPIRY_MINUTES = 20;
@@ -259,6 +271,8 @@ async function handlePost(request: NextRequest) {
           package_id: bodyPackageId,
           primary_package_id: bodyPrimaryPackageId,
           preferred_staff_ids: bodyPreferredStaffIds,
+          addon_ids: bodyAddonIds,
+          product_lines: bodyProductLines,
         } = parsed.data;
         const packageIdForHold =
           (bodyPackageId?.trim() || bodyPrimaryPackageId?.trim()) || undefined;
@@ -428,6 +442,15 @@ async function handlePost(request: NextRequest) {
             "ONLINE_BOOKING_DISABLED",
             403
           );
+        }
+
+        const windowViolation = await publicOnlineBookingWindowViolation(
+          supabase,
+          provider_id,
+          startDate,
+        );
+        if (windowViolation) {
+          return errorResponse(windowViolation.message, windowViolation.code, 400);
         }
 
         const staleConsumingBefore = new Date(
@@ -993,6 +1016,12 @@ async function handlePost(request: NextRequest) {
         }
         if (bodyPreferredStaffIds && bodyPreferredStaffIds.length > 0) {
           holdMetadata = { ...holdMetadata, preferred_staff_ids: bodyPreferredStaffIds };
+        }
+        if (bodyAddonIds && bodyAddonIds.length > 0) {
+          holdMetadata = { ...holdMetadata, addon_ids: bodyAddonIds };
+        }
+        if (bodyProductLines && bodyProductLines.length > 0) {
+          holdMetadata = { ...holdMetadata, product_lines: bodyProductLines };
         }
 
         const expiresAt = new Date(Date.now() + HOLD_EXPIRY_MINUTES * 60 * 1000);

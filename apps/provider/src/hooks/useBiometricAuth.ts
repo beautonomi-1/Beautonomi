@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
-import { Platform, Alert } from "react-native";
+import { Platform } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const BIOMETRIC_ENABLED_KEY = "provider_biometric_auth_enabled";
 
@@ -93,7 +94,7 @@ export function useBiometricAuth(): BiometricAuthState {
 
   const enable = useCallback(async (): Promise<boolean> => {
     if (!isAvailable) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         "Biometric Not Available",
         "Your device does not support biometric authentication or no biometrics are enrolled.",
       );

@@ -9,6 +9,7 @@ import { useRouter } from "expo-router";
 import { useModuleConfig, useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { useProvider } from "@/providers/ProviderContext";
 import { api } from "@/lib/api-client";
+import { withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
 import { supabase } from "@/lib/supabase/client";
 import { nextRealtimeTopic } from "@/lib/supabase/realtime-topic";
 
@@ -45,7 +46,9 @@ export function OnDemandIncomingListener() {
           if (row.status !== "requested") return;
           if (seenIdsRef.current.has(row.id)) return;
           seenIdsRef.current.add(row.id);
-          router.push(`/(app)/on-demand/incoming/${row.id}` as never);
+          void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+            router.push(`/(app)/on-demand/incoming/${row.id}` as never);
+          });
         }
       )
       .subscribe();
@@ -71,7 +74,9 @@ export function OnDemandIncomingListener() {
         for (const r of requested) {
           if (seenIdsRef.current.has(r.id)) continue;
           seenIdsRef.current.add(r.id);
-          router.push(`/(app)/on-demand/incoming/${r.id}` as never);
+          void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+            router.push(`/(app)/on-demand/incoming/${r.id}` as never);
+          });
           break;
         }
       } catch (err) {

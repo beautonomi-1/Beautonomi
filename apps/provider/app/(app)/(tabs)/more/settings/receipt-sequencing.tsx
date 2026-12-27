@@ -3,7 +3,7 @@
  * GET/PATCH /api/provider/settings/sales/receipt
  */
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView } from "react-native";
 import { useTranslation } from "@beautonomi/i18n";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -14,6 +14,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { useResponsive } from "@/hooks/useResponsive";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface ReceiptSettings {
   receipt_prefix: string;
@@ -52,11 +53,11 @@ export default function ReceiptSequencingScreen() {
   const handleSave = async () => {
     const num = parseInt(nextNumber, 10);
     if (isNaN(num) || num < 1) {
-      Alert.alert(rs("invalidTitle"), rs("invalidNextNumber"));
+      alertAfterSheetsHidden(rs("invalidTitle"), rs("invalidNextNumber"));
       return;
     }
     if (!/^[A-Za-z0-9-]+$/.test(prefix.trim())) {
-      Alert.alert(rs("invalidTitle"), rs("invalidPrefix"));
+      alertAfterSheetsHidden(rs("invalidTitle"), rs("invalidPrefix"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -67,7 +68,7 @@ export default function ReceiptSequencingScreen() {
       receipt_footer: footer.trim() || null,
     });
     if (err) {
-      Alert.alert(rs("errorTitle"), err);
+      alertAfterSheetsHidden(rs("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

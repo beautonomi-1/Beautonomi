@@ -317,9 +317,13 @@ export const SLA_EXPIRY_REASON =
 export const JANITOR_EXPIRY_REASON =
   "Expired — the provider did not confirm this request before the appointment time";
 
+export const DEPOSIT_UNPAID_EXPIRY_REASON =
+  "The deposit was not paid before the deadline, so the appointment time was released.";
+
 export function pendingExpiryCancellationReason(
-  reason: "sla" | "pre_slot" | "janitor",
+  reason: "sla" | "pre_slot" | "janitor" | "deposit_unpaid",
 ): string {
+  if (reason === "deposit_unpaid") return DEPOSIT_UNPAID_EXPIRY_REASON;
   if (reason === "janitor") return JANITOR_EXPIRY_REASON;
   if (reason === "sla") return SLA_EXPIRY_REASON;
   return PRE_SLOT_EXPIRY_REASON;

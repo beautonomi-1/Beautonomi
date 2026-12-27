@@ -29,6 +29,11 @@ import {
  * webhook history, and terminal merchant onboarding applications. Platform memberships with null
  * provider_id are preserved (cross-tenant).
  *
+ * Migration 10336 adds: tenant period locks, payment/journal rows linked only through metadata or
+ * a parent, finance control rows, subscription orders, package entitlements, marketing credits and
+ * campaigns, search and analytics rollups, time cards, and upsell leads. Entries carrying
+ * `rows_kept` are notices, not deletions, and do not count towards `totals.rows`.
+ *
  * Then it RECOMPUTES cached aggregates from the surviving rows: provider rating/review_count/
  * total_bookings/total_paid_out/current_badge_id, user_wallets.balance (recomputed from remaining
  * wallet_transactions — multi-tenant safe, never blind-zeroed), and PayCloud terminal counters.
@@ -66,7 +71,7 @@ type ResetFnResult = {
   dry_run: boolean;
   started_at: string;
   completed_at: string;
-  counts: Record<string, { rows?: number; via?: string; skipped?: string }>;
+  counts: Record<string, { rows?: number; rows_kept?: number; via?: string; skipped?: string }>;
 };
 
 export async function POST(request: NextRequest) {

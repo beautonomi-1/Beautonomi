@@ -18,6 +18,7 @@ import {
   subscribeAlertSoundPrefs,
 } from "@/lib/notification-alert-prefs";
 import { useInAppBanner } from "@/providers/InAppBannerProvider";
+import { withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
 
 export function MessageAlertListener() {
   const router = useRouter();
@@ -45,9 +46,11 @@ export function MessageAlertListener() {
         tone: "info",
         onPress: () => {
           cueRef.current?.stop();
-          router.push({
-            pathname: "/(app)/(tabs)/chats/[id]",
-            params: { id: row.id },
+          void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+            router.push({
+              pathname: "/(app)/(tabs)/chats/[id]",
+              params: { id: row.id },
+            });
           });
         },
       });

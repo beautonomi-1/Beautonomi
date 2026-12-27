@@ -71,6 +71,9 @@ export async function POST(request: NextRequest) {
       if (e.code === IV_ERROR.SESSION_CREATE_FAILED) {
         return errorResponse(e.message, e.code, 502);
       }
+      if (e.code === IV_ERROR.UNDER_MIN_AGE) {
+        return errorResponse(e.message, e.code, 400);
+      }
     }
     return handleApiError(err);
   }

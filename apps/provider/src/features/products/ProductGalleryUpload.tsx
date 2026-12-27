@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -8,6 +8,7 @@ import { api } from "@/lib/api-client";
 import { appendUploadFile } from "@/lib/form-data-file";
 import { useImagePicker } from "@/hooks/useImagePicker";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 const MAX_IMAGES = 5;
 
@@ -25,7 +26,7 @@ export function ProductGalleryUpload({ imageUrls, onChange }: Props) {
   const uploadAsset = useCallback(
     async (asset: { uri: string; mimeType?: string | null; fileName?: string | null }) => {
       if (imageUrls.length >= MAX_IMAGES) {
-        Alert.alert(pg("limitReached"), pg("limitReachedBody", { count: MAX_IMAGES }));
+        alertAfterSheetsHidden(pg("limitReached"), pg("limitReachedBody", { count: MAX_IMAGES }));
         return;
       }
       setUploading(true);
@@ -36,7 +37,7 @@ export function ProductGalleryUpload({ imageUrls, onChange }: Props) {
         formData.append("folder", "products");
         const res = await api.fetch<{ url?: string }>("/api/upload", { method: "POST", body: formData });
         if (res.error || !res.data?.url) {
-          Alert.alert(pg("uploadFailed"), res.error?.message ?? pg("uploadFailedBody"));
+          alertAfterSheetsHidden(pg("uploadFailed"), res.error?.message ?? pg("uploadFailedBody"));
           return;
         }
         onChange([...imageUrls, res.data.url]);

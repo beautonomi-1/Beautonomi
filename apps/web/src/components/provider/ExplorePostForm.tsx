@@ -29,6 +29,7 @@ import {
   ExploreSoundPicker,
   type ExploreSoundPickerItem,
 } from "@/components/explore/ExploreSoundPicker";
+import { resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
 
 const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
@@ -595,20 +596,19 @@ export function ExplorePostForm({
         }>("/api/explore/upload", {
           kind: "video",
           size_bytes: file.size,
-          mime_type: file.type || "video/mp4",
+          mime_type: resolveUploadMime(file.type, file.name) || "video/mp4",
           duration_ms: sourceDuration,
         });
         const slot = (slotRes as { data?: { path: string; signed_url?: string | null; token?: string | null } })
           ?.data;
         let path = slot?.path;
-        if (slot?.signed_url) {
-          const put = await fetch(slot.signed_url, {
-            method: "PUT",
-            body: file,
-            headers: { "Content-Type": file.type || "video/mp4" },
-          });
-          if (!put.ok) throw new Error("video_upload_failed");
-        }
+        if (!path || !slot?.signed_url) throw new Error("video_upload_slot_failed");
+        const put = await fetch(slot.signed_url, {
+          method: "PUT",
+          body: file,
+            headers: { "Content-Type": resolveUploadMime(file.type, file.name) || "video/mp4" },
+        });
+        if (!put.ok) throw new Error("video_upload_failed");
         let posterFields: Pick<ExploreMediaSlideMeta, "display_path" | "width" | "height"> = {};
         try {
           const frame = await captureVideoFrameJpeg(file, trim.trim_start_ms);
@@ -652,11 +652,12 @@ export function ExplorePostForm({
         toast.error(t("web.provider.explorePostForm.maxMedia", { count: MAX_MEDIA_ITEMS }));
         return;
       }
-      if (!ALLOWED_TYPES.includes(file.type)) {
+      const resolvedType = resolveUploadMime(file.type, file.name);
+      if (!ALLOWED_TYPES.includes(resolvedType) && !(resolvedType === "image/jpeg" && ALLOWED_TYPES.includes("image/jpg"))) {
         toast.error(t("web.provider.explorePostForm.invalidFileType"));
         return;
       }
-      const isVideo = ALLOWED_VIDEO_TYPES.includes(file.type);
+      const isVideo = ALLOWED_VIDEO_TYPES.includes(resolvedType);
       const maxSize = isVideo ? uploadCaps.maxVideoBytes : uploadCaps.maxImage;
       if (file.size > maxSize) {
         toast.error(
@@ -692,34 +693,30 @@ export function ExplorePostForm({
           }>("/api/explore/upload", {
             kind: "image",
             size_bytes: file.size,
-            mime_type: file.type || "image/jpeg",
+            mime_type: resolvedType || "image/jpeg",
           });
           const slot = (slotRes as { data?: { path: string; signed_url?: string | null } })?.data;
           path = slot?.path;
-          if (slot?.signed_url) {
-            const put = await fetch(slot.signed_url, {
-              method: "PUT",
-              body: file,
-              headers: { "Content-Type": file.type || "image/jpeg" },
-            });
-            if (!put.ok) throw new Error("image_upload_failed");
-          }
-          if (path) {
-            const fin = await fetcher.post<{
-              data: { path: string; display_path: string; width: number; height: number };
-            }>("/api/explore/upload/finalize", { path });
-            const finData = (fin as { data?: { path: string; display_path: string; width: number; height: number } })
-              ?.data;
-            if (finData) {
-              slideMeta = {
-                kind: "image",
-                display_path: finData.display_path,
-                width: finData.width,
-                height: finData.height,
-              };
-              path = finData.path;
-            }
-          }
+          if (!path || !slot?.signed_url) throw new Error("image_upload_slot_failed");
+          const put = await fetch(slot.signed_url, {
+            method: "PUT",
+            body: file,
+            headers: { "Content-Type": resolvedType || "image/jpeg" },
+          });
+          if (!put.ok) throw new Error("image_upload_failed");
+          const fin = await fetcher.post<{
+            data: { path: string; display_path: string; width: number; height: number };
+          }>("/api/explore/upload/finalize", { path });
+          const finData = (fin as { data?: { path: string; display_path: string; width: number; height: number } })
+            ?.data;
+          if (!finData?.path || !finData.display_path) throw new Error("image_finalize_failed");
+          slideMeta = {
+            kind: "image",
+            display_path: finData.display_path,
+            width: finData.width,
+            height: finData.height,
+          };
+          path = finData.path;
         } else {
           const fd = new FormData();
           fd.append("file", file);
@@ -729,9 +726,10 @@ export function ExplorePostForm({
           const data = (res as { data?: { path: string; display_path?: string; width?: number; height?: number } })
             ?.data;
           path = data?.path;
+          if (!path || !data?.display_path) throw new Error("image_upload_failed");
           slideMeta = {
             kind: "image",
-            display_path: data?.display_path ?? null,
+            display_path: data.display_path,
             width: data?.width ?? null,
             height: data?.height ?? null,
           };
@@ -932,11 +930,12 @@ export function ExplorePostForm({
 
     for (let i = 0; i < Math.min(files.length, remainingSlots); i++) {
       const file = files[i];
-      if (!ALLOWED_TYPES.includes(file.type)) {
+      const resolvedType = resolveUploadMime(file.type, file.name);
+      if (!ALLOWED_TYPES.includes(resolvedType) && !(resolvedType === "image/jpeg" && ALLOWED_TYPES.includes("image/jpg"))) {
         toast.error(t("web.provider.explorePostForm.invalidTypeNamed", { name: file.name }));
         continue;
       }
-      const isVideo = ALLOWED_VIDEO_TYPES.includes(file.type);
+      const isVideo = ALLOWED_VIDEO_TYPES.includes(resolvedType);
       const maxSize = isVideo ? uploadCaps.maxVideoBytes : uploadCaps.maxImage;
       if (file.size > maxSize) {
         toast.error(

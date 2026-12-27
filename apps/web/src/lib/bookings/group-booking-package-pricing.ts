@@ -37,6 +37,37 @@ export function groupParticipantServiceRows(
     .filter((p) => p.offering_id.length > 0);
 }
 
+/**
+ * Split a group package discount across participant service totals.
+ * The last share absorbs rounding so the shares add up to the discount.
+ * Products and travel are not discounted.
+ */
+export function allocateGroupPackageDiscount(
+  serviceTotals: number[],
+  packageDiscount: number,
+): number[] {
+  const discount = Math.max(0, Number(packageDiscount) || 0);
+  const weights = serviceTotals.map((value) => Math.max(0, Number(value) || 0));
+  const base = weights.reduce((sum, value) => addMoney(sum, value), 0);
+  if (!(discount > 0) || !(base > 0) || weights.length === 0) {
+    return weights.map(() => 0);
+  }
+  const capped = Math.min(discount, base);
+  const shares = weights.map(() => 0);
+  let allocated = 0;
+  const lastIndex = weights.length - 1;
+  for (let i = 0; i < lastIndex; i++) {
+    const share = Math.min(
+      weights[i],
+      Math.round(((capped * weights[i]) / base) * 100) / 100,
+    );
+    shares[i] = share;
+    allocated = addMoney(allocated, share);
+  }
+  shares[lastIndex] = Math.max(0, Math.min(weights[lastIndex], subtractMoney(capped, allocated)));
+  return shares;
+}
+
 export function groupPackageTotal(params: {
   participantTotal: number;
   productTotal: number;

@@ -5,6 +5,7 @@ import { getActiveProviderApiHint } from "@/lib/active-provider-api-hint";
 import { getApiBaseUrl } from "@/lib/api-client";
 import { getDeviceKeyHeaderValue } from "@/lib/security/device-key";
 import { supabase } from "@/lib/supabase/client";
+import { runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /** Download an authenticated payroll file and open the share sheet. Returns an error message, or null. */
 export async function sharePayrollFile(
@@ -39,6 +40,8 @@ export async function sharePayrollFile(
       : "Could not open this file.";
   }
   if (!(await Sharing.isAvailableAsync())) return "Sharing is not available on this device.";
-  await Sharing.shareAsync(downloaded.uri, { mimeType, dialogTitle: filename });
+  await runNativeUiAfterSheetsHidden(() =>
+    Sharing.shareAsync(downloaded.uri, { mimeType, dialogTitle: filename }),
+  );
   return null;
 }

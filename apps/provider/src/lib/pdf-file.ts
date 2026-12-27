@@ -1,4 +1,4 @@
-import { Alert, Platform, ToastAndroid } from "react-native";
+import { Platform, ToastAndroid } from "react-native";
 import type { ExpoRouter } from "@/types/expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api, getApiBaseUrl } from "@/lib/api-client";
 import { webApiTenantHeaders } from "@/config/public-env";
 import { supabase } from "@/lib/supabase/client";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden, runNativeUiAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /**
  * §receipt-downloads 2026-07 — platform-native PDF save/share.
@@ -144,14 +145,14 @@ async function openPdfOnWeb(opts: {
   }
 
   if (!opts.signedUrlPath) {
-    Alert.alert(`Download ${opts.label}`, "Could not download the PDF. Please try again.");
+    alertAfterSheetsHidden(`Download ${opts.label}`, "Could not download the PDF. Please try again.");
     return;
   }
 
   const res = await api.post<{ url?: string }>(opts.signedUrlPath, {});
   const signedUrl = res.data?.url;
   if (res.error || !signedUrl) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       `Download ${opts.label}`,
       (res.error as { message?: string } | null)?.message ?? "Could not generate this PDF.",
     );
@@ -164,25 +165,29 @@ async function ensureSaveDirectoryUri(): Promise<string | null> {
   const cached = await AsyncStorage.getItem(SAVE_DIR_STORAGE_KEY);
   if (cached) return cached;
   const hint = FileSystem.StorageAccessFramework.getUriForDirectoryInRoot("Download");
-  const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(hint);
+  const perm = await runNativeUiAfterSheetsHidden(() =>
+    FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(hint),
+  );
   if (!perm.granted) return null;
   await AsyncStorage.setItem(SAVE_DIR_STORAGE_KEY, perm.directoryUri);
   return perm.directoryUri;
 }
 
-function openContentUri(contentUri: string): void {
-  void IntentLauncher.startActivityAsync(ANDROID_ACTION_VIEW, {
-    data: contentUri,
-    flags: FLAG_GRANT_READ_URI_PERMISSION,
-    type: "application/pdf",
-  }).catch(() => {});
+function openContentUri(contentUri: string): Promise<void> {
+  return runNativeUiAfterSheetsHidden(() =>
+    IntentLauncher.startActivityAsync(ANDROID_ACTION_VIEW, {
+      data: contentUri,
+      flags: FLAG_GRANT_READ_URI_PERMISSION,
+      type: "application/pdf",
+    }),
+  ).then(() => undefined).catch(() => undefined);
 }
 
 /** Android: save the cached PDF into a user-chosen folder (remembered for next time). */
 async function saveToDeviceAndroid(cacheFileUri: string, filename: string, label: string): Promise<void> {
   const dirUri = await ensureSaveDirectoryUri();
   if (!dirUri) {
-    Alert.alert(`Save ${label}`, "Choose a folder to save the PDF into, then try again.");
+    alertAfterSheetsHidden(`Save ${label}`, "Choose a folder to save the PDF into, then try again.");
     return;
   }
   try {
@@ -199,7 +204,7 @@ async function saveToDeviceAndroid(cacheFileUri: string, filename: string, label
       encoding: FileSystem.EncodingType.Base64,
     });
     ToastAndroid.show(`${label} saved`, ToastAndroid.SHORT);
-    Alert.alert(`${label} saved`, "The PDF was saved to your chosen folder.", [
+    alertAfterSheetsHidden(`${label} saved`, "The PDF was saved to your chosen folder.", [
       { text: "OK", style: "cancel" },
       { text: "Open", onPress: () => openContentUri(destUri) },
     ]);
@@ -207,7 +212,7 @@ async function saveToDeviceAndroid(cacheFileUri: string, filename: string, label
     // Permission may have been revoked since it was granted — clear and let the
     // next tap re-prompt the folder picker instead of failing silently forever.
     await AsyncStorage.removeItem(SAVE_DIR_STORAGE_KEY);
-    Alert.alert(
+    alertAfterSheetsHidden(
       `Save ${label}`,
       "Could not save to that folder. Please try again — you'll be asked to choose the folder once more.",
     );
@@ -215,24 +220,28 @@ async function saveToDeviceAndroid(cacheFileUri: string, filename: string, label
 }
 
 function pushPdfPreview(router: ExpoRouter, fileUri: string, title: string): void {
-  router.push({
-    pathname: PDF_PREVIEW_PATH,
-    params: { uri: encodeURIComponent(fileUri), title: encodeURIComponent(title) },
-  } as never);
+  navigateAfterSheetHidden(() => {
+    router.push({
+      pathname: PDF_PREVIEW_PATH,
+      params: { uri: encodeURIComponent(fileUri), title: encodeURIComponent(title) },
+    } as never);
+  });
 }
 
 /** Explicit share action (proper PDF UTI/mime) — used by "Share" buttons and the iOS preview header. */
 export async function sharePdf(fileUri: string, opts?: { dialogTitle?: string }): Promise<void> {
   const available = await Sharing.isAvailableAsync();
   if (!available) {
-    Alert.alert("Sharing unavailable", "This device does not support the share sheet.");
+    alertAfterSheetsHidden("Sharing unavailable", "This device does not support the share sheet.");
     return;
   }
-  await Sharing.shareAsync(fileUri, {
-    mimeType: "application/pdf",
-    UTI: "com.adobe.pdf",
-    dialogTitle: opts?.dialogTitle,
-  });
+  await runNativeUiAfterSheetsHidden(() =>
+    Sharing.shareAsync(fileUri, {
+      mimeType: "application/pdf",
+      UTI: "com.adobe.pdf",
+      dialogTitle: opts?.dialogTitle,
+    }),
+  );
 }
 
 /**
@@ -251,7 +260,7 @@ export async function downloadPdf(params: PdfFlowParams): Promise<void> {
 
   const result = await fetchPdfToCache({ pdfPath, signedUrlPath, filename });
   if (!result.ok) {
-    Alert.alert(`Download ${label}`, result.error);
+    alertAfterSheetsHidden(`Download ${label}`, result.error);
     return;
   }
 
@@ -276,7 +285,7 @@ export async function sharePdfFlow(params: Omit<PdfFlowParams, "router">): Promi
 
   const result = await fetchPdfToCache({ pdfPath, signedUrlPath, filename });
   if (!result.ok) {
-    Alert.alert(`Share ${label}`, result.error);
+    alertAfterSheetsHidden(`Share ${label}`, result.error);
     return;
   }
   await sharePdf(result.fileUri, { dialogTitle: title });

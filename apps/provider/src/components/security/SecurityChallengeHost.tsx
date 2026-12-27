@@ -17,6 +17,12 @@ import {
   type StepUpInput,
 } from "@beautonomi/auth-security";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import {
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetHold,
+  waitForAllCoordinatorSheetsHidden,
+  withCoordinatorSheetsHiddenForGlobalOverlay,
+} from "@/lib/sheet-coordinator";
 import { OtpDigitRow } from "@/components/OtpDigitRow";
 import { supabase } from "@/lib/supabase/client";
 import { providerSecurityApi } from "@/lib/security/security-api";
@@ -62,6 +68,11 @@ export function SecurityChallengeHost() {
   const [error, setError] = useState<string | null>(null);
   const resolveRef = useRef<((ok: boolean) => void) | null>(null);
 
+  useEffect(() => {
+    setCoordinatorSheetHold("security-challenge", challenge !== null);
+    return () => setCoordinatorSheetHold("security-challenge", false);
+  }, [challenge]);
+
   const reset = () => {
     setPassword("");
     setCode("");
@@ -72,20 +83,31 @@ export function SecurityChallengeHost() {
     setBusy(false);
   };
 
+  const hiddenForChallengeRef = useRef<string[]>([]);
+
   const finish = useCallback((success: boolean) => {
     resolveRef.current?.(success);
     resolveRef.current = null;
     setChallenge(null);
     reset();
+    const hiddenIds = hiddenForChallengeRef.current;
+    hiddenForChallengeRef.current = [];
+    void waitForAllCoordinatorSheetsHidden().then(() => {
+      restorePendingCoordinatorSheets(hiddenIds);
+    });
   }, []);
 
   useEffect(() => {
     registerSecurityChallengeHandler((pending) => {
       reset();
       setMethod(offeredMethods(pending)[0] ?? "password");
-      setChallenge(pending);
       return new Promise<boolean>((resolve) => {
-        resolveRef.current = resolve;
+        void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+          setChallenge(pending);
+          resolveRef.current = resolve;
+        }).then((hiddenIds) => {
+          hiddenForChallengeRef.current = hiddenIds;
+        });
       });
     });
     return () => {
@@ -248,7 +270,14 @@ export function SecurityChallengeHost() {
   };
 
   return (
-    <BottomSheet visible={challenge !== null} onClose={() => finish(false)} title={title} subtitle={subtitle} snapHeight="auto">
+    <BottomSheet
+      visible={challenge !== null}
+      onClose={() => finish(false)}
+      title={title}
+      subtitle={subtitle}
+      snapHeight="auto"
+      coordinatorId="security-challenge"
+    >
       <View style={{ gap: 14, paddingBottom: 8 }}>
         {sessionChallenge ? <SessionVerifyPanel onDone={() => finish(true)} /> : null}
 

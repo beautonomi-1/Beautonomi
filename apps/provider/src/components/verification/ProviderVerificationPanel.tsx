@@ -12,7 +12,7 @@
  */
 import { useCallback, useState, useRef, useEffect, type ReactNode } from "react";
 import {
-  View, Text, ScrollView, RefreshControl, Alert,
+  View, Text, ScrollView, RefreshControl,
   TouchableOpacity, ActivityIndicator,
 } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -38,6 +38,7 @@ import { verificationPolicyFromBundle } from "@/lib/verification/policy";
 import { pushInAppBrowser } from "@/lib/in-app-web";
 import { webPrivacyPolicyUrl } from "@/lib/legal-web";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 export type NormalizedVerificationStatus =
   | "not_started" | "session_created" | "in_progress" | "pending_review"
@@ -115,6 +116,7 @@ export function ProviderVerificationPanel({
       required_steps?: string[];
       effective_summary?: string;
     } | null;
+    owner_meets_min_age?: boolean;
   }>(`/api/provider/verification/status?environment=${encodeURIComponent(env)}`);
 
   useFocusEffect(
@@ -168,7 +170,7 @@ export function ProviderVerificationPanel({
       });
 
       if (!result.ok && result.error) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           vp("unavailableTitle"),
           formatDiditLaunchError(result.error, { manualAvailable }),
         );
@@ -178,9 +180,9 @@ export function ProviderVerificationPanel({
       // SDK returned — start polling for webhook-confirmed status
       // Never trust SDK result directly; wait for webhook
       startPolling();
-      await refreshStatus();
+      await refreshStatus(true);
     } catch {
-      Alert.alert(vp("errorTitle"), vp("startFailed"));
+      alertAfterSheetsHidden(vp("errorTitle"), vp("startFailed"));
     } finally {
       setLaunching(false);
     }
@@ -194,8 +196,10 @@ export function ProviderVerificationPanel({
   const config = STATUS_CONFIG[effectiveStatus] ?? STATUS_CONFIG.not_started;
   const isApproved      = effectiveStatus === "approved";
   const isUnderReview   = effectiveStatus === "in_progress" || effectiveStatus === "pending_review";
-  const canAct          = !isApproved && !isUnderReview;
-  const needsRetry      = effectiveStatus === "rejected" || effectiveStatus === "expired" || effectiveStatus === "abandoned" || effectiveStatus === "requires_retry";
+  const underMinAge     = legacyStatus?.owner_meets_min_age === false;
+  const canAct          = !isApproved && !isUnderReview && !underMinAge;
+  const needsRetry      = !underMinAge && (effectiveStatus === "rejected" || effectiveStatus === "expired" || effectiveStatus === "abandoned" || effectiveStatus === "requires_retry");
+
   const planIncomplete = legacyStatus?.verification_plan?.is_complete === false;
   const businessVerificationPending =
     planIncomplete &&
@@ -239,13 +243,13 @@ export function ProviderVerificationPanel({
       setSelectedFile({ uri: asset.uri, fileName: asset.fileName ?? `verification-${Date.now()}.jpg` });
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {
-      Alert.alert(vp("errorTitle"), vp("pickImageFailed"));
+      alertAfterSheetsHidden(vp("errorTitle"), vp("pickImageFailed"));
     }
   };
 
   const submitManual = async () => {
     if (!selectedFile || !manualCountry) {
-      Alert.alert(vp("missingInfoTitle"), vp("missingInfoBody"));
+      alertAfterSheetsHidden(vp("missingInfoTitle"), vp("missingInfoBody"));
       return;
     }
     setUploading(true);
@@ -256,16 +260,16 @@ export function ProviderVerificationPanel({
       formData.append("country", manualCountry);
       const res = await api.post<{ verification_id?: string }>("/api/me/verification", formData);
       if (res.error) {
-        Alert.alert(vp("uploadFailedTitle"), getApiErrorMessage(res.error, vp("uploadFailedFallback")));
+        alertAfterSheetsHidden(vp("uploadFailedTitle"), getApiErrorMessage(res.error, vp("uploadFailedFallback")));
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(vp("documentSubmittedTitle"), vp("documentSubmittedBody"));
+      alertAfterSheetsHidden(vp("documentSubmittedTitle"), vp("documentSubmittedBody"));
       setSelectedFile(null);
       setManualCountry("");
       await refreshStatus();
     } catch {
-      Alert.alert(vp("errorTitle"), vp("uploadFailedRetry"));
+      alertAfterSheetsHidden(vp("errorTitle"), vp("uploadFailedRetry"));
     } finally {
       setUploading(false);
     }
@@ -294,6 +298,12 @@ export function ProviderVerificationPanel({
             {statusMessage}
           </Text>
         </View>
+
+        {underMinAge ? (
+          <View style={twStyle("mt-4 rounded-xl bg-amber-50 p-4")}>
+            <Text style={twStyle("text-sm leading-5 text-amber-900")}>{vp("underMinAge")}</Text>
+          </View>
+        ) : null}
 
         {/* Important: use legal name notice */}
         {canAct && diditAvailable && (

@@ -17,6 +17,8 @@ import {
   getStorageServiceClientOrUser,
   hasSupabaseStorageServiceRole,
 } from "@/lib/supabase/storage-service-client";
+import { mimeMatchesAllowed, resolveUploadMime } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /**
  * POST /api/me/messages/upload
@@ -84,7 +86,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file types and sizes
-    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
     const allowedVideoTypes = ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo"];
     const allowedDocTypes = ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
     const allowedTypes = [...allowedImageTypes, ...allowedVideoTypes, ...allowedDocTypes];
@@ -94,18 +96,19 @@ export async function POST(request: NextRequest) {
     const maxDocSize = 10 * 1024 * 1024; // 10MB for documents
 
     for (const file of files) {
-      if (!allowedTypes.includes(file.type)) {
+      const resolvedType = resolveUploadMime(file.type, file.name);
+      if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
         return errorResponse(
-          `Invalid file type: ${file.name}. Allowed types: Images (JPEG, PNG, WebP, GIF), Videos (MP4, WebM, MOV, AVI), Documents (PDF, DOC, DOCX)`,
+          `Invalid file type: ${file.name}. Allowed types: Images (JPEG, PNG, WebP, GIF, HEIC), Videos (MP4, WebM, MOV, AVI), Documents (PDF, DOC, DOCX)`,
           "VALIDATION_ERROR",
           400
         );
       }
       
       let maxSize = maxDocSize;
-      if (allowedImageTypes.includes(file.type)) {
+      if (allowedImageTypes.includes(resolvedType) || resolvedType === "image/jpeg") {
         maxSize = maxImageSize;
-      } else if (allowedVideoTypes.includes(file.type)) {
+      } else if (allowedVideoTypes.includes(resolvedType)) {
         maxSize = maxVideoSize;
       }
       
@@ -168,18 +171,23 @@ export async function POST(request: NextRequest) {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      const fileExt = file.name.split(".").pop() || "jpg";
+      const resolvedType = resolveUploadMime(file.type, file.name);
+      const arrayBuffer = await file.arrayBuffer();
+      let buffer: Buffer = Buffer.from(arrayBuffer);
+      let contentType = resolvedType || file.type;
+      let fileExt = file.name.split(".").pop() || "jpg";
+      if (allowedImageTypes.includes(resolvedType) || resolvedType.startsWith("image/")) {
+        const normalized = await normalizeImageUploadBuffer(buffer, resolvedType, file.name);
+        buffer = Buffer.from(normalized.buffer);
+        contentType = normalized.mime;
+        fileExt = normalized.ext;
+      }
       const fileName = `${conversationId}/${userId}/${timestamp}-${i}-${Math.random().toString(36).substring(7)}.${fileExt}`;
 
-      // Convert File to ArrayBuffer then Buffer
-      const arrayBuffer = await file.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-
-      // Upload to Supabase Storage
       const { data: _uploadData, error: uploadError } = await storageClient.storage
         .from(bucketName)
         .upload(fileName, buffer, {
-          contentType: file.type,
+          contentType,
           cacheControl: "3600",
           upsert: false,
         });
@@ -197,10 +205,20 @@ export async function POST(request: NextRequest) {
       uploadedAttachments.push({
         url: signedUrl ?? "",
         storage_path: fileName,
-        type: file.type,
+        type: contentType,
         name: file.name,
         size: file.size,
       });
+    }
+
+    if (uploadedAttachments.length !== files.length) {
+      return errorResponse(
+        firstUploadError
+          ? `Failed to upload every file (${firstUploadError})`
+          : "Failed to upload every file",
+        "UPLOAD_ERROR",
+        500,
+      );
     }
 
     if (uploadedAttachments.length === 0) {

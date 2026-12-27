@@ -74,6 +74,14 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
 
   const waitForCheckout = jest.fn();
 
+  async function flushAlertPresentation() {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
     api.post.mockResolvedValue({ data: {}, error: null });
@@ -159,10 +167,12 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
 
     expect(startPaidSubscriptionCheckout).not.toHaveBeenCalled();
     expect(startAppleSubscriptionCheckout).not.toHaveBeenCalled();
+    await flushAlertPresentation();
     expect(mockAlert).toHaveBeenCalledWith(
       "Checkout failed",
       expect.stringMatching(/App Store purchase/),
       expect.any(Array),
+      undefined,
     );
   });
 
@@ -184,10 +194,12 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
       waitForCheckout,
     });
 
+    await flushAlertPresentation();
     expect(mockAlert).toHaveBeenCalledWith(
       "Payment cancelled",
       expect.stringMatching(/No charge was made/),
       expect.any(Array),
+      undefined,
     );
     expect(startPaidSubscriptionCheckout).not.toHaveBeenCalled();
   });
@@ -232,7 +244,8 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
     });
 
     expect(startAppleSubscriptionCheckout).toHaveBeenCalled();
-    expect(mockAlert).not.toHaveBeenCalledWith("Checkout unavailable", expect.anything(), expect.anything());
+    await flushAlertPresentation();
+    expect(mockAlert).not.toHaveBeenCalledWith("Checkout unavailable", expect.anything(), expect.anything(), expect.anything());
   });
 
   it("does not start StoreKit when ios_purchase_eligible is false", async () => {
@@ -280,10 +293,12 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
     });
 
     expect(startAppleSubscriptionCheckout).not.toHaveBeenCalled();
+    await flushAlertPresentation();
     expect(mockAlert).toHaveBeenCalledWith(
       "Checkout unavailable",
       "Billed on the website.",
       expect.any(Array),
+      undefined,
     );
   });
 
@@ -306,10 +321,12 @@ describe("finalizeOnboardingSuccess iOS IAP", () => {
     expect(mockReplaceLocal).not.toHaveBeenCalledWith(
       expect.objectContaining({ pathname: expect.stringContaining("in-app-browser") }),
     );
+    await flushAlertPresentation();
     expect(mockAlert).toHaveBeenCalledWith(
       "Checkout unavailable",
       expect.stringMatching(/Web checkout is not available on iPhone/i),
       expect.any(Array),
+      undefined,
     );
   });
 });

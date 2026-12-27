@@ -57,7 +57,20 @@ import {
   setCachedProviderBookingsList,
 } from "@/lib/bookings/provider-bookings-read-cache";
 import { redactBookingCustomerContacts } from "@/lib/provider/redact-booking-customer-contact";
-import { subtractMoney, multiplyMoney, addMoney, computeCatalogPackageServiceDiscount, computeVat, getMissingRequiredProviderFormField, roundCurrency, TILL_PAYMENT_LABEL_EN, sumMoney } from "@beautonomi/utils";
+import {
+  subtractMoney,
+  multiplyMoney,
+  addMoney,
+  computeCatalogPackageServiceDiscount,
+  computeVat,
+  getMissingRequiredProviderFormField,
+  roundCurrency,
+  TILL_PAYMENT_LABEL_EN,
+  sumMoney,
+  computeDepositDueAt,
+} from "@beautonomi/utils";
+import { applyDepositHold } from "@/lib/bookings/deposit-hold";
+import { bookingDepositTravelFields } from "@/lib/bookings/booking-deposit-travel-fields";
 import { validateProviderCatalogPackageMatch } from "@/lib/bookings/validate-provider-package-booking";
 import { resolveMembershipDiscount } from "@/lib/provider/salon-membership-entitlement";
 import { resolveCheckoutPromotionDiscount } from "@/lib/pricing/checkout-promotion-discount";
@@ -669,6 +682,7 @@ async function handleGetProviderBookings(request: NextRequest) {
         tip_amount: booking.tip_amount || 0,
         travel_fee: booking.travel_fee || 0,
         travel_fee_amount: booking.travel_fee || 0,
+        ...bookingDepositTravelFields(booking as Record<string, unknown>),
         total_amount: booking.total_amount || 0,
         total_paid: booking.total_paid || 0,
         total_refunded: booking.total_refunded || 0,
@@ -927,6 +941,18 @@ async function handleGetProviderBookings(request: NextRequest) {
       ...new Set((groupRows ?? []).map((g: any) => g.location_id).filter(Boolean)),
     ];
     const groupIds = (groupRows ?? []).map((g: any) => g.id).filter(Boolean);
+    if (groupIds.length > 0) {
+      const { repairUnpaidProviderGroupChildTotals } = await import(
+        "@/lib/bookings/create-group-participant-booking"
+      );
+      await Promise.all(
+        groupIds.map((groupId: string) =>
+          repairUnpaidProviderGroupChildTotals(supabaseAdmin, groupId).catch((repairErr) => {
+            console.warn("[provider bookings] group total repair failed", repairErr);
+          }),
+        ),
+      );
+    }
     const [groupStaffRes, groupLocRes, groupChildBookingsRes] = await Promise.all([
       groupStaffIds.length
         ? supabaseAdmin.from("provider_staff").select("id, name").in("id", groupStaffIds)
@@ -1688,6 +1714,8 @@ async function handleCreateProviderBooking(request: NextRequest) {
     const bookingLocationType = body.location_type || "at_salon";
     let serverTravelFee = 0;
     let serverTravelBufferMinutes: number | null = null;
+    let travelFeeQuoted = 0;
+    let travelFeeOverrideReason = "";
     let serviceAreaOverrideApplied = false;
     let serviceAreaOverrideReason = "";
     if (bookingLocationType === "at_home") {
@@ -1732,10 +1760,39 @@ async function handleCreateProviderBooking(request: NextRequest) {
         travelResolved.errorCode === "SERVICE_UNAVAILABLE" ? 503 : 400,
       );
     }
-      serverTravelFee = travelResolved.quote.travelFee;
+      travelFeeQuoted = travelResolved.quote.travelFee;
+      serverTravelFee = travelFeeQuoted;
       serverTravelBufferMinutes = travelResolved.quote.bufferMinutes ?? null;
       serviceAreaOverrideApplied = travelResolved.overrideApplied;
       serviceAreaOverrideReason = overrideReason;
+
+      const feeOverride = (body as { travel_fee_override?: unknown }).travel_fee_override as
+        | { amount?: unknown; reason?: unknown }
+        | undefined;
+      if (feeOverride) {
+        const amount = Number(feeOverride.amount);
+        if (!Number.isFinite(amount) || amount < 0) {
+          return errorResponse("Enter a valid travel fee.", "VALIDATION_ERROR", 400);
+        }
+        if (!(await hasPermission(user.id, "edit_appointments", undefined, request))) {
+          return errorResponse(
+            "You do not have permission to change the travel fee.",
+            "FORBIDDEN",
+            403,
+          );
+        }
+        const reason =
+          typeof feeOverride.reason === "string" ? feeOverride.reason.trim() : "";
+        if (!reason) {
+          return errorResponse(
+            "A reason is required to change the travel fee.",
+            "VALIDATION_ERROR",
+            400,
+          );
+        }
+        serverTravelFee = roundCurrency(amount, travelResolved.quote.currency);
+        travelFeeOverrideReason = reason;
+      }
       // A group visit is one trip. The session fee stays on the group and on
       // the first child that carries it. Later participants keep the address
       // check and the travel buffer, without a second travel charge.
@@ -1943,12 +2000,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
           ? "paid"
           : "pending";
       })(),
-      special_requests:
-        serviceAreaOverrideApplied && serviceAreaOverrideReason
-          ? [body.special_requests, `[Service area override] ${serviceAreaOverrideReason}`]
-              .filter((s) => typeof s === "string" && s.trim())
-              .join("\n")
-          : body.special_requests || null,
+      special_requests: body.special_requests || null,
       // Deposit metadata
       deposit_required: resolvedDepositRequired,
       deposit_percentage: resolvedDepositPercentage,
@@ -1956,6 +2008,14 @@ async function handleCreateProviderBooking(request: NextRequest) {
       payment_option: resolvedPaymentOption,
       loyalty_points_earned: 0,
       travel_fee: serverTravelFee,
+      ...(bookingLocationType === "at_home"
+        ? {
+            travel_fee_quoted: travelFeeQuoted,
+            travel_fee_override_reason: travelFeeOverrideReason || null,
+            service_area_override: serviceAreaOverrideApplied,
+            service_area_override_reason: serviceAreaOverrideApplied ? serviceAreaOverrideReason : null,
+          }
+        : {}),
       platform_fee_percentage: platformFeePercentage,
       platform_fee_amount: platformFeeAmount,
       platform_fee_paid_by: null,
@@ -2852,6 +2912,87 @@ async function handleCreateProviderBooking(request: NextRequest) {
       );
     }
 
+    const holdWarnings: string[] = [];
+    let bookingDepositDueAt: string | null =
+      (booking as { deposit_due_at?: string | null }).deposit_due_at ?? null;
+    if (
+      (body as { hold_until_deposit?: boolean }).hold_until_deposit === true &&
+      isDepositOption &&
+      resolvedDepositAmount > 0 &&
+      body.payment_method !== "cash" &&
+      body.payment_method !== "card" &&
+      bookingSource !== "walk_in" &&
+      !normalizedGroupBookingId
+    ) {
+      const holdsEnabled = await isFeatureEnabledServer(
+        FEATURE_FLAG_KEYS.PROVIDER_DEPOSIT_HOLDS,
+        (booking as { tenant_id?: string | null }).tenant_id ?? tenantId,
+      );
+      if (holdsEnabled) {
+        const scheduledAt = new Date(String(booking.scheduled_at ?? bookingData.scheduled_at));
+        const { data: holdProv } = await supabaseAdmin
+          .from("providers")
+          .select("deposit_hold_hours")
+          .eq("id", providerId)
+          .maybeSingle();
+        const holdHours = Math.min(
+          168,
+          Math.max(
+            1,
+            Number((holdProv as { deposit_hold_hours?: number } | null)?.deposit_hold_hours ?? 24),
+          ),
+        );
+        const dueAt = computeDepositDueAt({ now: new Date(), scheduledAt, holdHours });
+        if (dueAt) {
+          const held = await applyDepositHold(supabaseAdmin, booking.id, dueAt);
+          if (held) {
+            bookingDepositDueAt = dueAt.toISOString();
+            booking = {
+              ...booking,
+              status: "pending",
+              deposit_due_at: bookingDepositDueAt,
+              confirmed_at: null,
+            };
+          } else {
+            holdWarnings.push(
+              "The booking was saved, but it could not be held until the deposit is paid. Collect the deposit or confirm manually.",
+            );
+          }
+        } else {
+          holdWarnings.push(
+            "This appointment is too soon to hold for a deposit. The booking was confirmed without a deposit deadline.",
+          );
+        }
+      }
+    }
+
+    if (travelFeeOverrideReason && bookingLocationType === "at_home") {
+      try {
+        const actorName =
+          (user as { full_name?: string | null }).full_name?.trim() ||
+          (user as { email?: string }).email ||
+          "Provider";
+        await supabaseAdmin.from("booking_audit_log").insert({
+          booking_id: booking.id,
+          event_type: "updated",
+          event_data: {
+            field: "travel_fee",
+            quoted: travelFeeQuoted,
+            applied: serverTravelFee,
+            reason: travelFeeOverrideReason,
+          },
+          created_by: user.id,
+          created_by_name: actorName,
+        });
+      } catch (auditErr) {
+        console.warn("[provider/bookings create] travel fee override audit failed:", auditErr);
+      }
+    }
+
+    const bookingAwaitingDeposit =
+      String((booking as { status?: string }).status ?? "") === "pending" &&
+      Boolean(bookingDepositDueAt);
+
     // Transform to match Booking type (partial row → full Booking shape at runtime)
     const transformedBooking = {
       id: booking.id,
@@ -2913,7 +3054,7 @@ async function handleCreateProviderBooking(request: NextRequest) {
 
       void (async () => {
         try {
-          const { notifyBookingConfirmed } = await import(
+          const { notifyBookingConfirmed, notifyDepositRequested } = await import(
             "@/lib/notifications/notification-service"
           );
           const { customerConfirmChannelsForGuestDedupe } = await import(
@@ -2924,7 +3065,11 @@ async function handleCreateProviderBooking(request: NextRequest) {
             customerId,
             (booking as { tenant_id?: string | null }).tenant_id ?? tenantId,
           );
-          await notifyBookingConfirmed(booking.id, channels, { skipInApp: true });
+          if (bookingAwaitingDeposit) {
+            await notifyDepositRequested(booking.id, channels);
+          } else {
+            await notifyBookingConfirmed(booking.id, channels, { skipInApp: true });
+          }
         } catch (e) {
           console.warn("Booking confirmation notification:", e);
         }
@@ -3055,13 +3200,20 @@ async function handleCreateProviderBooking(request: NextRequest) {
       }
     }
 
-    const responsePayload: any = transformedBooking;
+    const responsePayload: any = {
+      ...transformedBooking,
+      db_status: (booking as { status?: string }).status ?? mappedBookingStatus,
+      deposit_amount: resolvedDepositAmount,
+      deposit_due_at: bookingDepositDueAt,
+      payment_option: resolvedPaymentOption,
+    };
     const responseWarnings = [
       ...resourceWarnings,
       ...paymentLinkWarnings,
       ...paymentRecordingWarnings,
       ...referralWarnings,
       ...depositWarnings,
+      ...holdWarnings,
     ];
     if (responseWarnings.length > 0) {
       responsePayload._warnings = responseWarnings;

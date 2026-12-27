@@ -204,6 +204,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
     if (scopeGate.allowed === false) return scopeGate.response;
 
+    const { repairUnpaidProviderGroupChildTotals } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    await repairUnpaidProviderGroupChildTotals(admin, id).catch((repairErr) => {
+      console.warn("[group receipt] unpaid total repair failed", repairErr);
+    });
+
     const tenantRegion = (group as { tenant_id?: string | null }).tenant_id
       ? await getTenantRegionConfig((group as { tenant_id?: string }).tenant_id!)
       : null;

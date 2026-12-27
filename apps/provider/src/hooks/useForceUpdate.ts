@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, InteractionManager, Platform } from "react-native";
+import { InteractionManager, Platform } from "react-native";
 import { getBackendUrl, withWebApiTenantHeaders } from "@/config/public-env";
 import {
   compareVersions,
@@ -8,6 +8,7 @@ import {
   isSoftUpdateDismissed,
 } from "@/lib/app-native-version";
 import { openAppStoreUpdate } from "@/lib/open-store-review";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface VersionInfo {
   minVersion: string | null;
@@ -50,7 +51,7 @@ export function useForceUpdate() {
         ) {
           setUpdateRequired(true);
           setRequiredUpdateUrl(data.updateUrl ?? null);
-          Alert.alert(
+          alertAfterSheetsHidden(
             "Update Required",
             "A newer version of Beautonomi Partner is required to keep bookings, payments, and provider tools working correctly.",
             [
@@ -75,7 +76,7 @@ export function useForceUpdate() {
           );
           if (dismissed) return;
 
-          Alert.alert(
+          alertAfterSheetsHidden(
             "Update Available",
             "A new version of Beautonomi is available with improvements and bug fixes.",
             [

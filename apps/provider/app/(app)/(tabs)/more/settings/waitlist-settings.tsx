@@ -3,7 +3,7 @@
  * GET/PATCH /api/provider/settings/waitlist
  */
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, Switch, TextInput, Alert, RefreshControl, Platform } from "react-native";
+import { View, Text, ScrollView, Switch, TextInput, RefreshControl, Platform } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -15,6 +15,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { useTranslation } from "@beautonomi/i18n";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface WaitlistSettings {
   enableIntelligentWaitlist: boolean;
@@ -88,7 +89,7 @@ export default function WaitlistSettingsScreen() {
       waitlist_auto_booking_enabled: local.waitlistAutoBookingEnabled,
     });
     if (err) {
-      Alert.alert(ws("errorTitle"), err);
+      alertAfterSheetsHidden(ws("errorTitle"), err);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

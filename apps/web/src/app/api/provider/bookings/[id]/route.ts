@@ -22,6 +22,11 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { isUuid } from "@/lib/validation/uuid";
 import { resolveProviderAtHomeTravel } from "@/lib/travel/resolve-provider-at-home-travel";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import {
+  capDepositAmountToTotal,
+  nextDepositDueAtForReschedule,
+} from "@/lib/bookings/deposit-hold";
+import { bookingDepositTravelFields } from "@/lib/bookings/booking-deposit-travel-fields";
 import { redactBookingCustomerContact } from "@/lib/provider/redact-booking-customer-contact";
 import { assertCalendarScopeAllowsBooking } from "@/lib/auth/calendar-scope";
 import type { Booking } from "@/types/beautonomi";
@@ -450,7 +455,77 @@ export async function GET(
       return errorResponse(branchAccess.message, "FORBIDDEN", 403);
     }
 
-    const bookingData = booking as BookingDbRow;
+    let bookingData = booking as BookingDbRow;
+    if (typeof bookingData.group_booking_id === "string" && bookingData.group_booking_id) {
+      const { repairUnpaidProviderGroupChildTotals } = await import(
+        "@/lib/bookings/create-group-participant-booking"
+      );
+      await repairUnpaidProviderGroupChildTotals(
+        supabaseAdmin,
+        bookingData.group_booking_id,
+      ).catch((repairErr) => {
+        console.warn("[provider booking detail] group total repair failed", repairErr);
+      });
+      const reloaded = await supabaseAdmin
+        .from("bookings")
+        .select(
+          `
+        *,
+        version,
+        customers:users!bookings_customer_id_fkey(id, full_name, email, phone, identity_verified, identity_verification_status, rating_average, review_count),
+        locations:provider_locations(id, name, address_line1, city),
+        providers:providers!bookings_provider_id_fkey(timezone),
+        group_bookings!bookings_group_booking_id_fkey(ref_number, booking_participants(id, participant_name, participant_email, participant_phone, is_primary_contact)),
+        recurring_appointments!bookings_recurring_series_id_fkey(id, recurrence_rule, start_date, end_date, start_time, frequency, last_booking_date, occurrences, is_active),
+        service_packages!bookings_package_id_fkey(id, name),
+        booking_services(
+          id,
+          offering_id,
+          staff_id,
+          duration_minutes,
+          price,
+          scheduled_start_at,
+          scheduled_end_at,
+          guest_name,
+          customization,
+          offerings:offerings!booking_services_offering_id_fkey(id, title),
+          staff:provider_staff(id, name, role)
+        ),
+        booking_products(
+          id,
+          product_id,
+          product_variant_id,
+          quantity,
+          unit_price,
+          total_price,
+          products:products!booking_products_product_id_fkey(id, name, retail_price),
+          product_variant:product_variants(id, option_values)
+        ),
+        booking_addons(
+          id,
+          addon_id,
+          addon_name,
+          quantity,
+          price,
+          offerings:offerings!booking_addons_addon_id_fkey(id, title, duration_minutes, applicable_service_ids)
+        ),
+        additional_charges(id, description, amount, currency, status, refunded_amount, requested_at, paid_at),
+        custom_offer:custom_offers!bookings_custom_offer_id_fkey(
+          id,
+          notes,
+          request:custom_requests(
+            id,
+            description,
+            preferred_start_at
+          )
+        )
+      `,
+        )
+        .eq("id", id)
+        .eq("provider_id", providerId)
+        .maybeSingle();
+      if (reloaded.data) bookingData = reloaded.data as BookingDbRow;
+    }
     const pendingWalletGift = await sumPendingWalletGiftBookingPayments(supabaseAdmin, id);
     const [{ data: providerBookingPayments }, { data: providerBookingRefunds }] = await Promise.all([
       supabaseAdmin
@@ -632,6 +707,7 @@ export async function GET(
       tip_amount: Number(bookingData.tip_amount) || 0,
       travel_fee: Number(bookingData.travel_fee) || 0,
       travel_fee_amount: Number(bookingData.travel_fee) || 0,
+      ...bookingDepositTravelFields(bookingData as Record<string, unknown>),
       total_amount: Number(bookingData.total_amount) || 0,
       total_paid: Number(bookingData.total_paid) || 0,
       total_refunded: Number(bookingData.total_refunded) || 0,
@@ -1533,6 +1609,59 @@ export async function PATCH(
         );
       }
       quotedTravelFee = travelResolved.quote.travelFee;
+      updateData.travel_fee_quoted = travelResolved.quote.travelFee;
+      if (serviceAreaOverride) {
+        updateData.service_area_override = true;
+        updateData.service_area_override_reason = overrideReason;
+      } else {
+        updateData.service_area_override = false;
+        updateData.service_area_override_reason = null;
+        updateData.travel_fee_override_reason = null;
+      }
+      const feeOverride = (body as { travel_fee_override?: unknown }).travel_fee_override as
+        | { amount?: unknown; reason?: unknown }
+        | undefined;
+      if (feeOverride) {
+        const amount = Number(feeOverride.amount);
+        if (!Number.isFinite(amount) || amount < 0) {
+          return errorResponse("Enter a valid travel fee.", "VALIDATION_ERROR", 400);
+        }
+        if (!(await hasPermission(user.id, "edit_appointments", undefined, request))) {
+          return errorResponse(
+            "You do not have permission to change the travel fee.",
+            "FORBIDDEN",
+            403,
+          );
+        }
+        const reason = typeof feeOverride.reason === "string" ? feeOverride.reason.trim() : "";
+        if (!reason) {
+          return errorResponse(
+            "A reason is required to change the travel fee.",
+            "VALIDATION_ERROR",
+            400,
+          );
+        }
+        quotedTravelFee = roundCurrency(amount, travelResolved.quote.currency);
+        updateData.travel_fee_override_reason = reason;
+      }
+    }
+
+    if (
+      nextLocationType === "at_home" &&
+      scheduled_at !== undefined &&
+      quotedTravelFee === undefined &&
+      !addressTouched
+    ) {
+      const preserveTravelFee =
+        Boolean(currentForTravel.service_area_override) ||
+        (Number.isFinite(Number(currentForTravel.travel_fee_quoted)) &&
+          Math.abs(
+            Number(currentForTravel.travel_fee ?? 0) -
+              Number(currentForTravel.travel_fee_quoted ?? 0),
+          ) > 0.01);
+      if (preserveTravelFee) {
+        quotedTravelFee = undefined;
+      }
     }
 
     if (
@@ -1659,7 +1788,51 @@ export async function PATCH(
       updateData.total_amount = recomputed.totalAmount;
       updateData.service_fee_amount = nextServiceFee;
       updateData.platform_fee_amount = nextServiceFee;
+
+      const nextTotal = Number(updateData.total_amount ?? currentForTravel.total_amount ?? 0);
+      const cappedDeposit = capDepositAmountToTotal({
+        depositAmount: Number(updateData.deposit_amount ?? currentForTravel.deposit_amount ?? 0),
+        totalAmount: nextTotal,
+        currency: bookingCurrency,
+      });
+      if (
+        cappedDeposit <
+        Number(updateData.deposit_amount ?? currentForTravel.deposit_amount ?? 0) - 0.01
+      ) {
+        updateData.deposit_amount = cappedDeposit;
+      }
     }
+
+    if (
+      scheduled_at &&
+      currentForTravel.deposit_due_at &&
+      String(currentForTravel.status ?? "") === "pending"
+    ) {
+      const { data: holdProv } = await supabaseAdminPatch
+        .from("providers")
+        .select("deposit_hold_hours")
+        .eq("id", providerId)
+        .maybeSingle();
+      const holdHours = Math.min(
+        168,
+        Math.max(
+          1,
+          Number((holdProv as { deposit_hold_hours?: number } | null)?.deposit_hold_hours ?? 24),
+        ),
+      );
+      const nextDue = nextDepositDueAtForReschedule({
+        scheduledAt: String(scheduled_at),
+        holdHours,
+      });
+      updateData.deposit_due_at = nextDue;
+      // Too close to hold: confirm like create-time short notice, instead of
+      // leaving a pending booking with no deposit deadline.
+      if (!nextDue) {
+        updateData.status = "confirmed";
+        updateData.confirmed_at = new Date().toISOString();
+      }
+    }
+
     if (body.service_fee_percentage !== undefined) {
       updateData.service_fee_percentage = body.service_fee_percentage;
     }
@@ -3206,6 +3379,8 @@ export async function PATCH(
       service_fee_percentage: Number(bookingData.service_fee_percentage) || 0,
       service_fee_amount: Number(bookingData.service_fee_amount) || 0,
       tip_amount: Number(bookingData.tip_amount) || 0,
+      travel_fee: Number(bookingData.travel_fee) || 0,
+      ...bookingDepositTravelFields(bookingData as Record<string, unknown>),
       total_amount: Number(bookingData.total_amount) || 0,
       total_paid: Number(bookingData.total_paid) || 0,
       total_refunded: Number(bookingData.total_refunded) || 0,

@@ -6,6 +6,8 @@ import {
   getStorageServiceClientOrUser,
   hasSupabaseStorageServiceRole,
 } from "@/lib/supabase/storage-service-client";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /**
  * POST /api/me/avatar
@@ -31,10 +33,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-    if (!allowedTypes.includes(file.type)) {
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+    if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
       return NextResponse.json(
-        { error: "Invalid file type. Only JPEG, PNG, and WebP are allowed." },
+        { error: "Invalid file type. Only JPEG, PNG, WebP, and HEIC are allowed." },
         { status: 400 }
       );
     }
@@ -49,19 +51,22 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate file path - use simpler path format
-    const fileExt = file.name.split('.').pop() || 'jpg';
-    // Use user ID as folder and timestamped filename
-    const fileName = `avatar-${Date.now()}.${fileExt}`;
-    const filePath = `${user.id}/${fileName}`;
-
-    // Convert File to ArrayBuffer for Supabase
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const normalized = await normalizeImageUploadBuffer(Buffer.from(arrayBuffer), file.type, file.name);
+    if (normalized.buffer.length > maxSize) {
+      return NextResponse.json(
+        { error: "File size exceeds 5MB limit." },
+        { status: 400 }
+      );
+    }
+    const fileName = `avatar-${Date.now()}.${normalized.ext}`;
+    const filePath = `${user.id}/${fileName}`;
+    const buffer = normalized.buffer;
 
     console.log('Uploading avatar:', {
       filePath,
       fileSize: file.size,
-      fileType: file.type,
+      fileType: normalized.mime,
       userId: user.id,
     });
 
@@ -104,7 +109,7 @@ export async function POST(request: NextRequest) {
     const { data: uploadData, error: uploadError } = await storageClient.storage
       .from('avatars')
       .upload(filePath, buffer, {
-        contentType: file.type,
+        contentType: normalized.mime,
         cacheControl: '3600',
         upsert: true,
       });
@@ -117,7 +122,7 @@ export async function POST(request: NextRequest) {
         error: JSON.stringify(uploadError, Object.getOwnPropertyNames(uploadError)),
         filePath,
         fileSize: file.size,
-        fileType: file.type,
+        fileType: normalized.mime,
         userId: user.id,
       });
       

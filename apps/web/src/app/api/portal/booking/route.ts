@@ -77,6 +77,10 @@ export async function GET(request: NextRequest) {
         created_at,
         status,
         payment_status,
+        deposit_due_at,
+        deposit_amount,
+        total_amount,
+        currency,
         cancellation_policy_snapshot,
         location_type,
         address_line1,
@@ -183,6 +187,12 @@ export async function GET(request: NextRequest) {
       booking_number: booking.booking_number,
       scheduled_at: booking.scheduled_at,
       status: booking.status,
+      payment_status: (bookingData as { payment_status?: string }).payment_status ?? null,
+      deposit_due_at: (bookingData as { deposit_due_at?: string | null }).deposit_due_at ?? null,
+      deposit_amount: Number((bookingData as { deposit_amount?: number }).deposit_amount ?? 0),
+      total_amount: Number((bookingData as { total_amount?: number }).total_amount ?? 0),
+      currency: (bookingData as { currency?: string }).currency ?? "ZAR",
+      pay_page_path: `/account-settings/bookings/${booking.id}`,
       location_type: booking.location_type,
       address: booking.address_line1
         ? {

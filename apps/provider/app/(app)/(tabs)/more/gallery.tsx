@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import {
   View,
   Text,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/native-permissions";
 import { useTranslation } from "@beautonomi/i18n";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type GalleryItem = { id: string; url: string; position: number };
 type GalleryResponse = { items?: GalleryItem[]; thumbnailUrl?: string | null; avatarUrl?: string | null };
@@ -56,6 +58,12 @@ export default function GalleryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [addMode, setAddMode] = useState<AddMode>("choice");
+  useRestorableScreenOverlay(
+    "gallery-overlay",
+    addModalVisible,
+    () => setAddModalVisible(false),
+    () => setAddModalVisible(true),
+  );
   const [newUrl, setNewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
 
@@ -80,7 +88,7 @@ export default function GalleryScreen() {
   const handleDelete = useCallback(
     (item: GalleryItem) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      Alert.alert(gl("removeTitle"), gl("removeBody"), [
+      alertAfterSheetsHidden(gl("removeTitle"), gl("removeBody"), [
         { text: gl("cancel"), style: "cancel" },
         {
           text: gl("remove"),
@@ -124,7 +132,7 @@ export default function GalleryScreen() {
         body: formData,
       });
       if (res.error) {
-        Alert.alert(gl("uploadFailedTitle"), getApiErrorMessage(res.error, gl("uploadFailedFallback")));
+        alertAfterSheetsHidden(gl("uploadFailedTitle"), getApiErrorMessage(res.error, gl("uploadFailedFallback")));
         return false;
       }
       return true;
@@ -163,7 +171,7 @@ export default function GalleryScreen() {
           const tooLarge = result.assets.filter((a) => a.fileSize != null && a.fileSize > MAX_BYTES);
           const eligible = result.assets.filter((a) => a.fileSize == null || a.fileSize <= MAX_BYTES);
           if (tooLarge.length > 0) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               gl("filesTooLargeTitle"),
               gl("filesTooLargeBody", { count: tooLarge.length }),
             );
@@ -178,13 +186,13 @@ export default function GalleryScreen() {
           const okCount = results.filter(Boolean).length;
           if (okCount > 0) await refresh();
           if (okCount < eligible.length) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               gl("someUploadsFailedTitle"),
               gl("someUploadsFailedBody", { failed: eligible.length - okCount, count: eligible.length }),
             );
           }
         } catch (e) {
-          Alert.alert(gl("uploadFailedTitle"), e instanceof Error ? e.message : gl("genericError"));
+          alertAfterSheetsHidden(gl("uploadFailedTitle"), e instanceof Error ? e.message : gl("genericError"));
         } finally {
           setUploading(false);
         }
@@ -225,7 +233,7 @@ export default function GalleryScreen() {
           const ok = await uploadGalleryMultipart(asset);
           if (ok) await refresh();
         } catch (e) {
-          Alert.alert(gl("uploadFailedTitle"), e instanceof Error ? e.message : gl("genericError"));
+          alertAfterSheetsHidden(gl("uploadFailedTitle"), e instanceof Error ? e.message : gl("genericError"));
         } finally {
           setUploading(false);
         }
@@ -251,14 +259,14 @@ export default function GalleryScreen() {
 
   const promptChangeListingOrProfile = useCallback(
     (applyAs: "thumbnail" | "avatar") => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         applyAs === "thumbnail" ? gl("changeListingTitle") : gl("changeProfileTitle"),
         gl("changeImageBody"),
         [
           { text: gl("cancel"), style: "cancel" },
           {
             text: gl("choosePhoto"),
-            onPress: () => void pickFromLibraryAndUpload({ applyAs, deferAfterModal: false }),
+            onPress: () => pickFromLibraryAndUpload({ applyAs, deferAfterModal: false }),
           },
         ]
       );

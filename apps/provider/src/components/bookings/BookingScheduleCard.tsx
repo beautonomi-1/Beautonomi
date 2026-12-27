@@ -1,6 +1,7 @@
 import { isChargeOutstanding } from "@beautonomi/utils";
 import { useCallback, useEffect } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import AnimatedRe, {
@@ -310,7 +311,7 @@ export function BookingScheduleCard({
         ? sc("manageClosedBody")
         : sc("manageNoPermissionBody");
 
-    Alert.alert(sc("manageBookingTitle"), message, [
+    alertAfterSheetsHidden(sc("manageBookingTitle"), message, [
       ...options.map((label, index) => ({
         text: label,
         onPress: handlers[index],

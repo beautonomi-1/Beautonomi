@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { View, Text, TouchableOpacity, Alert, Platform, DeviceEventEmitter } from "react-native";
+import { View, Text, TouchableOpacity, Platform, DeviceEventEmitter } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,6 +31,8 @@ import {
   normalizeProviderPayoutRail,
   providerPayoutRailUsesStripeConnect,
 } from "@/lib/payments/providerPayoutRail";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 /**
  * Setup status API response (GET /api/provider/setup-status) — single source
  * of truth for the More-tab completion card, the Dashboard hero card, the
@@ -538,7 +540,9 @@ export default function MoreScreen() {
 
   function handleMenuPress(route: string) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push(route as never);
+    navigateAfterSheetHidden(() => {
+      router.push(route as never);
+    });
   }
 
   const rateStoreTitle =
@@ -550,13 +554,16 @@ export default function MoreScreen() {
 
   function handleSignOut() {
     const goToLogin = () => router.replace("/(auth)/login" as never);
-    const performSignOut = () => signOut().then(goToLogin).catch(goToLogin);
+    const performSignOut = () => {
+      cancelPendingCoordinatorRestore();
+      return signOut().then(goToLogin).catch(goToLogin);
+    };
     if (Platform.OS === "web") {
       performSignOut();
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    Alert.alert(t("provider.mobile.screens.moreTab.signOutAlertTitle"), t("provider.mobile.screens.moreTab.signOutAlertBody"), [
+    alertAfterSheetsHidden(t("provider.mobile.screens.moreTab.signOutAlertTitle"), t("provider.mobile.screens.moreTab.signOutAlertBody"), [
       { text: t("provider.mobile.screens.moreTab.signOutCancel"), style: "cancel" },
       { text: t("provider.mobile.screens.moreTab.signOutConfirm"), style: "destructive", onPress: performSignOut },
     ]);
@@ -573,7 +580,9 @@ export default function MoreScreen() {
           style={{ marginBottom: 20, flexDirection: "row", alignItems: "center", paddingTop: 16 }}
           onPress={() => {
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            router.push("/(app)/(tabs)/more/profile" as never);
+            navigateAfterSheetHidden(() => {
+              router.push("/(app)/(tabs)/more/profile" as never);
+            });
           }}
           activeOpacity={0.7}
           accessibilityLabel={t("provider.mobile.screens.moreTab.myProfileA11y")}
@@ -621,7 +630,9 @@ export default function MoreScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    router.push("/(app)/(tabs)/more/reviews" as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(app)/(tabs)/more/reviews" as never);
+                    });
                   }}
                   style={{ flexDirection: "row", alignItems: "center" }}
                   accessibilityRole="button"
@@ -952,7 +963,9 @@ export default function MoreScreen() {
                 const route = firstIncompleteStep
                   ? getStepNativeRoute(firstIncompleteStep)
                   : "/(app)/(tabs)/more/settings/setup-status";
-                router.push(route as never);
+                navigateAfterSheetHidden(() => {
+                  router.push(route as never);
+                });
               }}
               activeOpacity={0.8}
               style={{ backgroundColor: Colors.white, borderRadius: 16, borderWidth: 1, borderColor: Colors.gray[100], padding: 16 }}
@@ -1007,7 +1020,9 @@ export default function MoreScreen() {
                             onPress={(e) => {
                               e.stopPropagation();
                               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                              router.push(route as never);
+                              navigateAfterSheetHidden(() => {
+                                router.push(route as never);
+                              });
                             }}
                             style={{ flexDirection: "row", alignItems: "center", marginTop: idx === 0 ? 0 : 10 }}
                             accessibilityRole="button"
@@ -1076,7 +1091,9 @@ export default function MoreScreen() {
                         onPress={(e) => {
                           e.stopPropagation();
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                          router.push("/(app)/(tabs)/more/settings/setup-status" as never);
+                          navigateAfterSheetHidden(() => {
+                            router.push("/(app)/(tabs)/more/settings/setup-status" as never);
+                          });
                         }}
                         style={{
                           marginTop: 12,

@@ -250,6 +250,14 @@ export interface Appointment {
     | "in_progress"
     | "waiting"
     | "checked_in";
+  deposit_due_at?: string | null;
+  deposit_amount?: number | null;
+  deposit_required?: boolean | null;
+  travel_fee_quoted?: number | null;
+  travel_fee_override_reason?: string | null;
+  service_area_override?: boolean | null;
+  service_area_override_reason?: string | null;
+  payment_option?: string | null;
   /** Raw DB booking.status when returned by provider APIs (pending = awaiting provider confirmation). */
   db_status?:
     | "pending"

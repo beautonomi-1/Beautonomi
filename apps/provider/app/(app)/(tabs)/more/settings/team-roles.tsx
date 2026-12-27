@@ -28,6 +28,7 @@ import {
   toggleStaffPermission,
 } from "@/lib/staff-permission-editor";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface Role {
   id: string;
@@ -254,11 +255,11 @@ export default function TeamRolesScreen() {
 
   async function handleSave() {
     if (!canManageTeam) {
-      Alert.alert(tr("permissionTitle"), tr("permissionBody"));
+      alertAfterSheetsHidden(tr("permissionTitle"), tr("permissionBody"));
       return;
     }
     if (!form.name.trim()) {
-      Alert.alert(tr("requiredTitle"), tr("requiredBody"));
+      alertAfterSheetsHidden(tr("requiredTitle"), tr("requiredBody"));
       return;
     }
     const payload = {
@@ -275,14 +276,14 @@ export default function TeamRolesScreen() {
       );
       if (error) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(tr("errorTitle"), error);
+        alertAfterSheetsHidden(tr("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createRole(payload);
       if (error) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(tr("errorTitle"), error);
+        alertAfterSheetsHidden(tr("errorTitle"), error);
         return;
       }
     }
@@ -292,7 +293,7 @@ export default function TeamRolesScreen() {
     // §Provider-audit 2026-04: surface an explicit confirmation so owners
     // know the role save landed. The form sheet auto-closes, which
     // previously left users uncertain whether the change persisted.
-    Alert.alert(
+    alertAfterSheetsHidden(
       wasEditing ? tr("updatedTitle") : tr("createdTitle"),
       wasEditing ? tr("updatedBody") : tr("createdBody"),
     );
@@ -301,13 +302,13 @@ export default function TeamRolesScreen() {
   function handleDelete(role: Role) {
     if (!canManageTeam) return;
     if (role.member_count && role.member_count > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         tr("cannotDeleteTitle"),
         tr("cannotDeleteAssigned", { count: role.member_count })
       );
       return;
     }
-    Alert.alert(tr("deleteTitle"), tr("deleteBody", { name: role.name }), [
+    alertAfterSheetsHidden(tr("deleteTitle"), tr("deleteBody", { name: role.name }), [
       { text: tr("cancel"), style: "cancel" },
       {
         text: tr("delete"),
@@ -316,7 +317,7 @@ export default function TeamRolesScreen() {
           const { error } = await deleteRole(
             `/api/provider/roles/${role.id}`
           );
-          if (error) Alert.alert(tr("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(tr("errorTitle"), error);
           else refresh();
         },
       },
@@ -429,7 +430,7 @@ export default function TeamRolesScreen() {
                 disabled={!canManageTeam}
                 onLongPress={() => {
                   if (!canManageTeam) return;
-                  Alert.alert(role.name, undefined, [
+                  alertAfterSheetsHidden(role.name, undefined, [
                     { text: tr("cancel"), style: "cancel" },
                     { text: tr("edit"), onPress: () => openEdit(role) },
                     {

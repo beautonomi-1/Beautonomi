@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { View, Text, ScrollView, TouchableOpacity, Linking, Alert } from "react-native";
+import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
@@ -19,6 +19,8 @@ import {
 import { useModuleConfig, useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { trackSafetyHubNav, trackSafetyHubView } from "@/lib/analytics";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { openUrlAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 
 function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -158,7 +160,7 @@ export default function SafetyHubScreen() {
   );
 
   const callEmergency = () => {
-    Alert.alert(
+    alertAfterSheetsHidden(
       t("customer.mobile.screens.safetyHub.emergencyCallTitle"),
       t("customer.mobile.screens.safetyHub.emergencyCallBody"),
       [
@@ -166,7 +168,7 @@ export default function SafetyHubScreen() {
         {
           text: t("customer.mobile.screens.safetyHub.emergencyCallAction"),
           style: "destructive",
-          onPress: () => void Linking.openURL("tel:112"),
+          onPress: () => openUrlAfterSheetsHidden("tel:112"),
         },
       ],
     );
@@ -236,11 +238,14 @@ export default function SafetyHubScreen() {
               label={ph("bookingSafetyTitle")}
               subtitle={ph("bookingSafetyHint")}
               onPress={() => {
-                Alert.alert(ph("bookingSafetyTitle"), ph("bookingSafetyBody"), [
+                alertAfterSheetsHidden(ph("bookingSafetyTitle"), ph("bookingSafetyBody"), [
                   { text: t("common.ok") },
                   {
                     text: t("provider.bookings"),
-                    onPress: () => router.push("/(app)/(tabs)/bookings" as never),
+                    onPress: () => {
+                      cancelPendingCoordinatorRestore();
+                      navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/bookings" as never));
+                    },
                   },
                 ]);
               }}
@@ -265,14 +270,17 @@ export default function SafetyHubScreen() {
             label={t("customer.mobile.screens.safetyHub.reportContent")}
             subtitle={t("customer.mobile.screens.safetyHub.reportContentHint")}
             onPress={() => {
-              Alert.alert(
+              alertAfterSheetsHidden(
                 t("customer.mobile.screens.safetyHub.reportContent"),
                 t("customer.mobile.screens.safetyHub.reportContentHint"),
                 [
                   { text: t("common.ok") },
                   {
                     text: t("customer.mobile.screens.safetyHub.openExplorePosts"),
-                    onPress: () => router.push("/(app)/(tabs)/more/explore-posts" as never),
+                    onPress: () => {
+                      cancelPendingCoordinatorRestore();
+                      navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/explore-posts" as never));
+                    },
                   },
                 ],
               );

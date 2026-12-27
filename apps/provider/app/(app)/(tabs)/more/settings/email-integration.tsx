@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, TextInput, Alert, Switch, TouchableOpacity } from "react-native";
+import { View, Text, TextInput, Switch, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -12,6 +12,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { twStyle } from "@/lib/twStyle";
 import { showPlanGateAlert } from "@/lib/plan-gate";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface EmailIntegration {
   id?: string;
@@ -74,12 +75,12 @@ export default function EmailIntegrationScreen() {
     const keyForSave = apiKey.trim();
     const hasKey = keyForSave && keyForSave !== MASKED_KEY;
     if ((!hasKey && !integration?.id) || !fromEmail.trim()) {
-      Alert.alert(ei("requiredTitle"), ei("requiredFields"));
+      alertAfterSheetsHidden(ei("requiredTitle"), ei("requiredFields"));
       return;
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(fromEmail.trim())) {
-      Alert.alert(ei("invalidTitle"), ei("invalidEmail"));
+      alertAfterSheetsHidden(ei("invalidTitle"), ei("invalidEmail"));
       return;
     }
     const payload: Record<string, unknown> = {
@@ -106,7 +107,7 @@ export default function EmailIntegrationScreen() {
 
   async function handleTestConnection() {
     if (savedProvider !== "mailchimp") {
-      Alert.alert(ei("requiredTitle"), ei("testConnectionMailchimpOnly"));
+      alertAfterSheetsHidden(ei("requiredTitle"), ei("testConnectionMailchimpOnly"));
       return;
     }
     setTestResult(null);
@@ -124,26 +125,26 @@ export default function EmailIntegrationScreen() {
 
   async function handleSendTest() {
     if (!fromEmail.trim()) {
-      Alert.alert(ei("requiredTitle"), ei("fromEmailRequired"));
+      alertAfterSheetsHidden(ei("requiredTitle"), ei("fromEmailRequired"));
       return;
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(fromEmail.trim())) {
-      Alert.alert(ei("invalidTitle"), ei("invalidEmail"));
+      alertAfterSheetsHidden(ei("invalidTitle"), ei("invalidEmail"));
       return;
     }
     if (!integration?.is_enabled && !isEnabled) {
-      Alert.alert(ei("requiredTitle"), ei("enabledHint"));
+      alertAfterSheetsHidden(ei("requiredTitle"), ei("enabledHint"));
       return;
     }
     const { error } = await sendTestEmail("/api/provider/email-integration/test", {
       test_email: fromEmail.trim(),
     });
     if (error) {
-      Alert.alert(ei("errorTitle"), error);
+      alertAfterSheetsHidden(ei("errorTitle"), error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ei("sentTitle"), ei("testSent", { email: fromEmail.trim() }));
+      alertAfterSheetsHidden(ei("sentTitle"), ei("testSent", { email: fromEmail.trim() }));
       refresh();
     }
   }

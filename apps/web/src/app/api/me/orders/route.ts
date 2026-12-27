@@ -39,7 +39,6 @@ import { getSupabaseAdmin as getAdminForOrdersList } from "@/lib/supabase/admin"
 import {
   plannedProductOrderGiftAmount,
   reserveProductOrderGiftCard,
-  voidProductOrderGiftCard,
 } from "@/lib/ecommerce/product-order-gift-card";
 import { roundCurrency, subtractMoney } from "@beautonomi/utils";
 
@@ -521,14 +520,28 @@ export async function POST(request: NextRequest) {
         currency: orderCurrency,
       });
       if (reserved.ok === false) {
-        await (supabase.from("product_orders") as any).delete().eq("id", order.id);
+        await rollbackFailedProductOrderCheckout(
+          adminSupabase,
+          {
+            id: order.id,
+            customer_id: user.id,
+            provider_id: parsed.provider_id,
+            tenant_id: orderTenantId,
+            wallet_amount: 0,
+            gift_card_amount: 0,
+            currency: orderCurrency,
+          },
+          "Gift card could not be reserved",
+          { restock: false },
+        );
         return errorResponse(reserved.message, "GIFT_CARD_INVALID", 400);
       }
       giftCardIdApplied = reserved.giftCardId;
       if (giftCardIdApplied) {
-        await (supabase.from("product_orders") as any)
+        await (adminSupabase.from("product_orders") as any)
           .update({ gift_card_id: giftCardIdApplied })
-          .eq("id", order.id);
+          .eq("id", order.id)
+          .eq("customer_id", user.id);
       }
     }
 
@@ -551,10 +564,20 @@ export async function POST(request: NextRequest) {
       );
 
       if (walletErr || !debitResult) {
-        if (giftCardAmountPlanned > 0) {
-          await voidProductOrderGiftCard(adminSupabase as any, order.id);
-        }
-        await (supabase.from("product_orders") as any).delete().eq("id", order.id);
+        await rollbackFailedProductOrderCheckout(
+          adminSupabase,
+          {
+            id: order.id,
+            customer_id: user.id,
+            provider_id: parsed.provider_id,
+            tenant_id: orderTenantId,
+            wallet_amount: walletAmountApplied,
+            gift_card_amount: giftCardAmountPlanned,
+            currency: orderCurrency,
+          },
+          "Wallet debit failed",
+          { restock: false },
+        );
         return errorResponse(
           walletErr?.message || "We could not debit your wallet. Please try again.",
           "WALLET_ERROR",

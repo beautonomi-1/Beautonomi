@@ -4,7 +4,10 @@
  */
 
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { getVerificationStatus } from "./identity-verification-service";
+import {
+  getVerificationStatus,
+  type VerificationStatusQueryOptions,
+} from "./identity-verification-service";
 import type { NormalizedVerificationStatus, VerificationPersona } from "./types";
 import {
   isProviderVerificationPlanComplete,
@@ -16,11 +19,16 @@ export async function resolveEffectiveVerificationDisplayStatus(
   userId: string,
   persona: VerificationPersona,
   providerId?: string | null,
+  options?: VerificationStatusQueryOptions,
 ): Promise<NormalizedVerificationStatus> {
-  const sessionStatus = await getVerificationStatus(userId, persona, providerId, "user");
+  const sessionStatus = options
+    ? await getVerificationStatus(userId, persona, providerId, "user", options)
+    : await getVerificationStatus(userId, persona, providerId, "user");
 
   if (persona === "provider" && providerId) {
-    const state = await loadProviderVerificationState(providerId);
+    const state = options
+      ? await loadProviderVerificationState(providerId, options)
+      : await loadProviderVerificationState(providerId);
     if (state && planRequiresBusinessVerification(state.plan)) {
       if (state.isComplete) return "approved";
       if (sessionStatus === "rejected") return "rejected";

@@ -577,13 +577,17 @@ export async function processPayment(
     );
     const webSuccessUrl = `${baseUrl}${webSuccessPath}`;
     const clientCb = validatedDraft.paystack_callback_url?.trim();
+    const cancelQuery = new URLSearchParams({ booking_id: booking.id });
+    if (validatedDraft.hold_id) cancelQuery.set("hold_id", validatedDraft.hold_id);
+    if (validatedDraft.reschedule_booking_id) {
+      cancelQuery.set("reschedule_booking_id", validatedDraft.reschedule_booking_id);
+    }
+    if (validatedDraft.embed === true) cancelQuery.set("embed", "1");
     const hostedBooking = resolveHostedCheckoutCallbacks({
       baseUrl,
       clientCallbackUrl: clientCb || undefined,
       defaultSuccessPath: webSuccessPath.startsWith("/") ? webSuccessPath.split("?")[0]! : "/checkout/success",
-      defaultCancelPath: `/checkout/cancelled?booking_id=${encodeURIComponent(booking.id)}${
-        validatedDraft.hold_id ? `&hold_id=${encodeURIComponent(validatedDraft.hold_id)}` : ""
-      }`,
+      defaultCancelPath: `/checkout/cancelled?${cancelQuery.toString()}`,
       query: {
         booking_id: booking.id,
         booking_number: booking.booking_number || undefined,

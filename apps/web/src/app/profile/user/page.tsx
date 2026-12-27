@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Breadcrumb from "@/components/ui/breadcrumb";
 import { RADIX_SELECT_UNSET } from "@/lib/ui/select-radix-sentinels";
+import { mimeMatchesAllowed } from "@/lib/uploads/resolve-upload-mime";
 
 // Define types
 type Option = {
@@ -149,9 +150,9 @@ const ChooseIdType = ({ onBack }: { onBack: () => void }) => {
     const file = event.target.files?.[0];
     if (file) {
       // Validate file type
-      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
-      if (!allowedTypes.includes(file.type)) {
-        toast.error("Invalid file type. Only JPEG, PNG, WebP, and PDF are allowed.");
+      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+      if (!mimeMatchesAllowed(file.type, file.name, allowedTypes)) {
+        toast.error("Invalid file type. Only JPEG, PNG, WebP, HEIC, and PDF are allowed.");
         return;
       }
 
@@ -356,7 +357,7 @@ const ChooseIdType = ({ onBack }: { onBack: () => void }) => {
           ref={fileInputRef}
           type="file"
           id="file-upload"
-          accept="image/jpeg,image/jpg,image/png,image/webp,application/pdf"
+          accept="image/jpeg,image/jpg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf"
           onChange={handleFileSelect}
           className="hidden"
         />

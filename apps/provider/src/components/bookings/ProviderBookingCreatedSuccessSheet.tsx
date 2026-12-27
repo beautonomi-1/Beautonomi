@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   Modal,
   ActivityIndicator,
-  Alert,
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -13,6 +12,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useApiMutation } from "@/hooks/useApi";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { twStyle } from "@/lib/twStyle";
 import { Colors } from "@/constants/colors";
 import { useTranslation } from "@beautonomi/i18n";
@@ -69,6 +70,20 @@ export function ProviderBookingCreatedSuccessSheet({ visible, payload, onDismiss
   const navigatedRef = useRef(false);
   const { execute: patchBooking, loading: confirming } = useApiMutation<{ booking?: { status?: string } }>("patch");
   const [confirmedInline, setConfirmedInline] = useState(false);
+  const overlayId = `booking-created-success:${useId()}`;
+  const [overlaySuppressed, setOverlaySuppressed] = useState(false);
+  const modalVisible = visible && !overlaySuppressed;
+
+  useEffect(() => {
+    if (!visible) setOverlaySuppressed(false);
+  }, [visible]);
+
+  useTrackedRestorableOverlay(
+    overlayId,
+    modalVisible,
+    () => setOverlaySuppressed(true),
+    () => setOverlaySuppressed(false),
+  );
 
   useEffect(() => {
     if (visible) {
@@ -91,7 +106,9 @@ export function ProviderBookingCreatedSuccessSheet({ visible, payload, onDismiss
       if (navigatedRef.current) return;
       navigatedRef.current = true;
       onDismiss();
-      router.replace(href as never);
+      navigateAfterSheetHidden(() => {
+        router.replace(href as never);
+      });
     },
     [onDismiss, router],
   );
@@ -116,7 +133,7 @@ export function ProviderBookingCreatedSuccessSheet({ visible, payload, onDismiss
     if (!payload?.bookingId || confirming) return;
     const res = await patchBooking(`/api/provider/bookings/${payload.bookingId}`, { status: "booked" });
     if (res.error) {
-      Alert.alert(bs("couldNotConfirm"), res.error);
+      alertAfterSheetsHidden(bs("couldNotConfirm"), res.error);
       return;
     }
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -129,7 +146,7 @@ export function ProviderBookingCreatedSuccessSheet({ visible, payload, onDismiss
   const banner = bannerStyles(model.bannerTone);
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={goToBookingsList}>
+    <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={goToBookingsList}>
       <View
         style={[
           twStyle("flex-1 items-center justify-center bg-black/55 px-5"),

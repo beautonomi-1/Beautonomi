@@ -14,6 +14,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Colors } from "@/constants/colors";
 import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 type LocationItem = {
   id: string;
@@ -87,7 +88,9 @@ export default function LocationsScreen() {
           <TouchableOpacity
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/locations/add" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/locations/add" as never);
+              });
             }}
             style={{ borderRadius: 9999, backgroundColor: Colors.gray[100], padding: 8 }}
             accessibilityLabel={ls("addLocationA11y")}
@@ -107,7 +110,9 @@ export default function LocationsScreen() {
           <TouchableOpacity
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push("/(app)/(tabs)/more/settings/distance-settings" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/settings/distance-settings" as never);
+              });
             }}
             style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 16, borderWidth: 1, borderColor: "#bae6fd", backgroundColor: "#f0f9ff", padding: 16, marginBottom: 16 }}
             activeOpacity={0.8}
@@ -135,7 +140,7 @@ export default function LocationsScreen() {
                 {ls("emptyBody")}
               </Text>
               <TouchableOpacity
-                onPress={() => router.push("/(app)/(tabs)/more/locations/add" as never)}
+                onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/locations/add" as never))}
                 style={{ borderRadius: 12, backgroundColor: "#0d9488", paddingHorizontal: 24, paddingVertical: 12 }}
                 activeOpacity={0.8}
               >
@@ -150,7 +155,9 @@ export default function LocationsScreen() {
                   style={[ { borderRadius: 16, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white, padding: 16 }, idx > 0 && { marginTop: 12 } ]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    router.push(`/(app)/(tabs)/more/locations/${loc.id}` as never);
+                    navigateAfterSheetHidden(() => {
+                      router.push(`/(app)/(tabs)/more/locations/${loc.id}` as never);
+                    });
                   }}
                   activeOpacity={0.7}
                   accessibilityRole="button"
@@ -182,7 +189,7 @@ export default function LocationsScreen() {
                 </TouchableOpacity>
               ))}
               <TouchableOpacity
-                onPress={() => router.push("/(app)/(tabs)/more/locations/add" as never)}
+                onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/locations/add" as never))}
                 style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: Colors.gray[300], paddingVertical: 16 }}
                 activeOpacity={0.7}
               >

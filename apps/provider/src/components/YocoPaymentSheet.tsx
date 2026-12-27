@@ -2,8 +2,8 @@
  * YocoPaymentSheet – Bottom sheet for processing card payments via Yoco device.
  * Provider selects a device, amount is shown, and payment is processed via API.
  */
-import { useState, useEffect, useCallback } from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { useState, useEffect, useCallback, useId } from "react";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { pushInAppBrowser } from "@/lib/in-app-web";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,6 +11,8 @@ import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
+import { cancelPendingCoordinatorRestore } from "@/lib/sheet-coordinator";
 import { ActionButton } from "@/components/ui/ActionButton";
 import {
   useYocoIntegration,
@@ -66,6 +68,7 @@ export function YocoPaymentSheet({
   onPaymentSuccess,
 }: YocoPaymentSheetProps) {
   const { t } = useTranslation();
+  const overlayId = `yoco-payment-sheet:${useId()}`;
   const yp = (key: string, opts?: Record<string, unknown>) =>
     t(`provider.mobile.screens.yocoPaymentSheet.${key}`, opts) as string;
   const formatLastUsed = (iso: string): string => {
@@ -141,7 +144,7 @@ export function YocoPaymentSheet({
 
   const handleProcess = useCallback(async () => {
     if (!selectedDevice) {
-      Alert.alert(yp("selectDeviceTitle"), yp("selectDeviceBody"));
+      alertAfterSheetsHidden(yp("selectDeviceTitle"), yp("selectDeviceBody"));
       return;
     }
 
@@ -194,15 +197,16 @@ export function YocoPaymentSheet({
       if (result.status === "successful") {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (result.receipt_url) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             yp("paymentSuccessful"),
             yp("viewReceiptPrompt"),
             [
               { text: yp("done"), onPress: () => { onPaymentSuccess(result); onClose(); } },
               { text: yp("viewReceipt"), onPress: () => {
-                pushInAppBrowser(router, result.receipt_url!, yp("receiptTitle"));
+                cancelPendingCoordinatorRestore();
                 onPaymentSuccess(result);
                 onClose();
+                pushInAppBrowser(router, result.receipt_url!, yp("receiptTitle"));
               } },
             ]
           );
@@ -212,13 +216,13 @@ export function YocoPaymentSheet({
         }
       } else if (result.status === "pending") {
         // Hook normally polls until success/fail; this is edge case (e.g. no payment id)
-        Alert.alert(
+        alertAfterSheetsHidden(
           yp("paymentPendingTitle"),
           yp("paymentPendingBody"),
         );
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(yp("paymentFailedTitle"), yp("paymentFailedBody"));
+        alertAfterSheetsHidden(yp("paymentFailedTitle"), yp("paymentFailedBody"));
       }
     }
   }, [selectedDevice, amountCents, currency, bookingId, saleId, groupBookingId, productOrderId, additionalChargeId, description, processPayment, onPaymentSuccess, onClose, router]);
@@ -233,6 +237,7 @@ export function YocoPaymentSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
+      coordinatorId={overlayId}
       title={yp("title")}
       subtitle={yp("subtitle", { amount: displayAmount })}
       snapHeight="half"
@@ -253,7 +258,10 @@ export function YocoPaymentSheet({
           </View>
           <View style={twStyle("mt-3 flex-row")}>
             <TouchableOpacity
-              onPress={() => pushInAppBrowser(router, hostedCheckout.checkout_url!, yp("payWithYoco"))}
+              onPress={() => {
+                onClose();
+                pushInAppBrowser(router, hostedCheckout.checkout_url!, yp("payWithYoco"));
+              }}
               style={[twStyle("rounded-full bg-blue-600 px-4 py-2"), { marginEnd: 8 }]}
             >
               <Text style={twStyle("text-xs font-semibold text-white")}>{yp("openLink")}</Text>
@@ -261,7 +269,7 @@ export function YocoPaymentSheet({
             <TouchableOpacity
               onPress={async () => {
                 await Clipboard.setStringAsync(hostedCheckout.checkout_url!);
-                Alert.alert(yp("copiedTitle"), yp("copiedBody"));
+                alertAfterSheetsHidden(yp("copiedTitle"), yp("copiedBody"));
               }}
               style={twStyle("rounded-full border border-blue-200 bg-white px-4 py-2")}
             >
@@ -290,7 +298,9 @@ export function YocoPaymentSheet({
           <TouchableOpacity
             onPress={() => {
               onClose();
-              router.push("/(app)/(tabs)/more/settings/yoco-devices" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/settings/yoco-devices" as never);
+              });
             }}
             style={twStyle("mt-3 rounded-xl bg-amber-600 px-4 py-2")}
             accessibilityRole="button"
@@ -313,7 +323,9 @@ export function YocoPaymentSheet({
           <TouchableOpacity
             onPress={() => {
               onClose();
-              router.push("/(app)/(tabs)/more/settings/yoco-devices" as never);
+              navigateAfterSheetHidden(() => {
+                router.push("/(app)/(tabs)/more/settings/yoco-devices" as never);
+              });
             }}
             style={twStyle("mt-3 rounded-xl bg-indigo-600 px-4 py-2")}
             accessibilityRole="button"

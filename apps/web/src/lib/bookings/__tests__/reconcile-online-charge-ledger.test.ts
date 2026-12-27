@@ -110,7 +110,10 @@ function readCol(row: Row, col: string): unknown {
   return row[col];
 }
 
-function makeSupabase(initial: Partial<Stores> = {}) {
+function makeSupabase(
+  initial: Partial<Stores> = {},
+  options: { staleMissingLedger?: boolean } = {},
+) {
   const stores: Stores = {
     booking_payments: [],
     bookings: [],
@@ -242,10 +245,11 @@ function makeSupabase(initial: Partial<Stores> = {}) {
           if (p.status != null && p.status !== "completed") return false;
           if (String(p.created_at ?? "") >= before) return false;
           const finance = stores.finance_transactions ?? [];
+          if (options.staleMissingLedger) return true;
           const hasLedger = finance.some(
             (ft) =>
               ft.booking_id === p.booking_id &&
-              ft.transaction_type === "payment" &&
+              (ft.transaction_type === "payment" || ft.transaction_type === "additional_charge_payment") &&
               ft.source_payment_id === p.id,
           );
           const hasLegacyUnattributed = finance.some(
@@ -462,6 +466,101 @@ describe("reconcileOnlineChargeLedger", () => {
     const second = await reconcileOnlineChargeLedger(supabase, { now: NOW });
     expect(second.needsReview).toHaveLength(2);
     expect(stores.reconciliation_exceptions).toHaveLength(2);
+  });
+
+  it("closes a cancelled booking review item once its ledger exists", async () => {
+    const { supabase, stores } = makeSupabase({
+      bookings: [booking({ id: "booking-cancelled", status: "cancelled" })],
+      booking_payments: [
+        bookingPayment({
+          id: "bp-cancelled",
+          booking_id: "booking-cancelled",
+          payment_provider_id: "ref-c",
+        }),
+      ],
+      finance_transactions: [
+        {
+          id: "ft-1",
+          booking_id: "booking-cancelled",
+          transaction_type: "payment",
+          source_payment_id: "bp-cancelled",
+        },
+      ],
+      reconciliation_exceptions: [
+        {
+          id: "exc-cancelled",
+          tenant_id: "tenant-1",
+          psp: "paystack",
+          source: "ledger",
+          status: "open",
+          external_id: "bp-cancelled",
+          internal_id: "booking-cancelled",
+          created_at: TWO_DAYS_AGO,
+          metadata: { source: RECONCILE_ONLINE_CHARGE_LEDGER_SOURCE },
+        },
+      ],
+    });
+    paystackVerify({
+      "ref-c": { status: "success", amount: 20800, fees: 600 },
+    });
+
+    const summary = await reconcileOnlineChargeLedger(supabase, { now: NOW });
+
+    expect(mockSettlement).not.toHaveBeenCalled();
+    expect(summary.scanned).toBe(0);
+    expect(stores.reconciliation_exceptions[0]).toMatchObject({
+      status: "matched",
+      resolved_at: NOW_ISO,
+    });
+  });
+
+  it("does not treat a posted additional charge as a missing booking ledger", async () => {
+    const { supabase } = makeSupabase({
+      bookings: [booking()],
+      booking_payments: [bookingPayment({ id: "bp-addon", amount: 4 })],
+      finance_transactions: [
+        {
+          id: "ft-addon",
+          booking_id: "booking-1",
+          transaction_type: "additional_charge_payment",
+          source_payment_id: "bp-addon",
+        },
+        {
+          id: "ft-earn",
+          booking_id: "booking-1",
+          transaction_type: "provider_earnings",
+          source_payment_id: "bp-addon",
+        },
+      ],
+    });
+
+    const summary = await reconcileOnlineChargeLedger(supabase, { now: NOW });
+
+    expect(summary.scanned).toBe(0);
+    expect(mockSettlement).not.toHaveBeenCalled();
+  });
+
+  it("does not settle an additional charge when a stale missing-ledger scan still returns it", async () => {
+    const { supabase } = makeSupabase(
+      {
+        bookings: [booking()],
+        booking_payments: [bookingPayment({ id: "bp-addon", amount: 4 })],
+        finance_transactions: [
+          {
+            id: "ft-addon",
+            booking_id: "booking-1",
+            transaction_type: "additional_charge_payment",
+            source_payment_id: "bp-addon",
+          },
+        ],
+      },
+      { staleMissingLedger: true },
+    );
+
+    const summary = await reconcileOnlineChargeLedger(supabase, { now: NOW });
+
+    expect(summary.scanned).toBe(0);
+    expect(mockSettlement).not.toHaveBeenCalled();
   });
 
   it("marks a Paystack verify that is not success as needs_review without posting", async () => {

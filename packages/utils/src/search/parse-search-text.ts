@@ -241,7 +241,7 @@ export function parseSearchText(raw: string, options: ParseSearchTextOptions): P
     }
   }
 
-  if (!parts.nearMe) {
+  if (!parts.nearMe && !parts.atHome) {
     const place = extractPlace(raw, lexicons);
     if (place) {
       parts.placeText = place;

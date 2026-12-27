@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { api } from "@/lib/api-client";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 type Props = {
   visible: boolean;
@@ -30,6 +31,8 @@ export function CityWaitlistSheet({
 }: Props) {
   const { t } = useTranslation();
   const cw = (key: string) => t(`web.global.cityWaitlist.${key}`) as string;
+  const overlayId = `city-waitlist:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, visible, onClose, () => {});
 
   const [city, setCity] = useState(defaultCity);
   const [name, setName] = useState("");

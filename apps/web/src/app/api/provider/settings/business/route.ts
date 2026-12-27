@@ -14,6 +14,7 @@ import { requirePermission } from "@/lib/auth/requirePermission";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { inferProviderTimezoneFromLocation } from "@/lib/regions/infer-provider-timezone";
 import { resolveProviderMoneyLocale } from "@/lib/invoices/provider-money-locale";
+import { normalizeImageUploadBuffer } from "@/lib/uploads/normalize-image-buffer";
 
 /**
  * GET /api/provider/settings/business
@@ -248,24 +249,34 @@ export async function PATCH(request: NextRequest) {
         try {
           const response = await fetch(logo);
           const blob = await response.blob();
-          const fileExt = blob.type?.split("/")[1] || "jpg";
-          const fileName = `${providerId}/thumbnail-${Date.now()}.${fileExt}`;
+          const normalized = await normalizeImageUploadBuffer(
+            Buffer.from(await blob.arrayBuffer()),
+            blob.type,
+            `logo.${blob.type?.split("/")[1] || "jpg"}`,
+          );
+          const fileName = `${providerId}/thumbnail-${Date.now()}.${normalized.ext}`;
           const supabaseAdmin = getSupabaseAdmin();
           const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
             .from("provider-gallery")
-            .upload(fileName, blob, {
-              contentType: blob.type || "image/jpeg",
+            .upload(fileName, normalized.buffer, {
+              contentType: normalized.mime,
               cacheControl: "3600",
               upsert: true,
             });
-          if (!uploadError && uploadData?.path) {
-            const { data: { publicUrl } } = supabaseAdmin.storage
-              .from("provider-gallery")
-              .getPublicUrl(uploadData.path);
-            updates.thumbnail_url = publicUrl;
+          if (uploadError || !uploadData?.path) {
+            return errorResponse(
+              uploadError?.message || "Failed to upload logo",
+              "UPLOAD_ERROR",
+              500,
+            );
           }
+          const { data: { publicUrl } } = supabaseAdmin.storage
+            .from("provider-gallery")
+            .getPublicUrl(uploadData.path);
+          updates.thumbnail_url = publicUrl;
         } catch (e) {
           console.error("Business logo upload failed:", e);
+          return errorResponse("Failed to upload logo", "UPLOAD_ERROR", 500);
         }
       }
     }

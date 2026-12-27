@@ -25,6 +25,7 @@ import {
   booleansFromStoredPermissions,
   toggleStaffPermission,
 } from "@/lib/staff-permission-editor";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ─── types ─── */
 interface Permission {
@@ -150,7 +151,7 @@ export default function TeamSettingsScreen() {
 
   async function handleSaveRole() {
     if (!roleForm.name.trim()) {
-      Alert.alert(ts("validationError"), ts("roleNameRequired"));
+      alertAfterSheetsHidden(ts("validationError"), ts("roleNameRequired"));
       return;
     }
 
@@ -168,26 +169,26 @@ export default function TeamSettingsScreen() {
         payload,
       );
       if (error) {
-        Alert.alert(ts("errorTitle"), error);
+        alertAfterSheetsHidden(ts("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ts("updatedTitle"), ts("roleUpdated"));
+      alertAfterSheetsHidden(ts("updatedTitle"), ts("roleUpdated"));
     } else {
       const { error } = await createRole(payload);
       if (error) {
-        Alert.alert(ts("errorTitle"), error);
+        alertAfterSheetsHidden(ts("errorTitle"), error);
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(ts("createdTitle"), ts("roleCreated"));
+      alertAfterSheetsHidden(ts("createdTitle"), ts("roleCreated"));
     }
     setRoleSheetVisible(false);
     refreshRoles();
   }
 
   function handleDeleteRole(role: Role) {
-    Alert.alert(
+    alertAfterSheetsHidden(
       ts("deleteRoleTitle"),
       ts("deleteRoleBody", { name: capitalizeFirst(role.name) }),
       [
@@ -200,7 +201,7 @@ export default function TeamSettingsScreen() {
             const { error } = await deleteRole(
               `/api/provider/roles/${role.id}`,
             );
-            if (error) Alert.alert(ts("errorTitle"), error);
+            if (error) alertAfterSheetsHidden(ts("errorTitle"), error);
             else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               refreshRoles();
@@ -224,7 +225,7 @@ export default function TeamSettingsScreen() {
       },
     );
     if (error) {
-      Alert.alert(ts("errorTitle"), error);
+      alertAfterSheetsHidden(ts("errorTitle"), error);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setEditingStaffId(null);

@@ -1,4 +1,4 @@
-import { Alert, Text, TouchableOpacity, View } from "react-native";
+import { Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/providers/AuthProvider";
@@ -8,6 +8,7 @@ import { clearPortalCache } from "@/lib/portal-cache";
 import { persistActiveProviderOrgHint } from "@/lib/active-provider-api-hint";
 import { Colors } from "@/constants/colors";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /**
  * Staff who do not own a salon can start freelancer/salon onboarding,
@@ -24,7 +25,7 @@ export function StartOwnBusinessCard() {
 
   const leaveTeam = () => {
     if (!provider?.id) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       sb("leaveTitle"),
       sb("leaveBody", { name: provider.business_name ?? sb("thisSalon") }),
       [
@@ -41,7 +42,7 @@ export function StartOwnBusinessCard() {
                 provider_id: provider.id,
               });
               if (res.error) {
-                Alert.alert(sb("couldNotLeave"), res.error.message ?? sb("tryAgain"));
+                alertAfterSheetsHidden(sb("couldNotLeave"), res.error.message ?? sb("tryAgain"));
                 return;
               }
               await clearPortalCache();

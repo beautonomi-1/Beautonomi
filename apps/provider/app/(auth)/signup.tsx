@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView, Modal, Pressable, FlatList, InteractionManager, Linking } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView, Modal, Pressable, FlatList, InteractionManager } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -40,6 +40,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { coerceMobileUiLanguage, normalizeLanguageCode } from "@beautonomi/i18n";
 import * as Localization from "expo-localization";
 import { ReviewedLanguageField } from "@/components/auth/ReviewedLanguageField";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { openUrlAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
 import {
   applyPendingSignupPreferences,
   persistProviderSignupSource,
@@ -135,6 +137,12 @@ export default function SignupScreen() {
   );
   const [countryCode, setCountryCode] = useState(initialPhone.cc ?? getDeviceDefaultCountryDial);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
+  useTrackedRestorableOverlay(
+    "signup-country-picker",
+    showCountryPicker,
+    () => setShowCountryPicker(false),
+    () => setShowCountryPicker(true),
+  );
   const [phone, setPhone] = useState(initialPhone.digits);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -227,7 +235,9 @@ export default function SignupScreen() {
     if (token) qs.set("joinToken", token);
     if (emailPrefill) qs.set("email", emailPrefill);
     const href = qs.toString() ? `/(auth)/login?${qs.toString()}` : "/(auth)/login";
-    router.replace(href as never);
+    navigateAfterSheetHidden(() => {
+      router.replace(href as never);
+    });
   }, [router, params.joinToken, params.email]);
 
   function handlePhoneChange(text: string) {
@@ -610,11 +620,11 @@ export default function SignupScreen() {
               </View>
               <Text style={{ marginStart: 10, flex: 1, fontSize: 13, color: "#6B7280", lineHeight: 20 }}>
                 {su("agreeLead")}
-                <Text style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }} onPress={() => Linking.openURL(webPartnerEulaUrl()).catch(() => {})}>
+                <Text style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }} onPress={() => openUrlAfterSheetsHidden(webPartnerEulaUrl()).catch(() => {})}>
                   {su("partnerEula")}
                 </Text>
                 {su("agreeAnd")}
-                <Text style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }} onPress={() => Linking.openURL(webPrivacyPolicyUrl()).catch(() => {})}>
+                <Text style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }} onPress={() => openUrlAfterSheetsHidden(webPrivacyPolicyUrl()).catch(() => {})}>
                   {su("privacyPolicy")}
                 </Text>
                 {su("agreeTrail")}

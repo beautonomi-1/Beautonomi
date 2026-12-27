@@ -1207,7 +1207,11 @@ export function BookingsClient({
                           ) : null}
                         </TableCell>
                         <TableCell className="py-3">
-                          <AppointmentStatusBadge status={b.status} />
+                          <AppointmentStatusBadge
+                            status={b.status}
+                            dbStatus={(b as { db_status?: string | null }).db_status}
+                            depositDueAt={(b as { deposit_due_at?: string | null }).deposit_due_at}
+                          />
                         </TableCell>
                         <TableCell className="py-3 text-end" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1">
@@ -1292,7 +1296,11 @@ export function BookingsClient({
                       <p className="text-xs text-gray-500">#{b.booking_number}</p>
                     </div>
                   </div>
-                  <AppointmentStatusBadge status={b.status} />
+                  <AppointmentStatusBadge
+                    status={b.status}
+                    dbStatus={(b as { db_status?: string | null }).db_status}
+                    depositDueAt={(b as { deposit_due_at?: string | null }).deposit_due_at}
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-sm py-2 border-t border-gray-100">

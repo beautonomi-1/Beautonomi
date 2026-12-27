@@ -25,6 +25,7 @@ import { SearchBar } from "@/components/ui/SearchBar";
 import { FilterChipGroup } from "@/components/ui/FilterChip";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface NoteTemplate {
   id: string;
@@ -142,7 +143,7 @@ export default function NoteTemplatesScreen() {
 
   async function handleSave() {
     if (!form.name.trim() || !form.content.trim()) {
-      Alert.alert(nt("requiredTitle"), nt("requiredBody"));
+      alertAfterSheetsHidden(nt("requiredTitle"), nt("requiredBody"));
       return;
     }
     const payload = {
@@ -157,13 +158,13 @@ export default function NoteTemplatesScreen() {
         payload
       );
       if (error) {
-        Alert.alert(nt("errorTitle"), error);
+        alertAfterSheetsHidden(nt("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createTemplate(payload);
       if (error) {
-        Alert.alert(nt("errorTitle"), error);
+        alertAfterSheetsHidden(nt("errorTitle"), error);
         return;
       }
     }
@@ -180,7 +181,7 @@ export default function NoteTemplatesScreen() {
       category: tmpl.category,
     });
     if (error) {
-      Alert.alert(nt("errorTitle"), error);
+      alertAfterSheetsHidden(nt("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -190,11 +191,11 @@ export default function NoteTemplatesScreen() {
   async function handleCopyContent(tmpl: NoteTemplate) {
     await Clipboard.setStringAsync(tmpl.content);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(nt("copiedTitle"), nt("copiedBody"));
+    alertAfterSheetsHidden(nt("copiedTitle"), nt("copiedBody"));
   }
 
   function handleDelete(tmpl: NoteTemplate) {
-    Alert.alert(nt("deleteTitle"), nt("deleteBody", { name: tmpl.name }), [
+    alertAfterSheetsHidden(nt("deleteTitle"), nt("deleteBody", { name: tmpl.name }), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("common.delete"),
@@ -203,7 +204,7 @@ export default function NoteTemplatesScreen() {
           const { error } = await deleteTemplate(
             `/api/provider/note-templates/${tmpl.id}`
           );
-          if (error) Alert.alert(nt("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(nt("errorTitle"), error);
           else refresh();
         },
       },

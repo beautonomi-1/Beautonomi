@@ -67,10 +67,21 @@ export async function complianceClearUserReferences(
   admin: SupabaseClient,
   userId: string,
 ): Promise<PurgeUserResult> {
+  // Best effort: every brand_* user FK is ON DELETE SET NULL, so an error here cannot strand rows.
+  // Real blockers are still caught by listUserDeleteBlockers and the users delete below.
   try {
-    await admin.rpc("brand_clear_user_references", { p_user_id: userId });
-  } catch {
-    /* migration 962 optional until applied */
+    const { error: brandError } = await admin.rpc("brand_clear_user_references", {
+      p_user_id: userId,
+    });
+    if (brandError) {
+      console.error("brand_clear_user_references failed (continuing)", {
+        userId,
+        code: brandError.code,
+        message: brandError.message,
+      });
+    }
+  } catch (e) {
+    console.error("brand_clear_user_references threw (continuing)", e);
   }
 
   const { error } = await admin.rpc("compliance_clear_user_references", {

@@ -6,6 +6,22 @@ export function resolvePostLoginHref(returnTo: string | string[] | undefined): H
   if (!raw || typeof raw !== "string") return "/(app)/(tabs)/home";
   const t = raw.trim();
   if (!t.startsWith("/(app)/") && !t.startsWith("/(auth)/")) return "/(app)/(tabs)/home";
+  if (t.startsWith("/(app)/book") && !t.startsWith("/(app)/book-checkout") && !t.startsWith("/(app)/book/continue")) {
+    const q = t.includes("?") ? t.split("?")[1] : "";
+    if (q) {
+      const sp = new URLSearchParams(q);
+      const params: Record<string, string> = {};
+      sp.forEach((value, key) => {
+        params[key] = value;
+      });
+      if (Object.keys(params).length > 0) {
+        return { pathname: "/(app)/book", params };
+      }
+    }
+    if (t === "/(app)/book") {
+      return "/(app)/book" as Href;
+    }
+  }
   if (t.startsWith("/(app)/book/continue")) {
     const q = t.includes("?") ? t.split("?")[1] : "";
     const sp = new URLSearchParams(q);

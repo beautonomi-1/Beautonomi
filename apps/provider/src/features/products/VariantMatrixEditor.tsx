@@ -21,6 +21,7 @@ import { generateVariantMatrixRows, optionValuesKey } from "./variantMatrix";
 import { computeMarkupFromPrices, computeRetailFromMarkup } from "./markupCalc";
 import { BarcodeScannerModal } from "./BarcodeScannerModal";
 import { variantRowShouldOpenDetailsInitially } from "./productVariantFormHelpers";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 type Props = {
   variantOptionTypes: VariantOptionType[];
@@ -103,7 +104,7 @@ export function VariantMatrixEditor({
           body: formData,
         });
         if (res.error || !res.data?.url) {
-          Alert.alert(vm("uploadFailedTitle"), res.error?.message ?? vm("uploadFailedBody"));
+          alertAfterSheetsHidden(vm("uploadFailedTitle"), res.error?.message ?? vm("uploadFailedBody"));
           return;
         }
         const next = [...variantRows];
@@ -139,7 +140,7 @@ export function VariantMatrixEditor({
       measure: defaultMeasure,
     });
     if (rows.length === 0) {
-      Alert.alert(vm("variantsTitle"), vm("addOptionRequired"));
+      alertAfterSheetsHidden(vm("variantsTitle"), vm("addOptionRequired"));
       return;
     }
     onChangeRows(rows);

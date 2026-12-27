@@ -229,14 +229,14 @@ export async function GET(
             duration_minutes
           ),
           staff:provider_staff(id, name)
-        ).order(scheduled_start_at, { ascending: true }),
+        ),
         booking_addons:booking_addons(
           id,
           addon_id,
           addon_name,
           quantity,
           price
-        ).order(id, { ascending: true }),
+        ),
         booking_products:booking_products(
           id,
           product_id,
@@ -250,7 +250,7 @@ export async function GET(
             retail_price
           ),
           product_variant:product_variants(id, option_values)
-        ).order(id, { ascending: true }),
+        ),
         booking_payments:booking_payments(
           id,
           amount,
@@ -283,6 +283,9 @@ export async function GET(
         group_bookings!bookings_group_booking_id_fkey(ref_number)
       `)
       .eq("id", bookingId)
+      .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+      .order("id", { referencedTable: "booking_addons", ascending: true })
+      .order("id", { referencedTable: "booking_products", ascending: true })
       .single();
 
     if (bookingError) {
@@ -337,6 +340,112 @@ export async function GET(
         { error: "Unauthorized" },
         { status: 403 }
       );
+    }
+
+    const { repairUnpaidGroupTotalsForBooking } = await import(
+      "@/lib/bookings/create-group-participant-booking"
+    );
+    if (await repairUnpaidGroupTotalsForBooking(supabase, bookingId).catch(() => false)) {
+      const reloaded = await supabase
+        .from("bookings")
+        .select(`
+        *,
+        customer:users!bookings_customer_id_fkey(id, email, full_name, phone),
+        provider:providers!bookings_provider_id_fkey(
+          id,
+          business_name,
+          user_id,
+          phone,
+          receipt_header,
+          receipt_footer
+        ),
+        location:provider_locations!bookings_location_id_fkey(
+          id,
+          name,
+          address_line1,
+          address_line2,
+          city,
+          state,
+          postal_code
+        ),
+        booking_services:booking_services(
+          id,
+          offering_id,
+          staff_id,
+          duration_minutes,
+          price,
+          currency,
+          guest_name,
+          scheduled_start_at,
+          tax_snapshot,
+          offering:offerings(
+            id,
+            title,
+            price,
+            duration_minutes
+          ),
+          staff:provider_staff(id, name)
+        ),
+        booking_addons:booking_addons(
+          id,
+          addon_id,
+          addon_name,
+          quantity,
+          price
+        ),
+        booking_products:booking_products(
+          id,
+          product_id,
+          product_variant_id,
+          quantity,
+          unit_price,
+          total_price,
+          products:products!booking_products_product_id_fkey(
+            id,
+            name,
+            retail_price
+          ),
+          product_variant:product_variants(id, option_values)
+        ),
+        booking_payments:booking_payments(
+          id,
+          amount,
+          payment_method,
+          payment_provider,
+          payment_provider_data,
+          payment_provider_id,
+          status,
+          created_at
+        ),
+        additional_charges:additional_charges(
+          id,
+          description,
+          amount,
+          currency,
+          status,
+          refunded_amount,
+          requested_at,
+          paid_at
+        ),
+        custom_offer:custom_offers!bookings_custom_offer_id_fkey(
+          id,
+          notes,
+          request:custom_requests(
+            id,
+            description
+          )
+        ),
+        service_packages:package_id(id, name),
+        group_bookings!bookings_group_booking_id_fkey(ref_number)
+      `)
+        .eq("id", bookingId)
+        .order("scheduled_start_at", { referencedTable: "booking_services", ascending: true })
+        .order("id", { referencedTable: "booking_addons", ascending: true })
+        .order("id", { referencedTable: "booking_products", ascending: true })
+        .maybeSingle();
+      if (reloaded.data) {
+        Object.assign(booking, reloaded.data);
+      }
     }
 
     // Calculate totals (booking_services stores price per service line, no quantity)

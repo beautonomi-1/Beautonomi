@@ -1,5 +1,6 @@
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import { ANDROID_PLAY_STORE_PACKAGE, APP_URL, IOS_APP_STORE_ID } from "@/config/public-env";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function playStorePackageFromUrl(url: string): string | null {
   try {
@@ -16,8 +17,8 @@ async function openAndroidPlayListing(httpsUrl: string, fallbackPackage: string)
   const pkg = playStorePackageFromUrl(httpsUrl) || fallbackPackage;
   const market = `market://details?id=${encodeURIComponent(pkg)}`;
   const envHttps = `https://play.google.com/store/apps/details?id=${encodeURIComponent(fallbackPackage)}`;
-  await Linking.openURL(market)
-    .catch(() => Linking.openURL(httpsUrl).catch(() => Linking.openURL(envHttps).catch(() => {})));
+  await openUrlAfterSheetsHidden(market)
+    .catch(() => openUrlAfterSheetsHidden(httpsUrl).catch(() => openUrlAfterSheetsHidden(envHttps).catch(() => {})));
 }
 
 /**
@@ -30,7 +31,7 @@ export async function openAppStoreUpdate(updateUrl?: string | null): Promise<voi
     const url =
       updateUrl?.trim() ||
       (id && id !== "0000000000" ? `https://apps.apple.com/app/id${id}` : null);
-    if (url) await Linking.openURL(url).catch(() => {});
+    if (url) await openUrlAfterSheetsHidden(url).catch(() => {});
     return;
   }
   if (Platform.OS === "android" && ANDROID_PLAY_STORE_PACKAGE) {
@@ -51,7 +52,7 @@ export async function openNativeStoreReview(): Promise<void> {
     if (id && id !== "0000000000") {
       const write = `https://apps.apple.com/app/id${id}?action=write-review`;
       const base = `https://apps.apple.com/app/id${id}`;
-      await Linking.openURL(write).catch(() => Linking.openURL(base).catch(() => {}));
+      await openUrlAfterSheetsHidden(write).catch(() => openUrlAfterSheetsHidden(base).catch(() => {}));
       return;
     }
   }
@@ -62,6 +63,6 @@ export async function openNativeStoreReview(): Promise<void> {
   }
   const base = APP_URL?.trim().replace(/\/$/, "");
   if (base) {
-    await Linking.openURL(`${base}/download`).catch(() => {});
+    await openUrlAfterSheetsHidden(`${base}/download`).catch(() => {});
   }
 }

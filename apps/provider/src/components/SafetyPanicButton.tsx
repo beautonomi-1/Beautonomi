@@ -1,11 +1,12 @@
 import React, { useState, useCallback } from "react";
-import { TouchableOpacity, Text, ActivityIndicator, Alert } from "react-native";
+import { TouchableOpacity, Text, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "@beautonomi/i18n";
 import { useModuleConfig, useFeatureFlag, useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { useApiPost } from "@/hooks/useApi";
 import { twStyle } from "@/lib/twStyle";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface SafetyPanicButtonProps {
   bookingId?: string | null;
@@ -37,7 +38,7 @@ export function SafetyPanicButton({ bookingId = null }: SafetyPanicButtonProps) 
   if (!enabled) return null;
 
   const handlePress = () => {
-    Alert.alert(sp("requestHelpTitle"), sp("requestHelpBody"), [
+    alertAfterSheetsHidden(sp("requestHelpTitle"), sp("requestHelpBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: sp("requestHelpCta"),
@@ -49,10 +50,10 @@ export function SafetyPanicButton({ bookingId = null }: SafetyPanicButtonProps) 
             ...(bundle?.meta?.env && { environment: bundle.meta.env }),
           });
           if (res?.error) {
-            Alert.alert(t("customer.mobile.screens.authLogin.errorTitle"), sp("errorSendFailed"));
+            alertAfterSheetsHidden(t("customer.mobile.screens.authLogin.errorTitle"), sp("errorSendFailed"));
           } else {
             const eventId = res?.data?.event_id ?? res?.data?.id;
-            Alert.alert(sp("doneTitle"), sp("doneBodyWithEvent", { eventId: eventId?.slice(0, 8) ?? "—" }), [
+            alertAfterSheetsHidden(sp("doneTitle"), sp("doneBodyWithEvent", { eventId: eventId?.slice(0, 8) ?? "—" }), [
               {
                 text: sp("openSafetyHub"),
                 onPress: () => router.push("/(app)/(tabs)/more/safety" as never),

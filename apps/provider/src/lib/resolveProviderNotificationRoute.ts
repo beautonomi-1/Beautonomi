@@ -1,10 +1,11 @@
 /**
  * Shared provider notification routing for push taps and in-app bell rows.
  */
-import { Linking } from "react-native";
+
 import type { ExpoRouter } from "@/types/expo-router";
 import { captureError } from "@/lib/sentry";
 import type { ProviderNotificationNavPayload } from "@/lib/provider-notification-navigation";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function getLinkParam(link: string, key: string): string {
   if (!link) return "";
@@ -141,7 +142,7 @@ export function applyProviderNotificationRoute(router: ExpoRouter, data: Record<
       const u = broadcastDeepLink;
       if (u) {
         if (u.startsWith("http://") || u.startsWith("https://")) {
-          void Linking.openURL(u);
+          void openUrlAfterSheetsHidden(u);
         } else {
           router.push(u as never);
         }

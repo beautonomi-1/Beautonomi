@@ -1,3 +1,4 @@
+export type { UnpaidCheckoutResume } from "./unpaid-checkout";
 export type {
   AuthSecuritySnapshot,
   ReauthOtpChannel,
@@ -216,6 +217,11 @@ export {
   type StatusToneColors,
 } from "./booking/statusToneScale";
 export { isChargeOutstanding, isChargeSettledForOutstanding } from "./booking/chargeOutstanding";
+export {
+  computeDepositDue,
+  computeDepositDueAt,
+  isAwaitingDeposit,
+} from "./booking/deposit";
 export {
   CUSTOMER_TRACKING_STEP_WEB_LABELS,
   buildCustomerTrackingSteps,
@@ -596,6 +602,20 @@ export {
   type SearchRelaxation,
 } from "./search/search-intent-chips";
 export { graphemeSegments } from "./search/grapheme-segments";
+export {
+  SEARCH_SAMPLE_COUNT,
+  SEARCH_SAMPLE_MAX_GRAPHEMES,
+  buildSearchSamples,
+  formatSamplePrice,
+  graphemeLength,
+  isUsableSampleCoordinate,
+  medianNumber,
+  roundCoord,
+  roundSamplePriceCeiling,
+  shortenPlaceLabel,
+  type SearchSampleCategoryFact,
+  type SearchSampleFacts,
+} from "./search/search-samples";
 export {
   SEARCH_LEXICON_LANGS,
   getLexicon,

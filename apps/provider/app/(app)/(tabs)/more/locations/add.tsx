@@ -2,7 +2,7 @@
  * Add location – POST /api/provider/locations. Required: name, address_line1, city, country.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Alert, Platform, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, ScrollView, Platform, TouchableOpacity, ActivityIndicator, useWindowDimensions } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -18,6 +18,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import { AddressMapPinModal } from "@/components/AddressMapPinModal";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
 import { StaticMapImage } from "@/components/ui/StaticMapImage";
 import { reverseGeocodeCoordinates } from "@/lib/reverse-geocode-address";
 import { Colors } from "@/constants/colors";
@@ -26,6 +27,7 @@ import { countryFilterIso2FromStorage } from "@beautonomi/utils";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
 import { getCachedConfigBundle } from "@/lib/config-bundle";
 import { isPlanGateErrorCode, showPlanGateAlert } from "@/lib/plan-gate";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 function tenantCountryFallback(): string {
   return getCachedConfigBundle()?.meta?.tenant_region?.name?.trim() || "";
@@ -60,6 +62,12 @@ export default function AddLocationScreen() {
   const [longitude, setLongitude] = useState<number | null>(null);
   const [locating, setLocating] = useState(false);
   const [mapPinVisible, setMapPinVisible] = useState(false);
+  useRestorableScreenOverlay(
+    "location-add-map-pin",
+    mapPinVisible,
+    () => setMapPinVisible(false),
+    () => setMapPinVisible(true),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const pinInitialCoordinate = useMemo(() => {
@@ -99,13 +107,13 @@ export default function AddLocationScreen() {
       const message = firstMsg === "validation.required"
         ? t(firstMsg, { field: FIELD_LABELS[firstKey] ?? firstKey })
         : t(firstMsg);
-      Alert.alert(t("validation.fixForm"), message);
+      alertAfterSheetsHidden(t("validation.fixForm"), message);
       return;
     }
     if (phoneE164.trim()) {
       const pe = validateE164Phone(phoneE164);
       if (pe) {
-        Alert.alert(t("validation.fixForm"), pe);
+        alertAfterSheetsHidden(t("validation.fixForm"), pe);
         return;
       }
     }
@@ -138,7 +146,7 @@ export default function AddLocationScreen() {
       if (isPlanGateErrorCode(code)) {
         showPlanGateAlert({ message: msg, errorCode: code, router });
       } else {
-        Alert.alert(al("errorTitle"), msg);
+        alertAfterSheetsHidden(al("errorTitle"), msg);
       }
       return;
     }
@@ -146,7 +154,7 @@ export default function AddLocationScreen() {
     const savedMessage = res.data?.coordinates_missing
       ? `${al("savedBody")}\n\n${al("coordinatesMissingWarning")}`
       : al("savedBody");
-    Alert.alert(al("savedTitle"), savedMessage, [
+    alertAfterSheetsHidden(al("savedTitle"), savedMessage, [
       { text: al("ok"), onPress: () => router.back() },
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- FIELD_LABELS is static
@@ -184,7 +192,7 @@ export default function AddLocationScreen() {
       }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) {
-      Alert.alert(al("locationErrorTitle"), e instanceof Error ? e.message : al("locationErrorBody"));
+      alertAfterSheetsHidden(al("locationErrorTitle"), e instanceof Error ? e.message : al("locationErrorBody"));
     } finally {
       setLocating(false);
     }

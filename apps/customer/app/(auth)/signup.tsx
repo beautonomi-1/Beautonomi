@@ -1260,7 +1260,12 @@ export default function SignupScreen() {
 
         {/* Login link */}
         <TouchableOpacity
-          onPress={() => router.replace("/(auth)/login")}
+          onPress={() =>
+            router.replace({
+              pathname: "/(auth)/login",
+              ...(params.return_to ? { params: { return_to: params.return_to } } : {}),
+            } as never)
+          }
           style={{ paddingVertical: 8 }}
           accessibilityRole="link"
         >

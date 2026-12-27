@@ -3,6 +3,7 @@ import { DirectionalIcon } from "@/components/ui/DirectionalIcon";
 import { useRouter } from "expo-router";
 import { Colors } from "@/constants/colors";
 import { performProviderStackBack } from "@/lib/provider-tab-navigation";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 interface ScreenHeaderProps {
   title: string;
@@ -25,7 +26,12 @@ interface ScreenHeaderProps {
 
 export function ScreenHeader({ title, subtitle, showBack, onBack, rightAction, leadingContent, titleAccessory }: ScreenHeaderProps) {
   const router = useRouter();
-  const handleBack = onBack ?? (() => performProviderStackBack(router));
+  const handleBack = () => {
+    navigateAfterSheetHidden(() => {
+      if (onBack) onBack();
+      else performProviderStackBack(router);
+    });
+  };
   const showBackButton = showBack ?? !!onBack;
 
   return (

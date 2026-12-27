@@ -31,6 +31,7 @@ import {
   toAppReturnTo,
   replaceCustomerLogin,
 } from "@/lib/guest-browse-policy";
+import { isBookingAppPath } from "@/lib/book-draft";
 import {
   explorePostRouterTarget,
   parseExplorePostIdFromUrl,
@@ -207,6 +208,9 @@ export default function AppLayout() {
         }
         if (!res.error && res.data?.completed === false) {
           const currentPath = pathnameRef.current || "";
+          if (isBookingAppPath(currentPath)) {
+            return;
+          }
           if (
             requiresOnboardingBeforeAccess(currentPath) &&
             !pathnameRef.current?.includes("/onboarding")

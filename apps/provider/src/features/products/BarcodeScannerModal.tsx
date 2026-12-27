@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Modal, Platform, Text, TouchableOpacity, View, ActivityIndicator } from "react-native";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { twStyle } from "@/lib/twStyle";
 import { openAppSettings } from "@/lib/native-permissions";
 import { useTranslation } from "@beautonomi/i18n";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  registerRestorableCoordinatorSheet,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
 
 const BARCODE_TYPES = ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"] as const;
 
@@ -33,6 +38,28 @@ export function BarcodeScannerModal({
   const resolvedWeb = webFallbackMessage ?? bc("webFallback");
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [locked, setLocked] = useState(false);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const overlayId = `barcode-scanner:${useId()}`;
+  useEffect(() => {
+    if (visible) setCoordinatorSheetVisible(overlayId, true);
+  }, [overlayId, visible]);
+  useAfterHide(visible, () => {
+    setCoordinatorSheetVisible(overlayId, false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible(overlayId, false);
+  }, [overlayId]);
+  useEffect(() => {
+    return registerRestorableCoordinatorSheet({
+      id: overlayId,
+      isOpen: () => visibleRef.current,
+      hide: () => onCloseRef.current(),
+      restore: () => {},
+    });
+  }, [overlayId]);
 
   useEffect(() => {
     if (visible) {

@@ -31,6 +31,7 @@ import { ContextualHint } from "@/components/hints/ContextualHint";
 import { useRouter } from "expo-router";
 import { useProvider } from "@/providers/ProviderContext";
 import { providerHasNoActiveServiceZones } from "@/lib/contextual-hints/zone-selection";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface PlatformZone {
   id: string;
@@ -191,13 +192,13 @@ export default function ServiceZonesScreen() {
         payload
       );
       if (error) {
-        Alert.alert(sz("errorTitle"), error);
+        alertAfterSheetsHidden(sz("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await addZone(payload);
       if (error) {
-        Alert.alert(sz("errorTitle"), error);
+        alertAfterSheetsHidden(sz("errorTitle"), error);
         return;
       }
     }
@@ -212,14 +213,14 @@ export default function ServiceZonesScreen() {
         `/api/provider/zone-selections/${zone.selection.id}`,
         { is_active: !zone.selection.is_active }
       );
-      if (error) Alert.alert(sz("errorTitle"), error);
+      if (error) alertAfterSheetsHidden(sz("errorTitle"), error);
       else refresh();
     }
   }
 
   async function handleRemove(zone: ZoneWithSelection) {
     if (!zone.selection) return;
-    Alert.alert(
+    alertAfterSheetsHidden(
       sz("removeTitle"),
       sz("removeBody", { name: zone.platform_zone.name }),
       [
@@ -231,7 +232,7 @@ export default function ServiceZonesScreen() {
             const { error } = await removeZone(
               `/api/provider/zone-selections/${zone.selection!.id}`
             );
-            if (error) Alert.alert(sz("errorTitle"), error);
+            if (error) alertAfterSheetsHidden(sz("errorTitle"), error);
             else refresh();
           },
         },

@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { View, ActivityIndicator, Linking } from "react-native";
+import { View, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { webTermsOfServiceUrl } from "@/lib/legal-web";
 import { Colors } from "@/constants/colors";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /**
  * Canonical legal text lives on the marketing site at `/terms-and-condition`.
@@ -13,7 +14,7 @@ export default function TermsScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    Linking.openURL(webTermsOfServiceUrl()).catch(() => {});
+    openUrlAfterSheetsHidden(webTermsOfServiceUrl()).catch(() => {});
     if (router.canGoBack()) router.back();
   }, [router]);
 

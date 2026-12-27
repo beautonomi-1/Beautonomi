@@ -18,6 +18,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { twStyle } from "@/lib/twStyle";
 import { useTranslation } from "@beautonomi/i18n";
 import { useProvider } from "@/providers/ProviderContext";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 /* ─── types matching actual API contracts ─── */
 interface AppointmentSettings {
@@ -285,10 +286,10 @@ export default function BookingSettingsScreen() {
     ]);
 
     if (apptRes.error || onlineRes.error || customRes.error) {
-      Alert.alert(bs("errorTitle"), apptRes.error || onlineRes.error || customRes.error || bs("saveFailed"));
+      alertAfterSheetsHidden(bs("errorTitle"), apptRes.error || onlineRes.error || customRes.error || bs("saveFailed"));
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(bs("savedTitle"), bs("savedBody"));
+      alertAfterSheetsHidden(bs("savedTitle"), bs("savedBody"));
       setHasChanges(false);
       refreshAppt();
       refreshOnline();

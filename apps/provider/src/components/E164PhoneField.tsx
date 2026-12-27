@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { normalizeSupabaseAuthPhone } from "@/lib/supabase-sms-otp";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
 import { useTranslation } from "@beautonomi/i18n";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 const PRIMARY = Colors.primary;
 
@@ -68,6 +69,8 @@ export function E164PhoneField({
     placeholderNational ??
     (resolvedDefaultDial === "+27" ? "82 123 4567" : pi("mobileNumberPlaceholder"));
   const [showPicker, setShowPicker] = useState(false);
+  const overlayId = `e164-phone-picker:${useId()}`;
+  useTrackedRestorableOverlay(overlayId, showPicker, () => setShowPicker(false), () => setShowPicker(true));
   const [search, setSearch] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
 

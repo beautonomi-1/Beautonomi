@@ -506,22 +506,27 @@ export function useApiMutation<TRes>(method: "put" | "patch" | "post" | "delete"
   const execute = useCallback(
     async (
       path: string,
-      body?: ApiClientRequestBody
+      body?: ApiClientRequestBody,
+      init?: { headers?: Record<string, string> },
     ): Promise<{ data: TRes | null; error: string | null; errorCode: string | null }> => {
       try {
         setLoading(true);
         setError(null);
         let result;
         const timeout = timeoutForMutationPath(path);
-        const requestOptions = timeout ? { timeout } : undefined;
+        const requestOptions = {
+          ...(timeout ? { timeout } : {}),
+          ...(init?.headers ? { headers: init.headers } : {}),
+        };
+        const hasOpts = Object.keys(requestOptions).length > 0 ? requestOptions : undefined;
         if (method === "delete") {
-          result = await api.delete<TRes>(path, requestOptions);
+          result = await api.delete<TRes>(path, hasOpts);
         } else if (method === "patch") {
-          result = await api.patch<TRes>(path, body, requestOptions);
+          result = await api.patch<TRes>(path, body, hasOpts);
         } else if (method === "post") {
-          result = await api.post<TRes>(path, body, requestOptions);
+          result = await api.post<TRes>(path, body, hasOpts);
         } else {
-          result = await api.put<TRes>(path, body, requestOptions);
+          result = await api.put<TRes>(path, body, hasOpts);
         }
         if (result.error) {
           const apiErr = result.error as ApiError;

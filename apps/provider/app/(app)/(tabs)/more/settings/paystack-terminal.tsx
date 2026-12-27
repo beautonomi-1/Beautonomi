@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, Alert, Share } from "react-native";
+import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -10,6 +10,7 @@ import { usePaystackTerminals, usePaystackTerminalPayments, type PaystackTermina
 import { TerminalPosterCard } from "@/components/TerminalPosterCard";
 import { isPlanGateErrorCode, openProviderPlans, showPlanGateAlert } from "@/lib/plan-gate";
 import { useTranslation } from "@beautonomi/i18n";
+import { shareAfterSheetsHidden, alertAfterSheetsHidden  } from "@/lib/after-modal-settled";
 
 export default function PaystackTerminalSettingsScreen() {
   const { t } = useTranslation();
@@ -34,9 +35,9 @@ export default function PaystackTerminalSettingsScreen() {
     try {
       setCheckingPayments(true);
       const result = await reconcile();
-      Alert.alert(pt("checkPaymentsTitle"), result?.message ?? pt("caughtUp"));
+      alertAfterSheetsHidden(pt("checkPaymentsTitle"), result?.message ?? pt("caughtUp"));
     } catch (err) {
-      Alert.alert(pt("checkPaymentsTitle"), err instanceof Error ? err.message : pt("checkPaymentsFailed"));
+      alertAfterSheetsHidden(pt("checkPaymentsTitle"), err instanceof Error ? err.message : pt("checkPaymentsFailed"));
     } finally {
       setCheckingPayments(false);
     }
@@ -51,14 +52,14 @@ export default function PaystackTerminalSettingsScreen() {
     try {
       setCreating(true);
       const result = await requestTerminalSetup(null, null);
-      Alert.alert(pt("title"), result?.message ?? pt("opsNotified"));
+      alertAfterSheetsHidden(pt("title"), result?.message ?? pt("opsNotified"));
     } catch (err) {
       const code = err && typeof err === "object" && "code" in err ? String((err as { code?: string }).code) : null;
       const msg = err instanceof Error ? err.message : pt("requestSetupFailed");
       if (isPlanGateErrorCode(code)) {
         showPlanGateAlert({ title: pt("title"), message: msg, errorCode: code });
       } else {
-        Alert.alert(pt("title"), msg);
+        alertAfterSheetsHidden(pt("title"), msg);
       }
     } finally {
       setCreating(false);
@@ -69,9 +70,9 @@ export default function PaystackTerminalSettingsScreen() {
     try {
       setRequestingAssetsId(terminalId);
       const result = await requestAssets(terminalId);
-      Alert.alert(pt("brandedQrTitle"), result?.message ?? pt("opsNotified"));
+      alertAfterSheetsHidden(pt("brandedQrTitle"), result?.message ?? pt("opsNotified"));
     } catch (err) {
-      Alert.alert(pt("brandedQrTitle"), err instanceof Error ? err.message : pt("requestAssetsFailed"));
+      alertAfterSheetsHidden(pt("brandedQrTitle"), err instanceof Error ? err.message : pt("requestAssetsFailed"));
     } finally {
       setRequestingAssetsId(null);
     }
@@ -127,7 +128,7 @@ export default function PaystackTerminalSettingsScreen() {
       setAllocatingPaymentId(payment.id);
       if (action === "confirm") {
         if (!payment.suggested_entity_type || !payment.suggested_entity_id) {
-          Alert.alert(pt("confirmAllocTitle"), pt("confirmAllocNoSuggestion"));
+          alertAfterSheetsHidden(pt("confirmAllocTitle"), pt("confirmAllocNoSuggestion"));
           return;
         }
         await allocate(payment.id, {
@@ -135,32 +136,32 @@ export default function PaystackTerminalSettingsScreen() {
           entity_type: payment.suggested_entity_type,
           entity_id: payment.suggested_entity_id,
         });
-        Alert.alert(pt("title"), pt("paymentAllocated"));
+        alertAfterSheetsHidden(pt("title"), pt("paymentAllocated"));
       } else if (action === "decline") {
         await allocate(payment.id, { action: "decline", reason: "Provider marked the booking/order note or match as incorrect." });
-        Alert.alert(pt("title"), pt("paymentDeclined"));
+        alertAfterSheetsHidden(pt("title"), pt("paymentDeclined"));
       } else {
         await allocate(payment.id, { action: "admin_review", reason: "Provider requested admin review from mobile app." });
-        Alert.alert(pt("title"), pt("sentAdminReview"));
+        alertAfterSheetsHidden(pt("title"), pt("sentAdminReview"));
       }
       setReviewPayment(null);
       await refreshPayments();
     } catch (err) {
-      Alert.alert(pt("title"), err instanceof Error ? err.message : pt("allocFailed"));
+      alertAfterSheetsHidden(pt("title"), err instanceof Error ? err.message : pt("allocFailed"));
     } finally {
       setAllocatingPaymentId(null);
     }
   };
 
   const onShareCode = async (code: string) => {
-    await Share.share({
+    await shareAfterSheetsHidden({
       title: pt("shareTitle"),
       message: pt("shareCodeMessage", { code }),
     });
   };
 
   const onShareLink = async (url: string) => {
-    await Share.share({
+    await shareAfterSheetsHidden({
       title: pt("shareLinkTitle"),
       message: pt("shareLinkMessage", { url }),
       url,

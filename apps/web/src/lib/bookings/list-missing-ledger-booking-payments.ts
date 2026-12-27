@@ -100,6 +100,7 @@ export async function listMissingOnlineBookingPayments(
     p_provider: provider,
     p_before: beforeIso,
     p_limit: limit,
+    p_tenant_id: null,
   });
 
   if (!error && Array.isArray(data)) {

@@ -4,15 +4,11 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
   ScrollView,
   ActivityIndicator,
   useWindowDimensions,
-  Linking,
   DeviceEventEmitter,
-  InteractionManager,
   Platform,
-  Share as RNShare,
   Image,
   RefreshControl,
 } from "react-native";
@@ -73,6 +69,22 @@ import {
 } from "@/features/group-bookings/ParticipantRefundSheet";
 import { CompleteWithBalanceSheet } from "@/components/bookings/CompleteWithBalanceSheet";
 import { useProvider } from "@/providers/ProviderContext";
+import { useAuth } from "@/providers/AuthProvider";
+import { useSheetSequence } from "@/hooks/useSheetSequence";
+import {
+  cancelPendingCoordinatorRestore,
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  withCoordinatorSheetsHiddenForGlobalOverlay,
+} from "@/lib/sheet-coordinator";
+import { openUrlAfterSheetsHidden, shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden, runAfterModalDismissed   } from "@/lib/after-modal-settled";
+import { createClientRequestId } from "@/lib/client-request-id";
+import {
+  clearGroupBookingCreateDraft,
+  loadGroupBookingCreateDraft,
+  saveGroupBookingCreateDraft,
+} from "@/lib/group-booking-create-draft";
+import { suppressBookingAlertsForGroup } from "@/lib/booking-alert-handler";
 import { useFeatureFlag } from "@/providers/ConfigBundleProvider";
 import { CardMachineCollectSheet } from "@/components/payments/CardMachineCollectSheet";
 import { PaycloudCollectSetupAffordance } from "@/components/payments/PaycloudCollectSetupAffordance";
@@ -104,7 +116,7 @@ import {
   shouldRejectStaleListPaymentSync,
 } from "@/lib/group-booking-detail-helpers";
 import { ensureForegroundLocationPermission, PERMISSION_COPY } from "@/lib/native-permissions";
-import { subtractMoney, addMoney, countryFilterIso2FromStorage, manualCardCollectOptionLabel, multiplyMoney, sumMoney } from "@beautonomi/utils";
+import { subtractMoney, addMoney, computeCatalogPackageServiceDiscount, countryFilterIso2FromStorage, manualCardCollectOptionLabel, multiplyMoney, sumMoney } from "@beautonomi/utils";
 import { normalizeProductsList } from "@/lib/unpack-provider-api";
 import {
   formatGroupPaymentStatusLabel,
@@ -1180,6 +1192,8 @@ export default function GroupBookingsScreen() {
   const openGroupDetailRef = useRef<(group: GroupBooking) => Promise<void>>(async () => {});
   const selectedGroupRef = useRef<GroupBooking | null>(null);
   const { provider, selectedLocationId } = useProvider();
+  const { session } = useAuth();
+  const draftUserId = session?.user?.id ?? null;
   const paystackTerminalEnabled = useFeatureFlag("payment_paystack_virtual_terminal");
   const yocoEnabled = useFeatureFlag("payment_yoco");
   const manualCardEnabled = useFeatureFlag("payment_manual_card");
@@ -1371,6 +1385,7 @@ export default function GroupBookingsScreen() {
   const [filter, setFilter] = useState("all");
   const [refreshing, setRefreshing] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<GroupBooking | null>(null);
+  const selectedGroupRestoreRef = useRef<GroupBooking | null>(null);
   const [unpaidCompleteTarget, setUnpaidCompleteTarget] = useState<{
     group: GroupBooking;
     body: string;
@@ -1422,6 +1437,9 @@ export default function GroupBookingsScreen() {
   // sheet after the group is created, matching the existing "add participant"
   // flow.
   const [showCreate, setShowCreate] = useState(false);
+  const [createTimeAdjustedNote, setCreateTimeAdjustedNote] = useState<string | null>(null);
+  const [openCreateBlockedMessage, setOpenCreateBlockedMessage] = useState<string | null>(null);
+  const groupCreateClientRequestIdRef = useRef<string>(createClientRequestId());
   const [createForm, setCreateForm] = useState({
     title: "",
     date: "",
@@ -1444,6 +1462,14 @@ export default function GroupBookingsScreen() {
     travelFee: "",
     travelPreviewDistanceKm: null as number | null,
     packageId: "" as string,
+  });
+  const [createAtHomeRange, setCreateAtHomeRange] = useState({
+    errorCode: null as string | null,
+    validationError: null as string | null,
+    overrideQuoteFee: null as number | null,
+    settingsRoute: null as string | null,
+    serviceAreaOverride: false,
+    serviceAreaOverrideReason: "",
   });
   const createDefaultServiceIdRef = useRef(createForm.serviceId);
   createDefaultServiceIdRef.current = createForm.serviceId;
@@ -1536,6 +1562,15 @@ export default function GroupBookingsScreen() {
     });
   }, [productsList, selectedProductCategory]);
 
+  useEffect(() => {
+    if (
+      selectedProductCategory !== "all" &&
+      !productCategoryOptions.some((category) => category.id === selectedProductCategory)
+    ) {
+      setSelectedProductCategory("all");
+    }
+  }, [selectedProductCategory, productCategoryOptions]);
+
   const [createParticipants, setCreateParticipants] = useState<ParticipantFormRow[]>([]);
   const [createParticipantProgress, setCreateParticipantProgress] = useState<{
     current: number;
@@ -1550,13 +1585,6 @@ export default function GroupBookingsScreen() {
   const [createProducts, setCreateProducts] = useState<SelectedGroupProduct[]>([]);
   const [showPackagePicker, setShowPackagePicker] = useState(false);
   const [showProductPicker, setShowProductPicker] = useState(false);
-  useEffect(() => {
-    if (showProductPicker) setProductsRequested(true);
-  }, [showProductPicker]);
-  const finishProductPicker = useCallback(() => {
-    setShowProductPicker(false);
-    requestAnimationFrame(() => setShowCreate(true));
-  }, []);
   const [validatingCreateAddress, setValidatingCreateAddress] = useState(false);
   const [createMapPinOpen, setCreateMapPinOpen] = useState(false);
   const [createLocatingHome, setCreateLocatingHome] = useState(false);
@@ -1657,6 +1685,33 @@ export default function GroupBookingsScreen() {
     locationId?: string | null;
   } | null>(null);
   const [showCardMachineCollect, setShowCardMachineCollect] = useState(false);
+  const createSheetSequence = useSheetSequence();
+  const editSheetSequence = useSheetSequence();
+  const detailSheetSequence = useSheetSequence();
+  const createSheetModalVisible =
+    showCreate && !createSheetSequence.parentSuppressed && !showCardMachineCollect;
+  useEffect(() => {
+    if (showProductPicker) setProductsRequested(true);
+  }, [showProductPicker]);
+  const finishProductPicker = useCallback(() => {
+    createSheetSequence.closeChildThenReopenParent();
+    setShowProductPicker(false);
+  }, [createSheetSequence]);
+
+  const closeCreatePackagePicker = useCallback(() => {
+    createSheetSequence.closeChildThenReopenParent();
+    setShowPackagePicker(false);
+  }, [createSheetSequence]);
+
+  const closeCreateCategorySheet = useCallback(() => {
+    createSheetSequence.closeChildThenReopenParent();
+    setShowServiceCategorySheet(false);
+  }, [createSheetSequence]);
+
+  const closeEditPackagePicker = useCallback(() => {
+    editSheetSequence.closeChildThenReopenParent();
+    setShowEditPackagePicker(false);
+  }, [editSheetSequence]);
   const pendingOpenGroupAfterCardMachineRef = useRef<string | null>(null);
 
   const openPaycloudCollect = useCallback(
@@ -1668,31 +1723,45 @@ export default function GroupBookingsScreen() {
       groupBookingId?: string;
       locationId?: string | null;
     }) => {
-      setCardMachineCollect({
-        amount: target.amount,
-        entityType: target.entityType,
-        entityId: target.entityId,
-        bookingId: target.bookingId,
-        groupBookingId: target.groupBookingId,
-        locationId: target.locationId,
-      });
-      setShowCardMachineCollect(true);
+      const open = () => {
+        setCardMachineCollect({
+          amount: target.amount,
+          entityType: target.entityType,
+          entityId: target.entityId,
+          bookingId: target.bookingId,
+          groupBookingId: target.groupBookingId,
+          locationId: target.locationId,
+        });
+        setShowCardMachineCollect(true);
+      };
+      if (selectedGroup) {
+        detailSheetSequence.openChildAfterParentHidden(open);
+        return;
+      }
+      open();
     },
-    [],
+    [detailSheetSequence, selectedGroup],
   );
 
   const openYocoCollect = useCallback(
     (target: { groupId: string; amount: number; locationId: string | null }) => {
-      setCardMachineCollect({
-        amount: target.amount,
-        entityType: "group_booking",
-        entityId: target.groupId,
-        groupBookingId: target.groupId,
-        locationId: target.locationId,
-      });
-      setShowCardMachineCollect(true);
+      const open = () => {
+        setCardMachineCollect({
+          amount: target.amount,
+          entityType: "group_booking",
+          entityId: target.groupId,
+          groupBookingId: target.groupId,
+          locationId: target.locationId,
+        });
+        setShowCardMachineCollect(true);
+      };
+      if (selectedGroup) {
+        detailSheetSequence.openChildAfterParentHidden(open);
+        return;
+      }
+      open();
     },
-    [],
+    [detailSheetSequence, selectedGroup],
   );
 
   // Reset payment method to "pay_later" if the selected method is gated off.
@@ -1942,7 +2011,7 @@ export default function GroupBookingsScreen() {
         // §Group-booking-audit 2026-05: only alert once per id so a missing
         // group from a stale deep link does not pop the alert on every
         // re-render of the screen.
-        Alert.alert(
+        alertAfterSheetsHidden(
           gb("notFoundTitle"),
           gb("notFoundBody")
         );
@@ -1954,7 +2023,7 @@ export default function GroupBookingsScreen() {
           ? prev.map((g) => (g.id === fetched.id ? (fetched as GroupBooking) : g))
           : [...prev, fetched as GroupBooking]
       );
-      setSelectedGroup(fetched as GroupBooking);
+      void openGroupDetail(fetched as GroupBooking);
       openGroupFetchRef.current = null;
       router.setParams({ open_group_id: "" });
     })();
@@ -1994,7 +2063,30 @@ export default function GroupBookingsScreen() {
     return null;
   }
 
+  function closeCreateAndEditForDetailOpen() {
+    cancelPendingCoordinatorRestore("group-booking-create", "group-booking-edit");
+    if (showCreate) setShowCreate(false);
+    if (showEdit) setShowEdit(false);
+  }
+
   async function openGroupDetail(group: GroupBooking) {
+    const blockedByCreateOrEdit = showCreate || showEdit;
+    closeCreateAndEditForDetailOpen();
+    if (blockedByCreateOrEdit) {
+      runAfterModalDismissed(() => {
+        void openGroupDetailRef.current(group);
+      });
+      return;
+    }
+    if (
+      !showAddParticipant &&
+      !refundParticipant &&
+      !paystackTerminalSheet &&
+      !unpaidCompleteTarget &&
+      !showCardMachineCollect
+    ) {
+      detailSheetSequence.reset();
+    }
     setSelectedGroup(group);
     await refreshGroupDetail(group);
   }
@@ -2057,7 +2149,7 @@ export default function GroupBookingsScreen() {
         `/api/provider/group-bookings?limit=${GROUP_PAGE_LIMIT}&page=${nextPage}${statusParam}`
       );
       if (res.error) {
-        Alert.alert(gb("loadMoreFailed"), res.error.message || gb("tryAgain"));
+        alertAfterSheetsHidden(gb("loadMoreFailed"), res.error.message || gb("tryAgain"));
         return;
       }
       const rows = res.data?.data ?? [];
@@ -2078,12 +2170,260 @@ export default function GroupBookingsScreen() {
   }, [createStep, showCreate]);
 
   useEffect(() => {
+    if (!showCreate || !draftUserId || !provider?.id) return;
+    const timer = setTimeout(() => {
+      void saveGroupBookingCreateDraft(draftUserId, provider.id, {
+        clientRequestId: groupCreateClientRequestIdRef.current,
+        createForm,
+        createParticipants,
+        createProducts,
+        createStep,
+        createPaymentMethod,
+        createSendNotification,
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [
+    showCreate,
+    draftUserId,
+    provider?.id,
+    createForm,
+    createParticipants,
+    createProducts,
+    createStep,
+    createPaymentMethod,
+    createSendNotification,
+  ]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const openId = typeof params.open_group_id === "string" ? params.open_group_id.trim() : "";
+      const openCreate =
+        params.openCreate === "true" ||
+        (Array.isArray(params.openCreate) && params.openCreate[0] === "true");
+      if (openId) {
+        cancelPendingCoordinatorRestore("group-booking-create", "group-booking-edit");
+      }
+      if (openCreate) {
+        cancelPendingCoordinatorRestore(
+          "group-booking-create",
+          "group-booking-edit",
+          "group-booking-detail",
+          "group-booking-payments",
+        );
+      }
+      restorePendingCoordinatorSheets([
+        "group-booking-create",
+        "group-booking-edit",
+        "group-booking-detail",
+        "group-booking-payments",
+      ]);
+    }, [params.open_group_id, params.openCreate]),
+  );
+
+  const showCreateRef = useRef(showCreate);
+  showCreateRef.current = showCreate;
+  const showEditRef = useRef(showEdit);
+  showEditRef.current = showEdit;
+  const selectedGroupOpenRef = useRef(!!selectedGroup);
+  selectedGroupOpenRef.current = !!selectedGroup;
+  const openCreateIntentRef = useRef(false);
+  openCreateIntentRef.current =
+    params.openCreate === "true" ||
+    (Array.isArray(params.openCreate) && params.openCreate[0] === "true");
+  const paymentSheetsOpenRef = useRef(false);
+  paymentSheetsOpenRef.current = showCardMachineCollect || !!paystackTerminalSheet;
+  const paymentRestoreRef = useRef({
+    showCardMachineCollect: false,
+    cardMachineCollect: null as typeof cardMachineCollect,
+    paystackTerminalSheet: null as typeof paystackTerminalSheet,
+  });
+  const paymentSnapshotRef = useRef(paymentRestoreRef.current);
+  paymentSnapshotRef.current = {
+    showCardMachineCollect,
+    cardMachineCollect,
+    paystackTerminalSheet,
+  };
+  const detailNestedRestoreRef = useRef({
+    showAddParticipant: false,
+    refundParticipant: null as typeof refundParticipant,
+    unpaidCompleteTarget: null as typeof unpaidCompleteTarget,
+    showCardMachineCollect: false,
+    cardMachineCollect: null as typeof cardMachineCollect,
+    paystackTerminalSheet: null as typeof paystackTerminalSheet,
+  });
+  const detailNestedSnapshotRef = useRef(detailNestedRestoreRef.current);
+  detailNestedSnapshotRef.current = {
+    showAddParticipant,
+    refundParticipant,
+    unpaidCompleteTarget,
+    showCardMachineCollect,
+    cardMachineCollect,
+    paystackTerminalSheet,
+  };
+  const createSequenceResetRef = useRef(createSheetSequence.reset);
+  createSequenceResetRef.current = createSheetSequence.reset;
+  const editSequenceResetRef = useRef(editSheetSequence.reset);
+  editSequenceResetRef.current = editSheetSequence.reset;
+  const detailSequenceResetRef = useRef(detailSheetSequence.reset);
+  detailSequenceResetRef.current = detailSheetSequence.reset;
+  const createDraftSnapshotRef = useRef({
+    userId: draftUserId,
+    providerId: provider?.id ?? null,
+    clientRequestId: groupCreateClientRequestIdRef.current,
+    createForm,
+    createParticipants,
+    createProducts,
+    createStep,
+    createPaymentMethod,
+    createSendNotification,
+  });
+  createDraftSnapshotRef.current = {
+    userId: draftUserId,
+    providerId: provider?.id ?? null,
+    clientRequestId: groupCreateClientRequestIdRef.current,
+    createForm,
+    createParticipants,
+    createProducts,
+    createStep,
+    createPaymentMethod,
+    createSendNotification,
+  };
+
+  useEffect(() => {
+    const unregisterCreate = registerRestorableCoordinatorSheet({
+      id: "group-booking-create",
+      isOpen: () => showCreateRef.current,
+      hide: () => {
+        const draft = createDraftSnapshotRef.current;
+        if (draft.userId && draft.providerId) {
+          void saveGroupBookingCreateDraft(draft.userId, draft.providerId, {
+            clientRequestId: draft.clientRequestId,
+            createForm: draft.createForm as Record<string, unknown>,
+            createParticipants: draft.createParticipants,
+            createProducts: draft.createProducts,
+            createStep: draft.createStep,
+            createPaymentMethod: draft.createPaymentMethod,
+            createSendNotification: draft.createSendNotification,
+          });
+        }
+        createSequenceResetRef.current();
+        setShowProductPicker(false);
+        setShowPackagePicker(false);
+        setShowServiceCategorySheet(false);
+        setCreateMapPinOpen(false);
+        setShowCreate(false);
+      },
+      restore: () => {
+        createSequenceResetRef.current();
+        setShowCreate(true);
+      },
+    });
+    const unregisterEdit = registerRestorableCoordinatorSheet({
+      id: "group-booking-edit",
+      isOpen: () => showEditRef.current,
+      hide: () => {
+        editSequenceResetRef.current();
+        setShowEditPackagePicker(false);
+        setShowEdit(false);
+      },
+      restore: () => {
+        editSequenceResetRef.current();
+        setShowEdit(true);
+      },
+    });
+    const unregisterDetail = registerRestorableCoordinatorSheet({
+      id: "group-booking-detail",
+      isOpen: () => selectedGroupOpenRef.current,
+      hide: () => {
+        detailSequenceResetRef.current();
+        detailNestedRestoreRef.current = { ...detailNestedSnapshotRef.current };
+        setShowAddParticipant(false);
+        setRefundParticipant(null);
+        setPaystackTerminalSheet(null);
+        setUnpaidCompleteTarget(null);
+        setShowCardMachineCollect(false);
+        setCardMachineCollect(null);
+        setSelectedGroup((current) => {
+          if (current) selectedGroupRestoreRef.current = current;
+          return null;
+        });
+      },
+      restore: () => {
+        detailSequenceResetRef.current();
+        const group = selectedGroupRestoreRef.current;
+        if (group) setSelectedGroup(group);
+        const nested = detailNestedRestoreRef.current;
+        setShowAddParticipant(nested.showAddParticipant);
+        setRefundParticipant(nested.refundParticipant);
+        setUnpaidCompleteTarget(nested.unpaidCompleteTarget);
+        setShowCardMachineCollect(nested.showCardMachineCollect);
+        setCardMachineCollect(nested.cardMachineCollect);
+        setPaystackTerminalSheet(nested.paystackTerminalSheet);
+      },
+    });
+    const unregisterPayments = registerRestorableCoordinatorSheet({
+      id: "group-booking-payments",
+      isOpen: () => paymentSheetsOpenRef.current,
+      hide: () => {
+        paymentRestoreRef.current = { ...paymentSnapshotRef.current };
+        setShowCardMachineCollect(false);
+        setCardMachineCollect(null);
+        setPaystackTerminalSheet(null);
+      },
+      restore: () => {
+        const snap = paymentRestoreRef.current;
+        if (snap.showCardMachineCollect || snap.paystackTerminalSheet) {
+          setCardMachineCollect(snap.cardMachineCollect);
+          setShowCardMachineCollect(snap.showCardMachineCollect);
+          setPaystackTerminalSheet(snap.paystackTerminalSheet);
+          return;
+        }
+        const pendingGroupId = pendingOpenGroupAfterCardMachineRef.current;
+        if (pendingGroupId) {
+          pendingOpenGroupAfterCardMachineRef.current = null;
+          router.setParams({ open_group_id: pendingGroupId } as never);
+        }
+      },
+    });
+    if (openCreateIntentRef.current) {
+      cancelPendingCoordinatorRestore(
+        "group-booking-create",
+        "group-booking-edit",
+        "group-booking-detail",
+        "group-booking-payments",
+      );
+    } else {
+      restorePendingCoordinatorSheets([
+        "group-booking-create",
+        "group-booking-edit",
+        "group-booking-detail",
+        "group-booking-payments",
+      ]);
+    }
+    return () => {
+      unregisterCreate();
+      unregisterEdit();
+      unregisterDetail();
+      unregisterPayments();
+    };
+  }, []);
+
+  const retryTeamList = useCallback(() => {
+    void refreshTeamList();
+  }, [refreshTeamList]);
+
+  useEffect(() => {
     if (!createForm.date || !YMD_RE.test(createForm.date)) return;
     const available = createSlotRows.filter((s) => s.available).map((s) => s.time);
     if (available.length === 0) return;
     setCreateForm((prev) => {
       if (prev.time && available.includes(prev.time)) return prev;
-      return { ...prev, time: available[0] ?? prev.time };
+      const nextTime = available[0] ?? prev.time;
+      if (nextTime && nextTime !== prev.time) {
+        setCreateTimeAdjustedNote(gb("timeAdjustedToAvailable", { time: nextTime }));
+      }
+      return { ...prev, time: nextTime };
     });
   }, [createForm.date, createSlotRows]);
 
@@ -2196,14 +2536,14 @@ export default function GroupBookingsScreen() {
 
   async function handleCancel(group: GroupBooking) {
     if (!canCancelGroups) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionCancel"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCancel"));
       return;
     }
     if (!group.id) {
-      Alert.alert(gb("errorTitle"), gb("noIdYet"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("noIdYet"));
       return;
     }
-    Alert.alert(gb("cancelGroupTitle"), gb("cancelGroupBody"), [
+    alertAfterSheetsHidden(gb("cancelGroupTitle"), gb("cancelGroupBody"), [
       { text: gb("keep"), style: "cancel" },
       {
         text: gb("cancelBooking"),
@@ -2223,8 +2563,9 @@ export default function GroupBookingsScreen() {
             );
             cancelled = check.data?.status === "cancelled";
           }
-          if (!cancelled) Alert.alert(gb("errorTitle"), error ?? gb("errorTitle"));
+          if (!cancelled) alertAfterSheetsHidden(gb("errorTitle"), error ?? gb("errorTitle"));
           else {
+            cancelPendingCoordinatorRestore();
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
             setSelectedGroup(null);
             refresh();
@@ -2241,17 +2582,15 @@ export default function GroupBookingsScreen() {
     const code = blocker?.code ?? null;
     const message = blocker?.message ?? gb("errorTitle");
     if (code === "TERMINAL_IN_FLIGHT") {
-      Alert.alert(gb("terminalInFlightTitle"), message);
+      alertAfterSheetsHidden(gb("terminalInFlightTitle"), message);
       return;
     }
     if (code === "FULLY_REFUNDED") {
-      Alert.alert(gb("fullyRefundedTitle"), message, [
+      alertAfterSheetsHidden(gb("fullyRefundedTitle"), message, [
         {
           text: gb("cancelBooking"),
           style: "destructive",
-          onPress: () => {
-            void handleCancel(group);
-          },
+          onPress: () => handleCancel(group),
         },
         { text: gb("cancel"), style: "cancel" },
       ]);
@@ -2261,25 +2600,25 @@ export default function GroupBookingsScreen() {
       promptCompleteGroupWithUnpaidReason(group, message);
       return;
     }
-    Alert.alert(gb("errorTitle"), message);
+    alertAfterSheetsHidden(gb("errorTitle"), message);
   }
 
   function promptCompleteGroupWithUnpaidReason(group: GroupBooking, introMessage?: string) {
     if (!canCompleteWithUnpaid) {
-      Alert.alert(gb("permissionRequired"), gb("unpaidCompleteNotAllowed"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("unpaidCompleteNotAllowed"));
       return;
     }
     const body =
       introMessage ??
       gb("outstandingBalanceBody", { amount: formatCurrency(Number(group.balance_due ?? 0)) });
-    setUnpaidCompleteTarget({ group, body });
+    detailSheetSequence.openChildAfterParentHidden(() => setUnpaidCompleteTarget({ group, body }));
   }
 
   async function submitCompleteGroupWithUnpaid(reason: string) {
     const target = unpaidCompleteTarget;
     if (!target) return;
     if (!reason.trim()) {
-      Alert.alert(gb("errorTitle"), gb("unpaidCompleteReasonRequired"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("unpaidCompleteReasonRequired"));
       return;
     }
     setUnpaidCompleteSubmitting(true);
@@ -2288,12 +2627,13 @@ export default function GroupBookingsScreen() {
       { allow_unpaid: true, unpaid_reason: reason.trim() },
     );
     setUnpaidCompleteSubmitting(false);
+    detailSheetSequence.closeChildThenReopenParent();
     setUnpaidCompleteTarget(null);
     if (error) {
       if (errorCode !== "BALANCE_DUE") {
         alertGroupCompletionBlocker({ code: errorCode, message: error }, target.group);
       } else {
-        Alert.alert(gb("errorTitle"), error);
+        alertAfterSheetsHidden(gb("errorTitle"), error);
       }
       return;
     }
@@ -2301,7 +2641,7 @@ export default function GroupBookingsScreen() {
       (data as { products_still_open?: number } | null)?.products_still_open ?? 0,
     );
     if (productsStillOpen > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("statusCompleted"),
         t("web.provider.bookings.groupView.productsStillOpenAfterComplete", { count: productsStillOpen }),
       );
@@ -2313,16 +2653,16 @@ export default function GroupBookingsScreen() {
 
   async function handleStatusChange(group: GroupBooking, newStatus: string) {
     if (!group.id) {
-      Alert.alert(gb("errorTitle"), gb("noIdYet"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("noIdYet"));
       return;
     }
     if (newStatus === "cancelled") {
       if (!canCancelGroups) {
-        Alert.alert(gb("permissionRequired"), gb("noPermissionCancel"));
+        alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCancel"));
         return;
       }
     } else if (!canEditGroups) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionUpdate"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionUpdate"));
       return;
     }
     // §Group-booking-audit 2026-05: route "cancelled" through the dedicated
@@ -2339,12 +2679,12 @@ export default function GroupBookingsScreen() {
           ? "complete_service"
           : "";
     if (!action) {
-      Alert.alert(gb("errorTitle"), gb("unsupportedTransition"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("unsupportedTransition"));
       return;
     }
 
     if (newStatus === "completed" && !groupIsFullyPaid(group) && Number(group.balance_due ?? 0) > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("outstandingBalanceTitle"),
         gb("outstandingBalanceBody", { amount: formatCurrency(Number(group.balance_due)) }),
         [
@@ -2368,7 +2708,7 @@ export default function GroupBookingsScreen() {
       if (newStatus === "completed") {
         alertGroupCompletionBlocker({ code: errorCode, message: error }, group);
       } else {
-        Alert.alert(gb("errorTitle"), error);
+        alertAfterSheetsHidden(gb("errorTitle"), error);
       }
       return;
     }
@@ -2377,7 +2717,7 @@ export default function GroupBookingsScreen() {
         ? Number((data as { products_still_open?: number } | null)?.products_still_open ?? 0)
         : 0;
     if (productsStillOpen > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("statusCompleted"),
         t("web.provider.bookings.groupView.productsStillOpenAfterComplete", { count: productsStillOpen }),
       );
@@ -2392,11 +2732,11 @@ export default function GroupBookingsScreen() {
     paymentMethod: "cash" | "card" | "bank_transfer" | "other" | "yoco"
   ) {
     if (!canProcessPayments) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionPayments"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionPayments"));
       return;
     }
     if (!group.id) {
-      Alert.alert(gb("errorTitle"), gb("noIdYet"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("noIdYet"));
       return;
     }
     previousGroupRef.current = group;
@@ -2404,16 +2744,26 @@ export default function GroupBookingsScreen() {
     applyGroupPatch(group.id, (current) => patchGroupMarkPaid(current, now) as GroupBooking);
     setPaymentRecordedNotice(null);
 
-    const markPaidBody = { payment_method: paymentMethod };
+    const markPaidKey = createClientRequestId();
+    const markPaidBody =
+      paymentMethod === "card"
+        ? {
+            payment_method: paymentMethod,
+            reference: `group-manual-${group.id}-${markPaidKey}`,
+          }
+        : { payment_method: paymentMethod };
+    const markPaidInit =
+      paymentMethod === "card" ? { headers: { "Idempotency-Key": markPaidKey } } : undefined;
     let { error, errorCode } = await postGroupAction(
       `/api/provider/group-bookings/${encodeURIComponent(group.id)}?action=mark_paid`,
       markPaidBody,
+      markPaidInit,
     );
     if (
       error &&
       (errorCode === "ENTITY_IN_FLIGHT" || /ENTITY_IN_FLIGHT/i.test(error))
     ) {
-      Alert.alert(gb("entityInFlightTitle"), error, [
+      alertAfterSheetsHidden(gb("entityInFlightTitle"), error, [
         { text: gb("cancel"), style: "cancel", onPress: () => rollbackGroupPatch() },
         {
           text: gb("cancelOpenChargeAndRecord"),
@@ -2422,10 +2772,11 @@ export default function GroupBookingsScreen() {
               const retry = await postGroupAction(
                 `/api/provider/group-bookings/${encodeURIComponent(group.id)}?action=mark_paid`,
                 { ...markPaidBody, cancel_open_terminal: true },
+                markPaidInit,
               );
-              if (retry.error) {
+              if (retry.error && retry.errorCode !== "ALREADY_PAID") {
                 rollbackGroupPatch();
-                Alert.alert(gb("paymentNotRecorded"), retry.error);
+                alertAfterSheetsHidden(gb("paymentNotRecorded"), retry.error);
                 return;
               }
               previousGroupRef.current = null;
@@ -2439,10 +2790,10 @@ export default function GroupBookingsScreen() {
       ]);
       return;
     }
-    if (error) {
+    if (error && errorCode !== "ALREADY_PAID") {
       rollbackGroupPatch();
       const isNotInvoiced = /not.*invoiced|no.*invoice/i.test(error);
-      Alert.alert(
+      alertAfterSheetsHidden(
         isNotInvoiced ? gb("participantsNotInvoiced") : gb("paymentNotRecorded"),
         error
       );
@@ -2457,7 +2808,7 @@ export default function GroupBookingsScreen() {
 
   async function handleRequestPaystackTerminal(group: GroupBooking, expectedAmount: number) {
     if (!group.id) {
-      Alert.alert(gb("errorTitle"), gb("noIdYet"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("noIdYet"));
       return;
     }
     setIsPreparingTerminal(true);
@@ -2478,24 +2829,31 @@ export default function GroupBookingsScreen() {
       );
       if (res.error) {
         const errMsg = typeof res.error === "string" ? res.error : (res.error as any)?.message || gb("terminalNotReady");
-        Alert.alert(gb("terminalNotReady"), errMsg);
+        alertAfterSheetsHidden(gb("terminalNotReady"), errMsg);
         return;
       }
       const terminal = res.data?.terminal;
       if (!terminal) {
-        Alert.alert(gb("terminalNotReady"), gb("noActiveTerminal"));
+        alertAfterSheetsHidden(gb("terminalNotReady"), gb("noActiveTerminal"));
         return;
       }
-      setPaystackTerminalSheet({ expectedAmount, terminal });
+      if (selectedGroup) {
+        detailSheetSequence.openChildAfterParentHidden(() => {
+          setPaystackTerminalSheet({ expectedAmount, terminal });
+        });
+      } else {
+        setPaystackTerminalSheet({ expectedAmount, terminal });
+      }
     } catch (err: any) {
       const msg = err?.message || gb("couldNotPrepareTerminal");
-      Alert.alert(gb("paystackTerminalTitle"), msg);
+      alertAfterSheetsHidden(gb("paystackTerminalTitle"), msg);
     } finally {
       setIsPreparingTerminal(false);
     }
   }
 
   function openEdit(group: GroupBooking) {
+    cancelPendingCoordinatorRestore();
     const pkgId = group.package_id ?? "";
     const editDate = group.scheduled_date;
     const editTime = group.scheduled_time?.substring(0, 5) ?? "";
@@ -2526,8 +2884,16 @@ export default function GroupBookingsScreen() {
       addressLatitude: group.address_latitude,
       addressLongitude: group.address_longitude,
     });
-    setSelectedGroup(null);
-    setShowEdit(true);
+    const startEdit = () => {
+      setSelectedGroup(null);
+      detailSheetSequence.reset();
+      setShowEdit(true);
+    };
+    if (selectedGroup) {
+      detailSheetSequence.openChildAfterParentHidden(startEdit);
+      return;
+    }
+    startEdit();
   }
 
   /**
@@ -2555,21 +2921,21 @@ export default function GroupBookingsScreen() {
     // `/api/provider/group-bookings/` which 404'd the group bookings list
     // endpoint (no PATCH there), silently losing the edit.
     if (!editingGroupId) {
-      Alert.alert(gb("errorTitle"), gb("noGroupSelectedEdit"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("noGroupSelectedEdit"));
       return;
     }
 
     if (editForm.date && !YMD_RE.test(editForm.date)) {
-      Alert.alert(gb("invalidDateTitle"), gb("invalidDateBody"));
+      alertAfterSheetsHidden(gb("invalidDateTitle"), gb("invalidDateBody"));
       return;
     }
     if (editForm.time && !HHMM_RE.test(editForm.time)) {
-      Alert.alert(gb("invalidTimeTitle"), gb("invalidTimeBody"));
+      alertAfterSheetsHidden(gb("invalidTimeTitle"), gb("invalidTimeBody"));
       return;
     }
     const durationToCheck = editForm.duration ? Number(editForm.duration) : 60;
     if (!Number.isFinite(durationToCheck) || durationToCheck <= 0) {
-      Alert.alert(gb("invalidDurationTitle"), gb("invalidDurationBody"));
+      alertAfterSheetsHidden(gb("invalidDurationTitle"), gb("invalidDurationBody"));
       return;
     }
     // Only run the pre-flight availability check when the slot actually moved.
@@ -2598,7 +2964,7 @@ export default function GroupBookingsScreen() {
         postalCode: editingGroupContext?.addressPostalCode,
       }).finally(() => setVerifyingEditSlot(false));
       if (availabilityError) {
-        Alert.alert(gb("timeNotAvailable"), availabilityError);
+        alertAfterSheetsHidden(gb("timeNotAvailable"), availabilityError);
         return;
       }
     }
@@ -2629,7 +2995,7 @@ export default function GroupBookingsScreen() {
       }
     );
     if (error) {
-      Alert.alert(gb("errorTitle"), error);
+      alertAfterSheetsHidden(gb("errorTitle"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -2698,18 +3064,109 @@ export default function GroupBookingsScreen() {
     setParticipantSearchMap({});
     resetSections();
     setProductsRequested(true);
+    setCreateTimeAdjustedNote(null);
+    setSelectedProductCategory("all");
     if (servicesLoadFailed) void refreshServices();
     if (teamError && !teamRaw) void refreshTeamList();
     setShowCreate(true);
   }
 
+  async function maybeResumeCreateDraft(): Promise<boolean> {
+    if (!draftUserId || !provider?.id) return false;
+    const draft = await loadGroupBookingCreateDraft(draftUserId, provider.id);
+    if (!draft) return false;
+    alertAfterSheetsHidden(gb("draftResumeTitle"), gb("draftResumeBody"), [
+      {
+        text: gb("draftDiscard"),
+        style: "destructive",
+        onPress: () => {
+          cancelPendingCoordinatorRestore();
+          void clearGroupBookingCreateDraft(draftUserId, provider.id);
+          groupCreateClientRequestIdRef.current = createClientRequestId();
+          openCreateSheetFromParams();
+        },
+      },
+      {
+        text: gb("draftResume"),
+        onPress: () => {
+          cancelPendingCoordinatorRestore();
+          groupCreateClientRequestIdRef.current = draft.clientRequestId;
+          setCreateForm(draft.createForm as typeof createForm);
+          setCreateParticipants(draft.createParticipants as typeof createParticipants);
+          setCreateProducts(draft.createProducts as typeof createProducts);
+          setCreateStep(draft.createStep);
+          setCreatePaymentMethod(draft.createPaymentMethod as typeof createPaymentMethod);
+          setCreateSendNotification(draft.createSendNotification);
+          setCreateTimeAdjustedNote(null);
+          setShowCreate(true);
+        },
+      },
+    ]);
+    return true;
+  }
+
+  function closeOtherSheetsForCreateOpen() {
+    cancelPendingCoordinatorRestore(
+      "group-booking-create",
+      "group-booking-edit",
+      "group-booking-detail",
+      "group-booking-payments",
+    );
+    createSheetSequence.reset();
+    editSheetSequence.reset();
+    detailSheetSequence.reset();
+    pendingOpenGroupAfterCardMachineRef.current = null;
+    if (selectedGroup) setSelectedGroup(null);
+    if (showEdit) setShowEdit(false);
+    if (showAddParticipant) setShowAddParticipant(false);
+    if (refundParticipant) setRefundParticipant(null);
+    if (unpaidCompleteTarget) setUnpaidCompleteTarget(null);
+    if (paystackTerminalSheet) setPaystackTerminalSheet(null);
+    if (showCardMachineCollect) {
+      setShowCardMachineCollect(false);
+      setCardMachineCollect(null);
+    }
+    setShowProductPicker(false);
+    setShowPackagePicker(false);
+    setShowServiceCategorySheet(false);
+    setCreateMapPinOpen(false);
+    setShowEditPackagePicker(false);
+  }
+
+  function createOpenBlockedByOtherSheet() {
+    return (
+      !!selectedGroup ||
+      showEdit ||
+      showAddParticipant ||
+      !!refundParticipant ||
+      !!unpaidCompleteTarget ||
+      !!paystackTerminalSheet ||
+      showCardMachineCollect
+    );
+  }
+
   function openCreate() {
     if (permissionsLoading) return;
     if (!canCreateGroups) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionCreate"));
+      setOpenCreateBlockedMessage(gb("openCreateBlocked"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCreate"));
       return;
     }
-    openCreateSheetFromParams();
+    setOpenCreateBlockedMessage(null);
+    const blockedByOtherSheet = createOpenBlockedByOtherSheet();
+    closeOtherSheetsForCreateOpen();
+    const startCreate = () => {
+      void maybeResumeCreateDraft().then((resumed) => {
+        if (resumed) return;
+        groupCreateClientRequestIdRef.current = createClientRequestId();
+        openCreateSheetFromParams();
+      });
+    };
+    if (blockedByOtherSheet) {
+      runAfterModalDismissed(startCreate);
+      return;
+    }
+    startCreate();
   }
 
   const openCreateHandledRef = useRef(false);
@@ -2717,14 +3174,49 @@ export default function GroupBookingsScreen() {
     const raw = params.openCreate;
     const want =
       raw === "true" || (Array.isArray(raw) && raw[0] === "true");
-    if (!want || openCreateHandledRef.current) return;
+    if (!want) {
+      openCreateHandledRef.current = false;
+      return;
+    }
+    if (openCreateHandledRef.current) return;
     if (permissionsLoading) return;
     openCreateHandledRef.current = true;
     router.setParams({ openCreate: "" } as never);
-    if (canCreateGroups) {
-      openCreateSheetFromParams();
+    if (!canCreateGroups) {
+      setOpenCreateBlockedMessage(gb("openCreateBlocked"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCreate"));
+      return;
     }
-  }, [params.openCreate, router, permissionsLoading, canCreateGroups]);
+    setOpenCreateBlockedMessage(null);
+    const blockedByOtherSheet = createOpenBlockedByOtherSheet();
+    closeOtherSheetsForCreateOpen();
+    const startCreate = () => {
+      void maybeResumeCreateDraft().then((resumed) => {
+        if (resumed) return;
+        groupCreateClientRequestIdRef.current = createClientRequestId();
+        openCreateSheetFromParams();
+      });
+    };
+    if (blockedByOtherSheet) {
+      runAfterModalDismissed(startCreate);
+      return;
+    }
+    startCreate();
+  }, [
+    params.openCreate,
+    router,
+    permissionsLoading,
+    canCreateGroups,
+    draftUserId,
+    provider?.id,
+    selectedGroup,
+    showEdit,
+    showAddParticipant,
+    refundParticipant,
+    unpaidCompleteTarget,
+    paystackTerminalSheet,
+    showCardMachineCollect,
+  ]);
 
   function buildCreateValidationInput() {
     return {
@@ -3136,6 +3628,13 @@ export default function GroupBookingsScreen() {
     };
     setCreateReviewError(null);
     setCreateFieldError(null);
+    if (
+      createAtHomeRange.serviceAreaOverride &&
+      !createAtHomeRange.serviceAreaOverrideReason.trim()
+    ) {
+      fail(gb("overrideReasonRequiredReview"), "address");
+      return;
+    }
     const validationErr = validateGroupBookingCreateStepDetailed(buildCreateValidationInput());
     if (validationErr) {
       setCreateReadinessExpanded(true);
@@ -3188,6 +3687,19 @@ export default function GroupBookingsScreen() {
   async function handleCreate() {
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
+    if (
+      createAtHomeRange.serviceAreaOverride &&
+      !createAtHomeRange.serviceAreaOverrideReason.trim()
+    ) {
+      setCreateStep("form");
+      setCreateReadinessExpanded(true);
+      setCreateReviewError(gb("overrideReasonRequiredReview"));
+      setCreateFieldError("address");
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      requestAnimationFrame(() => scrollToCreateField("address"));
+      createInFlightRef.current = false;
+      return;
+    }
     const validationErr = validateGroupBookingCreateStepDetailed(buildCreateValidationInput());
     if (validationErr) {
       setCreateStep("form");
@@ -3229,7 +3741,7 @@ export default function GroupBookingsScreen() {
       providerTz
     );
     if (!Number.isFinite(Date.parse(scheduledAt))) {
-      Alert.alert(gb("invalidDateTimeTitle"), gb("invalidDateTimeBody"));
+      alertAfterSheetsHidden(gb("invalidDateTimeTitle"), gb("invalidDateTimeBody"));
       return;
     }
 
@@ -3249,6 +3761,19 @@ export default function GroupBookingsScreen() {
       )
     );
     const participantTotal = participantLines.reduce((sum, line) => addMoney(sum, line.price), 0);
+    const selectedCreatePackage = createForm.packageId
+      ? packagesList.find((pkg) => pkg.id === createForm.packageId)
+      : undefined;
+    const createPackageDiscount = selectedCreatePackage
+      ? computeCatalogPackageServiceDiscount(selectedCreatePackage, participantTotal)
+      : 0;
+    const createSessionTotal = Math.max(
+      0,
+      subtractMoney(
+        sumMoney(participantTotal, productsTotal, createForm.locationType === "at_home" ? travelFee : 0),
+        createPackageDiscount,
+      ),
+    );
     const totalDuration = Math.max(
       duration,
       ...participantLines.map((line) => line.durationMinutes)
@@ -3261,8 +3786,7 @@ export default function GroupBookingsScreen() {
       notes: createForm.notes.trim() || undefined,
       location_type: createForm.locationType,
       travel_fee: createForm.locationType === "at_home" ? travelFee : 0,
-      total_price:
-        sumMoney(participantTotal, productsTotal, createForm.locationType === "at_home" ? travelFee : 0),
+      total_price: createSessionTotal,
       // §Group-booking-audit 2026-05 (notify primary): tell the API whether
       // to email/push the primary contact (default true from review sheet).
       send_notification: createSendNotification,
@@ -3292,6 +3816,11 @@ export default function GroupBookingsScreen() {
       payload.address_latitude = createForm.addressLatitude;
       payload.address_longitude = createForm.addressLongitude;
       payload.address_place_name = createForm.addressSearchValue || createForm.addressLine1;
+      if (createAtHomeRange.serviceAreaOverride) {
+        payload.service_area_override = true;
+        payload.service_area_override_reason =
+          createAtHomeRange.serviceAreaOverrideReason.trim() || undefined;
+      }
     }
     // §Provider-audit 2026-04 (packages round 3): attach the selected
     // service_package so downstream reporting + discount math apply,
@@ -3330,12 +3859,15 @@ export default function GroupBookingsScreen() {
     if (createPaymentMethod === "payment_link") {
       payload.payment_method = "payment_link";
     }
+    payload.client_request_id = groupCreateClientRequestIdRef.current;
 
     const {
       data: createdGroup,
       error,
       errorCode: createErrorCode,
-    } = await createGroup("/api/provider/group-bookings", payload);
+    } = await createGroup("/api/provider/group-bookings", payload, {
+      headers: { "Idempotency-Key": groupCreateClientRequestIdRef.current },
+    });
     if (error) {
       const slotConflict =
         createErrorCode === "NO_STAFF_AVAILABLE" ||
@@ -3346,7 +3878,7 @@ export default function GroupBookingsScreen() {
         const message =
           createErrorCode === "NO_STAFF_AVAILABLE" ? gb("noStaffForSlot") : error;
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(
+        alertAfterSheetsHidden(
           slotConflict ? gb("slotUnavailableTitle") : gb("invalidStaffTitle"),
           message,
           [
@@ -3363,18 +3895,35 @@ export default function GroupBookingsScreen() {
         );
         return;
       }
+      if (createErrorCode === "GROUP_CREATE_IN_PROGRESS") {
+        alertAfterSheetsHidden(gb("createInProgressTitle"), gb("createInProgressBody"));
+        return;
+      }
+      if (createErrorCode === "GROUP_CREATE_INCOMPLETE") {
+        void refresh();
+        groupCreateClientRequestIdRef.current = createClientRequestId();
+        alertAfterSheetsHidden(gb("createIncompleteTitle"), gb("createIncompleteBody"));
+        return;
+      }
       if (createErrorCode === "TIMEOUT" || createErrorCode === "NETWORK_ERROR") {
         // The server may still finish creating the group; retrying blindly would duplicate it.
         void refresh();
-        Alert.alert(gb("createUncertainTitle"), gb("createUncertainBody"));
+        alertAfterSheetsHidden(gb("createUncertainTitle"), gb("createUncertainBody"));
         return;
       }
-      Alert.alert(gb("errorTitle"), error);
+      alertAfterSheetsHidden(gb("errorTitle"), error);
       return;
     }
     const createdGroupId = createdGroup?.id || createdGroup?.data?.id || null;
+    if (createdGroupId) {
+      suppressBookingAlertsForGroup(createdGroupId);
+      if (draftUserId && provider?.id) {
+        void clearGroupBookingCreateDraft(draftUserId, provider.id);
+      }
+      groupCreateClientRequestIdRef.current = createClientRequestId();
+    }
     if (!createdGroupId) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("createdGroupTitle"),
         gb("createdGroupNoId")
       );
@@ -3402,12 +3951,12 @@ export default function GroupBookingsScreen() {
       setCreateStep("form");
       setCreateReviewError(null);
       setShowCreate(false);
+      cancelPendingCoordinatorRestore("group-booking-create");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      InteractionManager.runAfterInteractions(() => {
+      runAfterModalDismissed(() => {
         void refresh();
         // Determine total price from form state (mirroring the total_price in the payload above)
-        const fallbackTotal =
-          sumMoney(participantTotal, productsTotal, createForm.locationType === "at_home" ? travelFee : 0);
+        const fallbackTotal = createSessionTotal;
         void resolveGroupBalanceDue(createdGroupId, fallbackTotal).then((totalAmt) => {
         setIsPreparingTerminal(true);
         // api.post<T>: T is the inner data object returned by successResponse
@@ -3426,12 +3975,13 @@ export default function GroupBookingsScreen() {
         ).then((res) => {
           const terminal = res.data?.terminal;
           if (terminal) {
+            pendingOpenGroupAfterCardMachineRef.current = createdGroupId;
             setPaystackTerminalSheet({ expectedAmount: totalAmt, terminal });
           } else {
-            Alert.alert(gb("groupCreated"), gb("usePaymentInbox"));
+            alertAfterSheetsHidden(gb("groupCreated"), gb("usePaymentInbox"));
           }
         }).catch(() => {
-          Alert.alert(gb("groupCreated"), gb("usePaymentInbox"));
+          alertAfterSheetsHidden(gb("groupCreated"), gb("usePaymentInbox"));
         }).finally(() => setIsPreparingTerminal(false));
         });
       });
@@ -3443,9 +3993,8 @@ export default function GroupBookingsScreen() {
       setCreateReviewError(null);
       setShowCreate(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      const fallbackTotal =
-        sumMoney(participantTotal, productsTotal, createForm.locationType === "at_home" ? travelFee : 0);
-      InteractionManager.runAfterInteractions(() => {
+      const fallbackTotal = createSessionTotal;
+      runAfterModalDismissed(() => {
         void refresh();
         void resolveGroupBalanceDue(createdGroupId, fallbackTotal).then((totalAmt) => {
           pendingOpenGroupAfterCardMachineRef.current = createdGroupId;
@@ -3466,9 +4015,8 @@ export default function GroupBookingsScreen() {
       setCreateReviewError(null);
       setShowCreate(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      const fallbackTotal =
-        sumMoney(participantTotal, productsTotal, createForm.locationType === "at_home" ? travelFee : 0);
-      InteractionManager.runAfterInteractions(() => {
+      const fallbackTotal = createSessionTotal;
+      runAfterModalDismissed(() => {
         void refresh();
         void resolveGroupBalanceDue(createdGroupId, fallbackTotal).then((totalAmt) => {
           pendingOpenGroupAfterCardMachineRef.current = createdGroupId;
@@ -3483,14 +4031,22 @@ export default function GroupBookingsScreen() {
     }
 
     if (methodToMark) {
+      const markKey = groupCreateClientRequestIdRef.current;
       const paymentResult = await postGroupAction(
         `/api/provider/group-bookings/${encodeURIComponent(createdGroupId)}?action=mark_paid`,
-        { payment_method: methodToMark }
+        {
+          payment_method: methodToMark,
+          ...(methodToMark === "card" ? { reference: `group-create-${markKey}` } : {}),
+        },
+        methodToMark === "card" ? { headers: { "Idempotency-Key": markKey } } : undefined,
       );
-      if (paymentResult.error) {
+      if (
+        paymentResult.error &&
+        paymentResult.errorCode !== "ALREADY_PAID"
+      ) {
         // Group is created and visible; surface the payment problem so the
         // provider can mark-paid manually from the detail sheet.
-        Alert.alert(
+        alertAfterSheetsHidden(
           gb("groupCreatedPaymentFailed"),
           gb("paymentRecordFailedBody", { method: methodToMark, error: paymentResult.error })
         );
@@ -3505,7 +4061,7 @@ export default function GroupBookingsScreen() {
     setShowCreate(false);
     // Show the success alert right after animations settle — do NOT await
     // refresh() before showing it; that delays feedback by up to a second.
-    InteractionManager.runAfterInteractions(() => {
+    runAfterModalDismissed(() => {
       const paymentNote =
         createPaymentMethod === "pay_later"
           ? gb("paymentDueFromParticipants")
@@ -3516,14 +4072,19 @@ export default function GroupBookingsScreen() {
             : createPaymentMethod === "yoco_pos"
               ? gb("createdCollectOnMachine")
               : gb("sessionMarkedPaid");
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("groupSessionCreated"),
         `${groupRef ? gb("createdRefLine", { ref: groupRef }) : ""}${gb("participantsAdded", { count: createParticipants.length })}\n\n${paymentNote}`,
         [
           {
             text: gb("viewSession"),
             onPress: () => {
-              if (createdGroupId) router.setParams({ open_group_id: createdGroupId } as never);
+              cancelPendingCoordinatorRestore();
+              if (createdGroupId) {
+                navigateAfterSheetHidden(() => {
+                  router.setParams({ open_group_id: createdGroupId } as never);
+                });
+              }
             },
           },
           { text: gb("done") },
@@ -3533,7 +4094,7 @@ export default function GroupBookingsScreen() {
     });
     } catch (createErr) {
       console.error("[handleCreate] unexpected error:", createErr);
-      Alert.alert(gb("errorTitle"), gb("createFailedUnexpected"));
+      alertAfterSheetsHidden(gb("errorTitle"), gb("createFailedUnexpected"));
     } finally {
       // Always clear progress so the confirm button never stays permanently disabled.
       setCreateParticipantProgress(null);
@@ -3614,6 +4175,7 @@ export default function GroupBookingsScreen() {
             reason?: string;
             errorCode?: string;
             settingsRoute?: string;
+            overrideQuote?: { travelFee?: number };
           }>("/api/location/validate", {
             address: validateAddress,
             provider_id: provider.id,
@@ -3623,21 +4185,42 @@ export default function GroupBookingsScreen() {
           if (validateGen !== createAddressValidateGenRef.current) return;
           const data = res.data ?? {};
           if (!data.valid) {
-            if (pendingCreateAddressAlertRef.current) {
+            const overridable =
+              data.errorCode === "OUTSIDE_SERVICE_AREA" || data.errorCode === "DISTANCE_LIMIT";
+            if (pendingCreateAddressAlertRef.current && !overridable) {
               pendingCreateAddressAlertRef.current = false;
               const settingsRoute = data.settingsRoute;
               const buttons = settingsRoute
                 ? [
-                    { text: gb("openSettings"), onPress: () => router.push(settingsRoute as never) },
+                    {
+                      text: gb("openSettings"),
+                      onPress: () => {
+                        cancelPendingCoordinatorRestore();
+                        void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                          router.push(settingsRoute as never);
+                        });
+                      },
+                    },
                     { text: gb("cancel"), style: "cancel" as const },
                   ]
                 : [{ text: gb("ok") }];
-              Alert.alert(
+              alertAfterSheetsHidden(
                 data.errorCode === "DISTANCE_LIMIT" ? gb("outsideServiceRadius") : gb("outsideServiceArea"),
                 data.reason || gb("outsideServiceZones"),
                 buttons,
               );
             }
+            setCreateAtHomeRange({
+              errorCode: data.errorCode ?? null,
+              validationError: data.reason ?? gb("outsideServiceZones"),
+              overrideQuoteFee:
+                overridable && typeof data.overrideQuote?.travelFee === "number"
+                  ? data.overrideQuote.travelFee
+                  : null,
+              settingsRoute: data.settingsRoute ?? null,
+              serviceAreaOverride: false,
+              serviceAreaOverrideReason: "",
+            });
             setCreateForm((p) => ({
               ...p,
               travelFee: "",
@@ -3649,6 +4232,14 @@ export default function GroupBookingsScreen() {
             return;
           }
           pendingCreateAddressAlertRef.current = false;
+          setCreateAtHomeRange({
+            errorCode: null,
+            validationError: null,
+            overrideQuoteFee: null,
+            settingsRoute: null,
+            serviceAreaOverride: false,
+            serviceAreaOverrideReason: "",
+          });
           setCreateForm((p) => ({
             ...p,
             addressSearchValue: data.address?.fullAddress || p.addressSearchValue,
@@ -3669,7 +4260,7 @@ export default function GroupBookingsScreen() {
           if (validateGen !== createAddressValidateGenRef.current) return;
           if (pendingCreateAddressAlertRef.current) {
             pendingCreateAddressAlertRef.current = false;
-            Alert.alert(
+            alertAfterSheetsHidden(
               gb("travelFeeUnavailable"),
               e instanceof Error ? e.message : gb("couldNotCalculateTravelFee"),
             );
@@ -3751,7 +4342,7 @@ export default function GroupBookingsScreen() {
   function handleCreateDropPin(lat: number, lng: number, resolved?: ResolvedPinAddress) {
     setCreateMapPinOpen(false);
     const countryFallback = createForm.addressCountry.trim() || "South Africa";
-    InteractionManager.runAfterInteractions(() => {
+    runAfterModalDismissed(() => {
       applyMapPinToCreateForm(lat, lng, countryFallback, resolved);
       if (resolved?.address_line1?.trim() || resolved?.place_name?.trim()) return;
       void reverseGeocodeCoordinates(lat, lng, countryFallback).then((mapped) => {
@@ -3805,7 +4396,7 @@ export default function GroupBookingsScreen() {
         clearCreateFieldError("address");
       }
     } catch (e) {
-      Alert.alert(gb("locationError"), e instanceof Error ? e.message : gb("couldNotReadLocation"));
+      alertAfterSheetsHidden(gb("locationError"), e instanceof Error ? e.message : gb("couldNotReadLocation"));
     } finally {
       setCreateLocatingHome(false);
     }
@@ -3813,19 +4404,19 @@ export default function GroupBookingsScreen() {
 
   function openAddParticipant() {
     setParticipantForm(createBlankParticipant("participant-form", selectedGroup?.service_id ?? ""));
-    setShowAddParticipant(true);
+    detailSheetSequence.openChildAfterParentHidden(() => setShowAddParticipant(true));
   }
 
   async function handleAddParticipant() {
     if (!selectedGroup || !participantForm.name.trim()) {
-      Alert.alert(gb("requiredTitle"), gb("participantNameRequired"));
+      alertAfterSheetsHidden(gb("requiredTitle"), gb("participantNameRequired"));
       return;
     }
     if (
       selectedGroup.max_participants != null &&
       resolveGroupParticipantCount(selectedGroup) >= selectedGroup.max_participants
     ) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("sessionFullTitle"),
         gb("sessionFullAddBody", { max: selectedGroup.max_participants })
       );
@@ -3833,12 +4424,12 @@ export default function GroupBookingsScreen() {
     }
     const phoneErr = validateE164Phone(participantForm.phone);
     if (phoneErr) {
-      Alert.alert(gb("invalidPhone"), phoneErr);
+      alertAfterSheetsHidden(gb("invalidPhone"), phoneErr);
       return;
     }
     const serviceId = participantForm.serviceId || selectedGroup.service_id || "";
     if (!serviceId) {
-      Alert.alert(gb("serviceMissing"), gb("selectParticipantService"));
+      alertAfterSheetsHidden(gb("serviceMissing"), gb("selectParticipantService"));
       return;
     }
 
@@ -3879,18 +4470,19 @@ export default function GroupBookingsScreen() {
       isPrimary: resolveGroupParticipantCount(selectedGroup) === 0,
     });
     if (res.error) {
-      Alert.alert(gb("participantCreationFailed"), res.error);
+      alertAfterSheetsHidden(gb("participantCreationFailed"), res.error);
       return;
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    detailSheetSequence.closeChildThenReopenParent();
     setShowAddParticipant(false);
     refresh();
   }
 
   async function handleCheckIn(participant: Participant) {
     if (!canEditGroups) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionCheckIn"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCheckIn"));
       return;
     }
     if (!selectedGroup?.id || !participant?.id) return;
@@ -3910,7 +4502,7 @@ export default function GroupBookingsScreen() {
     setPendingParticipantId(null);
     if (error) {
       rollbackGroupPatch();
-      Alert.alert(gb("checkInFailed"), error);
+      alertAfterSheetsHidden(gb("checkInFailed"), error);
       return;
     }
     previousGroupRef.current = null;
@@ -3920,7 +4512,7 @@ export default function GroupBookingsScreen() {
 
   async function handleCheckOut(participant: Participant) {
     if (!canEditGroups) {
-      Alert.alert(gb("permissionRequired"), gb("noPermissionCheckOut"));
+      alertAfterSheetsHidden(gb("permissionRequired"), gb("noPermissionCheckOut"));
       return;
     }
     if (!selectedGroup?.id || !participant?.id) return;
@@ -3940,7 +4532,7 @@ export default function GroupBookingsScreen() {
     setPendingParticipantId(null);
     if (error) {
       rollbackGroupPatch();
-      Alert.alert(gb("checkOutFailed"), error);
+      alertAfterSheetsHidden(gb("checkOutFailed"), error);
       return;
     }
     previousGroupRef.current = null;
@@ -3959,7 +4551,7 @@ export default function GroupBookingsScreen() {
     payment: NonNullable<GroupBooking["open_terminal_payments"]>[number],
     group: GroupBooking,
   ) {
-    Alert.alert(gb("cancelOpenChargeTitle"), gb("cancelOpenChargeBody"), [
+    alertAfterSheetsHidden(gb("cancelOpenChargeTitle"), gb("cancelOpenChargeBody"), [
       { text: gb("cancel"), style: "cancel" },
       {
         text: gb("cancelOpenCharge"),
@@ -3972,7 +4564,7 @@ export default function GroupBookingsScreen() {
                 : `/api/provider/paycloud/payments/${encodeURIComponent(payment.id)}/close`;
             const res = await api.post(path, {});
             if (res.error) {
-              Alert.alert(gb("errorTitle"), getApiErrorMessage(res.error, gb("cancelOpenChargeFailed")));
+              alertAfterSheetsHidden(gb("errorTitle"), getApiErrorMessage(res.error, gb("cancelOpenChargeFailed")));
               return;
             }
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -4019,7 +4611,7 @@ export default function GroupBookingsScreen() {
             openParticipantRefund(refundableParticipants[0]!);
             return;
           }
-          Alert.alert(gb("refundParticipantTitle"), gb("refundUseRowButton"));
+          alertAfterSheetsHidden(gb("refundParticipantTitle"), gb("refundUseRowButton"));
         },
       });
     }
@@ -4027,11 +4619,14 @@ export default function GroupBookingsScreen() {
       buttons.push({
         text: gb("cancelBooking"),
         style: "destructive",
-        onPress: () => void handleCancel(group),
+        onPress: () => {
+          cancelPendingCoordinatorRestore();
+          void handleCancel(group);
+        },
       });
     }
     buttons.push({ text: gb("cancel"), style: "cancel" });
-    Alert.alert(gb("moreActionsTitle"), undefined, buttons);
+    alertAfterSheetsHidden(gb("moreActionsTitle"), undefined, buttons);
   }
 
   async function openGroupReceipt(group: GroupBooking) {
@@ -4049,14 +4644,15 @@ export default function GroupBookingsScreen() {
         err instanceof Error
           ? err.message
           : gb("receiptOpenFailed");
-      Alert.alert(gb("groupReceipt"), msg);
+      alertAfterSheetsHidden(gb("groupReceipt"), msg);
     }
   }
 
   function openParticipantRefund(participant: Participant) {
+    cancelPendingCoordinatorRestore();
     const bookingId = participant.booking_id?.trim();
     if (!bookingId) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         gb("refundParticipantTitle"),
         gb("refundNoLinkedBooking")
       );
@@ -4068,7 +4664,7 @@ export default function GroupBookingsScreen() {
       participant.participant_name ||
       gb("guest");
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setRefundParticipant({
+    detailSheetSequence.openChildAfterParentHidden(() => setRefundParticipant({
       id: participant.id,
       booking_id: bookingId,
       displayName,
@@ -4079,7 +4675,7 @@ export default function GroupBookingsScreen() {
       isGroupPaymentRefund: selectedGroup
         ? isSingleChargeOnlineGroup(selectedGroup.participants, participant.id)
         : false,
-    });
+    }));
   }
 
   function handleParticipantRefundSuccess(participantId: string, refundAmount: number) {
@@ -4100,10 +4696,10 @@ export default function GroupBookingsScreen() {
       {},
     );
     if (res.error) {
-      Alert.alert(gb("errorTitle"), getApiErrorMessage(res.error, gb("inviteResendFailed")));
+      alertAfterSheetsHidden(gb("errorTitle"), getApiErrorMessage(res.error, gb("inviteResendFailed")));
       return;
     }
-    Alert.alert(gb("inviteResent"));
+    alertAfterSheetsHidden(gb("inviteResent"));
   }
 
   async function handleRemoveParticipant(participant: Participant) {
@@ -4113,7 +4709,7 @@ export default function GroupBookingsScreen() {
       participant.client_name ||
       participant.participant_name ||
       gb("thisParticipant");
-    Alert.alert(gb("removeParticipantTitle"), gb("removeParticipantBody", { name: displayName }), [
+    alertAfterSheetsHidden(gb("removeParticipantTitle"), gb("removeParticipantBody", { name: displayName }), [
       { text: gb("cancel"), style: "cancel" },
       {
         text: gb("remove"),
@@ -4124,12 +4720,12 @@ export default function GroupBookingsScreen() {
             `/api/provider/group-bookings/${encodeURIComponent(selectedGroup.id)}/participants/${encodeURIComponent(participant.id)}`
           );
           if (error) {
-            Alert.alert(gb("errorTitle"), error);
+            alertAfterSheetsHidden(gb("errorTitle"), error);
             return;
           }
           const overpaid = Number((data as { overpaid_amount?: number } | null)?.overpaid_amount ?? 0);
           if (overpaid > 0) {
-            Alert.alert(
+            alertAfterSheetsHidden(
               gb("removeParticipantTitle"),
               gb("removeParticipantOverpaid", { amount: formatCurrency(overpaid) }),
             );
@@ -4199,6 +4795,12 @@ export default function GroupBookingsScreen() {
 
   return (
     <ScreenContainer scrollable={false}>
+      {openCreateBlockedMessage ? (
+        <View style={twStyle("mx-4 mb-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3")}>
+          <Text style={twStyle("text-sm font-medium text-amber-900")}>{openCreateBlockedMessage}</Text>
+        </View>
+      ) : null}
+
       <ScreenHeader
         title={gb("title")}
         showBack
@@ -4276,12 +4878,15 @@ export default function GroupBookingsScreen() {
       <BottomSheet
         visible={
           !!selectedGroup &&
+          !detailSheetSequence.parentSuppressed &&
           !showEdit &&
           !showAddParticipant &&
           !refundParticipant &&
           !paystackTerminalSheet &&
           !showCardMachineCollect
         }
+        coordinatorId="group-booking-detail"
+        onModalHide={detailSheetSequence.onParentHidden}
         onClose={() => {
           setSelectedGroup(null);
           router.setParams({ open_group_id: "" });
@@ -4805,7 +5410,7 @@ export default function GroupBookingsScreen() {
                       ]}
                       onPress={() => {
                         if (atCap) {
-                          Alert.alert(
+                          alertAfterSheetsHidden(
                             gb("sessionFullTitle"),
                             gb("sessionFullCapacityBody", { max: selectedGroup.max_participants })
                           );
@@ -4890,7 +5495,7 @@ export default function GroupBookingsScreen() {
                           ) : null}
                           {displayPhone && (
                             <TouchableOpacity
-                              onPress={() => Linking.openURL(`tel:${displayPhone}`).catch(() => {})}
+                              onPress={() => openUrlAfterSheetsHidden(`tel:${displayPhone}`).catch(() => {})}
                               accessibilityRole="button"
                               accessibilityLabel={gb("callA11y", { name: displayName })}
                             >
@@ -5105,10 +5710,12 @@ export default function GroupBookingsScreen() {
                       {p.booking_id ? (
                         <TouchableOpacity
                           onPress={() => {
-                            router.push({
-                              pathname: "/(app)/(tabs)/more/bookings/[id]",
-                              params: { id: p.booking_id!, return_group_id: selectedGroup.id },
-                            } as never);
+                            navigateAfterSheetHidden(() => {
+                              router.push({
+                                pathname: "/(app)/(tabs)/more/bookings/[id]",
+                                params: { id: p.booking_id!, return_group_id: selectedGroup.id },
+                              } as never);
+                            });
                           }}
                           style={twStyle("mt-2 flex-row items-center")}
                           accessibilityRole="button"
@@ -5379,7 +5986,9 @@ export default function GroupBookingsScreen() {
 
       {/* Edit form */}
       <BottomSheet
-        visible={showEdit && !showEditPackagePicker}
+        visible={showEdit && !editSheetSequence.parentSuppressed}
+        coordinatorId="group-booking-edit"
+        onModalHide={editSheetSequence.onParentHidden}
         onClose={() => {
           setShowEdit(false);
           setEditingGroupId(null);
@@ -5426,7 +6035,9 @@ export default function GroupBookingsScreen() {
                 ) : null}
               </View>
               <TouchableOpacity
-                onPress={() => setShowEditPackagePicker(true)}
+                onPress={() =>
+                  editSheetSequence.openChildAfterParentHidden(() => setShowEditPackagePicker(true))
+                }
                 activeOpacity={0.7}
                 style={twStyle(
                   `flex-row items-center justify-between rounded-xl border px-4 py-3 ${
@@ -5622,11 +6233,13 @@ export default function GroupBookingsScreen() {
               setEditingGroupId(null);
               setEditingGroupContext(null);
               setEditOriginalSlot(null);
-              if (group && group.id === groupId) {
-                setSelectedGroup(group);
-              } else if (groupId) {
-                router.setParams({ open_group_id: groupId } as never);
-              }
+              runAfterModalDismissed(() => {
+                if (group && group.id === groupId) {
+                  setSelectedGroup(group);
+                } else if (groupId) {
+                  router.setParams({ open_group_id: groupId } as never);
+                }
+              });
             }}
             style={twStyle(
               "mb-3 flex-row items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 py-3",
@@ -5647,7 +6260,12 @@ export default function GroupBookingsScreen() {
           the editForm state (not createForm). */}
       <BottomSheet
         visible={showEditPackagePicker}
-        onClose={() => setShowEditPackagePicker(false)}
+        onClose={() => {
+          editSheetSequence.closeChildThenReopenParent();
+          setShowEditPackagePicker(false);
+        }}
+        onModalHide={editSheetSequence.onChildHidden}
+        coordinatorId="group-edit-package-picker"
         title={gb("changePackage")}
       >
         {showEditPackagePicker ? (
@@ -5667,7 +6285,7 @@ export default function GroupBookingsScreen() {
               <TouchableOpacity
                 onPress={() => {
                   applyPackageToEditForm(null);
-                  setShowEditPackagePicker(false);
+                  closeEditPackagePicker();
                 }}
                 activeOpacity={0.7}
                 style={twStyle(
@@ -5708,7 +6326,7 @@ export default function GroupBookingsScreen() {
                   key={pkg.id}
                   onPress={() => {
                     applyPackageToEditForm(pkg);
-                    setShowEditPackagePicker(false);
+                    closeEditPackagePicker();
                   }}
                   activeOpacity={0.7}
                   style={twStyle(
@@ -5776,7 +6394,12 @@ export default function GroupBookingsScreen() {
       {/* Add participant */}
       <BottomSheet
         visible={showAddParticipant}
-        onClose={() => setShowAddParticipant(false)}
+        coordinatorId="group-add-participant"
+        onModalHide={detailSheetSequence.onChildHidden}
+        onClose={() => {
+          detailSheetSequence.closeChildThenReopenParent();
+          setShowAddParticipant(false);
+        }}
         title={gb("addParticipantTitle")}
         footer={
           <ActionButton
@@ -5917,14 +6540,9 @@ export default function GroupBookingsScreen() {
 
       {/* B10: Create new group booking */}
       <BottomSheet
-        visible={
-          showCreate &&
-          !showProductPicker &&
-          !createMapPinOpen &&
-          !showPackagePicker &&
-          !showServiceCategorySheet &&
-          !showCardMachineCollect
-        }
+        visible={createSheetModalVisible}
+        coordinatorId="group-booking-create"
+        onModalHide={createSheetSequence.onParentHidden}
         contentScrollRef={createFormScrollRef}
         onClose={() => {
           setShowCreate(false);
@@ -5992,6 +6610,16 @@ export default function GroupBookingsScreen() {
         {showCreate ? (
         createStep === "form" ? (
         <>
+          {openCreateBlockedMessage ? (
+            <View style={twStyle("mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3")}>
+              <Text style={twStyle("text-sm font-medium text-amber-900")}>{openCreateBlockedMessage}</Text>
+            </View>
+          ) : null}
+          {createTimeAdjustedNote ? (
+            <View style={twStyle("mb-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3")}>
+              <Text style={twStyle("text-sm font-medium text-sky-900")}>{createTimeAdjustedNote}</Text>
+            </View>
+          ) : null}
           {createReviewError ? (
             <View style={twStyle("mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3")}>
               <Text style={twStyle("text-sm font-medium text-red-800")}>{createReviewError}</Text>
@@ -6126,7 +6754,9 @@ export default function GroupBookingsScreen() {
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => setCreateMapPinOpen(true)}
+                    onPress={() =>
+                      createSheetSequence.openChildAfterParentHidden(() => setCreateMapPinOpen(true))
+                    }
                     style={twStyle(
                       "rounded-full border border-gray-200 bg-white px-3 py-1.5 flex-row items-center"
                     )}
@@ -6146,6 +6776,51 @@ export default function GroupBookingsScreen() {
                       {gb("calculatingTravelFee")}
                     </Text>
                   </View>
+                ) : null}
+                {createAtHomeRange.validationError && !createAtHomeRange.serviceAreaOverride ? (
+                  <View style={twStyle("mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2")}>
+                    <Text style={twStyle("text-xs text-amber-900")}>{createAtHomeRange.validationError}</Text>
+                    {createAtHomeRange.overrideQuoteFee != null ? (
+                      <View style={twStyle("mt-2 flex-row flex-wrap gap-2")}>
+                        {createAtHomeRange.settingsRoute ? (
+                          <TouchableOpacity
+                            style={twStyle("rounded-full border border-gray-300 bg-white px-3 py-1.5")}
+                            onPress={() => {
+                              navigateAfterSheetHidden(() => {
+                                router.push(createAtHomeRange.settingsRoute as never);
+                              });
+                            }}
+                          >
+                            <Text style={twStyle("text-xs font-semibold text-gray-800")}>{gb("openSettings")}</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          style={twStyle("rounded-full border border-amber-300 bg-amber-100 px-3 py-1.5")}
+                          onPress={() => {
+                            setCreateAtHomeRange((p) => ({ ...p, serviceAreaOverride: true }));
+                            setCreateForm((prev) => ({
+                              ...prev,
+                              travelFee: String(createAtHomeRange.overrideQuoteFee ?? 0),
+                            }));
+                          }}
+                        >
+                          <Text style={twStyle("text-xs font-semibold text-amber-900")}>{gb("bookAnyway")}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+                {createAtHomeRange.serviceAreaOverride ? (
+                  <TextInput
+                    style={twStyle(
+                      "mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-gray-900",
+                    )}
+                    placeholder={gb("overrideReasonPlaceholder")}
+                    value={createAtHomeRange.serviceAreaOverrideReason}
+                    onChangeText={(text) =>
+                      setCreateAtHomeRange((p) => ({ ...p, serviceAreaOverrideReason: text }))
+                    }
+                  />
                 ) : null}
                 {createMapPreviewCoords ? (
                   <View style={{ marginTop: 12, alignItems: "center" }}>
@@ -6240,7 +6915,9 @@ export default function GroupBookingsScreen() {
                 ) : null}
               </View>
               <TouchableOpacity
-                onPress={() => setShowPackagePicker(true)}
+                onPress={() =>
+                  createSheetSequence.openChildAfterParentHidden(() => setShowPackagePicker(true))
+                }
                 activeOpacity={0.7}
                 style={twStyle(
                   `flex-row items-center justify-between rounded-xl border px-4 py-3 ${
@@ -6305,8 +6982,11 @@ export default function GroupBookingsScreen() {
                   <Text style={twStyle("text-xs text-amber-900")}>{gb("noServicesForGroup")}</Text>
                   <TouchableOpacity
                     onPress={() => {
-                      setShowCreate(false);
-                      router.push("/(app)/(tabs)/more/service-form" as never);
+                      cancelPendingCoordinatorRestore("group-booking-create");
+                      void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                        setShowCreate(false);
+                        router.push("/(app)/(tabs)/more/service-form" as never);
+                      });
                     }}
                     style={twStyle("mt-2 self-start rounded-full bg-white px-3 py-1.5")}
                     accessibilityRole="button"
@@ -6324,7 +7004,9 @@ export default function GroupBookingsScreen() {
                     style={twStyle(
                       "mb-2 flex-row items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5",
                     )}
-                    onPress={() => setShowServiceCategorySheet(true)}
+                    onPress={() =>
+                      createSheetSequence.openChildAfterParentHidden(() => setShowServiceCategorySheet(true))
+                    }
                     accessibilityRole="button"
                   >
                     <Text style={twStyle("text-sm text-gray-800")}>
@@ -6480,7 +7162,9 @@ export default function GroupBookingsScreen() {
             <View style={twStyle("mb-2 flex-row items-center justify-between")}>
               <Text style={twStyle("text-sm font-medium text-gray-700")}>{gb("productsOptional")}</Text>
               <TouchableOpacity
-                onPress={() => setShowProductPicker(true)}
+                onPress={() =>
+                  createSheetSequence.openChildAfterParentHidden(() => setShowProductPicker(true))
+                }
                 style={twStyle("flex-row items-center rounded-full bg-white px-2.5 py-1")}
                 accessibilityRole="button"
               >
@@ -6746,9 +7430,7 @@ export default function GroupBookingsScreen() {
                   teamMembers={teamMembers}
                   teamRosterUnresolved={teamRosterUnresolved}
                   teamLoadFailed={!!teamError && !teamRaw}
-                  onRetryTeam={() => {
-                    void refreshTeamList();
-                  }}
+                  onRetryTeam={retryTeamList}
                   footer={idx === lastIndex ? (filledRows >= cap ? "cap" : "add") : null}
                   cap={idx === lastIndex ? cap : 0}
                   gb={gb}
@@ -6798,10 +7480,22 @@ export default function GroupBookingsScreen() {
               )
             );
             const participantTotal = participantLines.reduce((sum, line) => addMoney(sum, line.price), 0);
-            const sessionTotal = sumMoney(
-              participantTotal,
-              productsTotal,
-              createForm.locationType === "at_home" ? travelFee : 0,
+            const reviewPackage = createForm.packageId
+              ? packagesList.find((pkg) => pkg.id === createForm.packageId)
+              : undefined;
+            const reviewPackageDiscount = reviewPackage
+              ? computeCatalogPackageServiceDiscount(reviewPackage, participantTotal)
+              : 0;
+            const sessionTotal = Math.max(
+              0,
+              subtractMoney(
+                sumMoney(
+                  participantTotal,
+                  productsTotal,
+                  createForm.locationType === "at_home" ? travelFee : 0,
+                ),
+                reviewPackageDiscount,
+              ),
             );
             return (
               <View style={twStyle("rounded-2xl border border-gray-100 bg-white p-4")}>
@@ -6932,6 +7626,14 @@ export default function GroupBookingsScreen() {
                     </Text>
                   </View>
                 ) : null}
+                {reviewPackageDiscount > 0 ? (
+                  <View style={twStyle("mt-3 flex-row items-center justify-between")}>
+                    <Text style={twStyle("text-sm text-gray-600")}>{gb("packageDiscount")}</Text>
+                    <Text style={twStyle("text-sm font-semibold text-gray-900")}>
+                      -{formatCurrency(reviewPackageDiscount)}
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View
                   style={twStyle(
@@ -7050,7 +7752,12 @@ export default function GroupBookingsScreen() {
 
       <BottomSheet
         visible={showServiceCategorySheet}
-        onClose={() => setShowServiceCategorySheet(false)}
+        onClose={() => {
+          createSheetSequence.closeChildThenReopenParent();
+          setShowServiceCategorySheet(false);
+        }}
+        onModalHide={createSheetSequence.onChildHidden}
+        coordinatorId="group-create-service-category"
         title={t("provider.mobile.screens.newBooking.filterByCategory")}
       >
         {showServiceCategorySheet ? (
@@ -7059,7 +7766,7 @@ export default function GroupBookingsScreen() {
               style={twStyle("mb-2 rounded-xl border border-gray-100 bg-white px-4 py-3")}
               onPress={() => {
                 setSelectedServiceCategory("all");
-                setShowServiceCategorySheet(false);
+                closeCreateCategorySheet();
               }}
             >
               <Text style={twStyle("text-sm font-medium text-gray-900")}>{gb("statusAll")}</Text>
@@ -7070,7 +7777,7 @@ export default function GroupBookingsScreen() {
                 style={twStyle("mb-2 rounded-xl border border-gray-100 bg-white px-4 py-3")}
                 onPress={() => {
                   setSelectedServiceCategory(category.id);
-                  setShowServiceCategorySheet(false);
+                  closeCreateCategorySheet();
                 }}
               >
                 <Text style={twStyle("text-sm font-medium text-gray-900")}>
@@ -7084,7 +7791,11 @@ export default function GroupBookingsScreen() {
 
       <AddressMapPinModal
         visible={createMapPinOpen}
-        onClose={() => setCreateMapPinOpen(false)}
+        onClose={() => {
+          createSheetSequence.closeChildThenReopenParent();
+          setCreateMapPinOpen(false);
+        }}
+        onModalHide={createSheetSequence.onChildHidden}
         onPickCoordinates={(lat, lng, resolved) => {
           handleCreateDropPin(lat, lng, resolved);
         }}
@@ -7098,6 +7809,8 @@ export default function GroupBookingsScreen() {
       <BottomSheet
         visible={showProductPicker}
         onClose={finishProductPicker}
+        onModalHide={createSheetSequence.onChildHidden}
+        coordinatorId="group-create-product-picker"
         title={gb("addProduct")}
       >
         {showProductPicker ? (
@@ -7228,7 +7941,12 @@ export default function GroupBookingsScreen() {
           create sheet with the attached package visible. */}
       <BottomSheet
         visible={showPackagePicker}
-        onClose={() => setShowPackagePicker(false)}
+        onClose={() => {
+          createSheetSequence.closeChildThenReopenParent();
+          setShowPackagePicker(false);
+        }}
+        onModalHide={createSheetSequence.onChildHidden}
+        coordinatorId="group-create-package-picker"
         title={gb("choosePackage")}
       >
         {showPackagePicker ? (
@@ -7248,7 +7966,7 @@ export default function GroupBookingsScreen() {
               <TouchableOpacity
                 onPress={() => {
                   applyPackageToCreateForm(null);
-                  setShowPackagePicker(false);
+                  closeCreatePackagePicker();
                 }}
                 activeOpacity={0.7}
                 style={twStyle(
@@ -7289,7 +8007,7 @@ export default function GroupBookingsScreen() {
                   key={pkg.id}
                   onPress={() => {
                     applyPackageToCreateForm(pkg);
-                    setShowPackagePicker(false);
+                    closeCreatePackagePicker();
                   }}
                   activeOpacity={0.7}
                   style={twStyle(
@@ -7356,8 +8074,14 @@ export default function GroupBookingsScreen() {
 
       {/* Paystack Terminal QR sheet */}
       <BottomSheet
-        visible={!!paystackTerminalSheet}
-        onClose={() => setPaystackTerminalSheet(null)}
+        visible={!!paystackTerminalSheet && !showCreate && !showEdit}
+        onClose={() => {
+          if (selectedGroup) detailSheetSequence.closeChildThenReopenParent();
+          pendingOpenGroupAfterCardMachineRef.current = null;
+          setPaystackTerminalSheet(null);
+        }}
+        onModalHide={detailSheetSequence.onChildHidden}
+        coordinatorId="group-paystack-terminal"
         title={gb("terminalPaymentTitle")}
       >
         {paystackTerminalSheet && (
@@ -7395,9 +8119,9 @@ export default function GroupBookingsScreen() {
                 onPress={async () => {
                   const link = paystackTerminalSheet.terminal.payment_link || paystackTerminalSheet.terminal.terminal_url || "";
                   try {
-                    await RNShare.share({ message: gb("payViaTerminal", { link }), url: link });
+                    await shareAfterSheetsHidden({ message: gb("payViaTerminal", { link }), url: link });
                   } catch {
-                    await Linking.openURL(link);
+                    await openUrlAfterSheetsHidden(link);
                   }
                 }}
               >
@@ -7408,8 +8132,13 @@ export default function GroupBookingsScreen() {
             <TouchableOpacity
               style={twStyle("flex-row items-center justify-center rounded-xl bg-green-600 p-4")}
               onPress={() => {
+                pendingOpenGroupAfterCardMachineRef.current = null;
                 setPaystackTerminalSheet(null);
-                router.push("/(app)/(tabs)/more/paystack-terminal" as any);
+                runAfterModalDismissed(() => {
+                  void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                    router.push("/(app)/(tabs)/more/paystack-terminal" as any);
+                  });
+                });
               }}
             >
               <Ionicons name="wallet-outline" size={18} color="#ffffff" />
@@ -7423,7 +8152,22 @@ export default function GroupBookingsScreen() {
         visible={!!refundParticipant}
         participant={refundParticipant}
         groupId={selectedGroup?.id ?? ""}
-        onClose={() => setRefundParticipant(null)}
+        onClose={() => {
+          detailSheetSequence.closeChildThenReopenParent();
+          setRefundParticipant(null);
+        }}
+        onModalHide={detailSheetSequence.onChildHidden}
+        onOpenLinkedBooking={(bookingId) => {
+          setRefundParticipant(null);
+          runAfterModalDismissed(() => {
+            void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+              router.push({
+                pathname: "/(app)/(tabs)/more/bookings/[id]",
+                params: { id: bookingId, return_group_id: selectedGroup?.id ?? "" },
+              } as never);
+            });
+          });
+        }}
         onSuccess={handleParticipantRefundSuccess}
       />
 
@@ -7438,25 +8182,33 @@ export default function GroupBookingsScreen() {
           confirm: gb("completeAnyway"),
           cancel: gb("cancel"),
         }}
-        onCancel={() => setUnpaidCompleteTarget(null)}
+        onCancel={() => {
+          detailSheetSequence.closeChildThenReopenParent();
+          setUnpaidCompleteTarget(null);
+        }}
+        onModalHide={detailSheetSequence.onChildHidden}
         onConfirm={(reason) => void submitCompleteGroupWithUnpaid(reason)}
       />
 
       {cardMachineCollect ? (
         <CardMachineCollectSheet
           visible={showCardMachineCollect && !showCreate && !showEdit}
+          onModalHide={detailSheetSequence.onChildHidden}
           onClose={() => {
+            if (selectedGroup) detailSheetSequence.closeChildThenReopenParent();
             setShowCardMachineCollect(false);
             setCardMachineCollect(null);
             const pendingGroupId = pendingOpenGroupAfterCardMachineRef.current;
             pendingOpenGroupAfterCardMachineRef.current = null;
-            if (pendingGroupId) {
-              router.setParams({ open_group_id: pendingGroupId } as never);
-            } else if (selectedGroup) {
-              void openGroupDetail(selectedGroup);
-            }
-            void refresh();
-            void refreshPaycloudAvailability();
+            runAfterModalDismissed(() => {
+              if (pendingGroupId) {
+                router.setParams({ open_group_id: pendingGroupId } as never);
+              } else if (selectedGroup) {
+                void openGroupDetail(selectedGroup);
+              }
+              void refresh();
+              void refreshPaycloudAvailability();
+            });
           }}
           amount={cardMachineCollect.amount}
           currency={getTenantDefaultCurrency()}
@@ -7469,17 +8221,20 @@ export default function GroupBookingsScreen() {
           }
           tipIncludedInAmount={Number(selectedGroup?.tip_amount ?? 0) > 0.01}
           onSuccess={async () => {
+            if (selectedGroup) detailSheetSequence.closeChildThenReopenParent();
             setShowCardMachineCollect(false);
             setCardMachineCollect(null);
             setPaymentRecordedNotice(gb("cardMachineReceived"));
             const pendingGroupId = pendingOpenGroupAfterCardMachineRef.current;
             pendingOpenGroupAfterCardMachineRef.current = null;
-            if (pendingGroupId) {
-              router.setParams({ open_group_id: pendingGroupId } as never);
-            } else if (selectedGroup) {
-              await openGroupDetail(selectedGroup);
-            }
-            await refresh();
+            runAfterModalDismissed(() => {
+              if (pendingGroupId) {
+                router.setParams({ open_group_id: pendingGroupId } as never);
+              } else if (selectedGroup) {
+                void openGroupDetail(selectedGroup);
+              }
+              void refresh();
+            });
           }}
         />
       ) : null}

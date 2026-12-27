@@ -134,6 +134,7 @@ export async function initializeHostedBookingPayment(
         loyalty_discount_amount:
           v.loyaltyDiscountAmount > 0 ? v.loyaltyDiscountAmount : undefined,
         cancel_action: bookingCancelAction,
+        ...(callbackUrl.length <= 500 ? { success_action: callbackUrl } : {}),
         ...(recurringSubscribeEligible
           ? { subscribe_recurring_frequency: validatedDraft.subscribe_recurring!.frequency }
           : {}),

@@ -17,6 +17,7 @@ import type { User } from "@/types/beautonomi";
 import { isSupportedLanguageCode, normalizeLanguageCode } from "@/lib/i18n/config";
 import { isSelectableIanaTimeZone } from "@/lib/preferences/iana-timezone-options";
 import { phoneVerifiedResetPatch } from "@/lib/account/phone-verified-reset";
+import { providerOnboardingDobError } from "@/lib/provider/provider-onboarding-age";
 
 /**
  * §Release-audit 2026-04: PATCH /api/me/profile updates the customer's
@@ -36,6 +37,11 @@ import { phoneVerifiedResetPatch } from "@/lib/account/phone-verified-reset";
  * /api/public/booking-holds, which then skips travel-fee computation
  * entirely and ships `travel_fee: 0` into the booking.
  */
+/** Bad input: returned as a 400 with this message instead of a generic 500. */
+function validationError(message: string): Error {
+  return Object.assign(new Error(message), { status: 400, code: "VALIDATION_ERROR" });
+}
+
 function formatDefaultAddress(defaultAddress: unknown): {
   country: string;
   line1: string;
@@ -368,7 +374,7 @@ export async function PATCH(request: NextRequest) {
       if (handle) {
         // Validate handle format (alphanumeric + underscore, 3-50 chars)
         if (!/^[a-zA-Z0-9_]{3,50}$/.test(handle)) {
-          throw new Error("Handle must be 3-50 characters and contain only letters, numbers, and underscores");
+          throw validationError("Handle must be 3-50 characters and contain only letters, numbers, and underscores");
         }
         // Check if handle is already taken (case-insensitive)
         const { data: existingUser } = await supabase
@@ -379,7 +385,7 @@ export async function PATCH(request: NextRequest) {
           .maybeSingle();
         
         if (existingUser) {
-          throw new Error("This handle is already taken");
+          throw validationError("This handle is already taken");
         }
       }
       updates.handle = handle;
@@ -402,16 +408,24 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.avatar_url !== undefined) updates.avatar_url = body.avatar_url;
     if (body.date_of_birth !== undefined) {
-      // Server-side minimum age check (13+, POPIA / GDPR requirement)
+      // Customers stay 13+. Provider owners and onboarding accounts must be 18+
+      // to match Didit legal details and provider listing rules.
       if (body.date_of_birth !== null) {
         const dob = new Date(body.date_of_birth as string);
         if (isNaN(dob.getTime())) {
-          throw new Error("Invalid date_of_birth format. Expected YYYY-MM-DD.");
+          throw validationError("Invalid date_of_birth format. Expected YYYY-MM-DD.");
         }
-        const minAgeDate = new Date();
-        minAgeDate.setFullYear(minAgeDate.getFullYear() - 13);
-        if (dob > minAgeDate) {
-          throw new Error("You must be at least 13 years old to use Beautonomi.");
+        const requiresProviderAge =
+          user.role === "provider_owner" || user.role === "provider_onboarding";
+        if (requiresProviderAge) {
+          const dobError = providerOnboardingDobError(String(body.date_of_birth));
+          if (dobError) throw validationError(dobError);
+        } else {
+          const minAgeDate = new Date();
+          minAgeDate.setFullYear(minAgeDate.getFullYear() - 13);
+          if (dob > minAgeDate) {
+            throw validationError("You must be at least 13 years old to use Beautonomi.");
+          }
         }
       }
       updates.date_of_birth = body.date_of_birth;
@@ -419,7 +433,7 @@ export async function PATCH(request: NextRequest) {
     if (body.preferred_language !== undefined) {
       const lang = String(body.preferred_language ?? "").trim();
       if (lang && !isSupportedLanguageCode(lang)) {
-        throw new Error("Unsupported preferred_language");
+        throw validationError("Unsupported preferred_language");
       }
       updates.preferred_language = lang ? normalizeLanguageCode(lang) : null;
     }
@@ -444,14 +458,14 @@ export async function PATCH(request: NextRequest) {
     if (body.preferred_currency !== undefined) {
       const currency = String(body.preferred_currency ?? "").trim().toUpperCase();
       if (currency && !/^[A-Z]{3}$/.test(currency)) {
-        throw new Error("Invalid preferred_currency");
+        throw validationError("Invalid preferred_currency");
       }
       updates.preferred_currency = currency || null;
     }
     if (body.timezone !== undefined) {
       const tz = body.timezone == null ? "" : String(body.timezone).trim();
       if (!tz || !isSelectableIanaTimeZone(tz)) {
-        throw new Error("Unsupported timezone");
+        throw validationError("Unsupported timezone");
       }
       updates.timezone = tz;
     }
@@ -468,7 +482,7 @@ export async function PATCH(request: NextRequest) {
           .eq("is_active", true)
           .maybeSingle();
         if (!trow?.id) {
-          throw new Error("Invalid preferred_home_tenant_id");
+          throw validationError("Invalid preferred_home_tenant_id");
         }
         updates.preferred_home_tenant_id = v;
       }
@@ -489,7 +503,7 @@ export async function PATCH(request: NextRequest) {
       if (ec.language !== undefined) {
         const lang = String(ec.language ?? "").trim();
         if (lang && !isSupportedLanguageCode(lang)) {
-          throw new Error("Unsupported emergency contact language");
+          throw validationError("Unsupported emergency contact language");
         }
         updates.emergency_contact_language = lang ? normalizeLanguageCode(lang) : null;
       }

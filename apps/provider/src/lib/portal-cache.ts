@@ -19,7 +19,8 @@ export const PORTAL_PERSIST_MS = 30 * 24 * 60 * 60 * 1000;
 
 const STORAGE_KEY = "beautonomi.portalCache.v1";
 
-type PortalEntry = { portal: string; ts: number; userId: string };
+/** `providerId`: the user's provider row, `null` when they have none, absent when unknown. */
+type PortalEntry = { portal: string; ts: number; userId: string; providerId?: string | null };
 
 let cache: PortalEntry | null = null;
 
@@ -81,6 +82,11 @@ export function getCachedPortal(userId: string | undefined): string | null {
   return null;
 }
 
+/** Provider row id stored with the fresh portal; `undefined` when it was never resolved. */
+export function getCachedPortalProviderId(userId: string | undefined): string | null | undefined {
+  return getCachedPortal(userId) ? cache?.providerId : undefined;
+}
+
 /**
  * Async "last known good" read for the render-immediately fallback. Returns the
  * persisted portal (within PORTAL_PERSIST_MS) and whether it is still fresh
@@ -88,7 +94,7 @@ export function getCachedPortal(userId: string | undefined): string | null {
  */
 export async function getPersistedPortal(
   userId: string | undefined,
-): Promise<{ portal: string; fresh: boolean } | null> {
+): Promise<{ portal: string; fresh: boolean; providerId?: string | null } | null> {
   if (!userId?.trim()) return null;
   await hydrate();
   const entry =
@@ -99,11 +105,27 @@ export async function getPersistedPortal(
         : null;
   if (!entry) return null;
   if (isExpired(entry, PORTAL_PERSIST_MS)) return null;
-  return { portal: entry.portal, fresh: !isExpired(entry, PORTAL_CACHE_MS) };
+  const fresh = !isExpired(entry, PORTAL_CACHE_MS);
+  return {
+    portal: entry.portal,
+    fresh,
+    // An old "no provider" answer may be outdated; a known id stays valid.
+    providerId: fresh ? entry.providerId : entry.providerId || undefined,
+  };
 }
 
-export function setCachedPortal(userId: string, portal: string): void {
-  const entry: PortalEntry = { portal, ts: Date.now(), userId };
+export function setCachedPortal(
+  userId: string,
+  portal: string,
+  providerId?: string | null,
+): void {
+  const previous = persisted?.userId === userId ? persisted.providerId : undefined;
+  const entry: PortalEntry = {
+    portal,
+    ts: Date.now(),
+    userId,
+    providerId: providerId !== undefined ? providerId : previous || undefined,
+  };
   cache = entry;
   persisted = entry;
   // Write-through; never block the caller on storage latency.

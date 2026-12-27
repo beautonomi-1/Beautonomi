@@ -22,6 +22,7 @@ import { twStyle } from "@/lib/twStyle";
 import { E164PhoneField } from "@/components/E164PhoneField";
 import { validateE164Phone } from "@/lib/phone-country-codes";
 import { useTranslation } from "@beautonomi/i18n";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface TwilioIntegration {
   id?: string;
@@ -108,17 +109,17 @@ export default function TwilioIntegrationScreen() {
 
   async function handleSave() {
     if (!form.accountSid || (form.accountSid === "••••••••" ? !integration?.account_sid : false)) {
-      Alert.alert(ti("requiredTitle"), ti("accountSidRequired"));
+      alertAfterSheetsHidden(ti("requiredTitle"), ti("accountSidRequired"));
       return;
     }
     const smsErr = form.smsFrom.trim() ? validateE164Phone(form.smsFrom.trim()) : null;
     if (smsErr) {
-      Alert.alert(ti("smsNumberTitle"), smsErr);
+      alertAfterSheetsHidden(ti("smsNumberTitle"), smsErr);
       return;
     }
     const waErr = form.whatsappFrom.trim() ? validateE164Phone(form.whatsappFrom.trim()) : null;
     if (waErr) {
-      Alert.alert(ti("whatsappNumberTitle"), waErr);
+      alertAfterSheetsHidden(ti("whatsappNumberTitle"), waErr);
       return;
     }
     const payload = {
@@ -142,23 +143,23 @@ export default function TwilioIntegrationScreen() {
   async function handleTest(channel: "sms" | "whatsapp") {
     const tp = testPhone.trim();
     if (!tp) {
-      Alert.alert(ti("requiredTitle"), ti("enterTestPhone"));
+      alertAfterSheetsHidden(ti("requiredTitle"), ti("enterTestPhone"));
       return;
     }
     const testErr = validateE164Phone(tp);
     if (testErr) {
-      Alert.alert(ti("invalidNumber"), testErr);
+      alertAfterSheetsHidden(ti("invalidNumber"), testErr);
       return;
     }
     setTestingChannel(channel);
     const { error } = await sendTest({ test_phone: tp, channel });
     setTestingChannel(null);
     if (error) {
-      Alert.alert(ti("testFailed"), error);
+      alertAfterSheetsHidden(ti("testFailed"), error);
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(ti("successTitle"), ti("testSent", { channel: channel.toUpperCase() }));
+    alertAfterSheetsHidden(ti("successTitle"), ti("testSent", { channel: channel.toUpperCase() }));
     refresh();
   }
 

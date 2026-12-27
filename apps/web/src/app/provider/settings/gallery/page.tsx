@@ -620,7 +620,7 @@ export default function GalleryManagementPage() {
                 <input
                   ref={avatarInputRef}
                   type="file"
-                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  accept="image/jpeg,image/jpg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   onChange={handleAvatarSelect}
                   className="hidden"
                 />
@@ -690,7 +690,7 @@ export default function GalleryManagementPage() {
                 <input
                   ref={thumbnailInputRef}
                   type="file"
-                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  accept="image/jpeg,image/jpg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   onChange={handleThumbnailSelect}
                   className="hidden"
                 />
@@ -733,7 +733,7 @@ export default function GalleryManagementPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  accept="image/jpeg,image/jpg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   multiple
                   onChange={handleFileSelect}
                   className="hidden"

@@ -37,6 +37,7 @@ export type VerificationHubStatus = {
   didit_available?: boolean;
   kyb_available?: boolean;
   manual_available?: boolean;
+  owner_meets_min_age?: boolean;
 };
 
 function stepStatusLabel(status: string, locked: boolean | undefined, t: (key: string) => string): string {
@@ -157,7 +158,11 @@ export function ProviderVerificationHub({ statusData, onRefresh, manualUploadSec
 
                   {expanded && step.step === "person_kyc" && (
                     <div className="border-t px-4 pb-4">
-                      {statusData.didit_available ? (
+                      {statusData.owner_meets_min_age === false ? (
+                        <p className="pt-3 text-sm text-amber-800">
+                          {t("web.provider.verificationHub.underMinAge")}
+                        </p>
+                      ) : statusData.didit_available ? (
                         <IdentityVerificationPanel
                           persona="provider"
                           isProvider

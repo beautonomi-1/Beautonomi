@@ -3,7 +3,8 @@
  * Calls existing backend API endpoints at /api/provider/paycloud/*.
  */
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
-import { Alert, AppState, type AppStateStatus } from "react-native";
+import { AppState, type AppStateStatus } from "react-native";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { api } from "@/lib/api-client";
 import type { PaycloudIntentContract, PaycloudIntentPayload } from "@/lib/paycloud-same-terminal";
 import { useConfigBundle } from "@/providers/ConfigBundleProvider";
@@ -372,13 +373,13 @@ export function usePayCloudTerminals() {
             });
             return null;
           }
-          Alert.alert("Couldn't add card machine", msg);
+          alertAfterSheetsHidden("Couldn't add card machine", msg);
           return null;
         }
         await load();
         return normalizeTerminal(res.data);
       } catch {
-        Alert.alert("Couldn't add card machine", "Something went wrong. Please try again.");
+        alertAfterSheetsHidden("Couldn't add card machine", "Something went wrong. Please try again.");
         return null;
       }
     },
@@ -406,13 +407,13 @@ export function usePayCloudTerminals() {
           body,
         );
         if (res.error) {
-          Alert.alert("Couldn't update", res.error.message || "Failed to update card machine");
+          alertAfterSheetsHidden("Couldn't update", res.error.message || "Failed to update card machine");
           return false;
         }
         await load();
         return true;
       } catch {
-        Alert.alert("Couldn't update", "Failed to update card machine");
+        alertAfterSheetsHidden("Couldn't update", "Failed to update card machine");
         return false;
       }
     },
@@ -424,13 +425,13 @@ export function usePayCloudTerminals() {
       try {
         const res = await api.delete(`/api/provider/paycloud/terminals/${id}`);
         if (res.error) {
-          Alert.alert("Couldn't remove", res.error.message || "Failed to remove card machine");
+          alertAfterSheetsHidden("Couldn't remove", res.error.message || "Failed to remove card machine");
           return false;
         }
         setTerminals((prev) => prev.filter((t) => t.id !== id));
         return true;
       } catch {
-        Alert.alert("Couldn't remove", "Failed to remove card machine");
+        alertAfterSheetsHidden("Couldn't remove", "Failed to remove card machine");
         return false;
       }
     },
@@ -616,14 +617,14 @@ export function usePayCloudSettings() {
       try {
         const res = await api.patch("/api/provider/paycloud/settings", updates);
         if (res.error) {
-          Alert.alert("Error", res.error.message || "Failed to update settings");
+          alertAfterSheetsHidden("Error", res.error.message || "Failed to update settings");
           return false;
         }
         settingsStore.loadPromise = null;
         await loadPayCloudSettingsShared();
         return true;
       } catch {
-        Alert.alert("Error", "Failed to update settings");
+        alertAfterSheetsHidden("Error", "Failed to update settings");
         return false;
       }
     },
@@ -758,14 +759,14 @@ export function usePayCloudPayment() {
         {},
       );
       if (res.error) {
-        Alert.alert("Void failed", res.error.message || "Could not void on the card machine.");
+        alertAfterSheetsHidden("Void failed", res.error.message || "Could not void on the card machine.");
         return null;
       }
       const raw = res.data;
       if (!raw || typeof raw !== "object") return null;
       return toPaymentResult(raw as Record<string, unknown>);
     } catch {
-      Alert.alert("Void failed", "Could not void on the card machine.");
+      alertAfterSheetsHidden("Void failed", "Could not void on the card machine.");
       return null;
     }
   }, []);
@@ -828,7 +829,7 @@ export function usePayCloudPayment() {
               errorCode: code,
             });
           } else if (code !== "TERMINAL_IN_FLIGHT" && code !== "ENTITY_IN_FLIGHT") {
-            Alert.alert(humanized.title, humanized.message);
+            alertAfterSheetsHidden(humanized.title, humanized.message);
           }
           return {
             ok: false,
@@ -890,7 +891,7 @@ export function usePayCloudPayment() {
           e instanceof Error && e.message.trim()
             ? e.message
             : "Could not process the card payment";
-        Alert.alert("Payment failed", msg);
+        alertAfterSheetsHidden("Payment failed", msg);
         return { ok: false, message: msg, code: "NETWORK_ERROR" };
       } finally {
         setProcessing(false);

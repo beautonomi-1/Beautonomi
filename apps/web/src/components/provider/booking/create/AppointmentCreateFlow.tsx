@@ -42,7 +42,14 @@ import {
   BookingSummaryRow,
 } from "../ui";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
-import { subtractMoney, percentOf, multiplyMoney } from "@beautonomi/utils";
+import {
+  subtractMoney,
+  percentOf,
+  multiplyMoney,
+  computeDepositDueAt,
+  buildZonedIsoForWallClock,
+} from "@beautonomi/utils";
+import { resolveCreatePaymentPlan, type CollectHow, type DueBeforeVisit } from "@beautonomi/provider-booking";
 import { AppointmentReviewStep } from "./AppointmentReviewStep";
 import { AppointmentKindSelector, type AppointmentKindValue } from "./AppointmentKindSelector";
 import {
@@ -53,7 +60,10 @@ import {
 } from "./CreateFormIntakeSection";
 import { MembershipPreviewPill } from "./MembershipPreviewPill";
 import { ResourceRequirementsPreview } from "./ResourceRequirementsPreview";
-import { CreatePaymentSection, type CreatePaymentMethod } from "./CreatePaymentSection";
+import {
+  CreatePaymentSection,
+  type CreatePaymentMethod,
+} from "./CreatePaymentSection";
 import { ClientSearchPicker } from "./ClientSearchPicker";
 import { loadClientDefaultAddress } from "./load-client-default-address";
 import {
@@ -65,7 +75,6 @@ import {
 import { ProviderBookingDateTimePicker } from "./ProviderBookingDateTimePicker";
 import { useProviderPortal } from "@/providers/provider-portal/ProviderPortalProvider";
 import { formatDateYmd, resolveTz } from "@/lib/dates/provider-tz";
-import { buildZonedIsoForWallClock } from "@beautonomi/utils";
 import { ReferralSourceSelect } from "./ReferralSourceSelect";
 import { PromoCodeSection } from "./PromoCodeSection";
 import { RecurrenceSection, type RecurrencePattern } from "./RecurrenceSection";
@@ -156,7 +165,10 @@ export function AppointmentCreateFlow({
   const [intakeResponses, setIntakeResponses] = useState<IntakeFormResponses>({});
   const [intakeFormsLoaded, setIntakeFormsLoaded] = useState<ProviderIntakeForm[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<CreatePaymentMethod>("pay_later");
-  const [collectDeposit, setCollectDeposit] = useState(false);
+  const [dueBeforeVisit, setDueBeforeVisit] = useState<DueBeforeVisit>("nothing");
+  const [collectHow, setCollectHow] = useState<CollectHow | null>(null);
+  const [customDepositAmount, setCustomDepositAmount] = useState("");
+  const [allowOverrideSlot, setAllowOverrideSlot] = useState(false);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [clientName, setClientName] = useState("");
   const [waitlistEntryId, setWaitlistEntryId] = useState("");
@@ -184,6 +196,10 @@ export function AppointmentCreateFlow({
     travelPreviewDistanceKm: null,
     useTravelOverride: false,
     travelFeeOverride: null,
+    travelFeeQuoted: null,
+    travelFeeOverrideReason: "",
+    serviceAreaOverride: false,
+    serviceAreaOverrideReason: "",
   });
   const [selectedProducts, setSelectedProducts] = useState<AppointmentProduct[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
@@ -203,6 +219,7 @@ export function AppointmentCreateFlow({
   const [subscriptionGateMessage, setSubscriptionGateMessage] = useState("");
   const [depositRequired, setDepositRequired] = useState(false);
   const [depositPercentage, setDepositPercentage] = useState(50);
+  const [depositHoldHours, setDepositHoldHours] = useState(24);
   const [taxRate, setTaxRate] = useState(0);
   const [taxInclusive, setTaxInclusive] = useState(true);
 
@@ -227,6 +244,7 @@ export function AppointmentCreateFlow({
             depositPercentage?: number;
             deposit_percentage?: number;
             depositPercent?: number;
+            depositHoldHours?: number;
             taxInclusive?: boolean;
           };
         } | null;
@@ -238,7 +256,9 @@ export function AppointmentCreateFlow({
         );
         setDepositRequired(required);
         setDepositPercentage(Number.isFinite(pct) && pct > 0 ? pct : 50);
-        if (required) setCollectDeposit(true);
+        const holdHours = Number(d.depositHoldHours ?? 24);
+        setDepositHoldHours(Number.isFinite(holdHours) && holdHours >= 1 ? holdHours : 24);
+        if (required) setDueBeforeVisit("deposit");
         if (d.taxInclusive !== undefined) setTaxInclusive(d.taxInclusive);
       })
       .catch(() => {
@@ -301,6 +321,13 @@ export function AppointmentCreateFlow({
       travelPreviewDistanceKm: null,
       useTravelOverride: false,
       travelFeeOverride: null,
+      travelFeeQuoted: null,
+      travelFeeOverrideReason: "",
+      serviceAreaOverride: false,
+      serviceAreaOverrideReason: "",
+      addressErrorCode: null,
+      overrideQuoteFee: null,
+      settingsRoute: null,
     });
     setSelectedProducts([]);
     setSelectedPackageId(null);
@@ -481,6 +508,70 @@ export function AppointmentCreateFlow({
 
   const atHomeReady = appointmentKind !== "at_home" || isAtHomeAddressReady(atHomeAddress);
 
+  const createDepositAmount = useMemo(() => {
+    if (dueBeforeVisit !== "deposit" || totals.totalAmount <= 0) return 0;
+    const custom = Number(customDepositAmount);
+    if (Number.isFinite(custom) && custom > 0) return Math.min(custom, totals.totalAmount);
+    return percentOf(totals.totalAmount, depositPercentage, currency);
+  }, [dueBeforeVisit, totals.totalAmount, customDepositAmount, depositPercentage, currency]);
+
+  const createPaymentPlan = useMemo(
+    () =>
+      resolveCreatePaymentPlan({
+        due: dueBeforeVisit,
+        how: collectHow,
+        total: totals.totalAmount,
+        depositAmount: createDepositAmount,
+        terminalMethod:
+          paymentMethod === "paycloud_terminal" ||
+          paymentMethod === "yoco_pos" ||
+          paymentMethod === "paystack_terminal"
+            ? paymentMethod
+            : null,
+        canHold: !isRecurring && appointmentKind !== "walk_in",
+        currency,
+      }),
+    [
+      dueBeforeVisit,
+      collectHow,
+      totals.totalAmount,
+      createDepositAmount,
+      paymentMethod,
+      isRecurring,
+      appointmentKind,
+      currency,
+    ],
+  );
+
+  const holdUntilLabel = useMemo(() => {
+    if (!createPaymentPlan.holdUntilDeposit || !date || !startTime.trim()) return null;
+    const scheduledIso = buildZonedIsoForWallClock(
+      date,
+      startTime.trim().slice(0, 5),
+      provider?.timezone,
+    );
+    const dueAt = computeDepositDueAt({
+      now: new Date(),
+      scheduledAt: new Date(scheduledIso),
+      holdHours: depositHoldHours,
+    });
+    if (!dueAt) return null;
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: resolveTz(provider?.timezone),
+    }).format(dueAt);
+  }, [
+    createPaymentPlan.holdUntilDeposit,
+    date,
+    startTime,
+    provider?.timezone,
+    depositHoldHours,
+  ]);
+
   const needsServiceFirstForScheduling =
     selectedServices.length === 0 && selectedProducts.length === 0;
 
@@ -637,8 +728,34 @@ export function AppointmentCreateFlow({
 
   const createValidationError = useMemo(() => {
     const err = validateProviderBookingCreateDetailed(providerBookingCreateInput);
-    return err ? translateCreateValidation(err) : null;
-  }, [providerBookingCreateInput, translateCreateValidation]);
+    if (err) return translateCreateValidation(err);
+    if (appointmentKind === "at_home" && atHomeAddress.serviceAreaOverride) {
+      if (!atHomeAddress.serviceAreaOverrideReason.trim()) {
+        return t(`${ac}.validation.overrideReasonRequired`);
+      }
+    }
+    if (
+      appointmentKind === "at_home" &&
+      atHomeAddress.travelFeeOverride != null &&
+      atHomeAddress.travelFeeQuoted != null &&
+      Math.abs(atHomeAddress.travelFeeOverride - atHomeAddress.travelFeeQuoted) > 0.009 &&
+      !atHomeAddress.travelFeeOverrideReason.trim()
+    ) {
+      return t(`${ac}.validation.feeOverrideReasonRequired`);
+    }
+    return null;
+  }, [
+    providerBookingCreateInput,
+    translateCreateValidation,
+    appointmentKind,
+    atHomeAddress.serviceAreaOverride,
+    atHomeAddress.serviceAreaOverrideReason,
+    atHomeAddress.travelFeeOverride,
+    atHomeAddress.travelFeeQuoted,
+    atHomeAddress.travelFeeOverrideReason,
+    t,
+    ac,
+  ]);
 
   const canContinue = createValidationError == null;
 
@@ -747,8 +864,16 @@ export function AppointmentCreateFlow({
         recurrenceOccurrences,
         paymentMethod,
         sendNotification,
-        collectDeposit,
+        collectDeposit: dueBeforeVisit === "deposit",
+        dueBeforeVisit,
+        collectHow,
+        holdUntilDeposit: createPaymentPlan.holdUntilDeposit,
+        depositAmountOverride: (() => {
+          const n = Number(customDepositAmount);
+          return Number.isFinite(n) && n > 0 ? n : undefined;
+        })(),
         depositPercentage,
+        allowOverrideSlot,
         intakeResponses: sanitizeIntakeResponses(intakeResponses),
         subtotal: totals.subtotal,
         travelFee: totals.travelFee,
@@ -848,6 +973,13 @@ export function AppointmentCreateFlow({
             <Loader2 className="me-2 h-4 w-4 animate-spin" />
             {t(`${ac}.creating`)}
           </>
+        ) : createPaymentPlan.holdUntilDeposit && collectHow === "link" ? (
+          t(`${ac}.createAndSendLink`, { amount: formatMoney(createPaymentPlan.dueNow) })
+        ) : collectHow === "card_machine" && createPaymentPlan.dueNow > 0.01 ? (
+          t(`${ac}.createAndCharge`, { amount: formatMoney(createPaymentPlan.dueNow) })
+        ) : (collectHow === "received_cash" || collectHow === "received_card") &&
+          createPaymentPlan.dueNow > 0.01 ? (
+          t(`${ac}.createReceived`, { amount: formatMoney(createPaymentPlan.dueNow) })
         ) : (
           t(`${ac}.confirmBooking`)
         )}
@@ -1260,16 +1392,24 @@ export function AppointmentCreateFlow({
             />
 
             <CreatePaymentSection
+              dueBeforeVisit={dueBeforeVisit}
+              onDueBeforeVisitChange={setDueBeforeVisit}
+              collectHow={collectHow}
+              onCollectHowChange={setCollectHow}
               paymentMethod={paymentMethod}
               onPaymentMethodChange={setPaymentMethod}
-              collectDeposit={collectDeposit}
-              onCollectDepositChange={setCollectDeposit}
               sendNotification={sendNotification}
               onSendNotificationChange={setSendNotification}
               depositPercentage={depositPercentage}
-              showDeposit={depositRequired || collectDeposit}
+              onDepositPercentageChange={setDepositPercentage}
+              customDepositAmount={customDepositAmount}
+              onCustomDepositAmountChange={setCustomDepositAmount}
+              showDeposit={depositRequired || dueBeforeVisit !== "nothing"}
               depositPolicyRequired={depositRequired}
               totalAmount={totals.totalAmount}
+              holdUntilLabel={holdUntilLabel}
+              isRecurring={isRecurring}
+              isWalkIn={appointmentKind === "walk_in"}
             />
             </div>
           </div>
@@ -1301,7 +1441,7 @@ export function AppointmentCreateFlow({
             paymentMethod={paymentMethod}
             sendNotification={sendNotification}
             onSendNotificationChange={setSendNotification}
-            collectDeposit={collectDeposit}
+            collectDeposit={dueBeforeVisit === "deposit"}
             depositPercentage={depositPercentage}
             discountAmount={totals.discountAmount}
             discountLabel={discountLabel}

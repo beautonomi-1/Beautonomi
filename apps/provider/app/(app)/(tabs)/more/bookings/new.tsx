@@ -4,7 +4,6 @@ import {
   View,
   Text,
   TextInput,
-  Alert,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
@@ -14,7 +13,7 @@ import {
   type ListRenderItemInfo,
   DeviceEventEmitter,
 } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -29,6 +28,16 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { Avatar } from "@/components/ui/Avatar";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { useSheetSequence } from "@/hooks/useSheetSequence";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import {
+  cancelPendingCoordinatorRestore,
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+  withCoordinatorSheetsHiddenForGlobalOverlay,
+} from "@/lib/sheet-coordinator";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import { formatDuration, formatCurrency } from "@/lib/format";
 import { normalizeProductsList } from "@/lib/unpack-provider-api";
 import {
@@ -45,6 +54,9 @@ import { E164PhoneField } from "@/components/E164PhoneField";
 import { validateE164Phone } from "@/lib/phone-country-codes";
 import {
   ANY_STAFF_ID,
+  resolveCreatePaymentPlan,
+  type CollectHow,
+  type DueBeforeVisit,
   buildSingleBookingCreateReadiness,
   isAnyStaffId,
   isStaffChoiceMade,
@@ -598,6 +610,7 @@ export default function NewBookingScreen() {
   const [selectedProductCategory, setSelectedProductCategory] = useState("all");
   const [showServiceCategorySheet, setShowServiceCategorySheet] = useState(false);
   const [showProductCategorySheet, setShowProductCategorySheet] = useState(false);
+  const productPickerSequence = useSheetSequence();
   const [showReferralSourceSheet, setShowReferralSourceSheet] = useState(false);
   const [showReferralExpanded, setShowReferralExpanded] = useState(false);
   const [showCustomOfferSheet, setShowCustomOfferSheet] = useState(false);
@@ -723,6 +736,8 @@ export default function NewBookingScreen() {
   /** From POST /api/location/validate — straight-line or driving distance to base. */
   const [travelPreviewDistanceKm, setTravelPreviewDistanceKm] = useState<number | null>(null);
   const [travelAddressValidationError, setTravelAddressValidationError] = useState<string | null>(null);
+  const [quotedTravelFee, setQuotedTravelFee] = useState<number | null>(null);
+  const [travelValidateNonce, setTravelValidateNonce] = useState(0);
   const [tipAmount, setTipAmount] = useState("");
   const [notes, setNotes] = useState("");
   // §Provider-audit 2026-04: allow providers to suppress customer
@@ -757,8 +772,17 @@ export default function NewBookingScreen() {
   const [promoValidating, setPromoValidating] = useState(false);
   const [promoError, setPromoError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pay_later");
-  const [paymentOption, setPaymentOption] = useState<"full" | "deposit">("full");
+  const [dueBeforeVisit, setDueBeforeVisit] = useState<DueBeforeVisit>("nothing");
+  const [collectHow, setCollectHow] = useState<CollectHow | null>(null);
   const [depositPercentage, setDepositPercentage] = useState<number>(30);
+  const [customDepositAmount, setCustomDepositAmount] = useState("");
+  const [allowOverrideSlot, setAllowOverrideSlot] = useState(false);
+  const [serviceAreaOverride, setServiceAreaOverride] = useState(false);
+  const [serviceAreaOverrideReason, setServiceAreaOverrideReason] = useState("");
+  const [travelFeeOverrideReason, setTravelFeeOverrideReason] = useState("");
+  const [travelErrorCode, setTravelErrorCode] = useState<string | null>(null);
+  const [overrideQuoteFee, setOverrideQuoteFee] = useState<number | null>(null);
+  const [travelSettingsRoute, setTravelSettingsRoute] = useState<string | null>(null);
   const [referralSourceId, setReferralSourceId] = useState<string>("");
   const [isRecurring, setIsRecurring] = useState(() => params.recurring === "true");
   const [recurrencePattern, setRecurrencePattern] = useState<RecurrencePattern>("weekly");
@@ -855,6 +879,108 @@ export default function NewBookingScreen() {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [createdBookingSuccess, setCreatedBookingSuccess] =
     useState<ProviderBookingCreatedSuccessPayload | null>(null);
+  const newBookingOverlayOpenRef = useRef(false);
+  newBookingOverlayOpenRef.current =
+    showTimePicker ||
+    !!staffPickerService ||
+    showProductPicker ||
+    showPackagePicker ||
+    showCustomService ||
+    !!addOnPickerService ||
+    showServiceCategorySheet ||
+    showProductCategorySheet ||
+    showReferralSourceSheet ||
+    addressMapPinOpen ||
+    createdBookingSuccess != null;
+  const newBookingOverlayOpen = newBookingOverlayOpenRef.current;
+  const newBookingOverlayRestoreRef = useRef({
+    showTimePicker: false,
+    staffPickerService: null as string | null,
+    showProductPicker: false,
+    showPackagePicker: false,
+    showCustomService: false,
+    addOnPickerService: null as string | null,
+    showServiceCategorySheet: false,
+    showProductCategorySheet: false,
+    showReferralSourceSheet: false,
+    addressMapPinOpen: false,
+    staffPickerFilteredHint: false,
+    createdBookingSuccess: null as ProviderBookingCreatedSuccessPayload | null,
+  });
+  const newBookingOverlaySnapshotRef = useRef(newBookingOverlayRestoreRef.current);
+  const productPickerSequenceResetRef = useRef(productPickerSequence.reset);
+  productPickerSequenceResetRef.current = productPickerSequence.reset;
+  newBookingOverlaySnapshotRef.current = {
+    showTimePicker,
+    staffPickerService,
+    showProductPicker,
+    showPackagePicker,
+    showCustomService,
+    addOnPickerService,
+    showServiceCategorySheet,
+    showProductCategorySheet,
+    showReferralSourceSheet,
+    addressMapPinOpen,
+    staffPickerFilteredHint,
+    createdBookingSuccess,
+  };
+
+  useEffect(() => {
+    if (newBookingOverlayOpen) setCoordinatorSheetVisible("new-booking-overlays", true);
+  }, [newBookingOverlayOpen]);
+  useAfterHide(newBookingOverlayOpen, () => {
+    setCoordinatorSheetVisible("new-booking-overlays", false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("new-booking-overlays", false);
+  }, []);
+
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: "new-booking-overlays",
+      isOpen: () => newBookingOverlayOpenRef.current,
+      hide: () => {
+        newBookingOverlayRestoreRef.current = { ...newBookingOverlaySnapshotRef.current };
+        setShowTimePicker(false);
+        setStaffPickerService(null);
+        setStaffPickerFilteredHint(false);
+        setShowProductPicker(false);
+        setShowPackagePicker(false);
+        setShowCustomService(false);
+        setAddOnPickerService(null);
+        setShowServiceCategorySheet(false);
+        setShowProductCategorySheet(false);
+        setShowReferralSourceSheet(false);
+        setAddressMapPinOpen(false);
+        setCreatedBookingSuccess(null);
+        productPickerSequenceResetRef.current();
+      },
+      restore: () => {
+        const snap = newBookingOverlayRestoreRef.current;
+        setShowTimePicker(snap.showTimePicker);
+        setStaffPickerService(snap.staffPickerService);
+        setShowProductPicker(snap.showProductPicker);
+        setShowPackagePicker(snap.showPackagePicker);
+        setShowCustomService(snap.showCustomService);
+        setAddOnPickerService(snap.addOnPickerService);
+        setShowServiceCategorySheet(snap.showServiceCategorySheet);
+        setShowProductCategorySheet(snap.showProductCategorySheet);
+        setShowReferralSourceSheet(snap.showReferralSourceSheet);
+        setAddressMapPinOpen(snap.addressMapPinOpen);
+        setStaffPickerFilteredHint(snap.staffPickerFilteredHint);
+        setCreatedBookingSuccess(snap.createdBookingSuccess);
+      },
+    });
+    restorePendingCoordinatorSheets(["new-booking-overlays"]);
+    return unregister;
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets(["new-booking-overlays"]);
+    }, []),
+  );
+
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [slotAutoSnapMessage, setSlotAutoSnapMessage] = useState<string | null>(null);
@@ -943,6 +1069,9 @@ export default function NewBookingScreen() {
             distanceKm?: number;
             reason?: string;
             message?: string;
+            errorCode?: string;
+            settingsRoute?: string;
+            overrideQuote?: { travelFee?: number; distanceKm?: number };
           }>("/api/location/validate", {
             address: addressString,
             provider_id: pid,
@@ -959,7 +1088,12 @@ export default function NewBookingScreen() {
           const d = res.data;
           if (d?.valid === true) {
             setTravelAddressValidationError(null);
+            setTravelErrorCode(null);
+            setOverrideQuoteFee(null);
+            setTravelSettingsRoute(null);
+            setServiceAreaOverride(false);
             const fee = Math.max(0, Number(d.travelFee ?? 0));
+            setQuotedTravelFee(fee);
             setTravelPreviewMinutes(
               typeof d.travelTimeMinutes === "number" && Number.isFinite(d.travelTimeMinutes)
                 ? d.travelTimeMinutes
@@ -980,6 +1114,14 @@ export default function NewBookingScreen() {
             setTravelAddressValidationError(
               d?.reason?.trim() || d?.message?.trim() || nb("addressOutsideArea"),
             );
+            setTravelErrorCode(d?.errorCode ?? null);
+            setOverrideQuoteFee(
+              typeof d?.overrideQuote?.travelFee === "number" ? d.overrideQuote.travelFee : null,
+            );
+            setQuotedTravelFee(
+              typeof d?.overrideQuote?.travelFee === "number" ? d.overrideQuote.travelFee : null,
+            );
+            setTravelSettingsRoute(d?.settingsRoute ?? null);
             if (!travelFeeUserLockedRef.current) {
               setTravelFee("");
             }
@@ -988,6 +1130,7 @@ export default function NewBookingScreen() {
           if (!cancelled) {
             setTravelPreviewMinutes(null);
             setTravelPreviewDistanceKm(null);
+            setTravelAddressValidationError(nb("addressValidateFailed"));
           }
         } finally {
           if (!cancelled) setTravelFeePreviewLoading(false);
@@ -1010,6 +1153,7 @@ export default function NewBookingScreen() {
     addressLatitude,
     addressLongitude,
     homeAddressCountryFallback,
+    travelValidateNonce,
     nb,
   ]);
 
@@ -1062,7 +1206,7 @@ export default function NewBookingScreen() {
         setAddressLongitude(loc.coords.longitude);
       }
     } catch (e) {
-      Alert.alert(nb("locationErrorTitle"), e instanceof Error ? e.message : nb("couldNotReadLocation"));
+      alertAfterSheetsHidden(nb("locationErrorTitle"), e instanceof Error ? e.message : nb("couldNotReadLocation"));
     } finally {
       setLocatingClientAddress(false);
     }
@@ -1252,7 +1396,7 @@ export default function NewBookingScreen() {
     if (droppedProducts > 0) drops.push(nb("droppedProducts", { count: droppedProducts }));
     if (droppedPackage) drops.push(nb("droppedPackage"));
     if (drops.length > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("draftResumedTitle"),
         nb("draftResumedBody", { drops: drops.join(", ") }),
       );
@@ -1506,10 +1650,11 @@ export default function NewBookingScreen() {
             city: addressCity || undefined,
             country: addressCountry || undefined,
             postal_code: addressPostalCode || undefined,
+            service_area_override: serviceAreaOverride,
           }
         : {}),
     };
-  }, [selectedDate, summary.totalMinutes, selectedServices, selectedLocationId, locationType, atHomeTravelBufferMinutes, addressLatitude, addressLongitude, addressLine1, addressCity, addressCountry, addressPostalCode]);
+  }, [selectedDate, summary.totalMinutes, selectedServices, selectedLocationId, locationType, atHomeTravelBufferMinutes, addressLatitude, addressLongitude, addressLine1, addressCity, addressCountry, addressPostalCode, serviceAreaOverride]);
 
   const {
     rows: timePickerRows,
@@ -1729,7 +1874,7 @@ export default function NewBookingScreen() {
     if (selectedClient?.customer_id) {
       setShowCustomOfferSheet(true);
     } else {
-      Alert.alert(nb("sendQuote"), nb("sendQuoteNeedsAccount"));
+      alertAfterSheetsHidden(nb("sendQuote"), nb("sendQuoteNeedsAccount"));
     }
   }, [selectedServices, selectedClient?.customer_id, nb]);
 
@@ -1816,11 +1961,11 @@ export default function NewBookingScreen() {
     const price = safeNum(customServicePrice);
     const duration = Math.max(1, Math.floor(safeNum(customServiceDuration) || 60));
     if (!name) {
-      Alert.alert(nb("customServiceTitle"), nb("enterServiceName"));
+      alertAfterSheetsHidden(nb("customServiceTitle"), nb("enterServiceName"));
       return;
     }
     if (price <= 0) {
-      Alert.alert(nb("customServiceTitle"), nb("enterPriceGreaterThanZero"));
+      alertAfterSheetsHidden(nb("customServiceTitle"), nb("enterPriceGreaterThanZero"));
       return;
     }
     const serviceId = `custom:${Date.now()}`;
@@ -1879,7 +2024,7 @@ export default function NewBookingScreen() {
 
   function handleAddPackage(pkg: Package) {
     if (!pkg.items || pkg.items.length === 0) {
-      Alert.alert(nb("errorTitle"), nb("packageHasNoItems"));
+      alertAfterSheetsHidden(nb("errorTitle"), nb("packageHasNoItems"));
       return;
     }
     // §Provider-audit 2026-04 (packages round 2): if another package was
@@ -1941,13 +2086,13 @@ export default function NewBookingScreen() {
     const firstUnassigned = nextServices.find((s) => !isStaffChoiceMade(s.staffId));
     if (firstUnassigned) requestStaffPicker(firstUnassigned.serviceId, true);
     if (skippedServiceNames.length > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("someServicesSkippedTitle"),
         nb("someServicesSkippedBody", { names: skippedServiceNames.join("\n• ") }),
       );
     }
     if (skippedProductNames.length > 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("someProductsSkippedTitle"),
         nb("someProductsSkippedBody", { names: skippedProductNames.join("\n• ") }),
       );
@@ -2054,8 +2199,19 @@ export default function NewBookingScreen() {
         "travel_buffer",
         locationType === "at_home" ? String(atHomeTravelBufferMinutes) : "0",
       );
+      if (locationType === "at_home" && addressLatitude != null && addressLongitude != null) {
+        params.set("latitude", String(addressLatitude));
+        params.set("longitude", String(addressLongitude));
+        if (addressLine1.trim()) params.set("address_line1", addressLine1.trim());
+        if (addressCity.trim()) params.set("city", addressCity.trim());
+        if (addressPostalCode.trim()) params.set("postal_code", addressPostalCode.trim());
+        if (addressCountry.trim()) params.set("country", addressCountry.trim());
+      }
+      if (locationType === "at_home" && serviceAreaOverride) {
+        params.set("service_area_override", "1");
+      }
 
-      const res = await api.get<{ available?: boolean; conflicts?: string[] }>(
+      const res = await api.get<{ available?: boolean; conflicts?: string[]; travel_quote_code?: string }>(
         `/api/provider/bookings/check-availability?${params}`,
       );
 
@@ -2100,14 +2256,38 @@ export default function NewBookingScreen() {
     }
     setCreateReviewBanner(null);
 
+    if (locationType === "at_home" && serviceAreaOverride && !serviceAreaOverrideReason.trim()) {
+      setCreateReviewBanner(nb("overrideReasonRequired"));
+      setCreateReadinessExpanded(true);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const currentTravelFee = Number(travelFee) || 0;
+    if (
+      locationType === "at_home" &&
+      quotedTravelFee != null &&
+      Number.isFinite(quotedTravelFee) &&
+      Math.abs(currentTravelFee - quotedTravelFee) > 0.009 &&
+      !travelFeeOverrideReason.trim()
+    ) {
+      setCreateReviewBanner(nb("feeOverrideReasonRequired"));
+      setCreateReadinessExpanded(true);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+
     const result = await checkAvailability();
     if (!result.ok) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("schedulingConflictTitle"),
         result.warning ?? nb("conflictProceedBody"),
         [
           { text: nb("changeTime"), style: "cancel" },
-          { text: nb("proceedAnyway"), onPress: () => setShowConfirmation(true) },
+          { text: nb("proceedAnyway"), onPress: () => {
+            cancelPendingCoordinatorRestore();
+            setAllowOverrideSlot(true);
+            setShowConfirmation(true);
+          } },
         ],
       );
       return;
@@ -2189,6 +2369,34 @@ export default function NewBookingScreen() {
     const winPromo = summary.baseDiscountAmt === summary.promoDiscount;
     const winPackage = summary.baseDiscountAmt === summary.packageDiscount;
 
+    const effectiveDue: DueBeforeVisit =
+      isRecurring && dueBeforeVisit === "deposit" ? "full" : dueBeforeVisit;
+    const depositAmount =
+      effectiveDue === "deposit"
+        ? (() => {
+            const custom = Number(customDepositAmount);
+            if (Number.isFinite(custom) && custom > 0) return Math.min(custom, summary.total);
+            return percentOf(summary.total, depositPercentage);
+          })()
+        : 0;
+    const terminalMethod =
+      paycloudEnabled && paycloudCollectEnabled
+        ? ("paycloud_terminal" as const)
+        : yocoEnabled
+          ? ("yoco_pos" as const)
+          : paystackTerminalEnabled
+            ? ("paystack_terminal" as const)
+            : null;
+    const paymentPlan = resolveCreatePaymentPlan({
+      due: effectiveDue,
+      how: collectHow,
+      total: summary.total,
+      depositAmount,
+      terminalMethod,
+      canHold: !isRecurring && !isWalkIn,
+      currency: tenantCurrency,
+    });
+
     const payload: Record<string, unknown> = {
       ...clientPayload,
       scheduled_at: scheduledAt,
@@ -2220,21 +2428,41 @@ export default function NewBookingScreen() {
       ...(typeof params.waitlist_entry_id === "string" && params.waitlist_entry_id
         ? { waitlist_entry_id: params.waitlist_entry_id }
         : {}),
-      payment_method: paymentMethod,
-      payment_option: paymentOption,
-      ...(paymentOption === "deposit" ? {
-        deposit_required: true,
-        deposit_percentage: depositPercentage,
-        deposit_amount: percentOf(summary.total, depositPercentage),
-      } : {}),
+      ...(allowOverrideSlot ? { allow_override_slot: true } : {}),
+      ...(serviceAreaOverride
+        ? {
+            service_area_override: true,
+            service_area_override_reason: serviceAreaOverrideReason.trim() || undefined,
+          }
+        : {}),
       send_notification: sendNotification,
+      payment_method: paymentPlan.paymentMethod,
+      payment_option: paymentPlan.paymentOption,
+      ...(effectiveDue === "deposit" && depositAmount > 0
+        ? {
+            deposit_required: true,
+            deposit_percentage: depositPercentage,
+            deposit_amount: depositAmount,
+          }
+        : {}),
+      ...(paymentPlan.holdUntilDeposit ? { hold_until_deposit: true } : {}),
       ...(selectedPackageId ? { package_id: selectedPackageId } : {}),
     };
     const providerFormPayload = sanitizeProviderFormResponsesForApi(providerFormResponses);
     if (providerFormPayload) payload.provider_form_responses = providerFormPayload;
     if (summary.tipNum > 0) payload.tip_amount = summary.tipNum;
-    if (locationType === "at_home") {
+      if (locationType === "at_home") {
       if (summary.travelFeeNum > 0) payload.travel_fee = summary.travelFeeNum;
+      if (
+        quotedTravelFee != null &&
+        Number.isFinite(quotedTravelFee) &&
+        Math.abs((Number(travelFee) || 0) - quotedTravelFee) > 0.009
+      ) {
+        payload.travel_fee_override = {
+          amount: Number(travelFee) || 0,
+          reason: travelFeeOverrideReason.trim(),
+        };
+      }
       if (addressLine1.trim()) payload.address_line1 = addressLine1.trim();
       if (addressLine2.trim()) payload.address_line2 = addressLine2.trim();
       if (addressCity.trim()) payload.address_city = addressCity.trim();
@@ -2366,7 +2594,7 @@ export default function NewBookingScreen() {
         const recurringResult = await api.post<any>("/api/provider/recurring-appointments", recurringBody);
         if (recurringResult.error) {
           const msg = String((recurringResult.error as { message?: string })?.message || nb("failedCreateRepeating"));
-          Alert.alert(nb("errorTitle"), msg);
+          alertAfterSheetsHidden(nb("errorTitle"), msg);
           return;
         }
         AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
@@ -2378,33 +2606,38 @@ export default function NewBookingScreen() {
             : "";
         if (paymentMethod === "yoco_pos" && initialBookingId) {
           const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-          Alert.alert(
+          alertAfterSheetsHidden(
             nb("repeatingCreatedTitle"),
             nb("repeatingYocoBody", { extra }),
-            [{ text: nb("continue"), onPress: () => router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectYoco=1` as never) }],
+            [{ text: nb("continue"), onPress: () => { cancelPendingCoordinatorRestore(); navigateAfterSheetHidden(() => { router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectYoco=1` as never); }); } }],
           );
         } else if (paymentMethod === "paycloud_terminal" && initialBookingId) {
           const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-          Alert.alert(
+          alertAfterSheetsHidden(
             nb("repeatingCreatedTitle"),
             nb("repeatingPaycloudBody", { extra }),
-            [{ text: nb("continue"), onPress: () => router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectPaycloud=1` as never) }],
+            [{ text: nb("continue"), onPress: () => { cancelPendingCoordinatorRestore(); navigateAfterSheetHidden(() => { router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectPaycloud=1` as never); }); } }],
           );
         } else if (paymentMethod === "paystack_terminal" && initialBookingId) {
           const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-          Alert.alert(
+          alertAfterSheetsHidden(
             nb("repeatingCreatedTitle"),
             nb("repeatingPaystackBody", { extra }),
-            [{ text: nb("continue"), onPress: () => router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectPaystack=1` as never) }],
+            [{ text: nb("continue"), onPress: () => { cancelPendingCoordinatorRestore(); navigateAfterSheetHidden(() => { router.replace(`/(app)/(tabs)/bookings/${initialBookingId}?collectPaystack=1` as never); }); } }],
           );
         } else {
-          Alert.alert(
+          alertAfterSheetsHidden(
             nb("repeatingCreatedTitle"),
             warnings?.length
               ? nb("seriesCreatedWithNote", { warnings: warnings.join("\n") })
               : nb("seriesCreated"),
+            [{ text: nb("continue"), onPress: () => {
+              cancelPendingCoordinatorRestore();
+              navigateAfterSheetHidden(() => {
+                router.replace("/(app)/(tabs)/more/recurring-appointments" as never);
+              });
+            } }],
           );
-          router.replace("/(app)/(tabs)/more/recurring-appointments" as never);
         }
         return;
       } finally {
@@ -2426,10 +2659,11 @@ export default function NewBookingScreen() {
         errorCode === "NO_STAFF_AVAILABLE"
       ) {
         setConflictWarning(error);
-        Alert.alert(nb("slotUnavailableTitle"), error, [
+        alertAfterSheetsHidden(nb("slotUnavailableTitle"), error, [
           {
             text: nb("pickAnotherTime"),
             onPress: () => {
+              cancelPendingCoordinatorRestore();
               setShowConfirmation(false);
             },
           },
@@ -2445,7 +2679,7 @@ export default function NewBookingScreen() {
           router,
         });
       } else {
-        Alert.alert(nb("errorTitle"), error);
+        alertAfterSheetsHidden(nb("errorTitle"), error);
       }
       return;
     }
@@ -2457,60 +2691,65 @@ export default function NewBookingScreen() {
         : "";
     const cardChargeTotal =
       paymentMethod === "yoco_pos" || paymentMethod === "paycloud_terminal"
-        ? paymentOption === "deposit"
-          ? percentOf(summary.total, depositPercentage)
-          : summary.total
+        ? paymentPlan.dueNow
         : 0;
     const goYoco =
       paymentMethod === "yoco_pos" && cardChargeTotal > 0 && newBookingId.length > 0;
     const goPaycloud =
       paymentMethod === "paycloud_terminal" && cardChargeTotal > 0 && newBookingId.length > 0;
     const paystackChargeTotal =
-      paymentMethod === "paystack_terminal"
-        ? paymentOption === "deposit"
-          ? percentOf(summary.total, depositPercentage)
-          : summary.total
-        : 0;
+      paymentMethod === "paystack_terminal" ? paymentPlan.dueNow : 0;
     const goPaystack =
       paymentMethod === "paystack_terminal" && paystackChargeTotal > 0 && newBookingId.length > 0;
 
     const navigateYoco = () => {
-      router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectYoco=1` as never);
+      cancelPendingCoordinatorRestore();
+      navigateAfterSheetHidden(() => {
+        router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectYoco=1` as never);
+      });
     };
     const navigatePaycloud = () => {
-      router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectPaycloud=1` as never);
+      cancelPendingCoordinatorRestore();
+      navigateAfterSheetHidden(() => {
+        router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectPaycloud=1` as never);
+      });
     };
 
     if (goYoco) {
       const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("bookingCreatedTitle"),
         nb("bookingYocoBody", { extra }),
         [{ text: nb("continue"), onPress: navigateYoco }],
       );
     } else if (goPaycloud) {
       const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("bookingCreatedTitle"),
         nb("bookingPaycloudBody", { extra }),
         [{ text: nb("continue"), onPress: navigatePaycloud }],
       );
     } else if (goPaystack) {
       const extra = warnings?.length ? `\n\n${warnings.join("\n")}` : "";
-      Alert.alert(
+      alertAfterSheetsHidden(
         nb("bookingCreatedTitle"),
         nb("bookingPaystackBody", { extra }),
-        [{ text: nb("continue"), onPress: () => router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectPaystack=1` as never) }],
+        [{ text: nb("continue"), onPress: () => { cancelPendingCoordinatorRestore(); navigateAfterSheetHidden(() => { router.replace(`/(app)/(tabs)/bookings/${newBookingId}?collectPaystack=1` as never); }); } }],
       );
     } else {
       if (!newBookingId.length) {
-        Alert.alert(
+        alertAfterSheetsHidden(
           nb("bookingCreatedTitle"),
           warnings?.length
             ? nb("bookingCreatedFindListNote", { warnings: warnings.join("\n") })
             : nb("bookingCreatedFindList"),
+          [{ text: nb("continue"), onPress: () => {
+            cancelPendingCoordinatorRestore();
+            navigateAfterSheetHidden(() => {
+              router.replace("/(app)/(tabs)/bookings" as never);
+            });
+          } }],
         );
-        router.replace("/(app)/(tabs)/bookings" as never);
         return;
       }
       const responseStatus =
@@ -2553,10 +2792,19 @@ export default function NewBookingScreen() {
         .map((id) => staffList?.find((s) => s.id === id)?.name ?? "")
         .filter(Boolean);
       setShowConfirmation(false);
+      const depositDueAt =
+        responseData &&
+        typeof responseData === "object" &&
+        responseData !== null &&
+        "deposit_due_at" in responseData
+          ? String((responseData as { deposit_due_at?: unknown }).deposit_due_at ?? "")
+          : undefined;
       setCreatedBookingSuccess({
         bookingId: newBookingId,
         status: responseStatus,
+        dbStatus: responseStatus,
         paymentStatus: responsePaymentStatus,
+        depositDueAt: depositDueAt || undefined,
         clientName: clientName || undefined,
         date: format(selectedDate, "EEE, MMM d, yyyy"),
         time: selectedTime,
@@ -2581,11 +2829,27 @@ export default function NewBookingScreen() {
       (typeof params.staff_id === "string" && params.staff_id.length > 0 ? params.staff_id : "");
     if (staffParam) q.set("default_staff_id", staffParam);
     if (selectedLocationId) q.set("default_location_id", selectedLocationId);
-    router.push(`/(app)/(tabs)/more/group-bookings?${q.toString()}` as never);
+    setShowTimePicker(false);
+    setStaffPickerService(null);
+    setStaffPickerFilteredHint(false);
+    setShowProductPicker(false);
+    setShowPackagePicker(false);
+    setShowCustomService(false);
+    setAddOnPickerService(null);
+    setShowServiceCategorySheet(false);
+    setShowProductCategorySheet(false);
+    setShowReferralSourceSheet(false);
+    setShowCustomOfferSheet(false);
+    setAddressMapPinOpen(false);
+    productPickerSequence.reset();
+    void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+      router.push(`/(app)/(tabs)/more/group-bookings?${q.toString()}` as never);
+    });
   }, [
     canCreateAppointments,
     createPermissionsLoading,
     params.staff_id,
+    productPickerSequence,
     router,
     selectedDate,
     selectedLocationId,
@@ -2778,7 +3042,7 @@ export default function NewBookingScreen() {
             specialRequests={notes.trim() || undefined}
             intakeConfirmationBlocks={intakeConfirmationBlocks}
             paymentMethod={paymentMethod}
-            paymentOption={paymentOption}
+            paymentOption={dueBeforeVisit === "deposit" ? "deposit" : "full"}
             depositPercentage={depositPercentage}
             isRecurring={isRecurring}
             recurrencePattern={recurrencePattern}
@@ -3618,10 +3882,75 @@ export default function NewBookingScreen() {
                   <Text style={twStyle("mb-2 text-xs text-gray-500")}>
                     {nb("addressHint")}
                   </Text>
-                  {travelAddressValidationError ? (
-                    <Text style={twStyle("mb-2 text-xs font-medium text-amber-800")}>
-                      {travelAddressValidationError}
+                  {addressLine1.trim() && (addressLatitude == null || addressLongitude == null) ? (
+                    <Text style={twStyle("mb-2 text-xs font-medium text-blue-800")}>
+                      {nb("chooseAddressSuggestion")}
                     </Text>
+                  ) : null}
+                  {travelAddressValidationError ? (
+                    <View style={twStyle("mb-2")}>
+                      <Text style={twStyle("text-xs font-medium text-amber-800")}>
+                        {travelAddressValidationError}
+                      </Text>
+                      {travelAddressValidationError === nb("addressValidateFailed") ? (
+                        <TouchableOpacity
+                          style={twStyle("mt-2 self-start rounded-full border border-amber-300 bg-white px-3 py-1.5")}
+                          onPress={() => setTravelValidateNonce((n) => n + 1)}
+                          accessibilityRole="button"
+                        >
+                          <Text style={twStyle("text-xs font-semibold text-amber-900")}>{nb("retryValidate")}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  {travelAddressValidationError &&
+                  overrideQuoteFee != null &&
+                  (travelErrorCode === "OUTSIDE_SERVICE_AREA" || travelErrorCode === "DISTANCE_LIMIT") ? (
+                    <View style={twStyle("mb-2 flex-row flex-wrap gap-2")}>
+                      {travelSettingsRoute ? (
+                        <TouchableOpacity
+                          style={twStyle("rounded-full border border-gray-300 bg-white px-3 py-1.5")}
+                          onPress={() => {
+                            setShowTimePicker(false);
+                            setStaffPickerService(null);
+                            setShowProductPicker(false);
+                            setShowPackagePicker(false);
+                            setShowCustomService(false);
+                            setAddOnPickerService(null);
+                            setShowServiceCategorySheet(false);
+                            setShowProductCategorySheet(false);
+                            setShowReferralSourceSheet(false);
+                            setShowCustomOfferSheet(false);
+                            setAddressMapPinOpen(false);
+                            productPickerSequence.reset();
+                            void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                              router.push(travelSettingsRoute as never);
+                            });
+                          }}
+                        >
+                          <Text style={twStyle("text-xs font-semibold text-gray-800")}>{nb("updateMyArea")}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        style={twStyle("rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5")}
+                        onPress={() => {
+                          setServiceAreaOverride(true);
+                          setTravelFee(String(overrideQuoteFee));
+                          travelFeeUserLockedRef.current = true;
+                          setTravelAddressValidationError(null);
+                        }}
+                      >
+                        <Text style={twStyle("text-xs font-semibold text-amber-900")}>{nb("bookAnyway")}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                  {serviceAreaOverride ? (
+                    <TextInput
+                      style={twStyle("mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm")}
+                      placeholder={nb("overrideReasonPlaceholder")}
+                      value={serviceAreaOverrideReason}
+                      onChangeText={setServiceAreaOverrideReason}
+                    />
                   ) : null}
                   <AddressAutocomplete
                     label={nb("searchAddress")}
@@ -3790,6 +4119,36 @@ export default function NewBookingScreen() {
                       keyboardType="decimal-pad"
                       accessibilityLabel={nb("travelFeeA11y")}
                     />
+                    {quotedTravelFee != null &&
+                    Number.isFinite(quotedTravelFee) &&
+                    Math.abs((Number(travelFee) || 0) - quotedTravelFee) > 0.009 ? (
+                      <View style={twStyle("mt-2")}>
+                        <View style={twStyle("flex-row items-center justify-between")}>
+                          <Text style={twStyle("flex-1 text-xs text-gray-600")}>
+                            {nb("feeChanged", {
+                              current: formatCurrency(Number(travelFee) || 0, tenantCurrency),
+                              calculated: formatCurrency(quotedTravelFee, tenantCurrency),
+                            })}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              travelFeeUserLockedRef.current = false;
+                              setTravelFee(quotedTravelFee === 0 ? "" : quotedTravelFee.toFixed(2));
+                              setTravelFeeOverrideReason("");
+                            }}
+                            accessibilityRole="button"
+                          >
+                            <Text style={twStyle("text-xs font-semibold text-primary")}>{nb("resetTravelFee")}</Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TextInput
+                          style={twStyle("mt-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm")}
+                          placeholder={nb("feeOverrideReasonPlaceholder")}
+                          value={travelFeeOverrideReason}
+                          onChangeText={setTravelFeeOverrideReason}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 </View>
               )}
@@ -3982,124 +4341,191 @@ export default function NewBookingScreen() {
                 </View>
               )}
 
-              {/* -------- PAYMENT METHOD -------- */}
-              <SectionLabel label={nb("paymentMethod")} />
-              <View style={twStyle("mb-4 flex-row flex-wrap justify-between")}>
-                {paymentMethods.filter(
-                  (pm) =>
-                    (manualCardEnabled || pm.value !== "card") &&
-                    // One "Card machine" chip: PayCloud path when ready (booking detail offers every machine), else Yoco.
-                    ((yocoEnabled && !(paycloudEnabled && paycloudCollectEnabled)) || pm.value !== "yoco_pos") &&
-                    (paycloudEnabled && paycloudCollectEnabled || pm.value !== "paycloud_terminal") &&
-                    (paystackTerminalEnabled || pm.value !== "paystack_terminal") &&
-                    (paymentLinkEnabled || pm.value !== "payment_link"),
-                ).map((pm, idx) => (
+              {/* -------- PAYMENT PLAN -------- */}
+              <SectionLabel label={nb("dueBeforeVisit")} />
+              <View style={twStyle("mb-3 flex-row flex-wrap")}>
+                {(
+                  [
+                    { id: "nothing" as const, label: nb("dueNothing") },
+                    { id: "deposit" as const, label: nb("deposit") },
+                    { id: "full" as const, label: nb("fullPayment") },
+                  ] as const
+                ).map((opt) => (
                   <TouchableOpacity
-                    key={pm.value}
-                    style={[twStyle(`flex-row items-center justify-center rounded-xl border py-3 ${
-                      paymentMethod === pm.value
-                        ? "border-gray-900 bg-gray-900"
-                        : "border-gray-200 bg-white"
-                    }`), {
-                      width: isTablet ? "100%" : "48%",
-                      marginBottom: idx < paymentMethods.length - 1 ? 8 : 0,
-                    }]}
-                    onPress={() => setPaymentMethod(pm.value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: paymentMethod === pm.value }}
-                    accessibilityLabel={nb("payByA11y", { label: pm.label })}
+                    key={opt.id}
+                    style={twStyle(`rounded-full border px-3 py-2 me-2 mb-2 ${
+                      dueBeforeVisit === opt.id ? "border-gray-900 bg-gray-900" : "border-gray-200 bg-white"
+                    }`)}
+                    disabled={isRecurring && opt.id === "deposit"}
+                    onPress={() => {
+                      setDueBeforeVisit(opt.id);
+                      if (opt.id === "nothing") setCollectHow(null);
+                    }}
                   >
-                    <Ionicons
-                      name={pm.icon}
-                      size={16}
-                      color={paymentMethod === pm.value ? "#fff" : "#6b7280"}
-                    />
                     <Text
-                      style={twStyle(`ms-1.5 text-sm font-medium ${
-                        paymentMethod === pm.value ? "text-white" : "text-gray-700"
+                      style={twStyle(`text-xs font-semibold ${
+                        dueBeforeVisit === opt.id ? "text-white" : "text-gray-700"
                       }`)}
                     >
-                      {pm.label}
+                      {opt.label}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
-              {paycloudEnabled && !paycloudCollectEnabled ? (
+              {isRecurring ? (
+                <Text style={twStyle("mb-3 text-xs text-gray-500")}>{nb("recurringNoDeposit")}</Text>
+              ) : null}
+              {dueBeforeVisit === "deposit" ? (
+                <View style={twStyle("mb-3 rounded-xl border border-gray-100 bg-gray-50 p-3")}>
+                  <Text style={twStyle("text-xs font-medium text-gray-600 mb-2")}>{nb("depositPercentage")}</Text>
+                  <View style={twStyle("flex-row items-center")}>
+                    {[20, 30, 50].map((pct) => (
+                      <TouchableOpacity
+                        key={pct}
+                        style={twStyle(`flex-1 items-center py-2 rounded-lg me-1 ${
+                          depositPercentage === pct ? "bg-gray-900" : "bg-white border border-gray-200"
+                        }`)}
+                        onPress={() => setDepositPercentage(pct)}
+                      >
+                        <Text
+                          style={twStyle(`text-xs font-semibold ${
+                            depositPercentage === pct ? "text-white" : "text-gray-700"
+                          }`)}
+                        >
+                          {pct}%
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TextInput
+                    style={twStyle("mt-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm")}
+                    placeholder={nb("customDepositPlaceholder")}
+                    value={customDepositAmount}
+                    onChangeText={setCustomDepositAmount}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+              ) : null}
+              {dueBeforeVisit !== "nothing" ? (
+                <>
+                  <SectionLabel label={nb("howWillTheyPay")} />
+                  <View style={twStyle("mb-4 flex-row flex-wrap")}>
+                    {(
+                      [
+                        paymentLinkEnabled
+                          ? { id: "link" as const, label: nb("payment.payment_link") }
+                          : null,
+                        yocoEnabled || (paycloudEnabled && paycloudCollectEnabled) || paystackTerminalEnabled
+                          ? { id: "card_machine" as const, label: nb("payment.cardMachine") }
+                          : null,
+                        { id: "received_cash" as const, label: nb("payment.cash") },
+                        manualCardEnabled
+                          ? { id: "received_card" as const, label: manualCardCollectOptionLabel() }
+                          : null,
+                      ] as const
+                    )
+                      .filter(Boolean)
+                      .map((opt) => (
+                        <TouchableOpacity
+                          key={opt!.id}
+                          style={twStyle(`rounded-full border px-3 py-2 me-2 mb-2 ${
+                            collectHow === opt!.id ? "border-gray-900 bg-gray-900" : "border-gray-200 bg-white"
+                          }`)}
+                          onPress={() => {
+                            setCollectHow(opt!.id);
+                            const tm =
+                              paycloudEnabled && paycloudCollectEnabled
+                                ? "paycloud_terminal"
+                                : yocoEnabled
+                                  ? "yoco_pos"
+                                  : paystackTerminalEnabled
+                                    ? "paystack_terminal"
+                                    : "pay_later";
+                            if (opt!.id === "link") setPaymentMethod("payment_link");
+                            else if (opt!.id === "received_cash") setPaymentMethod("cash");
+                            else if (opt!.id === "received_card") setPaymentMethod("card");
+                            else if (opt!.id === "card_machine") setPaymentMethod(tm as PaymentMethod);
+                          }}
+                        >
+                          <Text
+                            style={twStyle(`text-xs font-semibold ${
+                              collectHow === opt!.id ? "text-white" : "text-gray-700"
+                            }`)}
+                          >
+                            {opt!.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                </>
+              ) : null}
+              {paycloudEnabled && !paycloudCollectEnabled && collectHow === "card_machine" ? (
                 <View style={twStyle("mb-4")}>
                   <PaycloudCollectSetupAffordance blocker={paycloudPrimaryBlocker} loading={paycloudLoading} />
                 </View>
               ) : null}
-
-              {/* -------- DEPOSIT OPTION -------- */}
-              <View style={twStyle("mb-4")}>
-                <SectionLabel label={nb("paymentOption")} />
-                <View style={twStyle("flex-row")}>
-                  <TouchableOpacity
-                    style={twStyle(`flex-1 flex-row items-center justify-center rounded-xl border py-3 me-2 ${
-                      paymentOption === "full"
-                        ? "border-gray-900 bg-gray-900"
-                        : "border-gray-200 bg-white"
-                    }`)}
-                    onPress={() => setPaymentOption("full")}
-                  >
-                    <Ionicons
-                      name="checkmark-circle-outline"
-                      size={16}
-                      color={paymentOption === "full" ? "#fff" : "#6b7280"}
-                    />
-                    <Text style={twStyle(`ms-1.5 text-sm font-medium ${
-                      paymentOption === "full" ? "text-white" : "text-gray-700"
-                    }`)}>{nb("fullPayment")}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={twStyle(`flex-1 flex-row items-center justify-center rounded-xl border py-3 ${
-                      paymentOption === "deposit"
-                        ? "border-gray-900 bg-gray-900"
-                        : "border-gray-200 bg-white"
-                    }`)}
-                    onPress={() => setPaymentOption("deposit")}
-                  >
-                    <Ionicons
-                      name="layers-outline"
-                      size={16}
-                      color={paymentOption === "deposit" ? "#fff" : "#6b7280"}
-                    />
-                    <Text style={twStyle(`ms-1.5 text-sm font-medium ${
-                      paymentOption === "deposit" ? "text-white" : "text-gray-700"
-                    }`)}>{nb("deposit")}</Text>
-                  </TouchableOpacity>
-                </View>
-                {paymentOption === "deposit" && (
-                  <View style={twStyle("mt-3 rounded-xl border border-gray-100 bg-gray-50 p-3")}>
-                    <Text style={twStyle("text-xs font-medium text-gray-600 mb-2")}>{nb("depositPercentage")}</Text>
-                    <View style={twStyle("flex-row items-center")}>
-                      {[20, 30, 50, 100].map((pct) => (
-                        <TouchableOpacity
-                          key={pct}
-                          style={twStyle(`flex-1 items-center py-2 rounded-lg me-1 ${
-                            depositPercentage === pct
-                              ? "bg-gray-900"
-                              : "bg-white border border-gray-200"
-                          }`)}
-                          onPress={() => setDepositPercentage(pct)}
-                        >
-                          <Text style={twStyle(`text-xs font-semibold ${
-                            depositPercentage === pct ? "text-white" : "text-gray-700"
-                          }`)}>{pct}%</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    {summary.total > 0 && (
-                      <Text style={twStyle("mt-2 text-xs text-gray-500")}>
-                        {nb("depositOf", {
-                          deposit: formatCurrency(percentOf(summary.total, depositPercentage), tenantCurrency),
-                          total: formatCurrency(summary.total, tenantCurrency),
-                        })}
-                      </Text>
-                    )}
-                  </View>
-                )}
-              </View>
+              {dueBeforeVisit !== "nothing" ? (
+                <Text style={twStyle("mb-3 text-sm text-gray-800")}>
+                  {nb("dueNowAtVisit", {
+                    now: formatCurrency(
+                      resolveCreatePaymentPlan({
+                        due: isRecurring && dueBeforeVisit === "deposit" ? "full" : dueBeforeVisit,
+                        how: collectHow,
+                        total: summary.total,
+                        depositAmount:
+                          dueBeforeVisit === "deposit"
+                            ? (() => {
+                                const custom = Number(customDepositAmount);
+                                if (Number.isFinite(custom) && custom > 0) {
+                                  return Math.min(custom, summary.total);
+                                }
+                                return percentOf(summary.total, depositPercentage);
+                              })()
+                            : 0,
+                        terminalMethod:
+                          paycloudEnabled && paycloudCollectEnabled
+                            ? "paycloud_terminal"
+                            : yocoEnabled
+                              ? "yoco_pos"
+                              : paystackTerminalEnabled
+                                ? "paystack_terminal"
+                                : null,
+                        canHold: !isRecurring && !isWalkIn,
+                        currency: tenantCurrency,
+                      }).dueNow,
+                      tenantCurrency,
+                    ),
+                    later: formatCurrency(
+                      resolveCreatePaymentPlan({
+                        due: isRecurring && dueBeforeVisit === "deposit" ? "full" : dueBeforeVisit,
+                        how: collectHow,
+                        total: summary.total,
+                        depositAmount:
+                          dueBeforeVisit === "deposit"
+                            ? (() => {
+                                const custom = Number(customDepositAmount);
+                                if (Number.isFinite(custom) && custom > 0) {
+                                  return Math.min(custom, summary.total);
+                                }
+                                return percentOf(summary.total, depositPercentage);
+                              })()
+                            : 0,
+                        terminalMethod:
+                          paycloudEnabled && paycloudCollectEnabled
+                            ? "paycloud_terminal"
+                            : yocoEnabled
+                              ? "yoco_pos"
+                              : paystackTerminalEnabled
+                                ? "paystack_terminal"
+                                : null,
+                        canHold: !isRecurring && !isWalkIn,
+                        currency: tenantCurrency,
+                      }).dueAtVisit,
+                      tenantCurrency,
+                    ),
+                  })}
+                </Text>
+              ) : null}
 
               {/* -------- TIP -------- */}
               <SectionLabel label={nb("tipOptional", { currency: tenantCurrency })} />
@@ -4396,6 +4822,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={showTimePicker}
           onClose={() => setShowTimePicker(false)}
+          coordinatorId="new-booking-time-picker"
           title={nb("selectTimeTitle")}
           subtitle={selectedTime ? nb("currentlyTime", { time: selectedTime }) : nb("tapSlot")}
           snapHeight="full"
@@ -4435,6 +4862,7 @@ export default function NewBookingScreen() {
             setStaffPickerService(null);
             setStaffPickerFilteredHint(false);
           }}
+          coordinatorId="new-booking-staff-picker"
           title={nb("assignStaffTitle")}
         >
           {staffPickerFilteredHint ? (
@@ -4478,8 +4906,10 @@ export default function NewBookingScreen() {
 
         {/* -------- PRODUCT PICKER SHEET -------- */}
         <BottomSheet
-          visible={showProductPicker}
+          visible={showProductPicker && !productPickerSequence.parentSuppressed}
           onClose={() => setShowProductPicker(false)}
+          onModalHide={productPickerSequence.onParentHidden}
+          coordinatorId="new-booking-product-picker"
           title={nb("addProductTitle")}
         >
           {productCategoryOptions.length > 1 ? (
@@ -4488,7 +4918,11 @@ export default function NewBookingScreen() {
                 style={twStyle(
                   "mb-3 flex-row items-center justify-between rounded-xl border border-primary/20 bg-white px-4 py-3",
                 )}
-                onPress={() => setShowProductCategorySheet(true)}
+                onPress={() =>
+                  productPickerSequence.openChildAfterParentHidden(() =>
+                    setShowProductCategorySheet(true),
+                  )
+                }
                 accessibilityRole="button"
                 accessibilityLabel={nb("filterByCategory")}
               >
@@ -4637,6 +5071,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={showPackagePicker}
           onClose={() => setShowPackagePicker(false)}
+          coordinatorId="new-booking-package-picker"
           title={nb("addPackageTitle")}
         >
           <ScrollView style={{ maxHeight: 480 }}>
@@ -4715,6 +5150,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={showCustomService}
           onClose={() => setShowCustomService(false)}
+          coordinatorId="new-booking-custom-service"
           title={nb("customServiceTitle")}
         >
           <Text style={twStyle("mb-3 text-xs text-gray-500")}>
@@ -4764,6 +5200,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={!!addOnPickerService}
           onClose={() => setAddOnPickerService(null)}
+          coordinatorId="new-booking-addon-picker"
           title={nb("selectAddonsTitle")}
         >
           <View>
@@ -4811,6 +5248,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={showServiceCategorySheet}
           onClose={() => setShowServiceCategorySheet(false)}
+          coordinatorId="new-booking-service-category"
           title={nb("filterByCategory")}
         >
           <TouchableOpacity
@@ -4839,14 +5277,20 @@ export default function NewBookingScreen() {
         </BottomSheet>
 
         <BottomSheet
-          visible={showProductCategorySheet}
-          onClose={() => setShowProductCategorySheet(false)}
+          visible={showProductCategorySheet && showProductPicker}
+          onClose={() => {
+            productPickerSequence.closeChildThenReopenParent();
+            setShowProductCategorySheet(false);
+          }}
+          onModalHide={productPickerSequence.onChildHidden}
+          coordinatorId="new-booking-product-category"
           title={nb("filterByCategory")}
         >
           <TouchableOpacity
             style={twStyle("mb-2 rounded-xl border border-gray-100 bg-white px-4 py-3")}
             onPress={() => {
               setSelectedProductCategory("all");
+              productPickerSequence.closeChildThenReopenParent();
               setShowProductCategorySheet(false);
             }}
           >
@@ -4858,6 +5302,7 @@ export default function NewBookingScreen() {
               style={twStyle("mb-2 rounded-xl border border-gray-100 bg-white px-4 py-3")}
               onPress={() => {
                 setSelectedProductCategory(category.id);
+                productPickerSequence.closeChildThenReopenParent();
                 setShowProductCategorySheet(false);
               }}
             >
@@ -4871,6 +5316,7 @@ export default function NewBookingScreen() {
         <BottomSheet
           visible={showReferralSourceSheet}
           onClose={() => setShowReferralSourceSheet(false)}
+          coordinatorId="new-booking-referral-source"
           title={isExistingClient ? nb("referralQuestion") : nb("referralHowDidTheyFind")}
         >
           <TouchableOpacity

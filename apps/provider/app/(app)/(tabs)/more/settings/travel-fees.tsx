@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { View, Alert } from "react-native";
+import { View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTranslation } from "@beautonomi/i18n";
 import { useApi, useApiMutation } from "@/hooks/useApi";
@@ -20,6 +20,7 @@ import { ContextualHint } from "@/components/hints/ContextualHint";
 import { useRouter } from "expo-router";
 import { useProvider } from "@/providers/ProviderContext";
 import { providerHasNoActiveServiceZones } from "@/lib/contextual-hints/zone-selection";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface TravelFeeSettings {
   enabled: boolean;
@@ -102,7 +103,7 @@ export default function TravelFeesScreen() {
       const m = value.minimum_fee ?? 0;
       if (pricingModel === "per_km") {
         if (r < platformLimits.provider_min_rate_per_km || r > platformLimits.provider_max_rate_per_km) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             tf("errorTitle"),
             tf("rateRange", {
               min: platformLimits.provider_min_rate_per_km,
@@ -112,7 +113,7 @@ export default function TravelFeesScreen() {
           return;
         }
         if (m < platformLimits.provider_min_minimum_fee || m > platformLimits.provider_max_minimum_fee) {
-          Alert.alert(
+          alertAfterSheetsHidden(
             tf("errorTitle"),
             tf("minFeeRange", {
               min: platformLimits.provider_min_minimum_fee,
@@ -138,18 +139,18 @@ export default function TravelFeesScreen() {
         payload.free_within_km = value.free_within_km;
       } else {
         if (!allowTiered) {
-          Alert.alert(tf("errorTitle"), tf("tieredDisabled"));
+          alertAfterSheetsHidden(tf("errorTitle"), tf("tieredDisabled"));
           return;
         }
         const tiers = value.tiers ?? [];
         if (tiers.length === 0) {
-          Alert.alert(tf("errorTitle"), tf("addTier"));
+          alertAfterSheetsHidden(tf("errorTitle"), tf("addTier"));
           return;
         }
         const sorted = [...tiers].sort((a, b) => a.max_km - b.max_km);
         for (let i = 1; i < sorted.length; i++) {
           if (sorted[i].max_km <= sorted[i - 1].max_km) {
-            Alert.alert(tf("errorTitle"), tf("tiersAscending"));
+            alertAfterSheetsHidden(tf("errorTitle"), tf("tiersAscending"));
             return;
           }
         }
@@ -157,7 +158,7 @@ export default function TravelFeesScreen() {
       }
     }
     const { error } = await saveSettings("/api/provider/travel-fees", payload);
-    if (error) Alert.alert(tf("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(tf("errorTitle"), error);
     else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDirty(false);

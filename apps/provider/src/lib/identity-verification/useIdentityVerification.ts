@@ -73,7 +73,7 @@ export interface UseIdentityVerificationReturn {
   validateAndGetErrors: () => LegalDetailsErrors;
   startPolling: () => void;
   stopPolling: () => void;
-  refresh: () => Promise<void>;
+  refresh: (reconcileNow?: boolean) => Promise<void>;
 }
 
 export function useIdentityVerification(
@@ -90,8 +90,11 @@ export function useIdentityVerification(
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollAttemptsRef = useRef(0);
 
-  const fetchStatus = useCallback(async (): Promise<NormalizedVerificationStatus> => {
-    const res = await api.get<{ status?: NormalizedVerificationStatus }>(STATUS_ENDPOINT[persona]);
+  const fetchStatus = useCallback(async (reconcileNow = false): Promise<NormalizedVerificationStatus> => {
+    const endpoint = reconcileNow
+      ? `${STATUS_ENDPOINT[persona]}?reconcile=1`
+      : STATUS_ENDPOINT[persona];
+    const res = await api.get<{ status?: NormalizedVerificationStatus }>(endpoint);
     return res.data?.status ?? "not_started";
   }, [persona]);
 
@@ -103,9 +106,9 @@ export function useIdentityVerification(
     }
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (reconcileNow = false) => {
     try {
-      const s = await fetchStatus();
+      const s = await fetchStatus(reconcileNow);
       setStatus(s);
     } catch {
       // ignore
@@ -113,12 +116,10 @@ export function useIdentityVerification(
   }, [fetchStatus]);
 
   const startPolling = useCallback(() => {
-    stopPolling();
-    pollAttemptsRef.current = 0;
-    pollingRef.current = setInterval(async () => {
+    const pollOnce = async () => {
       pollAttemptsRef.current++;
       try {
-        const s = await fetchStatus();
+        const s = await fetchStatus(true);
         setStatus(s);
         if (shouldStopPolling(s, pollAttemptsRef.current)) {
           stopPolling();
@@ -126,6 +127,13 @@ export function useIdentityVerification(
       } catch {
         if (pollAttemptsRef.current >= MAX_REVIEW_POLL_ATTEMPTS) stopPolling();
       }
+    };
+
+    stopPolling();
+    pollAttemptsRef.current = 0;
+    void pollOnce();
+    pollingRef.current = setInterval(() => {
+      void pollOnce();
     }, pollIntervalMs);
   }, [fetchStatus, pollIntervalMs, stopPolling]);
 

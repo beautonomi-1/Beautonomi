@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     const { data: tenants, error: tenantError } = await supabase
       .from("tenants")
       .select("id")
-      .eq("status", "active");
+      .eq("is_active", true);
 
     if (tenantError) {
       throw new Error(tenantError.message);

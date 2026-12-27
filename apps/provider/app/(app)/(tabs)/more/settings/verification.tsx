@@ -25,7 +25,8 @@ export default function VerificationScreen() {
     payee_entity: NonNullable<Parameters<typeof ProviderVerificationHub>[0]["statusData"]>["payee_entity"];
     didit_available?: boolean;
     kyb_available?: boolean;
-  }>(`/api/provider/verification/status?environment=${encodeURIComponent(env)}`);
+    owner_meets_min_age?: boolean;
+  }>(`/api/provider/verification/status?environment=${encodeURIComponent(env)}&reconcile=1`);
 
   const onRefresh = useCallback(async () => {
     await refresh();

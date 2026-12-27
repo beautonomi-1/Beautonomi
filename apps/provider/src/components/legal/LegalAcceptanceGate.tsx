@@ -5,9 +5,9 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Linking,
   Platform,
 } from "react-native";
+import { openUrlAfterSheetsHidden } from "@/lib/after-modal-settled";
 import { Ionicons } from "@expo/vector-icons";
 import { BeautonomiLogo } from "@/components/ui/BeautonomiLogo";
 import { Colors } from "@/constants/colors";
@@ -111,7 +111,7 @@ export function LegalAcceptanceGate({ children }: Props) {
         </Text>
 
         <TouchableOpacity
-          onPress={() => Linking.openURL(webPartnerEulaUrl()).catch(() => {})}
+          onPress={() => openUrlAfterSheetsHidden(webPartnerEulaUrl()).catch(() => {})}
           style={{
             marginTop: 20,
             flexDirection: "row",
@@ -147,14 +147,14 @@ export function LegalAcceptanceGate({ children }: Props) {
             {lg("agreeLead")}{" "}
             <Text
               style={{ fontWeight: "600", color: Colors.primary, textDecorationLine: "underline" }}
-              onPress={() => Linking.openURL(webPartnerEulaUrl()).catch(() => {})}
+              onPress={() => openUrlAfterSheetsHidden(webPartnerEulaUrl()).catch(() => {})}
             >
               {lg("eula")}
             </Text>{" "}
             {lg("and")}{" "}
             <Text
               style={{ fontWeight: "600", color: Colors.primary, textDecorationLine: "underline" }}
-              onPress={() => Linking.openURL(webPrivacyPolicyUrl()).catch(() => {})}
+              onPress={() => openUrlAfterSheetsHidden(webPrivacyPolicyUrl()).catch(() => {})}
             >
               {lg("privacyPolicy")}
             </Text>

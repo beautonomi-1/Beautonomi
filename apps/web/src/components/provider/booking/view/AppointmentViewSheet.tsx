@@ -8,7 +8,7 @@ import type { Appointment } from "@/lib/provider-portal/types";
 import { providerApi } from "@/lib/provider-portal/api";
 import { useAppointmentSidebar } from "@/stores/appointment-sidebar-store";
 import { getBookingNextStepCard, buildBookingCompletionChecklist } from "@beautonomi/provider-booking";
-import { isBookingResourceLocked, subtractMoney, multiplyMoney } from "@beautonomi/utils";
+import { computeDepositDue, isBookingResourceLocked, subtractMoney, multiplyMoney } from "@beautonomi/utils";
 import { computeBookingOutstandingDisplay } from "@/lib/bookings/display-invariants";
 import { useProviderMoneyFormat } from "@/hooks/use-provider-money-format";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -47,6 +47,9 @@ import { BookingProductFulfillmentBlock } from "./BookingProductFulfillmentBlock
 import { BookingCustomFieldsBlock } from "./BookingCustomFieldsBlock";
 import { BookingFormResponsesSection } from "./BookingFormResponsesSection";
 import { BookingAtHomeJourneySection } from "./BookingAtHomeJourneySection";
+import { BookingDepositHoldBanner } from "./BookingDepositHoldBanner";
+import { fetcher } from "@/lib/http/fetcher";
+import { toast } from "sonner";
 import { BookingProductsSection } from "./BookingProductsSection";
 import { BookingTravelSection } from "./BookingTravelSection";
 
@@ -73,7 +76,8 @@ export function AppointmentViewSheet({ onRefresh }: AppointmentViewSheetProps) {
     closeSubSheet,
   } = useAppointmentSidebar();
 
-  const { format: formatMoney } = useProviderMoneyFormat();
+  const { format: formatMoney, currency: providerCurrency } = useProviderMoneyFormat();
+  const [confirmDespiteDepositLoading, setConfirmDespiteDepositLoading] = useState(false);
   const { hasPermission, isOwner } = usePermissions();
   const canEditAppointments = isOwner || hasPermission("edit_appointments");
   const canProcessPayments = isOwner || hasPermission("process_payments");
@@ -186,6 +190,20 @@ export function AppointmentViewSheet({ onRefresh }: AppointmentViewSheetProps) {
   const isAtHome = appt?.location_type === "at_home";
   const isAtSalon = appt?.location_type === "at_salon" || !isAtHome;
 
+  const depositCollectAmount = appt
+    ? computeDepositDue({
+        paymentOption: raw?.payment_option as string | undefined,
+        depositRequired: Boolean(raw?.deposit_required),
+        depositAmount: Number(raw?.deposit_amount ?? 0),
+        covered: Math.max(
+          Math.max(0, subtractMoney(totalPaid, totalRefunded)),
+          Number(raw?.wallet_amount ?? 0) + Number(raw?.gift_card_amount ?? 0),
+        ),
+        outstanding,
+        currency: providerCurrency,
+      })
+    : 0;
+
   const nextStep = appt
     ? getBookingNextStepCard(
         {
@@ -194,11 +212,13 @@ export function AppointmentViewSheet({ onRefresh }: AppointmentViewSheetProps) {
           current_stage: raw?.current_stage as string | undefined,
           arrival_otp_verified: raw?.arrival_otp_verified as boolean | undefined,
           qr_code_verified: raw?.qr_code_verified as boolean | undefined,
+          deposit_due_at: (raw?.deposit_due_at as string | null | undefined) ?? appt.deposit_due_at,
         },
         {
           outstanding,
           isAtHome,
           isAtSalon,
+          depositCollectAmount,
           openProductCount: (() => {
             const orders = (raw?.product_orders as Array<{ status?: string | null }> | undefined) ?? [];
             const open = orders.filter(
@@ -299,6 +319,44 @@ export function AppointmentViewSheet({ onRefresh }: AppointmentViewSheetProps) {
         ) : appt ? (
           <div className="space-y-4 pb-4">
             <BookingLiveSyncIndicator lastUpdatedAt={lastUpdatedAt} />
+
+            <BookingDepositHoldBanner
+              appointment={appt}
+              outstanding={outstanding}
+              onCollectPayment={triggerCollectPayment}
+              confirmAnywayLoading={confirmDespiteDepositLoading}
+              onResendLink={
+                appt.id
+                  ? async () => {
+                      try {
+                        await fetcher.post(
+                          `/api/provider/bookings/${appt.id}/send-payment-link`,
+                          {},
+                        );
+                        toast.success(t("web.provider.bookings.detail.depositHold.linkSent"));
+                      } catch {
+                        toast.error(t("web.provider.bookings.detail.depositHold.linkFailed"));
+                      }
+                    }
+                  : undefined
+              }
+              onConfirmAnyway={
+                appt.id
+                  ? async () => {
+                      setConfirmDespiteDepositLoading(true);
+                      try {
+                        await providerApi.updateAppointment(appt.id, { status: "confirmed" });
+                        refreshAfterPayment();
+                        toast.success(t("web.provider.bookings.detail.depositHold.confirmed"));
+                      } catch {
+                        toast.error(t("web.provider.bookings.detail.depositHold.confirmFailed"));
+                      } finally {
+                        setConfirmDespiteDepositLoading(false);
+                      }
+                    }
+                  : undefined
+              }
+            />
 
             {nextStep ? (
               <BookingNextStepCard

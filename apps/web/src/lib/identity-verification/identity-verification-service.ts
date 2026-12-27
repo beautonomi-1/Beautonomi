@@ -20,6 +20,7 @@ import {
   normalizeDiditStatus,
   sanitiseDecisionForStorage,
 } from "./provider/didit-provider";
+import { after } from "next/server";
 import { userFacingDiditSessionCreateMessage } from "./user-facing-didit-errors";
 import type {
   CreateSessionInput,
@@ -31,6 +32,7 @@ import type {
 } from "./types";
 import { isTerminalStatus, TERMINAL_STATUSES } from "./types";
 import { resolveVerificationPolicy } from "@/lib/verification/verification-policy";
+import { isKnownUnderMinAge, providerOnboardingDobError } from "@/lib/provider/provider-onboarding-age";
 import { syncProviderVerificationStateFromDidit } from "@/lib/verification/sync-provider-verification";
 import { notifyIdentityVerificationReviewed } from "@/lib/verification/notify-identity-verification-reviewed";
 import {
@@ -59,6 +61,7 @@ export const IV_ERROR = {
   SESSION_EXPIRED:          "VERIFICATION_SESSION_EXPIRED",
   RETRY_REQUIRED:           "VERIFICATION_RETRY_REQUIRED",
   PROVIDER_UNAVAILABLE:     "PROVIDER_UNAVAILABLE",
+  UNDER_MIN_AGE:            "VERIFICATION_UNDER_MIN_AGE",
 } as const;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -96,6 +99,27 @@ export async function createVerificationSession(
       "Identity verification is not available",
       IV_ERROR.PROVIDER_UNAVAILABLE,
       503,
+    );
+  }
+
+  const minAge = policy.minAge || 18;
+  if (confirmedLegalDetails?.dateOfBirth) {
+    const legalDobError = providerOnboardingDobError(confirmedLegalDetails.dateOfBirth, minAge);
+    if (legalDobError) {
+      throw new IdentityVerificationError(legalDobError, IV_ERROR.UNDER_MIN_AGE, 400);
+    }
+  }
+  const { data: ageRow } = await supabase
+    .from("users")
+    .select("date_of_birth")
+    .eq("id", userId)
+    .maybeSingle();
+  const storedDob = (ageRow as { date_of_birth?: string | null } | null)?.date_of_birth ?? null;
+  if (isKnownUnderMinAge(storedDob, minAge)) {
+    throw new IdentityVerificationError(
+      `You must be at least ${minAge} years old`,
+      IV_ERROR.UNDER_MIN_AGE,
+      400,
     );
   }
 
@@ -257,11 +281,63 @@ export async function createVerificationSession(
 
 // ── Status retrieval ──────────────────────────────────────────────────────────
 
+const STATUS_STALE_RECONCILE_MS = 5 * 60 * 1000;
+const STATUS_RECONCILE_NOW_THROTTLE_MS = 10 * 1000;
+
+export type VerificationStatusQueryOptions = {
+  /** After Didit SDK return: reconcile immediately instead of waiting 5 minutes. */
+  reconcileNow?: boolean;
+};
+
+async function maybeReconcileSessionStatus(params: {
+  sessionId: string;
+  providerSessionId: string;
+  status: NormalizedVerificationStatus;
+  lastCheckedAt: string | null;
+  reconcileNow?: boolean;
+}): Promise<NormalizedVerificationStatus> {
+  const { sessionId, providerSessionId, lastCheckedAt, reconcileNow } = params;
+  let status = params.status;
+  if (isTerminalStatus(status) || !providerSessionId) return status;
+
+  const lastChecked = lastCheckedAt ? new Date(lastCheckedAt).getTime() : 0;
+  const staleMs = Date.now() - lastChecked;
+
+  if (reconcileNow) {
+    if (staleMs > STATUS_RECONCILE_NOW_THROTTLE_MS) {
+      await reconcileSession(sessionId, providerSessionId);
+      const supabase = getSupabaseAdmin();
+      const { data: refreshed } = await supabase
+        .from("identity_verification_sessions")
+        .select("status")
+        .eq("id", sessionId)
+        .maybeSingle();
+      if (refreshed?.status) status = refreshed.status as NormalizedVerificationStatus;
+    }
+    return status;
+  }
+
+  if (staleMs > STATUS_STALE_RECONCILE_MS) {
+    runAfterResponse(reconcileSession(sessionId, providerSessionId));
+  }
+  return status;
+}
+
+/** Keep background work alive after the response; outside a request it just runs. */
+function runAfterResponse(work: Promise<void>): void {
+  try {
+    after(work);
+  } catch {
+    void work;
+  }
+}
+
 export async function getVerificationStatus(
   userId: string,
   persona: VerificationPersona,
   providerId?: string | null,
   sessionKind: "user" | "business" = "user",
+  options?: VerificationStatusQueryOptions,
 ): Promise<NormalizedVerificationStatus> {
   const supabase = getSupabaseAdmin();
 
@@ -282,24 +358,19 @@ export async function getVerificationStatus(
   const { data: row } = await q.maybeSingle();
   if (!row) return "not_started";
 
-  const status = row.status as NormalizedVerificationStatus;
-
-  // Trigger reconciliation if non-terminal and stale (>5 min)
-  if (!isTerminalStatus(status) && row.provider_session_id) {
-    const lastChecked = row.last_checked_at ? new Date(row.last_checked_at).getTime() : 0;
-    const staleMs = Date.now() - lastChecked;
-    if (staleMs > 5 * 60 * 1000) {
-      // Fire-and-forget reconciliation
-      void reconcileSession(row.id, row.provider_session_id);
-    }
-  }
-
-  return status;
+  return maybeReconcileSessionStatus({
+    sessionId: row.id,
+    providerSessionId: (row.provider_session_id as string | null) ?? "",
+    status: row.status as NormalizedVerificationStatus,
+    lastCheckedAt: row.last_checked_at ?? null,
+    reconcileNow: options?.reconcileNow === true,
+  });
 }
 
 /** Latest business KYB session status for a provider. */
 export async function getBusinessVerificationStatus(
   providerId: string,
+  options?: VerificationStatusQueryOptions,
 ): Promise<NormalizedVerificationStatus | "not_required"> {
   const supabase = getSupabaseAdmin();
   const { data: row } = await supabase
@@ -314,14 +385,13 @@ export async function getBusinessVerificationStatus(
 
   if (!row) return "not_started";
 
-  const status = row.status as NormalizedVerificationStatus;
-  if (!isTerminalStatus(status) && row.provider_session_id) {
-    const lastChecked = row.last_checked_at ? new Date(row.last_checked_at).getTime() : 0;
-    if (Date.now() - lastChecked > 5 * 60 * 1000) {
-      void reconcileSession(row.id, row.provider_session_id as string);
-    }
-  }
-  return status;
+  return maybeReconcileSessionStatus({
+    sessionId: row.id,
+    providerSessionId: row.provider_session_id as string,
+    status: row.status as NormalizedVerificationStatus,
+    lastCheckedAt: row.last_checked_at ?? null,
+    reconcileNow: options?.reconcileNow === true,
+  });
 }
 
 export interface CreateBusinessSessionInput {
@@ -654,24 +724,10 @@ export async function handleVerificationWebhook(
   const sanitisedDecision = sanitiseDecisionForStorage(decisionSource);
   const rejectionReason = extractRejectionReason(sanitisedDecision);
 
-  // Check for name / DOB mismatch warning (Didit V3 uses `risk`, legacy used `code`)
-  const warnings = extractWarnings(decisionSource);
-  const nameMismatch = warnings.some(w => {
-    const risk = (w.risk ?? w.code ?? "").toLowerCase();
-    const desc = (w.short_description ?? "").toLowerCase();
-    return (
-      risk.includes("name_mismatch") ||
-      risk.includes("dob_mismatch") ||
-      risk.includes("data_mismatch") ||
-      risk.includes("name_score") ||
-      desc.includes("name") ||
-      desc.includes("date of birth")
-    );
-  });
+  const nameMismatch = hasIdentityMismatchWarning(decisionSource);
 
   // Update session status
   const updateData: Record<string, unknown> = {
-    status:             newNormalized,
     last_event_at:      eventTimestamp,
     webhook_received_at:new Date().toISOString(),
     last_checked_at:    new Date().toISOString(),
@@ -684,13 +740,18 @@ export async function handleVerificationWebhook(
     updateData.completed_at = new Date().toISOString();
   }
 
-  await supabase
-    .from("identity_verification_sessions")
-    .update(updateData)
-    .eq("id", sessionId);
+  const { applied, transitioned } = await applySessionStatus(
+    supabase,
+    sessionId,
+    newNormalized,
+    updateData,
+  );
 
   // Store event log
   await storeEvent(supabase, sessionId, eventId, payload, rawBody, signatureVariant);
+
+  // A concurrent reconcile approved the session after we read it.
+  if (!applied) return;
 
   // Sync to legacy columns + audit + notify
   await syncLegacyColumns(
@@ -702,22 +763,85 @@ export async function handleVerificationWebhook(
     decisionSource,
   );
 
-  // Notify user on terminal transitions
-  const isApproved = newNormalized === "approved";
-  const isRejected = newNormalized === "rejected";
-  const isPendingReview = newNormalized === "pending_review";
-  if (isApproved || isRejected) {
-    try {
-      await notifyIdentityVerificationReviewed({
-        userId: session.user_id as string,
-        outcome: isApproved ? "approved" : "rejected",
-        rejectionReason,
-        isProvider: (session.persona_type as string) === "provider",
-      });
-    } catch (err) {
-      console.warn("[webhook/didit] notification failed:", err);
-    }
+  if (transitioned) {
+    await runStatusTransitionEffects({
+      session,
+      status: newNormalized,
+      rejectionReason,
+      nameMismatch,
+    });
   }
+}
+
+/**
+ * Write a session status and report whether this call changed it.
+ *
+ * Webhooks and reconciles can handle the same decision at the same time. The
+ * conditional update lets only one of them see `transitioned`, so notifications
+ * go out once. An approved session is never overwritten except by expiry.
+ */
+async function applySessionStatus(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  sessionId: string,
+  nextStatus: NormalizedVerificationStatus,
+  fields: Record<string, unknown>,
+): Promise<{ applied: boolean; transitioned: boolean }> {
+  const update = { ...fields, status: nextStatus };
+
+  let transition = supabase
+    .from("identity_verification_sessions")
+    .update(update)
+    .eq("id", sessionId)
+    .neq("status", nextStatus);
+  if (nextStatus !== "approved" && nextStatus !== "expired") {
+    transition = transition.neq("status", "approved");
+  }
+  const { data: changed, error: changeError } = await transition.select("id");
+  if (changeError) {
+    throw new Error(`Failed to update verification session: ${changeError.message}`);
+  }
+  if (changed && changed.length > 0) return { applied: true, transitioned: true };
+
+  const { data: same, error: sameError } = await supabase
+    .from("identity_verification_sessions")
+    .update(update)
+    .eq("id", sessionId)
+    .eq("status", nextStatus)
+    .select("id");
+  if (sameError) {
+    throw new Error(`Failed to update verification session: ${sameError.message}`);
+  }
+  return { applied: Boolean(same && same.length > 0), transitioned: false };
+}
+
+/** Name / DOB mismatch warning (Didit V3 uses `risk`, legacy used `code`). */
+function hasIdentityMismatchWarning(decision: unknown): boolean {
+  return extractWarnings(decision).some((w) => {
+    const risk = (w.risk ?? w.code ?? "").toLowerCase();
+    const desc = (w.short_description ?? "").toLowerCase();
+    return (
+      risk.includes("name_mismatch") ||
+      risk.includes("dob_mismatch") ||
+      risk.includes("data_mismatch") ||
+      risk.includes("name_score") ||
+      desc.includes("name") ||
+      desc.includes("date of birth")
+    );
+  });
+}
+
+/** Alerts, user notification and fraud case for a status change, from webhook or reconcile. */
+async function runStatusTransitionEffects(params: {
+  session: Record<string, unknown>;
+  status: NormalizedVerificationStatus;
+  rejectionReason: string | null;
+  nameMismatch: boolean;
+}): Promise<void> {
+  const { session, status, rejectionReason, nameMismatch } = params;
+  const sessionId = String(session.id);
+  const isApproved = status === "approved";
+  const isRejected = status === "rejected";
+  const isPendingReview = status === "pending_review";
 
   // Ops Slack alerts for Didit review outcomes (manual upload already does this separately)
   const tenantId = (session.tenant_id as string | null) ?? "platform";
@@ -752,7 +876,20 @@ export async function handleVerificationWebhook(
       });
     }
   } catch (err) {
-    console.warn("[webhook/didit] slack notify failed:", err);
+    console.warn("[identity-verification] slack notify failed:", err);
+  }
+
+  if (isApproved || isRejected) {
+    try {
+      await notifyIdentityVerificationReviewed({
+        userId: session.user_id as string,
+        outcome: isApproved ? "approved" : "rejected",
+        rejectionReason,
+        isProvider: isProviderPersona,
+      });
+    } catch (err) {
+      console.warn("[identity-verification] notification failed:", err);
+    }
   }
 
   try {
@@ -913,6 +1050,13 @@ async function syncLegacyColumns(
     return;
   }
 
+  // An open, abandoned or lapsed session is not a decision. It must not undo an
+  // approval that came from elsewhere, such as an admin verifying the provider.
+  const isDecision = normalized === "approved" || normalized === "rejected" || kycExpiry;
+  if (!isDecision && (await isIdentityAlreadyApproved(supabase, persona, userId, providerId))) {
+    return;
+  }
+
   if (persona === "customer") {
     await syncCustomerVerificationState(supabase, userId, normalized, sessionId);
   } else if (persona === "provider" && providerId) {
@@ -936,6 +1080,29 @@ async function syncLegacyColumns(
       await persistLegalIdentity(supabase, userId, legalId);
     }
   }
+}
+
+async function isIdentityAlreadyApproved(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  persona: VerificationPersona,
+  userId: string,
+  providerId: string | null,
+): Promise<boolean> {
+  if (persona === "provider") {
+    if (!providerId) return false;
+    const { data } = await supabase
+      .from("provider_verification_status")
+      .select("status")
+      .eq("provider_id", providerId)
+      .maybeSingle();
+    return (data as { status?: string | null } | null)?.status === "approved";
+  }
+  const { data } = await supabase
+    .from("users")
+    .select("identity_verified")
+    .eq("id", userId)
+    .maybeSingle();
+  return (data as { identity_verified?: boolean | null } | null)?.identity_verified === true;
 }
 
 async function syncCustomerVerificationState(
@@ -1047,6 +1214,9 @@ export async function reconcileSession(
 ): Promise<void> {
   const supabase = getSupabaseAdmin();
   try {
+    // Webhook timestamps are whole seconds. Stamp just before the second we asked
+    // Didit, so a decision made while we were reading is not skipped as stale.
+    const readAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 1).toISOString();
     const decision = await getDiditDecision(providerSessionId);
     const normalized = normalizeDiditStatus(decision.status);
 
@@ -1072,16 +1242,20 @@ export async function reconcileSession(
     const rejectionReason = extractRejectionReason(sanitisedDecision);
     const kycExpiry = isKycExpired(decision.status);
 
-    await supabase
-      .from("identity_verification_sessions")
-      .update({
-        status:          normalized,
-        decision:        sanitisedDecision,
-        rejection_reason:rejectionReason,
-        last_checked_at: new Date().toISOString(),
-        last_event_at:   decision.updated_at ?? new Date().toISOString(),
-      })
-      .eq("id", sessionId);
+    const nameMismatch = hasIdentityMismatchWarning(decision);
+
+    const { applied, transitioned } = await applySessionStatus(supabase, sessionId, normalized, {
+      decision:        sanitisedDecision,
+      rejection_reason:rejectionReason,
+      last_checked_at: new Date().toISOString(),
+      last_event_at:   decision.updated_at ?? readAt,
+      ...(nameMismatch ? { name_mismatch_flag: true } : {}),
+      ...(normalized === "approved" || normalized === "rejected"
+        ? { completed_at: new Date().toISOString() }
+        : {}),
+    });
+    // A concurrent webhook approved the session after we read it.
+    if (!applied) return;
 
     await syncLegacyColumns(
       supabase,
@@ -1091,6 +1265,15 @@ export async function reconcileSession(
       kycExpiry,
       decision as unknown as Record<string, unknown>,
     );
+
+    if (transitioned) {
+      await runStatusTransitionEffects({
+        session: session as Record<string, unknown>,
+        status: normalized,
+        rejectionReason,
+        nameMismatch,
+      });
+    }
   } catch (err) {
     console.warn(`[reconcile] session ${sessionId} failed:`, err);
     await supabase

@@ -20,6 +20,7 @@ import {
   type ProviderRoleChangedPayload,
 } from "@/lib/provider-role-events";
 import { api } from "@/lib/api-client";
+import { withCoordinatorSheetsHiddenForGlobalOverlay } from "@/lib/sheet-coordinator";
 import {
   clearPendingPushNotification,
   clearRegisteredPlayerId,
@@ -145,18 +146,21 @@ const SUBSCRIPTION_RETRY_DELAYS_MS = [3000, 10000, 30000];
 
 function handleNotificationRoute(data: Record<string, unknown>) {
   markPushNotificationRead(data);
-  const routed = applyProviderNotificationRoute(router, data);
-  if (!routed) {
-    const navPayload = {
-      id: String(data.notification_id ?? data.id ?? ""),
-      type: String(data.type ?? data.template_key ?? ""),
-      data,
-      link: String(data.url ?? data.action_url ?? ""),
-      action_url: String(data.action_url ?? data.url ?? ""),
-    };
-    if (navigateFromProviderNotification(router, navPayload)) return;
-    router.push("/(app)/notifications");
-  }
+  const navigate = () => {
+    const routed = applyProviderNotificationRoute(router, data);
+    if (!routed) {
+      const navPayload = {
+        id: String(data.notification_id ?? data.id ?? ""),
+        type: String(data.type ?? data.template_key ?? ""),
+        data,
+        link: String(data.url ?? data.action_url ?? ""),
+        action_url: String(data.action_url ?? data.url ?? ""),
+      };
+      if (navigateFromProviderNotification(router, navPayload)) return;
+      router.push("/(app)/notifications");
+    }
+  };
+  void withCoordinatorSheetsHiddenForGlobalOverlay(navigate);
 }
 
 function SecurityDeviceApprovalPushHandler() {
@@ -171,7 +175,9 @@ function SecurityDeviceApprovalPushHandler() {
         tone: "info",
         durationMs: 8000,
         onPress: () => {
-          router.push("/(app)/(tabs)/more/settings-login-and-security" as never);
+          void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+            router.push("/(app)/(tabs)/more/settings-login-and-security" as never);
+          });
         },
       });
     });
@@ -465,7 +471,11 @@ function usePushRegistration() {
               if (Object.keys(merged).length > 0) {
                 enqueueOrRoutePushNotification(merged, handleNotificationRoute);
               } else {
-                enqueueOrRoutePushNotification({}, () => router.push("/(app)/notifications"));
+                enqueueOrRoutePushNotification({}, () => {
+                  void withCoordinatorSheetsHiddenForGlobalOverlay(() => {
+                    router.push("/(app)/notifications");
+                  });
+                });
               }
             },
           );

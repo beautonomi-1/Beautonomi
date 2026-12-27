@@ -280,6 +280,22 @@ describe("Tiered Strategy", () => {
     expect(result.outsideReason).toContain("max service radius");
   });
 
+  it("computes a real fee beyond max radius when ignoreServiceArea is set", () => {
+    const baseLocation = createMockCoordinates(-33.9249, 18.4241);
+    const address = createMockAddress({
+      coordinates: createMockCoordinates(-32.5, 20.0),
+    });
+    const blocked = computeTravelFee(baseLocation, address, DEFAULT_TRAVEL_FEE_RULES);
+    const overridden = computeTravelFee(baseLocation, address, DEFAULT_TRAVEL_FEE_RULES, {
+      ignoreServiceArea: true,
+    });
+    expect(blocked.withinServiceArea).toBe(false);
+    expect(blocked.fee).toBe(0);
+    expect(overridden.withinServiceArea).toBe(true);
+    expect(overridden.fee).toBeGreaterThan(0);
+    expect(overridden.distanceKm).toBeGreaterThan(50);
+  });
+
   it("should fall back to flat fee when no coordinates", () => {
     const address = createMockAddress(); // No coordinates
     const rules: TravelFeeRules = {

@@ -23,6 +23,7 @@ import { SearchBar } from "@/components/ui/SearchBar";
 import { FilterChipGroup } from "@/components/ui/FilterChip";
 import { twStyle } from "@/lib/twStyle";
 import { verticalFlatListPerf } from "@/lib/flatListPerformance";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface CancellationReason {
   id: string;
@@ -124,7 +125,7 @@ export default function CancellationReasonsScreen() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      Alert.alert(cr("requiredTitle"), cr("nameRequired"));
+      alertAfterSheetsHidden(cr("requiredTitle"), cr("nameRequired"));
       return;
     }
     const payload = {
@@ -139,13 +140,13 @@ export default function CancellationReasonsScreen() {
         payload
       );
       if (error) {
-        Alert.alert(cr("errorTitle"), error);
+        alertAfterSheetsHidden(cr("errorTitle"), error);
         return;
       }
     } else {
       const { error } = await createReason(payload);
       if (error) {
-        Alert.alert(cr("errorTitle"), error);
+        alertAfterSheetsHidden(cr("errorTitle"), error);
         return;
       }
     }
@@ -159,12 +160,12 @@ export default function CancellationReasonsScreen() {
       `/api/provider/cancellation-reasons/${reason.id}`,
       { is_active: !reason.is_active }
     );
-    if (error) Alert.alert(cr("errorTitle"), error);
+    if (error) alertAfterSheetsHidden(cr("errorTitle"), error);
     else refresh();
   }
 
   function handleDelete(reason: CancellationReason) {
-    Alert.alert(cr("deleteTitle"), cr("deleteBody", { name: reason.name }), [
+    alertAfterSheetsHidden(cr("deleteTitle"), cr("deleteBody", { name: reason.name }), [
       { text: cr("cancel"), style: "cancel" },
       {
         text: cr("delete"),
@@ -173,7 +174,7 @@ export default function CancellationReasonsScreen() {
           const { error } = await deleteReason(
             `/api/provider/cancellation-reasons/${reason.id}`
           );
-          if (error) Alert.alert(cr("errorTitle"), error);
+          if (error) alertAfterSheetsHidden(cr("errorTitle"), error);
           else refresh();
         },
       },

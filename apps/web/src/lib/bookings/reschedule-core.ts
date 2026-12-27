@@ -50,6 +50,7 @@ import { HOUSE_CALL_CONFIG } from "@/lib/config/house-call-config";
 import { DEFAULT_BOOKING_DISPLAY_TIMEZONE } from "@/lib/bookings/display-invariants";
 import { normalizeProviderTimezone } from "@/lib/availability/time-utils";
 import { calculateTravelFeeForHold } from "@/lib/travel/calculateTravelFeeForHold";
+import { publicOnlineBookingWindowViolation } from "@/lib/provider-booking/public-online-booking-windows";
 
 export type RescheduleActor = "customer" | "provider" | "portal";
 
@@ -520,6 +521,20 @@ export async function executeReschedule(
     console.warn(
       `[reschedule-core] provider ${booking.provider_id} has unparseable timezone "${rawProviderTz}" — falling back to ${DEFAULT_BOOKING_DISPLAY_TIMEZONE}`,
     );
+  }
+
+  if (actor === "customer" || actor === "portal") {
+    const windowViolation = await publicOnlineBookingWindowViolation(
+      adminSupabase,
+      booking.provider_id,
+      newDatetime,
+    );
+    if (windowViolation) {
+      return {
+        ok: false,
+        error: { kind: "SLOT_UNAVAILABLE", message: windowViolation.message },
+      };
+    }
   }
 
   const newDate = formatInTimeZone(newDatetime, providerTz, "yyyy-MM-dd");

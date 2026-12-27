@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   Modal,
   Pressable,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { AppDateTimePicker } from "@/components/ui/AppDateTimePicker";
 import {
   formatLegalDobDisplay,
   composeLegalDobIso,
@@ -17,6 +17,7 @@ import { useTranslation } from "@beautonomi/i18n";
 import { twStyle } from "@/lib/twStyle";
 import { CountryOfIssuePicker } from "@/components/CountryOfIssuePicker";
 import type { LegalDetails, LegalDetailsErrors } from "@/lib/identity-verification/useIdentityVerification";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
 
 export interface LegalDetailsConfirmFormProps {
   values: LegalDetails;
@@ -64,6 +65,13 @@ export function LegalDetailsConfirmForm({
   const countryLabel = countryLabelProp ?? lf("countryLabelDefault");
   const lastNameRef = useRef<TextInput>(null);
   const [showDobPicker, setShowDobPicker] = useState(false);
+  const dobPickerId = `legal-dob-picker:${useId()}`;
+  useTrackedRestorableOverlay(
+    dobPickerId,
+    showDobPicker,
+    () => setShowDobPicker(false),
+    () => setShowDobPicker(true),
+  );
   const dobDate = useMemo(() => defaultDobDate(values.dateOfBirth), [values.dateOfBirth]);
 
   const borderFor = (field: keyof LegalDetailsErrors) =>
@@ -143,10 +151,10 @@ export function LegalDetailsConfirmForm({
                   <Text style={twStyle("text-base font-semibold text-primary")}>{lf("done")}</Text>
                 </TouchableOpacity>
               </View>
-              <DateTimePicker
+              <AppDateTimePicker
                 value={dobDate}
                 mode="date"
-                display="spinner"
+                onClose={() => setShowDobPicker(false)}
                 maximumDate={maxDobDate()}
                 onChange={(_, date) => {
                   if (!date) return;
@@ -162,13 +170,12 @@ export function LegalDetailsConfirmForm({
           </Pressable>
         </Modal>
       ) : showDobPicker ? (
-        <DateTimePicker
+        <AppDateTimePicker
           value={dobDate}
           mode="date"
-          display="default"
+          onClose={() => setShowDobPicker(false)}
           maximumDate={maxDobDate()}
           onChange={(_, date) => {
-            setShowDobPicker(false);
             if (!date) return;
             const iso = composeLegalDobIso({
               day: date.getDate(),

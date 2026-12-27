@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Alert,
   TextInput,
   DeviceEventEmitter,
-  Linking,
-  Share,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useAfterHide } from "@/hooks/useAfterHide";
+import { openUrlAfterSheetsHidden, shareAfterSheetsHidden, alertAfterSheetsHidden, navigateAfterSheetHidden   } from "@/lib/after-modal-settled";
+import {
+  registerRestorableCoordinatorSheet,
+  restorePendingCoordinatorSheets,
+  setCoordinatorSheetVisible,
+} from "@/lib/sheet-coordinator";
 import { useProviderStackBack } from "@/lib/provider-tab-navigation";
 import { useApi, useApiMutation } from "@/hooks/useApi";
 import { useResponsive } from "@/hooks/useResponsive";
@@ -323,6 +327,63 @@ export default function WalkInSaleScreen() {
   const [clientPickSearch, setClientPickSearch] = useState("");
   const [linkedClient, setLinkedClient] = useState<{ customer_id: string; full_name: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const walkInOverlayOpen =
+    !!selectedSale ||
+    createOpen ||
+    !!paystackTerminalPrompt ||
+    barcodeScanOpen;
+  const walkInOverlayOpenRef = useRef(false);
+  walkInOverlayOpenRef.current = walkInOverlayOpen;
+  const walkInOverlayRestoreRef = useRef({
+    selectedSale: null as WalkInSale | null,
+    createOpen: false,
+    paystackTerminalPrompt: null as typeof paystackTerminalPrompt,
+    barcodeScanOpen: false,
+  });
+  const walkInOverlaySnapshotRef = useRef(walkInOverlayRestoreRef.current);
+  walkInOverlaySnapshotRef.current = {
+    selectedSale,
+    createOpen,
+    paystackTerminalPrompt,
+    barcodeScanOpen,
+  };
+
+  useEffect(() => {
+    if (walkInOverlayOpen) setCoordinatorSheetVisible("walk-in-overlay", true);
+  }, [walkInOverlayOpen]);
+  useAfterHide(walkInOverlayOpen, () => {
+    setCoordinatorSheetVisible("walk-in-overlay", false);
+  });
+  useEffect(() => {
+    return () => setCoordinatorSheetVisible("walk-in-overlay", false);
+  }, []);
+  useEffect(() => {
+    const unregister = registerRestorableCoordinatorSheet({
+      id: "walk-in-overlay",
+      isOpen: () => walkInOverlayOpenRef.current,
+      hide: () => {
+        walkInOverlayRestoreRef.current = { ...walkInOverlaySnapshotRef.current };
+        setSelectedSale(null);
+        setCreateOpen(false);
+        setPaystackTerminalPrompt(null);
+        setBarcodeScanOpen(false);
+      },
+      restore: () => {
+        const snap = walkInOverlayRestoreRef.current;
+        setSelectedSale(snap.selectedSale);
+        setCreateOpen(snap.createOpen);
+        setPaystackTerminalPrompt(snap.paystackTerminalPrompt);
+        setBarcodeScanOpen(snap.barcodeScanOpen);
+      },
+    });
+    restorePendingCoordinatorSheets(["walk-in-overlay"]);
+    return unregister;
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      restorePendingCoordinatorSheets(["walk-in-overlay"]);
+    }, []),
+  );
 
   const { data: productsData, loading: loadingProducts, error: productsError, refresh: refreshProducts } = useApi<ProductsResponse>(
     "/api/provider/products?limit=200",
@@ -450,7 +511,7 @@ export default function WalkInSaleScreen() {
 
   const handleRefundSale = useCallback(
     (sale: WalkInSale) => {
-      Alert.alert(
+      alertAfterSheetsHidden(
         wis("refundTitle"),
         wis("refundBody", {
           orderNumber: sale.order_number,
@@ -464,7 +525,7 @@ export default function WalkInSaleScreen() {
             onPress: async () => {
               const inPerson = allowsInPersonProductRefund(sale.payment_method);
               if (!inPerson && !sale.customer_id) {
-                Alert.alert(wis("refundFailed"), wis("refundOnlineNoCustomer"));
+                alertAfterSheetsHidden(wis("refundFailed"), wis("refundOnlineNoCustomer"));
                 return;
               }
               setRefunding(true);
@@ -474,10 +535,10 @@ export default function WalkInSaleScreen() {
                   { status: "refunded", refund_method: inPerson ? "cash" : "store_credit" },
                 );
                 if (err) {
-                  Alert.alert(wis("refundFailed"), err);
+                  alertAfterSheetsHidden(wis("refundFailed"), err);
                 } else {
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  Alert.alert(wis("refundedTitle"), wis("refundedBody", { orderNumber: sale.order_number }));
+                  alertAfterSheetsHidden(wis("refundedTitle"), wis("refundedBody", { orderNumber: sale.order_number }));
                   setSelectedSale(null);
                   refresh();
                 }
@@ -500,7 +561,7 @@ export default function WalkInSaleScreen() {
       : product.name;
     const max = maxSellableUnits(product, variantId);
     if (max < 1) {
-      Alert.alert(wis("outOfStockTitle"), wis("outOfStockBody", { name }));
+      alertAfterSheetsHidden(wis("outOfStockTitle"), wis("outOfStockBody", { name }));
       return;
     }
     setCart((prev) => {
@@ -542,7 +603,7 @@ export default function WalkInSaleScreen() {
     (resolved: ReturnType<typeof resolveBarcodeForWalkInSale>) => {
       if (resolved.action === "error") {
         setBarcodeLookupError(resolved.message);
-        Alert.alert(wis("barcodeLookupTitle"), resolved.message);
+        alertAfterSheetsHidden(wis("barcodeLookupTitle"), resolved.message);
         return;
       }
       setBarcodeLookupError(null);
@@ -573,7 +634,7 @@ export default function WalkInSaleScreen() {
             res.error.message ?? wis("lookupFailed"),
           );
           setBarcodeLookupError(message);
-          Alert.alert(wis("barcodeLookupTitle"), message);
+          alertAfterSheetsHidden(wis("barcodeLookupTitle"), message);
           return;
         }
         applyBarcodeResolve(resolveBarcodeForWalkInSale(res.data, sellableProducts));
@@ -624,7 +685,7 @@ export default function WalkInSaleScreen() {
       const phoneErr = validateE164Phone(customerPhoneE164);
       if (phoneErr) {
         setCheckoutError(phoneErr);
-        Alert.alert(wis("invalidPhoneTitle"), phoneErr);
+        alertAfterSheetsHidden(wis("invalidPhoneTitle"), phoneErr);
         return;
       }
       setCheckoutError(null);
@@ -646,7 +707,7 @@ export default function WalkInSaleScreen() {
       if (err) {
         const friendly = walkInSaleErrorMessage(errorCode, err, wis);
         setCheckoutError(friendly);
-        Alert.alert(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
+        alertAfterSheetsHidden(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
         return;
       }
       const rawPayload = data as { order?: WalkInSale } | WalkInSale | null | undefined;
@@ -660,7 +721,7 @@ export default function WalkInSaleScreen() {
         trackWalkInSaleCompleted(order.id, cartTotalDue, paymentMethod, cart.length);
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
+      alertAfterSheetsHidden(
         pt("walkInSale.saleCompleteTitle", undefined, "Sale complete"),
         order?.order_number
           ? pt("walkInSale.saleCompleteBody", { orderNumber: order.order_number }, `Order ${order.order_number} recorded.`)
@@ -697,7 +758,7 @@ export default function WalkInSaleScreen() {
 
   const handleCompleteSale = useCallback(async () => {
     if (cart.length === 0) {
-      Alert.alert(
+      alertAfterSheetsHidden(
         pt("walkInSale.emptyCartTitle", undefined, "Empty cart"),
         pt("walkInSale.emptyCartBody", undefined, "Add at least one product."),
       );
@@ -721,7 +782,7 @@ export default function WalkInSaleScreen() {
       const phoneErr = validateE164Phone(customerPhoneE164);
       if (phoneErr) {
         setCheckoutError(phoneErr);
-        Alert.alert(wis("invalidPhoneTitle"), phoneErr);
+        alertAfterSheetsHidden(wis("invalidPhoneTitle"), phoneErr);
         return;
       }
       setCheckoutError(null);
@@ -743,7 +804,7 @@ export default function WalkInSaleScreen() {
         if (err) {
           const friendly = walkInSaleErrorMessage(errorCode, err, wis);
           setCheckoutError(friendly);
-          Alert.alert(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
+          alertAfterSheetsHidden(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
           return;
         }
         const rawPayload = data as { order?: WalkInSale } | WalkInSale | null | undefined;
@@ -754,7 +815,7 @@ export default function WalkInSaleScreen() {
               ? (rawPayload as WalkInSale)
               : undefined;
         if (!order?.id) {
-          Alert.alert(wis("errorTitle"), wis("couldNotPrepareCardSale"));
+          alertAfterSheetsHidden(wis("errorTitle"), wis("couldNotPrepareCardSale"));
           return;
         }
         const serverTotal = Number(order.total_amount ?? cartTotalDue);
@@ -770,7 +831,7 @@ export default function WalkInSaleScreen() {
       const phoneErr = validateE164Phone(customerPhoneE164);
       if (phoneErr) {
         setCheckoutError(phoneErr);
-        Alert.alert(wis("invalidPhoneTitle"), phoneErr);
+        alertAfterSheetsHidden(wis("invalidPhoneTitle"), phoneErr);
         return;
       }
       setCheckoutError(null);
@@ -792,7 +853,7 @@ export default function WalkInSaleScreen() {
         if (err) {
           const friendly = walkInSaleErrorMessage(errorCode, err, wis);
           setCheckoutError(friendly);
-          Alert.alert(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
+          alertAfterSheetsHidden(pt("walkInSale.couldntCompleteSale", undefined, "Couldn't complete sale"), friendly);
           return;
         }
         const rawPayload = data as { order?: WalkInSale } | WalkInSale | null | undefined;
@@ -803,7 +864,7 @@ export default function WalkInSaleScreen() {
               ? (rawPayload as WalkInSale)
               : undefined;
         if (!order?.id) {
-          Alert.alert(wis("errorTitle"), wis("couldNotPrepareCardSale"));
+          alertAfterSheetsHidden(wis("errorTitle"), wis("couldNotPrepareCardSale"));
           return;
         }
         const customerReference = `walk-in-${order.id.slice(0, 8)}`;
@@ -817,12 +878,12 @@ export default function WalkInSaleScreen() {
           customer_reference: customerReference,
         }), { timeout: 120_000 });
         if (res.error) {
-          Alert.alert(wis("paystackTerminalTitle"), res.error.message ?? wis("paystackPrepareFailed"));
+          alertAfterSheetsHidden(wis("paystackTerminalTitle"), res.error.message ?? wis("paystackPrepareFailed"));
           return;
         }
         const terminal = res.data?.terminal;
         if (!terminal?.terminal_code) {
-          Alert.alert(wis("paystackTerminalTitle"), wis("noActiveTerminal"));
+          alertAfterSheetsHidden(wis("paystackTerminalTitle"), wis("noActiveTerminal"));
           return;
         }
         setPaystackTerminalPrompt({
@@ -1092,7 +1153,7 @@ export default function WalkInSaleScreen() {
                     selectedSale.id,
                     selectedSale.order_number,
                   ).catch((e) =>
-                    Alert.alert(wis("shareFailedTitle"), e instanceof Error ? e.message : wis("shareFailedBody")),
+                    alertAfterSheetsHidden(wis("shareFailedTitle"), e instanceof Error ? e.message : wis("shareFailedBody")),
                   );
                 }}
                 style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white, paddingVertical: 12 }}
@@ -1113,7 +1174,7 @@ export default function WalkInSaleScreen() {
                     title: wis("orderTitle", { orderNumber: selectedSale.order_number }),
                     label: wis("receiptLabel"),
                   }).catch((e) =>
-                    Alert.alert(
+                    alertAfterSheetsHidden(
                       wis("downloadReceiptTitle"),
                       e instanceof Error ? e.message : wis("downloadFailed"),
                     ),
@@ -1129,8 +1190,11 @@ export default function WalkInSaleScreen() {
 
               <TouchableOpacity
                 onPress={() => {
+                  const orderId = selectedSale.id;
                   setSelectedSale(null);
-                  router.push(`/(app)/(tabs)/more/orders-hub?order=${selectedSale.id}` as never);
+                  navigateAfterSheetHidden(() => {
+                    router.push(`/(app)/(tabs)/more/orders-hub?order=${orderId}` as never);
+                  });
                 }}
                 style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white, paddingVertical: 12 }}
                 accessibilityRole="button"
@@ -1721,7 +1785,7 @@ export default function WalkInSaleScreen() {
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TouchableOpacity
                 onPress={() => {
-                  void Share.share({
+                  void shareAfterSheetsHidden({
                     title: wis("paystackTerminalTitle"),
                     message: paystackTerminalPrompt.link
                       ? wis("sharePaystackLink", {
@@ -1740,7 +1804,7 @@ export default function WalkInSaleScreen() {
               </TouchableOpacity>
               {paystackTerminalPrompt.link ? (
                 <TouchableOpacity
-                  onPress={() => void Linking.openURL(paystackTerminalPrompt.link || "")}
+                  onPress={() => void openUrlAfterSheetsHidden(paystackTerminalPrompt.link || "")}
                   style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: "#16a34a", paddingVertical: 12 }}
                 >
                   <Text style={{ textAlign: "center", fontWeight: "700", color: "#15803d" }}>{wis("openLink")}</Text>

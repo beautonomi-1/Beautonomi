@@ -23,6 +23,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Colors } from "@/constants/colors";
+import { alertAfterSheetsHidden } from "@/lib/after-modal-settled";
 
 interface Review {
   id: string;
@@ -100,11 +101,11 @@ export default function ReviewsScreen() {
     if (!respondReview) return;
     const trimmed = responseText.trim();
     if (!trimmed) {
-      Alert.alert(rv("requiredTitle"), rv("requiredBody"));
+      alertAfterSheetsHidden(rv("requiredTitle"), rv("requiredBody"));
       return;
     }
     if (trimmed.length > 1000) {
-      Alert.alert(rv("tooLongTitle"), rv("tooLongBody"));
+      alertAfterSheetsHidden(rv("tooLongTitle"), rv("tooLongBody"));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -115,7 +116,7 @@ export default function ReviewsScreen() {
       if (isEdit) {
         const res = await api.patch<{ review?: Review; message?: string }>(path, { response: trimmed });
         if (res.error) {
-          Alert.alert(rv("errorTitle"), getApiErrorMessage(res.error, rv("updateReplyFailed")));
+          alertAfterSheetsHidden(rv("errorTitle"), getApiErrorMessage(res.error, rv("updateReplyFailed")));
           return;
         }
         if (data && res.data?.review) {
@@ -128,7 +129,7 @@ export default function ReviewsScreen() {
       } else {
         const { data: wrote, error: err } = await postRespond(path, { response: trimmed });
         if (err) {
-          Alert.alert(rv("errorTitle"), err);
+          alertAfterSheetsHidden(rv("errorTitle"), err);
           return;
         }
         if (data && wrote?.review) {

@@ -35,7 +35,12 @@ interface Booking {
   booking_number: string;
   scheduled_at: string;
   status: string;
+  payment_status?: string | null;
+  deposit_due_at?: string | null;
+  deposit_amount?: number;
+  total_amount?: number;
   currency?: string;
+  pay_page_path?: string;
   location_type: 'at_salon' | 'at_home';
   address?: {
     line1: string;
@@ -257,6 +262,29 @@ export default function PortalBookingPage() {
     <div className="min-h-screen bg-gray-50 py-8 px-4 print:py-4 print:bg-white">
       <div className="max-w-2xl mx-auto">
         <div ref={printRef} className="bg-white rounded-lg shadow-sm p-6 space-y-6 print:shadow-none">
+          {booking.deposit_due_at &&
+          booking.status === "pending" &&
+          (booking.deposit_amount ?? 0) > 0 ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-semibold">
+                Deposit of {booking.currency ? `${booking.currency} ` : ""}
+                {Number(booking.deposit_amount).toFixed(2)} required
+              </p>
+              <p className="mt-1 text-amber-900/90">
+                Sign in to pay the deposit and secure this booking.
+              </p>
+              <Button
+                className="mt-3 min-h-[44px]"
+                onClick={() => {
+                  const path = booking.pay_page_path ?? `/account-settings/bookings/${booking.id}`;
+                  router.push(`/login?return_to=${encodeURIComponent(path)}`);
+                }}
+              >
+                Sign in to pay deposit
+              </Button>
+            </div>
+          ) : null}
+
           {/* Header with actions */}
           <div className="border-b pb-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 print:flex-row">
             <div>

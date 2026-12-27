@@ -68,6 +68,27 @@ describe("getBookingLifecycleDisplay with payment context", () => {
     expect(lifecycle.label).toBe("Payment pending");
     expect(lifecycle.isPaymentInProgress).toBe(true);
   });
+
+  it("shows 'Awaiting deposit' when a pending booking still has a deposit deadline", () => {
+    const lifecycle = getBookingLifecycleDisplay({
+      status: "pending",
+      providerName: "Bantu",
+      depositDueAt: "2026-12-25T10:00:00.000Z",
+    });
+    expect(lifecycle.label).toBe("Awaiting deposit");
+    expect(lifecycle.isPaymentInProgress).toBe(true);
+    expect(lifecycle.isAwaitingProviderConfirmation).toBe(false);
+  });
+
+  it("does not keep 'Awaiting deposit' after the deposit is already covered", () => {
+    const lifecycle = getBookingLifecycleDisplay({
+      status: "pending",
+      providerName: "Bantu",
+      depositDueAt: "2026-12-25T10:00:00.000Z",
+      depositStillDue: false,
+    });
+    expect(lifecycle.label).toBe("Awaiting provider confirmation");
+  });
 });
 
 describe("booking payment and lifecycle display", () => {

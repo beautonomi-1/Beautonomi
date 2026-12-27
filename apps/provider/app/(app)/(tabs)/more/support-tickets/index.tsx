@@ -12,6 +12,7 @@ import { Colors } from "@/constants/colors";
 import { trackSupportTicketsView } from "@/lib/analytics";
 import { labelForSupportTicketCategoryI18n } from "@beautonomi/utils";
 import { SUPPORT_TICKETS_API_PREFIX } from "@/lib/support-ticket-api";
+import { navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 
 type Ticket = {
   id: string;
@@ -167,7 +168,7 @@ export default function SupportTicketsListScreen() {
         onBack={() => router.back()}
         rightAction={
           <TouchableOpacity
-            onPress={() => router.push("/(app)/(tabs)/more/support-tickets/new" as never)}
+            onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/support-tickets/new" as never))}
             hitSlop={8}
             accessibilityLabel={st("newTicketA11y")}
             accessibilityRole="button"
@@ -193,7 +194,7 @@ export default function SupportTicketsListScreen() {
               {st("emptyHint")}
             </Text>
             <TouchableOpacity
-              onPress={() => router.push("/(app)/(tabs)/more/support-tickets/new" as never)}
+              onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/support-tickets/new" as never))}
               style={{ marginTop: 20, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, backgroundColor: Colors.primary }}
               accessibilityLabel={st("newTicketA11y")}
               accessibilityRole="button"
@@ -206,7 +207,7 @@ export default function SupportTicketsListScreen() {
             {tickets.map((ticket) => (
               <TouchableOpacity
                 key={ticket.id}
-                onPress={() => router.push(`/(app)/(tabs)/more/support-tickets/${ticket.id}` as never)}
+                onPress={() => navigateAfterSheetHidden(() => router.push(`/(app)/(tabs)/more/support-tickets/${ticket.id}` as never))}
                 activeOpacity={0.7}
                 style={{ marginBottom: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.white, padding: 16 }}
                 accessibilityLabel={st("ticketA11y", { number: ticket.ticket_number, subject: ticket.subject, status: statusLabel(ticket.status, st) })}

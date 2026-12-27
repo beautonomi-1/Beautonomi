@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRestorableScreenOverlay } from "@/hooks/useRestorableScreenOverlay";
+import { alertAfterSheetsHidden, navigateAfterSheetHidden } from "@/lib/after-modal-settled";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   RefreshControl,
   DeviceEventEmitter,
 } from "react-native";
@@ -98,6 +99,29 @@ export function ProductsContent() {
   const [menuProduct, setMenuProduct] = useState<ProductItem | null>(null);
   const [adjustProduct, setAdjustProduct] = useState<ProductItem | null>(null);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const productsOverlayRestoreRef = useRef({
+    menuProduct: null as ProductItem | null,
+    adjustProduct: null as ProductItem | null,
+    barcodeOpen: false,
+  });
+  const productsOverlaySnapshotRef = useRef(productsOverlayRestoreRef.current);
+  productsOverlaySnapshotRef.current = { menuProduct, adjustProduct, barcodeOpen };
+  useRestorableScreenOverlay(
+    "products-overlay",
+    !!menuProduct || !!adjustProduct || barcodeOpen,
+    () => {
+      productsOverlayRestoreRef.current = { ...productsOverlaySnapshotRef.current };
+      setMenuProduct(null);
+      setAdjustProduct(null);
+      setBarcodeOpen(false);
+    },
+    () => {
+      const snap = productsOverlayRestoreRef.current;
+      setMenuProduct(snap.menuProduct);
+      setAdjustProduct(snap.adjustProduct);
+      setBarcodeOpen(snap.barcodeOpen);
+    },
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -149,7 +173,7 @@ export function ProductsContent() {
   const sections = useMemo(() => groupProductsIntoSections(displayProducts), [displayProducts]);
 
   const handleDelete = (p: ProductItem) => {
-    Alert.alert(pr("deleteTitle"), pr("deleteBody", { name: p.name }), [
+    alertAfterSheetsHidden(pr("deleteTitle"), pr("deleteBody", { name: p.name }), [
       { text: pr("cancel"), style: "cancel" },
       {
         text: pr("delete"),
@@ -157,7 +181,7 @@ export function ProductsContent() {
         onPress: async () => {
           const { error: err, data } = await deleteProduct(`/api/provider/products/${p.id}`);
           if (err?.includes("PRODUCT_HAS_BOOKINGS") || (data as { error?: { code?: string } })?.error?.code === "PRODUCT_HAS_BOOKINGS") {
-            Alert.alert(
+            alertAfterSheetsHidden(
               pr("cannotDeleteTitle"),
               pr("cannotDeleteBody"),
               [
@@ -166,7 +190,7 @@ export function ProductsContent() {
                   text: pr("archive"),
                   onPress: async () => {
                     const { error: archErr } = await deleteProduct(`/api/provider/products/${p.id}?archive=true`);
-                    if (archErr) Alert.alert(pr("errorTitle"), archErr);
+                    if (archErr) alertAfterSheetsHidden(pr("errorTitle"), archErr);
                     else emitProviderProductsCatalogChanged();
                   },
                 },
@@ -174,7 +198,7 @@ export function ProductsContent() {
             );
             return;
           }
-          if (err) Alert.alert(pr("errorTitle"), err);
+          if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
           else emitProviderProductsCatalogChanged();
         },
       },
@@ -193,7 +217,7 @@ export function ProductsContent() {
       retail_sales_enabled: p.retail_sales_enabled,
       image_urls: p.image_urls ?? [],
     });
-    if (err) Alert.alert(pr("errorTitle"), err);
+    if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
     else emitProviderProductsCatalogChanged();
   };
 
@@ -201,7 +225,7 @@ export function ProductsContent() {
     const { error: err } = await patchProduct(`/api/provider/products/${p.id}`, {
       is_active: p.is_active === false,
     });
-    if (err) Alert.alert(pr("errorTitle"), err);
+    if (err) alertAfterSheetsHidden(pr("errorTitle"), err);
     else emitProviderProductsCatalogChanged();
   };
 
@@ -270,7 +294,7 @@ export function ProductsContent() {
           <View style={{ padding: 32, alignItems: "center" }}>
             <Text style={{ color: Colors.gray[500] }}>{pr("empty")}</Text>
             <TouchableOpacity
-              onPress={() => router.push("/(app)/(tabs)/more/product-form" as never)}
+              onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/product-form" as never))}
               style={{ marginTop: 16, backgroundColor: "#8b5cf6", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 }}
             >
               <Text style={{ color: "#fff", fontWeight: "600" }}>{pr("addProduct")}</Text>
@@ -292,7 +316,7 @@ export function ProductsContent() {
             </View>
 
             <TouchableOpacity
-              onPress={() => router.push("/(app)/(tabs)/more/product-form" as never)}
+              onPress={() => navigateAfterSheetHidden(() => router.push("/(app)/(tabs)/more/product-form" as never))}
               style={{ marginBottom: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, borderWidth: 1, borderColor: "#c4b5fd", backgroundColor: "#f5f3ff", paddingVertical: 12 }}
             >
               <Ionicons name="add" size={18} color="#8b5cf6" />
@@ -310,7 +334,7 @@ export function ProductsContent() {
                   return (
                     <TouchableOpacity
                       key={p.id}
-                      onPress={() => router.push(`/(app)/(tabs)/more/products/${p.id}` as never)}
+                      onPress={() => navigateAfterSheetHidden(() => router.push(`/(app)/(tabs)/more/products/${p.id}` as never))}
                       style={{ marginBottom: 10, flexDirection: "row", alignItems: "center", borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[100], backgroundColor: Colors.white, padding: 12 }}
                     >
                       {thumb ? (
@@ -360,12 +384,12 @@ export function ProductsContent() {
         {menuProduct && (
           <View>
             {[
-              { label: pr("edit"), onPress: () => { setMenuProduct(null); router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: menuProduct.id } } as never); } },
+              { label: pr("edit"), onPress: () => { const productId = menuProduct.id; setMenuProduct(null); navigateAfterSheetHidden(() => { router.push({ pathname: "/(app)/(tabs)/more/product-form", params: { id: productId } } as never); }); } },
               {
                 label: pr("adjustStock"),
                 onPress: () => {
                   if (menuProduct.has_variants && (menuProduct.variants?.length ?? 0) > 1) {
-                    Alert.alert(pr("variantsAlertTitle"), pr("variantsAlertBody"));
+                    alertAfterSheetsHidden(pr("variantsAlertTitle"), pr("variantsAlertBody"));
                     return;
                   }
                   setMenuProduct(null);

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView, Modal, Pressable, FlatList, InteractionManager, Linking } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform, ScrollView, Modal, Pressable, FlatList, InteractionManager } from "react-native";
 import { AppKeyboardAvoidingView as KeyboardAvoidingView } from "@/components/AppKeyboardAvoidingView";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -52,6 +52,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { coerceMobileUiLanguage, normalizeLanguageCode, useTranslation } from "@beautonomi/i18n";
 import * as Localization from "expo-localization";
 import { ReviewedLanguageField } from "@/components/auth/ReviewedLanguageField";
+import { useTrackedRestorableOverlay } from "@/hooks/useTrackedRestorableOverlay";
+import { openUrlAfterSheetsHidden, navigateAfterSheetHidden  } from "@/lib/after-modal-settled";
 
 const PRIMARY = Colors.primary;
 
@@ -129,6 +131,12 @@ export default function LoginScreen() {
           : null;
   const [countryCode, setCountryCode] = useState(getDeviceDefaultCountryDial);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
+  useTrackedRestorableOverlay(
+    "login-country-picker",
+    showCountryPicker,
+    () => setShowCountryPicker(false),
+    () => setShowCountryPicker(true),
+  );
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -193,7 +201,9 @@ export default function LoginScreen() {
     if (token) qs.set("joinToken", token);
     if (joinEmailPrefill) qs.set("email", joinEmailPrefill);
     const href = qs.toString() ? `/(auth)/signup?${qs.toString()}` : "/(auth)/signup";
-    router.push(href as never);
+    navigateAfterSheetHidden(() => {
+      router.push(href as never);
+    });
   }, [router, params.joinToken, joinEmailPrefill]);
 
   const fullPhone = `${countryCode}${stripLeadingZero(phone.replace(/\D/g, ""))}`.trim();
@@ -1023,14 +1033,14 @@ export default function LoginScreen() {
                   })}{" "}
                   <Text
                     style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }}
-                    onPress={() => Linking.openURL(webPartnerEulaUrl()).catch(() => {})}
+                    onPress={() => openUrlAfterSheetsHidden(webPartnerEulaUrl()).catch(() => {})}
                   >
                     {al("partnerEula")}
                   </Text>
                   {al("legalDotSeparator")}
                   <Text
                     style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }}
-                    onPress={() => Linking.openURL(webPrivacyPolicyUrl()).catch(() => {})}
+                    onPress={() => openUrlAfterSheetsHidden(webPrivacyPolicyUrl()).catch(() => {})}
                   >
                     {al("privacyPolicy")}
                   </Text>
@@ -1421,7 +1431,11 @@ export default function LoginScreen() {
             {!isSignup && !emailOtpMode && (
               <>
                 <TouchableOpacity
-                  onPress={() => router.push("/(auth)/forgot-password" as never)}
+                  onPress={() =>
+                    navigateAfterSheetHidden(() => {
+                      router.push("/(auth)/forgot-password" as never);
+                    })
+                  }
                   style={{ marginTop: 12 }}
                   accessibilityRole="link"
                   accessibilityLabel={al("forgotPasswordA11y")}
@@ -1480,14 +1494,14 @@ export default function LoginScreen() {
           {al("legalPrefix")}
           <Text
             style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }}
-            onPress={() => Linking.openURL(webPartnerEulaUrl()).catch(() => {})}
+            onPress={() => openUrlAfterSheetsHidden(webPartnerEulaUrl()).catch(() => {})}
           >
             {al("partnerEula")}
           </Text>
           {al("legalAnd")}
           <Text
             style={{ fontWeight: "600", color: "#111827", textDecorationLine: "underline" }}
-            onPress={() => Linking.openURL(webPrivacyPolicyUrl()).catch(() => {})}
+            onPress={() => openUrlAfterSheetsHidden(webPrivacyPolicyUrl()).catch(() => {})}
           >
             {al("privacyPolicy")}
           </Text>
